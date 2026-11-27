@@ -1,6 +1,6 @@
 // 1.4, paso 6: enlaces {@condition}, {@creature}, {@spell}.
 import { creatureLookup, findCondition, sourceMatches } from "../src/links/linkResolve";
-import { codeRanges, hasLinkTag, normalizeName, splitLinkTags, wrapLinkTag } from "../src/links/linkTags";
+import { codeRanges, hasLinkTag, linkLabel, normalizeName, splitLinkTags, wrapLinkTag } from "../src/links/linkTags";
 import { setLocale, t } from "./helpers";
 
 const catalog = { customConditions: [], conditionOverrides: {} };
@@ -64,4 +64,11 @@ t("enlazar como: envuelve lo seleccionado, con los espacios de los bordes fuera"
 	t("libro: si ninguna es de ese libro, como sin libro", [find("Aboleth", "VGM"), find("Goblin", "MM")], ["ST-Aboleth", "ST-Goblin"]);
 	t("libro: nombre inexistente", find("Nadie", "MM"), null);
 	t("libro: comparar", [sourceMatches("XMM", "mm'24"), sourceMatches("", "MM"), sourceMatches("MM", "")], [true, false, false]);
+}
+
+// Texto de las condiciones sin texto propio (2026-11-26).
+{
+	const tag = (raw: string) => splitLinkTags(raw)[0] as Exclude<ReturnType<typeof splitLinkTags>[number], string>;
+	t("texto: condición sin texto propio, su nombre con «Traducir el contenido»; sin él, lo escrito", [linkLabel(tag("{@condition Paralyzed}"), "Paralizado", true), linkLabel(tag("{@condition Paralyzed}"), "Paralizado", false)], ["Paralizado", "Paralyzed"]);
+	t("texto: el propio manda; condición no encontrada o criatura, lo escrito", [linkLabel(tag("{@condition Paralyzed|paralizada}"), "Paralizado", true), linkLabel(tag("{@condition Bailando}"), undefined, true), linkLabel(tag("{@creature Goblin}"), "x", true)], ["paralizada", "Bailando", "Goblin"]);
 }

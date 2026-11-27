@@ -3,7 +3,7 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { showLinkPopover } from "./linkPopover";
 import { findCondition } from "./linkResolve";
-import { hasLinkTag, LinkTag, splitLinkTags } from "./linkTags";
+import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
 
 /**
  * Enlaces en lo ya dibujado (1.4, paso 6): convierte las marcas `{@condition …}`, `{@creature …}` y
@@ -29,8 +29,10 @@ function helpers(doc: Document): Window & typeof globalThis {
 /** Elemento de un enlace. */
 export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document = activeDocument): HTMLElement {
 	if (tag.kind === "spell") return helpers(doc).createEl("em", { cls: "strakes-link-spell", text: tag.display });
-	const el = helpers(doc).createSpan({ cls: ["strakes-link", `is-${tag.kind}`], text: tag.display });
-	const found = tag.kind === "condition" ? !!findCondition(tag.name, plugin.settings) : !!plugin.creatures.find(tag.name, tag.source);
+	const condition = tag.kind === "condition" ? findCondition(tag.name, plugin.settings) : null;
+	const text = linkLabel(tag, condition?.name, plugin.settings.translateContent !== false);
+	const el = helpers(doc).createSpan({ cls: ["strakes-link", `is-${tag.kind}`], text });
+	const found = tag.kind === "condition" ? !!condition : !!plugin.creatures.find(tag.name, tag.source);
 	if (!found) {
 		el.addClass("is-unresolved");
 		el.setAttr("aria-label", T("links.notFound", { name: tag.name }));

@@ -1114,7 +1114,7 @@
 	"statblock.spellAttack": "Bonificador de ataque con conjuros",
 	"sbForm.section.challenge": "Desafío",
 	"settings.translateContent": "Traducir el contenido",
-	"settings.translateContentDesc": "Statblocks (etiquetas, tamaños, tipos, características, habilidades, secciones…) y condiciones de las reglas básicas en el idioma de la interfaz. Desactivado: solo se traduce la interfaz y ese contenido sale en inglés. Tus propios textos nunca se traducen.",
+	"settings.translateContentDesc": "Statblocks (etiquetas, tamaños, tipos, características, habilidades, secciones…) y condiciones de las reglas básicas (también el texto de los enlaces {@condition …} que no tienen uno propio) en el idioma de la interfaz. Desactivado: solo se traduce la interfaz y ese contenido sale en inglés. Tus propios textos nunca se traducen.",
 	"statblock.section.lair_actions": "Acciones de Guarida",
 	"sbForm.lairActionsHeader": "Introducción",
 	"sbForm.lairActionsHeaderPlaceholder": "En la cuenta de iniciativa 20 (perdiendo los empates), la criatura realiza una acción de guarida…",

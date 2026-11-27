@@ -60,6 +60,17 @@ export function parseLinkTag(raw: string, kindWord: string, body: string): LinkT
 	return { kind: KINDS[kindWord.toLowerCase()] ?? "condition", name, display: parts[1] || name, raw, ...(parts[2] ? { source: parts[2] } : {}) };
 }
 
+/**
+ * Lo que muestra un enlace. Con texto propio (segunda parte), ese texto. Sin él, una condición encontrada
+ * muestra su nombre (en el idioma del contenido, o el que le dio el usuario) **si está activado «Traducir el
+ * contenido»** (pedido del desarrollador, 2026-11-26: `{@condition Paralyzed}` → «Paralizado»); si no, lo
+ * escrito, como las criaturas y los conjuros.
+ */
+export function linkLabel(tag: LinkTag, conditionName: string | undefined, translateContent: boolean): string {
+	if (tag.kind !== "condition" || !translateContent || !conditionName || tag.display !== tag.name) return tag.display;
+	return conditionName;
+}
+
 /** Parte un texto en trozos de texto y marcas de enlace. */
 export function splitLinkTags(text: string): (string | LinkTag)[] {
 	const out: (string | LinkTag)[] = [];

@@ -1114,7 +1114,7 @@
 	"statblock.spellAttack": "Spell Attack Bonus",
 	"sbForm.section.challenge": "Challenge",
 	"settings.translateContent": "Translate content",
-	"settings.translateContentDesc": "Statblocks (labels, sizes, types, abilities, skills, sections…) and basic rules conditions in the interface language. Off: only the interface is translated and that content stays in English. Your own texts are never translated.",
+	"settings.translateContentDesc": "Statblocks (labels, sizes, types, abilities, skills, sections…) and basic rules conditions (also the text of {@condition …} links without their own text) in the interface language. Off: only the interface is translated and that content stays in English. Your own texts are never translated.",
 	"statblock.section.lair_actions": "Lair Actions",
 	"sbForm.lairActionsHeader": "Introduction",
 	"sbForm.lairActionsHeaderPlaceholder": "On initiative count 20 (losing initiative ties), the creature takes a lair action…",
