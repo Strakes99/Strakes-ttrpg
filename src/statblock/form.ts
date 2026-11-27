@@ -160,35 +160,15 @@ function linkButton(wrap: HTMLElement, el: HTMLTextAreaElement): void {
 	});
 
 	/**
-	 * Clic derecho en el cuadro de texto (2026-11-26): Cortar, Copiar y Pegar (el menú propio sustituye al del
-	 * sistema, que no se puede ampliar), «Enlazar como» con su submenú (`linkMenu.ts`) y Nombre de la criatura.
+	 * Clic derecho en el cuadro de texto (2026-11-26): «Enlazar como» con su submenú (`linkMenu.ts`) y Nombre
+	 * de la criatura. El menú propio sustituye al del sistema, que no se puede ampliar. Sin Cortar, Copiar ni
+	 * Pegar: usaban el portapapeles y la revisión de la tienda de la 1.4.3 lo señalaba («Clipboard Access»);
+	 * se quitaron a petición del desarrollador (siguen Ctrl+X, Ctrl+C y Ctrl+V).
 	 */
 	el.addEventListener("contextmenu", (evt) => {
 		evt.preventDefault();
 		const s = textSelection(el);
-		const has = s.selected !== "";
 		const menu = new Menu();
-		menu.addItem((i) =>
-			i
-				.setTitle(T("sbForm.cut"))
-				.setIcon("scissors")
-				.setDisabled(!has)
-				.onClick(() => void navigator.clipboard.writeText(s.selected).then(() => s.insert(""))),
-		);
-		menu.addItem((i) =>
-			i
-				.setTitle(T("sbForm.copy"))
-				.setIcon("copy")
-				.setDisabled(!has)
-				.onClick(() => void navigator.clipboard.writeText(s.selected)),
-		);
-		menu.addItem((i) =>
-			i
-				.setTitle(T("sbForm.paste"))
-				.setIcon("clipboard-paste")
-				.onClick(() => void navigator.clipboard.readText().then((text) => s.insert(text))),
-		);
-		menu.addSeparator();
 		addLinkAsItems(menu, s.selected.trim() !== "", (kind) => s.insert(wrapLinkTag(s.selected, kind)));
 		menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon("user").onClick(() => s.insert(nameTagFor(s))));
 		menu.showAtMouseEvent(evt);

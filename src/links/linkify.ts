@@ -19,9 +19,10 @@ import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
 /**
  * Los ayudantes de Obsidian (`createEl`, `createSpan`, `createFragment`) de la ventana del documento: cada
  * ventana emergente tiene los suyos, y así el elemento nace en su documento. La revisión de la tienda pide
- * estos ayudantes en lugar de `document.createElement` (aviso `prefer-create-el`, 1.4.0 a 1.4.2).
+ * estos ayudantes en lugar de `document.createElement` (aviso `prefer-create-el`, 1.4.0 a 1.4.2). El tipo
+ * se escribe con `typeof window`: la revisión de la 1.4.3 avisaba del objeto global que usaba antes.
  */
-function helpers(doc: Document): Window & typeof globalThis {
+function helpers(doc: Document): typeof window {
 	const win = doc.defaultView;
 	return win && typeof win.createEl === "function" ? win : window;
 }

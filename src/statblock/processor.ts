@@ -93,12 +93,22 @@ class StatblockRender extends MarkdownRenderChild {
 	 * (la pestaña muestra otro archivo) o en una vista previa flotante, null: el formulario va a una
 	 * pestaña nueva y no sustituye a la otra nota (pedido del desarrollador).
 	 */
-	private leaf(): WorkspaceLeaf | null {
+	private leaf(button: HTMLElement): WorkspaceLeaf | null {
+		// Fuera de la nota (incrustado en otra o en una vista previa flotante): pestaña nueva.
+		if (button.closest(".internal-embed, .hover-popover, .markdown-embed")) return null;
+		const { workspace } = this.plugin.app;
+		const isNoteLeaf = (l: WorkspaceLeaf) => l.view instanceof FileView && l.view.file?.path === this.ctx.sourcePath;
+		// La pestaña que contiene el botón pulsado. Antes se buscaba con el contenedor de este statblock
+		// (\`this.containerEl\`), y si Obsidian lo había vuelto a dibujar ya no estaba en la pestaña: el formulario
+		// se abría en otra y, con «Abrir la nota», se acababa con varias copias de la nota (visto el 2026-11-26).
 		let found: WorkspaceLeaf | null = null;
-		this.plugin.app.workspace.iterateAllLeaves((l) => {
-			if (!found && l.view instanceof FileView && l.view.file?.path === this.ctx.sourcePath && l.view.containerEl.contains(this.containerEl)) found = l;
+		workspace.iterateAllLeaves((l) => {
+			if (!found && isNoteLeaf(l) && l.view.containerEl.contains(button)) found = l;
 		});
-		return found;
+		if (found) return found;
+		// Respaldo: el clic deja activa la pestaña donde está el botón; si muestra esta nota, es esa.
+		const active = workspace.getMostRecentLeaf();
+		return active && isNoteLeaf(active) ? active : null;
 	}
 
 	/**
@@ -108,19 +118,19 @@ class StatblockRender extends MarkdownRenderChild {
 	 */
 	private addActions(wrap: HTMLElement, file: TFile, withReset: boolean): void {
 		const bar = wrap.createDiv("strakes-statblock-actions");
-		const button = (icon: string, label: string, run: (e: MouseEvent) => void) => {
+		const button = (icon: string, label: string, run: (e: MouseEvent, b: HTMLElement) => void) => {
 			const b = bar.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
 			setIcon(b, icon);
 			b.addEventListener("mousedown", (e) => e.stopPropagation());
 			b.addEventListener("click", (e) => {
 				e.preventDefault();
 				e.stopPropagation();
-				run(e);
+				run(e, b);
 			});
 		};
 		// El formulario sustituye a la nota en su pestaña (con Ctrl+clic, como en Obsidian, va a otra). Si el
 		// statblock está incrustado en otra nota o en una vista previa flotante, se abre en una pestaña nueva.
-		button("pencil", T("sbForm.edit"), (e) => void openStatblockEditor(this.plugin, file, Keymap.isModEvent(e) || this.leaf() || "tab"));
+		button("pencil", T("sbForm.edit"), (e, b) => void openStatblockEditor(this.plugin, file, Keymap.isModEvent(e) || this.leaf(b) || "tab"));
 		button("copy", T("sbForm.copyToNew"), () => void copyStatblock(this.plugin, file));
 		// Vacía todas las casillas (p. ej. tras un descanso largo).
 		if (withReset) button("rotate-ccw", T("sbForm.resetUses"), () => void resetUses(this.plugin.app, file));

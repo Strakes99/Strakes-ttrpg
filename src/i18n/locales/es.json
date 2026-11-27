@@ -1221,8 +1221,5 @@
 	"bestiary.habitat": "Hábitat",
 	"bestiary.source": "Fuente",
 	"links.linkAs": "Enlazar como",
-	"links.linkAsKind": "Enlazar como {{kind}}",
-	"sbForm.cut": "Cortar",
-	"sbForm.copy": "Copiar",
-	"sbForm.paste": "Pegar"
+	"links.linkAsKind": "Enlazar como {{kind}}"
 }
