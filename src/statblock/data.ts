@@ -91,7 +91,8 @@ export type Proficiency = "none" | "proficient" | "expertise";
 /** Un valor que puede ser un número o un texto («14 + the spell's level»). */
 export type NumOrText = number | string;
 
-export type UsesPer = "day" | "short" | "long";
+/** Usos al día (por defecto), por descanso corto o largo, o por ronda (pedido del desarrollador, 2026-11-26). */
+export type UsesPer = "day" | "short" | "long" | "round";
 /** Recarga: el número mínimo del d6 (5 → «Recarga 5–6») o tras un descanso. */
 export type Recharge = number | "short" | "long" | "short_or_long";
 
@@ -260,7 +261,7 @@ function readUses(x: Raw): Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "
 	if (uses !== undefined && uses > 0) out.uses = Math.round(uses);
 	const lair = num(x.uses_lair);
 	if (lair !== undefined && lair > 0) out.uses_lair = Math.round(lair);
-	const per = pick(x.uses_per, ["day", "short", "long"] as const);
+	const per = pick(x.uses_per, ["day", "short", "long", "round"] as const);
 	if (per) out.uses_per = per;
 	const recharge = readRecharge(x.recharge);
 	if (recharge !== undefined) out.recharge = recharge;

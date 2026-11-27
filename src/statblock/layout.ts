@@ -420,7 +420,7 @@ type UsesFields = Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "recharge"
 
 function usesText(e: UsesFields): string {
 	if (!e.uses) return "";
-	const per = e.uses_per === "short" ? "statblock.usesShort" : e.uses_per === "long" ? "statblock.usesLong" : "statblock.usesDay";
+	const per = e.uses_per === "short" ? "statblock.usesShort" : e.uses_per === "long" ? "statblock.usesLong" : e.uses_per === "round" ? "statblock.usesRound" : "statblock.usesDay";
 	const uses = tk(per, { n: e.uses });
 	return e.uses_lair ? tk("statblock.usesLair", { uses, lair: tk(per, { n: e.uses_lair }) }) : uses;
 }

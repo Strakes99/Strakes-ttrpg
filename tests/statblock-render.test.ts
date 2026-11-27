@@ -334,3 +334,13 @@ t("números del contenido sin separador de miles (también en español)", lay({ 
 	t("bloque con usos: paréntesis y casillas tras el nombre", [e.markdown, e.boxes], ["***Protective Magic (3/día):*** Casts {@spell Shield}.", { total: 3, used: 1, ref: { kind: "block", block: 0 } }]);
 	t("bloque con hide_dc: sin CD ni ataque", e.spell?.stats, undefined);
 }
+
+// Usos por ronda (2026-11-26).
+setLocale("es");
+setTranslateContent(true);
+{
+	const l = lay({ actions: [{ name: "Golpe rápido", text: "Ataca.", uses: 2, uses_per: "round" }], bonus_actions: [{ name: "Paso", text: "Se mueve.", uses: 1, uses_per: "nope" }] });
+	t("usos por ronda: «2/ronda», con sus casillas; un valor desconocido, al día", [entries(l).includes("***Golpe rápido (2/ronda):***"), l.sections[0].entries[0].boxes?.total, entries(l).includes("***Paso (1/día):***")], [true, 2, true]);
+}
+setLocale("en");
+t("en: usos por ronda, «2/Round»", entries(lay({ actions: [{ name: "Quick Strike", text: "Attacks.", uses: 2, uses_per: "round" }] })).includes("***Quick Strike (2/Round):***"), true);

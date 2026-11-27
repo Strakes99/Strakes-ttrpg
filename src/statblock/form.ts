@@ -698,6 +698,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		["day", T("sbForm.perDay")],
 		["short", T("sbForm.perShortRest")],
 		["long", T("sbForm.perLongRest")],
+		["round", T("sbForm.perRound")],
 	];
 
 	/** Botones de una tarjeta de lista: subir, bajar y quitar. */
