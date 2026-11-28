@@ -8,7 +8,21 @@ export const uid = (): string =>
 export interface Combatant {
 	id: string;
 	name: string;
-	initiative: number;
+	/**
+	 * En el combate, siempre un número. En un **encuentro guardado** (1.5, paso 7), null = sin iniciativa
+	 * guardada: se tira al cargarlo (1d20 + el modificador de su statblock).
+	 */
+	initiative: number | null;
+	/**
+	 * Solo en un encuentro guardado (1.5, paso 7): cuántos hay de este combatiente («Goblin», 4 → «Goblin 1…4»
+	 * al cargarlo). Sin ella, 1. En un encuentro, `hp`/`maxHp` null = los PG medios de su statblock.
+	 */
+	count?: number;
+	/**
+	 * Solo en un encuentro guardado, con `initiative` null: el modificador escrito («+3»), que se suma a 1d20 al
+	 * cargarlo en lugar del de su statblock (maqueta del desarrollador, 2026-11-28).
+	 */
+	initiativeMod?: number;
 	hp: number | null;
 	maxHp: number | null;
 	/** Puntos de golpe temporales (se gastan antes que los PG; no se acumulan). */
@@ -193,6 +207,91 @@ export interface CombatState {
 	round: number;
 }
 
+/**
+ * Las columnas de datos de las tablas de los encuentros (guardar y cargar; maqueta del desarrollador, 2026-11-28),
+ * cada una con su casilla junto al encabezado: al guardar, si se guarda; al cargar, si se usa lo guardado.
+ */
+export interface EncounterColumns {
+	hp: boolean;
+	maxHp: boolean;
+	tempHp: boolean;
+	initiative: boolean;
+	conditions: boolean;
+	used: boolean;
+	portrait: boolean;
+}
+
+/**
+ * Las marcas de un encuentro guardado (decidido por el desarrollador el 2026-11-28): qué columnas y si la ronda y
+ * el turno están marcados. Lo desmarcado se conserva en el archivo, pero al cargarlo no sale marcado. (Las filas no:
+ * guardar filas sin usar no tiene sentido, decidió después; en el editor se eliminan.)
+ */
+export interface EncounterMarks extends EncounterColumns {
+	/** Ronda y turno. */
+	turn: boolean;
+}
+
+/** Las marcas de un encuentro nuevo desde el combate: las últimas guardadas. */
+export interface EncounterSaveOptions extends EncounterMarks {
+	/** La última vez se guardaron PJ o aliados (así se incluyen en el siguiente). */
+	players: boolean;
+}
+
+/**
+ * Qué se ignora al **agrupar los iguales** (ajustes de la iniciativa, pedido del desarrollador el 2026-11-28; todo
+ * en positivo: marcado = se ignora). Lo ignorado no impide agrupar y el grupo se queda con lo del primero, salvo la
+ * iniciativa, que se borra del grupo (se tira al cargarlo). `unmarked`: lo de las columnas sin marcar del encuentro.
+ * La base del nombre siempre cuenta.
+ */
+export interface EncounterGroupIgnore {
+	statblock: boolean;
+	isPlayer: boolean;
+	hidden: boolean;
+	hp: boolean;
+	maxHp: boolean;
+	tempHp: boolean;
+	initiative: boolean;
+	conditions: boolean;
+	used: boolean;
+	portrait: boolean;
+	unmarked: boolean;
+}
+
+/** Lo que recuerda la ventana de cargar (lo demás sale de las marcas del encuentro). */
+export interface EncounterLoadSettings {
+	/** Reemplazar el combate (si no, se añade). */
+	replace: boolean;
+	/** Al añadir, desmarcar las filas de los que ya están en el combate con el mismo nombre (p. ej. los PJ). */
+	skipExisting: boolean;
+}
+
+export interface EncounterLoadOptions extends EncounterLoadSettings {
+	/** Al reemplazar, restaurar la ronda y el turno guardados. */
+	restoreTurn: boolean;
+	/**
+	 * Qué columnas guardadas se usan; sin marcar, lo de por defecto (PG medios, iniciativa tirada con el modificador
+	 * del statblock, sin temporales, condiciones ni casillas, retrato recordado).
+	 */
+	use: EncounterColumns;
+}
+
+/**
+ * Encuentro guardado (1.5, paso 7): un JSON por encuentro en `<carpeta del plugin>/encounters/`. Sirve para
+ * preparar un combate y para guardar el estado de uno: todo lo que no sea nombre, statblock, PJ/Aliado y Oculto
+ * es opcional (ver `Combatant.initiative` y `count`).
+ */
+export interface Encounter {
+	name: string;
+	/** Nota enlazada (ruta en la bóveda). */
+	note?: string;
+	/** Ronda y turno guardados: `currentId` es el id de uno de sus combatientes; null = sin ronda ni turno. */
+	round: number;
+	currentId: string | null;
+	/** Columnas y ronda y turno marcados (lo desmarcado se conserva, pero no se carga por defecto). */
+	marks: EncounterMarks;
+	combatants: Combatant[];
+}
+
 /** "overlay": caja en una esquina; si la pantalla de jugadores está vacía, se amplía para llenarla. */
 export type InitiativeDisplay = "off" | "overlay" | "cards";
 export type OverlayPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -287,6 +386,16 @@ export interface StrakesSettings {
 	/** Secciones plegadas del panel lateral del mapa ("layers", "pins", "routes", "zones"). */
 	collapsedMapSections: string[];
 	combat: CombatState;
+	/**
+	 * Encuentros guardados (1.5, paso 7): lo último marcado al guardar y al cargar, para la próxima vez. Al guardar:
+	 * qué datos de estado se guardan, si se agrupan los iguales y si se incluyeron los PJ.
+	 */
+	encounterSave: EncounterSaveOptions;
+	encounterLoad: EncounterLoadSettings;
+	/** Qué se ignora al agrupar los iguales en un encuentro. */
+	encounterGroupIgnore: EncounterGroupIgnore;
+	/** Anchos (px) de las columnas de las tablas de los encuentros, arrastrando su borde; comunes a todas (2026-11-28). */
+	encounterColumnWidths: Record<string, number>;
 
 	/** Statblocks (1.4): prefijo y sufijo del nombre de sus notas («ST-Goblin»); el nombre sin ellos es el de la criatura. */
 	statblockPrefix: string;
@@ -351,6 +460,10 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	conditionOverrides: {},
 	travelPace: "normal",
 	combat: { combatants: [], currentId: null, round: 1 },
+	encounterSave: { hp: false, maxHp: false, tempHp: false, initiative: false, conditions: false, used: false, portrait: false, turn: false, players: false },
+	encounterLoad: { replace: false, skipExisting: true },
+	encounterGroupIgnore: { statblock: false, isPlayer: false, hidden: false, hp: false, maxHp: false, tempHp: false, initiative: true, conditions: false, used: false, portrait: false, unmarked: true },
+	encounterColumnWidths: {},
 	statblockPrefix: "ST-",
 	statblockSuffix: "",
 	statblockFolder: "Statblocks",

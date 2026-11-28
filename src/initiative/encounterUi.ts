@@ -1,0 +1,346 @@
+import { AbstractInputSuggest, App, FuzzySuggestModal, Modal, Notice, setTooltip } from "obsidian";
+import { T } from "../i18n";
+import type StrakesTTRPG from "../main";
+import { Combatant, Encounter, EncounterColumns, EncounterLoadOptions } from "../types";
+import { modalFooter } from "../ui/modals";
+import { statblockStatsAt } from "./combatantRows";
+import { alreadyInCombat, draftFromCombat, encounterCombatants, EncounterFile, listEncounters, loadOptionsFor, loadsByDefault, readEncounter, sortCombatantsBy } from "./encounters";
+import { conditionsCell, EncounterTable, flagCell, nameCell, portraitCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
+import { recalledPortrait } from "./portrait";
+import { InitiativeTracker } from "./tracker";
+
+/**
+ * Ventanas de los encuentros guardados (1.5, paso 7): «Cargar», con la tabla de los combatientes de la maqueta del
+ * desarrollador (`encounterTable.ts`), y el selector de encuentros del menú del tracker. «Guardar como encuentro…»
+ * abre un encuentro nuevo sin nombre en la ventana Encuentros (`EncountersPanel.ts`, decidido el 2026-11-28), que
+ * tiene la lista y el editor.
+ */
+
+/** Una casilla con su texto (y su explicación debajo, si la hay). */
+export function checkbox(parent: HTMLElement, label: string, value: boolean, onChange: (v: boolean) => void, desc?: string): HTMLInputElement {
+	const row = parent.createEl("label", { cls: "strakes-enc-check" });
+	const box = row.createEl("input", { type: "checkbox" });
+	box.checked = value;
+	box.addEventListener("change", () => onChange(box.checked));
+	const text = row.createSpan();
+	text.createSpan({ text: label });
+	if (desc) text.createSpan({ cls: "strakes-enc-check-desc", text: desc });
+	return box;
+}
+
+/** Sugerencias con los nombres de los encuentros guardados (para sobrescribir uno). */
+export class EncounterNameSuggest extends AbstractInputSuggest<string> {
+	constructor(
+		app: App,
+		private input: HTMLInputElement,
+		private names: string[],
+		private onPick: () => void,
+	) {
+		super(app, input);
+	}
+	protected getSuggestions(query: string): string[] {
+		const q = query.toLowerCase();
+		return this.names.filter((n) => n.toLowerCase().includes(q));
+	}
+	renderSuggestion(name: string, el: HTMLElement): void {
+		el.setText(name);
+	}
+	selectSuggestion(name: string): void {
+		this.input.value = name;
+		this.onPick();
+		this.close();
+	}
+}
+
+/** Explicación de las columnas de la ventana de cargar, en el tooltip de su encabezado. */
+function columnTips(): Partial<Record<keyof EncounterColumns | "select" | "name", string>> {
+	return {
+		select: T("encounters.tipSelectLoad"),
+		hp: T("encounters.tipHp"),
+		maxHp: T("encounters.tipHp"),
+		initiative: T("encounters.tipInitiative"),
+		conditions: T("encounters.tipUnchecked"),
+		used: T("encounters.tipUnchecked"),
+		tempHp: T("encounters.tipUnchecked"),
+		portrait: T("encounters.tipPortrait"),
+	};
+}
+
+/** Texto gris de lo que saldrá por defecto (PG medios, iniciativa a tirar). */
+function faint(td: HTMLElement, text: string): void {
+	if (text) td.createSpan({ cls: "strakes-enc-default", text });
+}
+
+// ---------------------------------------------------------------- guardar
+
+/**
+ * «Guardar como encuentro…» (2026-11-28): un encuentro nuevo sin nombre con el combate (sin los PJ, salvo que la
+ * última vez se guardaran), abierto en la ventana Encuentros para editarlo; su botón Guardar lo escribe (si se
+ * cierra sin guardar, se descarta).
+ */
+export function saveEncounterDialog(plugin: StrakesTTRPG): void {
+	const state = plugin.settings.combat;
+	if (!state.combatants.length) {
+		new Notice(T("encounters.nothingToSave"));
+		return;
+	}
+	const { encounter, lostCasters } = draftFromCombat(state, plugin.settings.encounterSave);
+	if (lostCasters) new Notice(T("encounters.lostCasters", { count: lostCasters }), 8000);
+	void plugin.openEncounters(encounter, { hadPlayers: state.combatants.some((c) => c.isPlayer) });
+}
+
+// ---------------------------------------------------------------- cargar
+
+/** Menú del tracker: elegir un encuentro y cargarlo. */
+export async function chooseAndLoadEncounter(plugin: StrakesTTRPG): Promise<void> {
+	const files = await listEncounters(plugin);
+	if (!files.length) {
+		new Notice(T("encounters.noneSaved"));
+		return;
+	}
+	new EncounterPickerModal(plugin.app, files, (f) => loadEncounterDialog(plugin, f.encounter)).open();
+}
+
+class EncounterPickerModal extends FuzzySuggestModal<EncounterFile> {
+	constructor(
+		app: App,
+		private files: EncounterFile[],
+		private onPick: (f: EncounterFile) => void,
+	) {
+		super(app);
+		this.setPlaceholder(T("encounters.pickPlaceholder"));
+	}
+	getItems(): EncounterFile[] {
+		return this.files;
+	}
+	getItemText(f: EncounterFile): string {
+		return f.encounter.name;
+	}
+	onChooseItem(f: EncounterFile): void {
+		this.onPick(f);
+	}
+}
+
+/** Resumen de un encuentro: «4 combatientes · ronda 3». */
+export function encounterSummary(enc: Encounter): string {
+	const n = enc.combatants.reduce((a, c) => a + (c.count && c.count > 1 ? c.count : 1), 0);
+	const parts = [T("encounters.combatantCount", { count: n })];
+	if (enc.currentId) parts.push(T("encounters.roundShort", { round: enc.round }));
+	return parts.join(" · ");
+}
+
+/** «Cargar»: añadir o reemplazar, la tabla con lo que se carga, y la ronda y el turno. Luego, al tracker. */
+export function loadEncounterDialog(plugin: StrakesTTRPG, enc: Encounter): void {
+	new LoadEncounterModal(plugin, enc).open();
+}
+
+/** Vuelve a leer el encuentro del disco antes de cargarlo (por si se editó en la ventana Encuentros). */
+export async function loadEncounterFrom(plugin: StrakesTTRPG, path: string): Promise<void> {
+	const enc = await readEncounter(plugin, path);
+	if (enc) loadEncounterDialog(plugin, enc);
+}
+
+class LoadEncounterModal extends Modal {
+	private opts: EncounterLoadOptions;
+	private include = new Set<string>();
+	/** El orden elegido con los encabezados (solo en esta ventana). */
+	private sort: TableSort | null = null;
+
+	constructor(
+		private plugin: StrakesTTRPG,
+		private enc: Encounter,
+	) {
+		super(plugin.app);
+		// Las columnas y la ronda y el turno, según las marcas del encuentro; añadir o reemplazar, lo último elegido.
+		this.opts = loadOptionsFor(enc, plugin.settings.encounterLoad);
+	}
+
+	/** Marcados por defecto: los marcados en el encuentro, salvo (al añadir con «Omitir los que ya estén») los que ya están en el combate. */
+	private resetInclude(): void {
+		const existing = this.plugin.tracker.combatants;
+		this.include = new Set(this.enc.combatants.filter((c) => loadsByDefault(c, existing, this.opts.replace, this.opts.skipExisting)).map((c) => c.id));
+	}
+
+	/** «Omitir los que ya estén»: desmarca (o vuelve a marcar) solo las filas de los que ya están en el combate. */
+	private applySkip(): void {
+		const existing = this.plugin.tracker.combatants;
+		for (const c of this.enc.combatants)
+			if (alreadyInCombat(c, existing)) {
+				if (this.opts.skipExisting) this.include.delete(c.id);
+				else this.include.add(c.id);
+			}
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		const enc = this.enc;
+		this.titleEl.setText(T("encounters.loadTitle", { name: enc.name }));
+		this.modalEl.addClass("strakes-enc-modal");
+		// Lo bastante ancha para la tabla sin desplazamiento horizontal (2026-11-28, como la ventana Encuentros): sus
+		// columnas y los márgenes de la ventana; si no cabe, el ancho de la pantalla.
+		this.modalEl.setCssProps({ "--dialog-width": `min(${tableWidth(this.plugin, { select: true }) + 72}px, 96vw)` });
+		contentEl.createDiv({ cls: "strakes-enc-hint", text: encounterSummary(enc) });
+		this.resetInclude();
+
+		// Añadir o reemplazar.
+		const seg = contentEl.createDiv("strakes-enc-mode");
+		const modeButtons: HTMLButtonElement[] = [];
+		for (const [i, label] of [T("encounters.add"), T("encounters.replace")].entries()) {
+			const b = seg.createEl("button", { text: label });
+			modeButtons.push(b);
+			b.onclick = () => {
+				if (this.opts.replace === (i === 1)) return;
+				this.opts.replace = i === 1;
+				this.resetInclude();
+				sync();
+				draw();
+			};
+		}
+
+		// Combatientes: la tabla, con lo que se va a cargar.
+		contentEl.createEl("h4", { text: T("encounters.combatantsHeading") });
+		// Un tracker sobre el encuentro, solo para los tooltips de las condiciones (nombres de los lanzadores).
+		const view = new InitiativeTracker(this.plugin, { state: () => enc, save: () => {}, editing: true });
+		// La tabla se rehace entera al cambiar algo (la flecha del orden va en su encabezado), sin perder el desplazamiento.
+		const host = contentEl.createDiv();
+		const draw = () => {
+			const old = host.querySelector(".strakes-enc-table-wrap");
+			const scroll = { left: old?.scrollLeft ?? 0, top: old?.scrollTop ?? 0 };
+			host.empty();
+			const table = new EncounterTable(host, this.plugin, {
+				toggles: {
+					value: (key) => this.opts.use[key],
+					onChange: (key, on) => {
+						this.opts.use[key] = on;
+						draw();
+					},
+				},
+				selectAll: {
+					state: () => (this.include.size === enc.combatants.length ? "all" : this.include.size ? "some" : "none"),
+					onChange: (on) => {
+						this.include = new Set(on ? enc.combatants.map((c) => c.id) : []);
+						draw();
+					},
+				},
+				tips: columnTips(),
+				sort: {
+					current: this.sort,
+					enabled: true,
+					onSort: (key) => {
+						this.sort = { key, reverse: this.sort?.key === key ? !this.sort.reverse : false };
+						sortCombatantsBy(enc.combatants, key, this.sort.reverse);
+						draw();
+					},
+				},
+			});
+			for (const c of enc.combatants) this.loadRow(table, view, c, () => table.syncColumns());
+			table.syncColumns();
+			const wrap = host.querySelector(".strakes-enc-table-wrap");
+			if (wrap) {
+				wrap.scrollLeft = scroll.left;
+				wrap.scrollTop = scroll.top;
+			}
+		};
+		draw();
+		contentEl.createDiv({ cls: "strakes-enc-hint", text: T("encounters.loadHint") });
+
+		// Datos del combate: la ronda y el turno (si los tiene; solo al reemplazar).
+		const skipBox = contentEl.createDiv("strakes-enc-what");
+		checkbox(skipBox, T("encounters.skipExisting"), this.opts.skipExisting, (v) => {
+			this.opts.skipExisting = v;
+			this.applySkip();
+			draw();
+		}, T("encounters.skipExistingDesc"));
+		const turnBox = contentEl.createDiv();
+		const sync = () => {
+			modeButtons.forEach((b, i) => b.toggleClass("is-active", (i === 1) === this.opts.replace));
+			skipBox.toggleClass("is-hidden", this.opts.replace);
+			turnBox.toggleClass("is-hidden", !this.opts.replace || !enc.currentId);
+		};
+		if (enc.currentId) {
+			turnBox.createEl("h4", { text: T("encounters.ofCombat") });
+			checkbox(turnBox.createDiv("strakes-enc-what"), T("encounters.restoreTurn", { round: enc.round }), this.opts.restoreTurn, (v) => (this.opts.restoreTurn = v));
+		}
+		sync();
+
+		modalFooter(this)
+			.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => this.close()))
+			.addButton((b) =>
+				b
+					.setButtonText(T("encounters.load"))
+					.setCta()
+					.onClick(async () => {
+						if (!this.include.size) {
+							new Notice(T("encounters.chooseSomeone"));
+							return;
+						}
+						this.plugin.settings.encounterLoad = { replace: this.opts.replace, skipExisting: this.opts.skipExisting };
+						await this.plugin.saveSettings();
+						loadIntoTracker(this.plugin, enc, this.opts, this.include);
+						this.close();
+						void this.plugin.openInitiative();
+					}),
+			);
+	}
+
+	/** Una fila: cargarlo, su nombre y lo guardado de cada columna (en gris, lo que saldrá si no hay nada guardado). */
+	private loadRow(table: EncounterTable, view: InitiativeTracker, c: Combatant, sync: () => void): void {
+		const row = table.row();
+		const box = row.cell("select").createEl("input", { type: "checkbox" });
+		box.checked = this.include.has(c.id);
+		row.tr.toggleClass("is-excluded", !box.checked);
+		if (!this.opts.replace && alreadyInCombat(c, this.plugin.tracker.combatants)) setTooltip(box, T("encounters.alreadyInTracker"));
+		box.addEventListener("change", () => {
+			if (box.checked) this.include.add(c.id);
+			else this.include.delete(c.id);
+			row.tr.toggleClass("is-excluded", !box.checked);
+			sync();
+		});
+		statblockCell(row.cell("statblock"), this.plugin, view, c, () => true);
+		nameCell(row.cell("name"), c);
+		row.cell("count").setText(c.count && c.count > 1 ? `×${c.count}` : "");
+		flagCell(row.cell("isPlayer"), c.isPlayer);
+		flagCell(row.cell("hidden"), c.hidden);
+		const stats = statblockStatsAt(this.plugin, c.statblock);
+		const use = this.opts.use;
+		const avg = stats?.hp !== undefined ? String(stats.hp) : "";
+		const value = (key: "hp" | "maxHp" | "tempHp", v: number | null, fallback: string) => {
+			const td = row.cell(key);
+			if (v !== null && use[key]) td.setText(String(v));
+			else faint(td, fallback);
+		};
+		value("hp", c.hp, (use.maxHp && c.maxHp !== null ? String(c.maxHp) : "") || avg);
+		value("maxHp", c.maxHp, avg);
+		value("tempHp", c.tempHp, "");
+		const init = row.cell("initiative");
+		if (use.initiative && c.initiative !== null) init.setText(String(c.initiative));
+		else faint(init, rollText((use.initiative ? c.initiativeMod : undefined) ?? stats?.initiative));
+		conditionsCell(row.cell("conditions"), this.plugin, view, c);
+		usedCell(row.cell("used"), this.plugin, c);
+		const portrait = c.portrait !== undefined && use.portrait ? c.portrait : recalledPortrait(this.plugin, c);
+		if (portrait) portraitCell(row.cell("portrait"), this.plugin, { ...c, portrait });
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/** Mete el encuentro en el combate, con avisos de lo tirado y de los lanzadores perdidos. */
+export function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts: EncounterLoadOptions, include?: ReadonlySet<string>): void {
+	const tracker = plugin.tracker;
+	const result = encounterCombatants(
+		enc,
+		tracker.combatants,
+		opts,
+		{
+			statsOf: (path) => statblockStatsAt(plugin, path),
+			portraitOf: (c) => recalledPortrait(plugin, c),
+		},
+		include,
+	);
+	tracker.insert(result.combatants, { replace: opts.replace, round: result.round, currentId: result.currentId });
+	new Notice(T("encounters.loaded", { name: enc.name, count: result.combatants.length }));
+	if (result.rolls.length) new Notice(result.rolls.join("\n"), 6000);
+	if (result.lostCasters) new Notice(T("encounters.lostCasters", { count: result.lostCasters }), 8000);
+}

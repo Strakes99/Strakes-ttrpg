@@ -15,6 +15,10 @@ import { StrakesSettingTab } from "./settings";
 import {
 	Combatant,
 	DEFAULT_SETTINGS,
+	Encounter,
+	EncounterGroupIgnore,
+	EncounterLoadSettings,
+	EncounterSaveOptions,
 	IMAGE_EXTENSIONS,
 	LabelState,
 	MAP_EXTENSION,
@@ -25,6 +29,8 @@ import {
 	VIEW_TYPE_MAP,
 	VIEW_TYPE_PLAYER,
 } from "./types";
+import { DraftOrigin, EncountersPanel } from "./initiative/EncountersPanel";
+import { applyRenames, listEncounters, writeEncounter } from "./initiative/encounters";
 import { askIconConflict, ImagePickerModal, isImageFile, loadImageSize } from "./ui/modals";
 import { registerStatblockBlock } from "./statblock/processor";
 import { linkifyElement } from "./links/linkify";
@@ -51,6 +57,7 @@ export default class StrakesTTRPG extends Plugin {
 	 *  - "combat": cambió el combate o las condiciones.
 	 *  - "settings": cambió algún ajuste.
 	 *  - "icons": hay que redibujar los iconos SVG.
+	 *  - "encounters": cambió la lista de encuentros guardados (1.5, paso 7).
 	 */
 	events = new Events();
 	playerContent: PlayerContent = null;
@@ -113,6 +120,8 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerView(VIEW_TYPE_INITIATIVE, (leaf) => new InitiativeView(leaf, this));
 		this.registerView(VIEW_TYPE_MAP, (leaf) => new MapView(leaf, this));
 		this.registerView(VIEW_TYPE_STATBLOCK, (leaf) => new StatblockEditorView(leaf, this));
+		// La ventana Encuentros, si está abierta, se cierra con el plugin.
+		this.register(() => void this.encountersPanel?.close());
 		this.registerExtensions([MAP_EXTENSION], VIEW_TYPE_MAP);
 		this.registerMapEmbeds();
 		registerStatblockBlock(this);
@@ -153,6 +162,17 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
 		setTranslateContent(this.settings.translateContent !== false);
 		this.settings.combat = Object.assign({}, DEFAULT_SETTINGS.combat, loaded.combat);
+		// Encuentros guardados (1.5, paso 7): lo último elegido al guardar y al cargar.
+		const save: Partial<EncounterSaveOptions> = loaded.encounterSave ?? {};
+		const def = DEFAULT_SETTINGS.encounterSave;
+		const flag = (k: keyof EncounterSaveOptions) => (typeof save[k] === "boolean" ? save[k] : def[k]);
+		this.settings.encounterSave = { hp: flag("hp"), maxHp: flag("maxHp"), tempHp: flag("tempHp"), initiative: flag("initiative"), conditions: flag("conditions"), used: flag("used"), portrait: flag("portrait"), turn: flag("turn"), players: flag("players") };
+		const load: Partial<EncounterLoadSettings> = loaded.encounterLoad ?? {};
+		this.settings.encounterLoad = { replace: load.replace === true, skipExisting: load.skipExisting !== false };
+		const ignore: Partial<Record<string, unknown>> = { ...(loaded.encounterGroupIgnore ?? {}) };
+		const ignoreDef = DEFAULT_SETTINGS.encounterGroupIgnore;
+		this.settings.encounterGroupIgnore = Object.fromEntries(Object.entries(ignoreDef).map(([k, v]) => [k, typeof ignore[k] === "boolean" ? ignore[k] : v])) as unknown as EncounterGroupIgnore;
+		this.settings.encounterColumnWidths = Object.fromEntries(Object.entries(loaded.encounterColumnWidths ?? {}).filter(([, w]) => typeof w === "number" && w >= 24));
 		// Copia propia: si no, se modificaría el array de DEFAULT_SETTINGS al plegar secciones.
 		this.settings.collapsedMapSections = Array.isArray(loaded.collapsedMapSections) ? [...loaded.collapsedMapSections] : [];
 		this.settings.customConditions = Array.isArray(loaded.customConditions) ? [...loaded.customConditions] : [];
@@ -454,6 +474,44 @@ export default class StrakesTTRPG extends Plugin {
 
 	// ---------- Iniciativa ----------
 
+	/**
+	 * Ventana Encuentros (1.5, paso 7): flotante, en la ventana desde la que se abre (`EncountersPanel`). Si ya está
+	 * abierta ahí, pasa al frente; si estaba en otra ventana, se cierra allí. Desde los ajustes, se cierran
+	 * (`app.setting` no es pública: si falta, quedan abiertos). Con `draft` (2026-11-28, «Guardar como
+	 * encuentro…»), abre ese encuentro nuevo sin nombre para editarlo y guardarlo.
+	 */
+	async openEncounters(draft?: Encounter, origin?: DraftOrigin): Promise<void> {
+		(this.app as unknown as { setting?: { close?: () => void } }).setting?.close?.();
+		let panel = this.encountersPanel;
+		if (panel?.isIn(activeDocument)) panel.toFront();
+		else {
+			await panel?.close();
+			panel = this.encountersPanel = new EncountersPanel(this, activeDocument);
+			await panel.show();
+		}
+		if (draft) await panel.openDraft(draft, origin);
+	}
+
+	/** La ventana Encuentros abierta (una a la vez). */
+	encountersPanel: EncountersPanel | null = null;
+
+	/** Renombrados pendientes de aplicar a los encuentros guardados (se agrupan, como los de los mapas). */
+	private encounterRenames: [string, string][] = [];
+	private encounterRenameTimer: number | null = null;
+
+	/**
+	 * Los statblocks, las notas enlazadas y los retratos de los encuentros guardados siguen a sus archivos al
+	 * renombrarlos o moverlos: el encuentro abierto en la ventana Encuentros, en memoria; los demás, en su JSON.
+	 */
+	private async updateEncountersAfterRenames(): Promise<void> {
+		const renames = this.encounterRenames;
+		this.encounterRenames = [];
+		const open = new Set<string>();
+		const path = this.encountersPanel?.applyVaultRenames(renames);
+		if (path) open.add(path);
+		for (const f of await listEncounters(this)) if (!open.has(f.path) && applyRenames(f.encounter, renames)) await writeEncounter(this, f.encounter, f.path);
+	}
+
 	async openInitiative(): Promise<void> {
 		let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_INITIATIVE)[0];
 		if (!leaf) {
@@ -555,6 +613,13 @@ export default class StrakesTTRPG extends Plugin {
 			await this.saveSettings();
 			this.events.trigger("combat");
 		}
+		// Encuentros guardados (1.5, paso 7): sus statblocks, notas y retratos.
+		this.encounterRenames.push([oldPath, file.path]);
+		if (this.encounterRenameTimer !== null) window.clearTimeout(this.encounterRenameTimer);
+		this.encounterRenameTimer = window.setTimeout(() => {
+			this.encounterRenameTimer = null;
+			void this.updateEncountersAfterRenames();
+		}, RENAME_BATCH_MS);
 
 		// Mapas: solo pueden enlazar notas, otros mapas, lienzos e imágenes (la del mapa). Renombrar
 		// cualquier otra cosa no los afecta. Los renombrados se agrupan (mover una carpeta genera

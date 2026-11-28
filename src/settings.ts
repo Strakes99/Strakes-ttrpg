@@ -1,6 +1,7 @@
-import { App, ButtonComponent, PluginSettingTab, Setting, SettingDefinitionItem, SettingDefinitionPage, setIcon, setTooltip } from "obsidian";
+import { App, ButtonComponent, Notice, PluginSettingTab, Setting, SettingDefinitionItem, SettingDefinitionPage, setIcon, setTooltip } from "obsidian";
 import { setTranslateContent, T, TranslationKey } from "./i18n";
 import type StrakesTTRPG from "./main";
+import type { EncounterGroupIgnore } from "./types";
 import { ConditionModal, deleteCustomCondition, renderConditionIcon } from "./initiative/conditionUi";
 import { allConditions, CC_BY_URL, customInfo, SRD_URL } from "./initiative/conditions";
 import { decimalInput, parseDecimal } from "./ui/dom";
@@ -12,6 +13,8 @@ import { confirmDialog } from "./ui/modals";
 
 /** Claves de los controles de un preset: `preset:<id>:<campo>` (`columns`, `metric`, `show:<parte>`). */
 const presetKey = (p: StatblockPreset, field: string) => `preset:${p.id}:${field}`;
+/** Claves de «Ignorar al agrupar los iguales»: `groupIgnore:<campo>` (`encounterGroupIgnore`). */
+const GROUP_IGNORE: (keyof EncounterGroupIgnore)[] = ["statblock", "isPlayer", "hidden", "hp", "maxHp", "tempHp", "initiative", "conditions", "used", "portrait", "unmarked"];
 
 /** Primera línea con texto de una descripción en Markdown, sin marcas de formato (para la lista). */
 function firstLine(markdown: string): string {
@@ -40,6 +43,8 @@ export class StrakesSettingTab extends PluginSettingTab {
 	 */
 	/** Los controles de los presets (`preset:…`) leen del preset; los demás, de los ajustes. */
 	getControlValue(key: string): unknown {
+		const g = /^groupIgnore:(.+)$/.exec(key);
+		if (g) return this.plugin.settings.encounterGroupIgnore[g[1] as keyof EncounterGroupIgnore];
 		const m = /^preset:([^:]+):(.+)$/.exec(key);
 		if (!m) return super.getControlValue(key);
 		const p = this.plugin.settings.statblockPresets.find((x) => x.id === m[1]);
@@ -51,6 +56,12 @@ export class StrakesSettingTab extends PluginSettingTab {
 	}
 
 	async setControlValue(key: string, value: unknown): Promise<void> {
+		const g = /^groupIgnore:(.+)$/.exec(key);
+		if (g) {
+			this.plugin.settings.encounterGroupIgnore[g[1] as keyof EncounterGroupIgnore] = value === true;
+			await this.save();
+			return;
+		}
 		const m = /^preset:([^:]+):(.+)$/.exec(key);
 		if (m) {
 			const p = this.plugin.settings.statblockPresets.find((x) => x.id === m[1]);
@@ -151,7 +162,41 @@ export class StrakesSettingTab extends PluginSettingTab {
 						desc: T("settings.statblockChangeHpDesc"),
 						control: { type: "toggle", key: "statblockChangeHp" },
 					},
-				] }],
+					{
+						name: T("settings.encounters"),
+						desc: T("settings.encountersDesc"),
+						render: (setting: Setting) => {
+							setting.addButton((b) => b.setButtonText(T("settings.encountersButton")).onClick(() => void this.plugin.openEncounters()));
+						},
+					},
+					{
+						// Los anchos que se arrastran en las tablas de encuentros, otra vez los de por defecto (2026-11-28).
+						name: T("settings.encounterWidths"),
+						desc: T("settings.encounterWidthsDesc"),
+						render: (setting: Setting) => {
+							setting.addButton((b) =>
+								b.setButtonText(T("settings.encounterWidthsButton")).onClick(async () => {
+									this.plugin.settings.encounterColumnWidths = {};
+									await this.save();
+									new Notice(T("settings.encounterWidthsDone"));
+								}),
+							);
+						},
+					},
+				] },
+				// Reglas de «Agrupar los iguales» (2026-11-28): todo en positivo, marcado = se ignora.
+				{
+					type: "group",
+					heading: T("settings.groupIgnore"),
+					items: [
+						{ name: T("settings.groupIgnoreHow"), desc: T("settings.groupIgnoreHowDesc") },
+						...GROUP_IGNORE.map((k) => ({
+							name: T(`settings.groupIgnore_${k}` as TranslationKey),
+							...(k === "initiative" || k === "unmarked" ? { desc: T(`settings.groupIgnore_${k}Desc` as TranslationKey) } : {}),
+							control: { type: "toggle" as const, key: `groupIgnore:${k}` },
+						})),
+					],
+				}],
 			},
 			{
 				type: "page",

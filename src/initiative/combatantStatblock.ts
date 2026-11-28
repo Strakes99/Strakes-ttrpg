@@ -7,6 +7,7 @@ import { presetFor } from "../statblock/presets";
 import { renderStatblock, statblockColumns } from "../statblock/render";
 import { applyUsed, isPerRound, UseRef, useKey } from "../statblock/uses";
 import { Combatant } from "../types";
+import type { InitiativeTracker } from "./tracker";
 
 /**
  * El statblock de un combatiente del tracker (1.5), con **sus** casillas (`Combatant.used`): lo usan la
@@ -23,7 +24,8 @@ export function combatantStatblockSource(plugin: StrakesTTRPG, c: Combatant): { 
 }
 
 /**
- * Dibuja el statblock de `c` en `body`. Marcar una casilla la guarda en el combatiente (`tracker.setUsed`;
+ * Dibuja el statblock de `c` en `body`. Marcar una casilla la guarda en el combatiente (`tracker.setUsed`, el del
+ * combate o el de un encuentro guardado; null = solo verlas);
  * las por ronda, con `isPerRound`). `columns`: 1, 2 o `"own"` (las del statblock o su preset). Dos solo si hay
  * sitio: la consulta de ancho de `.strakes-stat-wrap` lo deja en una si no cabe.
  */
@@ -34,11 +36,13 @@ export function drawCombatantStatblock(
 	src: { file: TFile; fm: Record<string, unknown> },
 	component: Component,
 	columns: 1 | 2 | "own" = 1,
+	tracker: InitiativeTracker | null = plugin.tracker,
 ): Promise<HTMLElement> {
 	const { app, settings } = plugin;
 	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, settings.statblockPrefix, settings.statblockSuffix));
 	applyUsed(sb, new Map(Object.entries(c.used ?? {})));
-	const onUse = (ref: UseRef, used: number) => plugin.tracker.setUsed(c.id, useKey(ref), used, isPerRound(sb, ref));
+	// Sin tracker (un encuentro con el candado cerrado), las casillas se ven pero no se marcan.
+	const onUse = tracker ? (ref: UseRef, used: number) => tracker.setUsed(c.id, useKey(ref), used, isPerRound(sb, ref)) : undefined;
 	const preset = presetFor(settings, sb.preset);
 	const layout = statblockLayout(sb, { preset, catalog: settings });
 	const cols = columns === "own" ? statblockColumns(sb, preset.columns) : columns;

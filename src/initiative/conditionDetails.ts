@@ -1,6 +1,5 @@
 import { setIcon, setTooltip } from "obsidian";
 import { T, TranslationKey } from "../i18n";
-import type StrakesTTRPG from "../main";
 import { Combatant, ConditionEntry, EntrySave } from "../types";
 import { ConditionInfo } from "./conditions";
 import type { InitiativeTracker } from "./tracker";
@@ -78,8 +77,7 @@ const ABILITY_IDS = ["str", "dex", "con", "int", "wis", "cha"] as const;
  * redibuja y la ficha se rehace con los datos nuevos (`refreshConditionCard`), con el mismo dato abierto.
  * `rerender`: rehacer la ficha sin cambiar el combate (abrir o cerrar un dato, algo a medias).
  */
-export function renderEntryDetails(parent: HTMLElement, plugin: StrakesTTRPG, c: Combatant, e: ConditionEntry, info: ConditionInfo, rerender: () => void): void {
-	const tracker = plugin.tracker;
+export function renderEntryDetails(parent: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, info: ConditionInfo, rerender: () => void): void {
 	const key = `${c.id}|${e.id}`;
 	if (editing && editing.key !== key) editing = null;
 	const isOpen = (s: DetailSection) => editing?.key === key && editing.section === s;
@@ -124,10 +122,10 @@ export function renderEntryDetails(parent: HTMLElement, plugin: StrakesTTRPG, c:
 			window.setTimeout(() => input.focus(), 0);
 		});
 	row("duration", "hourglass", T("conditionDetails.duration"), e.duration ? describeDuration(tracker, c, e) : "", () => tracker.setEntryDuration(c.id, e.id, null), (el) =>
-		durationEditor(el, plugin, c, e, key, rerender),
+		durationEditor(el, tracker, c, e, key, rerender),
 	);
 	row("save", "dices", T("conditionDetails.save2"), e.save ? T("conditionDetails.save", { save: describeSave(e.save) }) : "", () => tracker.setEntrySave(c.id, e.id, null), (el) =>
-		saveEditor(el, plugin, c, e, key, rerender),
+		saveEditor(el, tracker, c, e, key, rerender),
 	);
 }
 
@@ -147,8 +145,7 @@ function labeledSelect(parent: HTMLElement, label: string, options: [string, str
  * combatientes, quien tiene el turno primero y marcado. Al elegirlo, `then` (aplicar la duración: con
  * concentración, el lanzador recibe la Concentración si no la tenía).
  */
-function casterSelect(el: HTMLElement, plugin: StrakesTTRPG, c: Combatant, e: ConditionEntry, then: () => void): void {
-	const tracker = plugin.tracker;
+function casterSelect(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, then: () => void): void {
 	const state = tracker.state;
 	const list = [...state.combatants].sort((a, b) => Number(b.id === state.currentId) - Number(a.id === state.currentId));
 	const current = e.caster && "id" in e.caster ? e.caster.id : "";
@@ -168,8 +165,7 @@ function casterSelect(el: HTMLElement, plugin: StrakesTTRPG, c: Combatant, e: Co
  * es válida; si le falta el lanzador («del lanzador», concentración), se queda a medias (`durationDraft`) con
  * el desplegable del lanzador y un aviso, y se aplica al elegirlo.
  */
-function durationEditor(el: HTMLElement, plugin: StrakesTTRPG, c: Combatant, e: ConditionEntry, key: string, rerender: () => void): void {
-	const tracker = plugin.tracker;
+function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, key: string, rerender: () => void): void {
 	const d = e.duration;
 	if (!durationDraft || durationDraft.key !== key)
 		durationDraft = {
@@ -266,7 +262,7 @@ function durationEditor(el: HTMLElement, plugin: StrakesTTRPG, c: Combatant, e: 
 	}
 	if (needsCaster()) {
 		if (!casterIsCombatant()) el.createDiv({ cls: "strakes-cond-editor-hint mod-warning", text: T("conditionDetails.thisDurationNeedsACaster") });
-		casterSelect(el, plugin, c, e, apply);
+		casterSelect(el, tracker, c, e, apply);
 	}
 	// Hechizo (opcional; pedido del desarrollador, 2026-11-28): con la concentración ya aplicada, escribe el
 	// hechizo en la Concentración del lanzador, sin ir a su ficha. Escribirlo por primera vez (aunque se corrija
@@ -283,8 +279,7 @@ function durationEditor(el: HTMLElement, plugin: StrakesTTRPG, c: Combatant, e: 
 }
 
 /** Salvación: característica (desplegable con las seis), CD y cuándo. Se aplica en cuanto tiene característica. */
-function saveEditor(el: HTMLElement, plugin: StrakesTTRPG, c: Combatant, e: ConditionEntry, key: string, rerender: () => void): void {
-	const tracker = plugin.tracker;
+function saveEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, key: string, rerender: () => void): void {
 	if (!saveDraft || saveDraft.key !== key) saveDraft = { key, save: e.save ? { ...e.save } : { ability: "", when: "end" } };
 	const draft = saveDraft.save;
 	const apply = () => (draft.ability ? tracker.setEntrySave(c.id, e.id, { ...draft }) : rerender());

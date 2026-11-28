@@ -12,6 +12,7 @@ import { findCondition } from "./linkResolve";
 import { LinkTag } from "./linkTags";
 import { makeDraggable, makeResizableHeight } from "../ui/draggable";
 import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/combatantStatblock";
+import type { InitiativeTracker } from "../initiative/tracker";
 
 /**
  * Ventanita de un enlace (1.4, paso 6; §12): la ficha de una condición o el statblock de una criatura.
@@ -27,7 +28,11 @@ import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/
  */
 
 /** Qué muestra: lo de un enlace, o el statblock de un combatiente (por su id). */
-type PopoverContent = { kind: "tag"; tag: LinkTag } | { kind: "combatant"; id: string };
+/**
+ * `combatant`: `tracker`, el de sus filas (el del combate o el de un encuentro guardado, 1.5 paso 7); `readonly`, las
+ * casillas solo se ven (un encuentro con el candado cerrado).
+ */
+type PopoverContent = { kind: "tag"; tag: LinkTag } | { kind: "combatant"; id: string; tracker?: InitiativeTracker; readonly?: () => boolean };
 
 const HIDE_DELAY_MS = 300;
 
@@ -146,7 +151,7 @@ class LinkPopover {
 			},
 		});
 
-		if (content.kind === "combatant") this.renderCombatant(title, body, content.id);
+		if (content.kind === "combatant") this.renderCombatant(title, body, content.id, content.tracker ?? this.plugin.tracker, content.readonly);
 		else if (content.tag.kind === "condition") this.renderCondition(title, body, content.tag);
 		else this.renderCreature(title, body, content.tag);
 
@@ -253,8 +258,8 @@ class LinkPopover {
 	 * (`tracker.setUsed`; las por ronda, con quién tiene el turno). Se vuelve a dibujar con cada cambio del
 	 * combate que toque sus casillas, y se cierra si el combatiente se quita.
 	 */
-	private renderCombatant(title: HTMLElement, body: HTMLElement, id: string): void {
-		const find = () => this.plugin.settings.combat.combatants.find((x) => x.id === id);
+	private renderCombatant(title: HTMLElement, body: HTMLElement, id: string, tracker: InitiativeTracker, readonly?: () => boolean): void {
+		const find = () => tracker.combatants.find((x) => x.id === id);
 		const c = find();
 		const src = c ? combatantStatblockSource(this.plugin, c) : null;
 		title.setText(c?.name ?? "");
@@ -270,7 +275,7 @@ class LinkPopover {
 			if (drawn) this.component.removeChild(drawn);
 			drawn = this.component.addChild(new Component());
 			body.empty();
-			void drawCombatantStatblock(this.plugin, body, current, src, drawn, popoverColumns(this.plugin, src.file.path)).then(() => this.place());
+			void drawCombatantStatblock(this.plugin, body, current, src, drawn, popoverColumns(this.plugin, src.file.path), readonly?.() ? null : tracker).then(() => this.place());
 		};
 		draw();
 		this.statblockColumns(draw, src.file.path);
@@ -373,13 +378,13 @@ export function pinCombatantStatblock(plugin: StrakesTTRPG, anchor: HTMLElement,
  * Abre (sin fijar) la ventanita con el statblock de un combatiente, junto a `anchor` (su botón de pergamino).
  * Si ya estaba abierta sin fijar para ese combatiente, la cierra.
  */
-export function showCombatantStatblock(plugin: StrakesTTRPG, anchor: HTMLElement, combatantId: string): void {
+export function showCombatantStatblock(plugin: StrakesTTRPG, anchor: HTMLElement, combatantId: string, tracker?: InitiativeTracker, readonly?: () => boolean): void {
 	const open = hovering;
 	if (open) {
 		open.close();
 		if (open.content.kind === "combatant" && open.content.id === combatantId) return;
 	}
-	const p = new LinkPopover(plugin, anchor, { kind: "combatant", id: combatantId }, false);
+	const p = new LinkPopover(plugin, anchor, { kind: "combatant", id: combatantId, ...(tracker ? { tracker } : {}), ...(readonly ? { readonly } : {}) }, false);
 	p.markWide();
 	hovering = p;
 }

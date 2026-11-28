@@ -12,3 +12,6 @@ icons/
 
 # Salida temporal de los tests (npm test)
 /.test-build/
+
+# Encuentros guardados de la bóveda de pruebas (1.5)
+encounters/

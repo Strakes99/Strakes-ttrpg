@@ -10,6 +10,7 @@ import { GridMenuItem, showGridMenu } from "../ui/gridMenu";
 import { ActiveCondition, allConditions, BUILTIN_CONDITIONS, builtinInfo, combatantConditions, ConditionInfo } from "./conditions";
 import { entryTooltipLines, renderEntryDetails, resetEntryDetails } from "./conditionDetails";
 import { makeDraggable } from "../ui/draggable";
+import type { InitiativeTracker } from "./tracker";
 
 const DEFAULT_CUSTOM_COLOR = "#e03131";
 
@@ -28,6 +29,10 @@ export interface ConditionChipsOptions {
 	/** Mostrar solo estas condiciones (p. ej. un enemigo derrotado solo muestra las que derrotan). */
 	onlyIds?: string[];
 	plugin: StrakesTTRPG;
+	/** El tracker de las filas (el del combate o el de un encuentro guardado, 1.5 paso 7). Sin él, el del combate. */
+	tracker?: InitiativeTracker;
+	/** Sin interacción, pero con los datos de cada condición en su tooltip (un encuentro con el candado cerrado). */
+	details?: boolean;
 }
 
 /**
@@ -36,6 +41,7 @@ export interface ConditionChipsOptions {
  */
 export function renderConditionChips(container: HTMLElement, c: Combatant, opts: ConditionChipsOptions): void {
 	const all = combatantConditions(c, opts.plugin.settings);
+	const tracker = opts.tracker ?? opts.plugin.tracker;
 	const list = opts.onlyIds ? all.filter((a) => opts.onlyIds!.includes(a.info.id)) : all;
 	for (const a of list) {
 		const chip = container.createSpan("strakes-cond-chip");
@@ -47,8 +53,8 @@ export function renderConditionChips(container: HTMLElement, c: Combatant, opts:
 		if (a.level) chip.createSpan({ cls: "strakes-cond-level", text: String(a.level) });
 		const title = a.level ? T("conditionUi.level", { name: a.info.name, level: a.level }) : a.info.name;
 		// Datos de esta aplicación (duración, lanzador…): solo en el panel del DM.
-		const entry = opts.interactive && a.explicit ? c.conditions.find((x) => x.id === a.info.id) : undefined;
-		const extra = entry ? entryTooltipLines(opts.plugin.tracker, c, entry) : [];
+		const entry = (opts.interactive || opts.details) && a.explicit ? c.conditions.find((x) => x.id === a.info.id) : undefined;
+		const extra = entry ? entryTooltipLines(tracker, c, entry) : [];
 		if (entry?.duration) {
 			// Marca de duración: las rondas que quedan o un reloj de arena.
 			const timer = chip.createSpan("strakes-cond-timer");
@@ -64,7 +70,7 @@ export function renderConditionChips(container: HTMLElement, c: Combatant, opts:
 		if (!opts.interactive) continue;
 		chip.addEventListener("click", (e) => {
 			e.stopPropagation();
-			toggleConditionCard(chip, a, opts.plugin, c);
+			toggleConditionCard(chip, a, opts.plugin, tracker, c);
 		});
 		chip.addEventListener("contextmenu", (e) => {
 			e.preventDefault();
@@ -83,7 +89,7 @@ export function renderConditionChips(container: HTMLElement, c: Combatant, opts:
 				);
 				return;
 			}
-			opts.plugin.tracker.removeCondition(c.id, a.info.id, { oneLevel: !!a.info.maxLevel });
+			tracker.removeCondition(c.id, a.info.id, { oneLevel: !!a.info.maxLevel });
 		});
 	}
 }
@@ -95,7 +101,7 @@ export function renderConditionChips(container: HTMLElement, c: Combatant, opts:
  * redibuja con cada cambio del combate, y la ficha **se queda abierta y se rehace** con los datos nuevos
  * (`refreshConditionCard`). Hace falta desde que sus datos se editan dentro de ella (1.5, paso 6).
  */
-let openCard: { el: HTMLElement; anchor: HTMLElement; cid: string; condId: string; cleanup: () => void; fill: () => void } | null = null;
+let openCard: { el: HTMLElement; anchor: HTMLElement; cid: string; condId: string; tracker: InitiativeTracker; cleanup: () => void; fill: () => void } | null = null;
 
 export function closeConditionCard(): void {
 	if (!openCard) return;
@@ -107,11 +113,12 @@ export function closeConditionCard(): void {
 
 /**
  * Tras redibujar el tracker (`root`, su lista): la ficha abierta pasa al icono nuevo de su condición y se
- * rehace con los datos al día; si el combatiente o la condición ya no están, se cierra.
+ * rehace con los datos al día; si el combatiente o la condición ya no están, se cierra. `tracker`: el de esas filas
+ * (el del combate o el de un encuentro guardado): una ficha abierta desde otras filas no se toca.
  */
-export function refreshConditionCard(root: HTMLElement): void {
+export function refreshConditionCard(root: HTMLElement, tracker: InitiativeTracker): void {
 	const card = openCard;
-	if (!card) return;
+	if (!card || card.tracker !== tracker) return;
 	const chip = Array.from(root.querySelectorAll<HTMLElement>(".strakes-cond-chip")).find((x) => x.getAttr("data-cid") === card.cid && x.getAttr("data-cond") === card.condId);
 	if (!chip) return closeConditionCard();
 	card.anchor = chip;
@@ -119,7 +126,7 @@ export function refreshConditionCard(root: HTMLElement): void {
 }
 
 /** Abre (o cierra, si ya estaba abierta) la descripción de la condición junto a su icono. */
-function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: StrakesTTRPG, c: Combatant): void {
+function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: StrakesTTRPG, tracker: InitiativeTracker, c: Combatant): void {
 	const app = plugin.app;
 	if (openCard && openCard.cid === c.id && openCard.condId === a.info.id) {
 		closeConditionCard();
@@ -129,7 +136,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 	const doc = anchor.doc;
 	const win = anchor.win;
 	const card = doc.body.createDiv("strakes-cond-card");
-	const state = { el: card, anchor, cid: c.id, condId: a.info.id, cleanup: () => {}, fill: () => {} };
+	const state = { el: card, anchor, cid: c.id, condId: a.info.id, tracker, cleanup: () => {}, fill: () => {} };
 	// Se arrastra desde su cabecera (2026-11-28); ya movida, se queda donde está.
 	let moved = false;
 	let markdown: Component | null = null;
@@ -149,7 +156,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 
 	/** Rehace el contenido con el combatiente y la condición actuales. */
 	const fill = () => {
-		const cur = plugin.settings.combat.combatants.find((x) => x.id === state.cid);
+		const cur = tracker.combatants.find((x) => x.id === state.cid);
 		const act = cur ? combatantConditions(cur, plugin.settings).find((x) => x.info.id === state.condId) : undefined;
 		if (!cur || !act) return closeConditionCard();
 		markdown?.unload();
@@ -167,7 +174,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		// Las puestas a mano: duración, salvación (y hechizo, si es una concentración), editadas aquí. **Arriba**, bajo
 		// el título, en todas las fichas: la descripción puede ser larga (pedido del desarrollador, 2026-11-28).
 		const entry = act.explicit ? cur.conditions.find((x) => x.id === act.info.id) : undefined;
-		if (entry) renderEntryDetails(card, plugin, cur, entry, act.info, fill);
+		if (entry) renderEntryDetails(card, tracker, cur, entry, act.info, fill);
 		// Descripción en Markdown (negrita, cursiva, encabezados…), con el renderizador de Obsidian.
 		const text = card.createDiv("strakes-cond-card-text");
 		const description = act.info.description.trim();
@@ -215,8 +222,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
  * En orden alfabético (integradas y personalizadas juntas) y en columnas de 10 como máximo, para que no
  * se haga tan largo (1.4); «Nueva condición personalizada…», aparte, debajo.
  */
-export function showConditionMenu(evt: MouseEvent, c: Combatant, plugin: StrakesTTRPG): void {
-	const tracker = plugin.tracker;
+export function showConditionMenu(evt: MouseEvent, c: Combatant, plugin: StrakesTTRPG, tracker: InitiativeTracker = plugin.tracker): void {
 	const active = new Map(c.conditions.map((e) => [e.id, e]));
 	const effective = combatantConditions(c, plugin.settings);
 	const implied = new Set(effective.filter((a) => !a.explicit && !a.auto).map((a) => a.info.id));

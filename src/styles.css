@@ -2480,3 +2480,413 @@ input[type="number"].strakes-fog-size-number {
 	top: var(--size-2-2);
 	right: var(--size-2-2);
 }
+
+/* =========================================================
+   Encuentros guardados (1.5, paso 7): ventana Encuentros y ventanas de guardar y cargar
+   ========================================================= */
+/* La ventana flotante (como la de los ajustes): se arrastra desde su cabecera y se le cambia el tamaño desde la
+   esquina; en la capa de las ventanitas, que se abren encima de ella. */
+.strakes-enc-panel {
+	position: fixed;
+	z-index: var(--layer-popover, 30);
+	display: flex;
+	flex-direction: column;
+	min-width: 360px;
+	min-height: 240px;
+	max-width: calc(100vw - 16px);
+	max-height: calc(100vh - 16px);
+	resize: both;
+	overflow: hidden;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-l);
+	box-shadow: var(--shadow-l);
+}
+.strakes-enc-panel-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 8px 6px 12px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.strakes-enc-panel-icon {
+	display: flex;
+	color: var(--text-muted);
+}
+.strakes-enc-panel-title {
+	flex: 1;
+	min-width: 0;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.strakes-encounters {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 8px 12px;
+}
+.strakes-enc-spacer {
+	flex: 1;
+}
+.strakes-enc-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.strakes-enc-title {
+	flex: 1;
+	font-weight: 700;
+	font-size: var(--font-ui-large);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.strakes-enc-head .is-active {
+	color: var(--interactive-accent);
+}
+.strakes-enc-hint {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.strakes-enc-hint.mod-warning {
+	color: var(--text-warning);
+}
+.strakes-enc-faint {
+	color: var(--text-faint);
+	font-size: var(--font-ui-small);
+}
+.strakes-enc-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.strakes-enc-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	padding: 4px 6px;
+	background: var(--background-primary);
+}
+.strakes-enc-row-main {
+	flex: 1;
+	min-width: 0;
+	cursor: pointer;
+}
+.strakes-enc-row-main:hover .strakes-enc-row-name {
+	color: var(--text-accent);
+}
+.strakes-enc-row-name {
+	font-weight: 600;
+}
+.strakes-enc-row-desc {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.strakes-enc-row-buttons {
+	display: flex;
+	gap: 2px;
+}
+.strakes-enc-fields {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.strakes-enc-field {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.strakes-enc-field-label {
+	flex: 0 0 8em;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+.strakes-enc-field input[type="text"] {
+	flex: 1;
+	min-width: 0;
+}
+.strakes-enc-field input.strakes-enc-round {
+	flex: 0 0 3.5em;
+	text-align: center;
+}
+.strakes-enc-note-link {
+	cursor: pointer;
+}
+.strakes-enc-tracker {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	border-top: 1px solid var(--background-modifier-border);
+	padding-top: 8px;
+}
+/* Editor de la ventana Encuentros: títulos, la barra de la tabla (ordenar, agrupar) y la ronda y el turno. */
+.strakes-enc-heading {
+	margin: 0.4em 0 0;
+}
+.strakes-enc-tools {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.strakes-enc-tools .strakes-enc-heading {
+	margin: 0;
+}
+.strakes-enc-field.is-off > :not(label) {
+	opacity: 0.4;
+}
+.strakes-encounters .strakes-enc-table-wrap {
+	flex-shrink: 0;
+	max-height: none;
+}
+/* Cantidad en la fila de un encuentro («× 4»). */
+.strakes-init-times {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+/* Con el candado cerrado: los campos se leen igual, sin aspecto de desactivados. */
+.strakes-init-row.is-locked input:disabled {
+	opacity: 1;
+	cursor: default;
+	background: transparent;
+	border-color: transparent;
+	box-shadow: none;
+}
+.strakes-init-row .is-static {
+	cursor: default;
+}
+.strakes-init-row.is-locked .strakes-init-turn,
+.strakes-init-row.is-locked .strakes-init-thumb {
+	cursor: default;
+}
+/* Ventanas de guardar y cargar. */
+.strakes-enc-modal h4 {
+	margin: 0.8em 0 0.3em;
+}
+.strakes-enc-who,
+.strakes-enc-what {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.strakes-enc-check {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+}
+.strakes-enc-check > span {
+	display: flex;
+	flex-direction: column;
+}
+.strakes-enc-check-desc {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.strakes-enc-mode {
+	display: flex;
+	gap: 4px;
+	margin-bottom: 4px;
+}
+.strakes-enc-mode button.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+.strakes-enc-what .is-hidden {
+	display: none;
+}
+/* Tabla de los combatientes de un encuentro (maqueta del desarrollador, 2026-11-28): ancho fijo por columna (se
+   arrastra el borde derecho del encabezado), la casilla de cada columna junto a su nombre y las columnas sin marcar,
+   atenuadas. */
+/* El ancho de la ventana de cargar lo pone su código (el de la tabla); esto, por si acaso. */
+.modal.strakes-enc-modal {
+	--dialog-width: min(1100px, 96vw);
+	--dialog-max-width: 96vw;
+}
+.strakes-enc-table-wrap {
+	overflow-x: auto;
+	max-height: 55vh;
+	overflow-y: auto;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+}
+.strakes-enc-table {
+	table-layout: fixed;
+	border-collapse: collapse;
+	font-size: var(--font-ui-small);
+}
+.strakes-enc-table th,
+.strakes-enc-table td {
+	padding: 3px 6px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	overflow: hidden;
+	vertical-align: middle;
+}
+.strakes-enc-table th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: var(--background-secondary);
+	font-weight: 600;
+	text-align: left;
+}
+.strakes-enc-table td[data-col="select"],
+.strakes-enc-table th[data-col="select"] {
+	text-align: center;
+}
+.strakes-enc-th {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+.strakes-enc-th-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.strakes-enc-resize {
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 6px;
+	height: 100%;
+	cursor: col-resize;
+}
+.strakes-enc-resize:hover {
+	background: var(--interactive-accent);
+}
+.strakes-enc-table .is-off {
+	opacity: 0.4;
+}
+.strakes-enc-table tr.is-excluded td:not([data-col="select"]) {
+	opacity: 0.4;
+}
+.strakes-enc-table input.strakes-enc-input {
+	width: 100%;
+	min-width: 0;
+	height: auto;
+	padding: 1px 4px;
+	font-size: var(--font-ui-small);
+}
+.strakes-enc-cell-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.strakes-enc-name.is-player {
+	box-shadow: inset 3px 0 0 var(--color-blue);
+}
+.strakes-enc-name.is-hidden .strakes-enc-cell-text {
+	font-style: italic;
+}
+.strakes-enc-default {
+	color: var(--text-faint);
+}
+.strakes-enc-conds {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+}
+.strakes-enc-thumb {
+	width: 26px;
+	height: 26px;
+	border-radius: var(--radius-s);
+	overflow: hidden;
+}
+.strakes-enc-thumb .strakes-portrait-label {
+	font-size: 10px;
+}
+.strakes-enc-modal .is-hidden {
+	display: none;
+}
+/* Filas del editor: el turno y el statblock junto al nombre, el «+» de las condiciones y el retrato como botón. */
+.strakes-enc-name-line {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+.strakes-enc-name-line input.strakes-enc-input {
+	flex: 1;
+}
+.strakes-enc-turn {
+	display: flex;
+	flex-shrink: 0;
+	color: var(--text-faint);
+	--icon-size: 12px;
+}
+.strakes-enc-turn.is-clickable {
+	cursor: pointer;
+}
+.strakes-enc-table tr.is-current .strakes-enc-turn {
+	color: var(--interactive-accent);
+}
+.strakes-enc-table tr.is-current td {
+	background: var(--background-modifier-hover);
+}
+.strakes-enc-table .strakes-icon-btn {
+	flex-shrink: 0;
+	padding: 2px;
+	height: auto;
+}
+.strakes-enc-conds .strakes-enc-cond-add {
+	--icon-size: 14px;
+}
+button.strakes-enc-thumb {
+	padding: 0;
+	box-shadow: none;
+}
+.strakes-enc-thumb.is-recalled {
+	opacity: 0.6;
+}
+/* Ordenar con clic en el encabezado; la flecha, en el que manda. */
+.strakes-enc-th-label.is-sortable {
+	cursor: pointer;
+}
+.strakes-enc-th-label.is-sortable:hover {
+	color: var(--text-accent);
+}
+.strakes-enc-sort-arrow {
+	display: flex;
+	flex-shrink: 0;
+	color: var(--text-accent);
+	--icon-size: 12px;
+}
+.strakes-enc-table td[data-col="statblock"],
+.strakes-enc-table td[data-col="portrait"] {
+	text-align: center;
+}
+.strakes-enc-table td[data-col="portrait"] .strakes-enc-thumb {
+	display: inline-block;
+	vertical-align: middle;
+}
+.strakes-enc-actions {
+	display: flex;
+	gap: 2px;
+}
+/* Con el candado cerrado: los campos se leen igual (sin bordes); las casillas y los botones, en su sitio y atenuados. */
+.strakes-enc-table.is-locked input.strakes-enc-input:disabled {
+	opacity: 1;
+	cursor: default;
+	background: transparent;
+	border-color: transparent;
+	box-shadow: none;
+}
+.strakes-enc-table.is-locked input[type="checkbox"]:disabled,
+.strakes-enc-table.is-locked button:disabled,
+.strakes-encounters button:disabled,
+.strakes-encounters input[type="checkbox"]:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+.strakes-enc-table.is-locked button.strakes-enc-thumb:disabled {
+	opacity: 1;
+}

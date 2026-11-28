@@ -54,9 +54,29 @@ function roll(count: number, sides: number, modifier: number): RollResult {
 	return { value: total, detail: `${count}d${sides} [${rolls.join(", ")}]${modTxt} = ${total}` };
 }
 
+/**
+ * De dónde lee y dónde guarda un tracker que no es el del combate (1.5, paso 7): el de un **encuentro guardado**
+ * abierto en la ventana Encuentros, con las mismas filas que el tracker. `editing`: sin avisos de daño (tiradas de
+ * salvación, resistencias) ni retrato recordado al añadir (en el encuentro solo se guarda el elegido).
+ */
+export interface CombatStore {
+	state(): CombatState;
+	save(): void;
+	editing?: boolean;
+}
+
 /** Lógica del combate. Todos los cambios se guardan y emiten el evento "combat". */
 export class InitiativeTracker {
-	constructor(private plugin: StrakesTTRPG) {}
+	/** Sin `store`, el combate (`settings.combat`); con él, un encuentro guardado. */
+	constructor(
+		private plugin: StrakesTTRPG,
+		private store: CombatStore | null = null,
+	) {}
+
+	/** ¿Es el tracker de un encuentro guardado? */
+	get isEncounter(): boolean {
+		return this.store !== null;
+	}
 
 	/**
 	 * El statblock de un combatiente, para los avisos (1.5): inmunidades, daño y usos recuperados. Lo pone
@@ -65,7 +85,7 @@ export class InitiativeTracker {
 	statblockOf: (c: Combatant) => Statblock | null = () => null;
 
 	get state(): CombatState {
-		return this.plugin.settings.combat;
+		return this.store ? this.store.state() : this.plugin.settings.combat;
 	}
 
 	get combatants(): Combatant[] {
@@ -116,6 +136,7 @@ export class InitiativeTracker {
 			isPlayer: c.isPlayer,
 			hidden: c.hidden,
 			...(c.statblock ? { statblock: c.statblock } : {}),
+			...(c.count ? { count: c.count } : {}),
 		});
 		this.recordAdded([copy]);
 		return copy;
@@ -149,7 +170,7 @@ export class InitiativeTracker {
 		return restored;
 	}
 
-	add(partial: Partial<Combatant> & { name: string; initiative: number }): Combatant {
+	add(partial: Partial<Combatant> & { name: string; initiative: number | null }): Combatant {
 		const c: Combatant = {
 			id: uid(),
 			hp: null,
@@ -163,7 +184,7 @@ export class InitiativeTracker {
 		if (c.maxHp === null && c.hp !== null) c.maxHp = c.hp;
 		// Retrato: el elegido (y se recuerda) o el último usado; por statblock si lo tiene, si no por nombre.
 		if (c.portrait) rememberPortrait(this.plugin, c, c.portrait);
-		else if (c.portrait === undefined) c.portrait = recalledPortrait(this.plugin, c);
+		else if (c.portrait === undefined && !this.store?.editing) c.portrait = recalledPortrait(this.plugin, c);
 		// Avisos de las automáticas con las que ya entra (p. ej. un PJ a 0 PG: Inconsciente).
 		this.followAutoChanges(c, new Map(), true);
 		this.combatants.push(c);
@@ -302,6 +323,7 @@ export class InitiativeTracker {
 	 * inmunidades al daño, sin calcular nada (el daño no tiene tipo; §11).
 	 */
 	private damageReminder(c: Combatant): void {
+		if (this.store?.editing) return;
 		const sb = this.statblockOf(c);
 		if (!sb) return;
 		const t = damageTraits(sb);
@@ -362,6 +384,7 @@ export class InitiativeTracker {
 	 * hasta 30. No avisa si la condición va a terminar igualmente (termina a 0 PG y ya está a 0).
 	 */
 	private damageSaves(c: Combatant, damage: number): void {
+		if (this.store?.editing) return;
 		for (const a of combatantConditions(c, this.plugin.settings)) {
 			const save = a.info.rules.damageSave;
 			if (!save) continue;
@@ -494,8 +517,38 @@ export class InitiativeTracker {
 		this.changed();
 	}
 
-	setCurrent(id: string): void {
+	setCurrent(id: string | null): void {
 		this.state.currentId = id;
+		this.changed();
+	}
+
+	/** Ronda (desde 1). En un encuentro guardado, la que se restaura al cargarlo. */
+	setRound(round: number): void {
+		if (!(round >= 1)) return;
+		this.state.round = Math.round(round);
+		this.changed();
+	}
+
+	/**
+	 * Mete combatientes ya hechos (un encuentro guardado, 1.5 paso 7): con `replace`, en lugar de los que hay, y con
+	 * la ronda y el turno dados (si no, ronda 1 y sin turno); si no, se añaden y se pueden deshacer como un alta. Se
+	 * ordenan por iniciativa. Sin avisos: entran tal como se guardaron.
+	 */
+	insert(list: Combatant[], opts: { replace: boolean; round?: number; currentId?: string | null }): void {
+		if (opts.replace) {
+			this.state.combatants = [...list];
+			this.state.round = opts.round ?? 1;
+			this.state.currentId = opts.currentId ?? null;
+			this.undoAdds = [];
+			this.redoAdds = [];
+		} else {
+			this.combatants.push(...list);
+			if (list.length) {
+				this.undoAdds.push(list);
+				this.redoAdds = [];
+			}
+		}
+		this.sortInPlace();
 		this.changed();
 	}
 
@@ -868,13 +921,16 @@ export class InitiativeTracker {
 	private sortInPlace(): void {
 		// Orden estable: empates mantienen el orden manual.
 		const indexed = this.combatants.map((c, i) => ({ c, i }));
-		indexed.sort((a, b) => b.c.initiative - a.c.initiative || a.i - b.i);
+		// Sin iniciativa (solo en un encuentro guardado), al final.
+		const v = (c: Combatant) => c.initiative ?? -Infinity;
+		indexed.sort((a, b) => (v(a.c) === v(b.c) ? a.i - b.i : v(b.c) - v(a.c)));
 		this.state.combatants = indexed.map((x) => x.c);
 	}
 
 	private changed(): void {
 		this.checkConcentrationLinks();
-		void this.plugin.saveSettings();
+		if (this.store) this.store.save();
+		else void this.plugin.saveSettings();
 		this.plugin.events.trigger("combat");
 	}
 }
