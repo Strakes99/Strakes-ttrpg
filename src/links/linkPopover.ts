@@ -6,11 +6,12 @@ import { isStatblock, nameFromNote, readStatblock } from "../statblock/data";
 import { statblockLayout } from "../statblock/layout";
 import { presetFor } from "../statblock/presets";
 import { renderStatblock } from "../statblock/render";
-import { applyUsed, isPerRound, readUsed, setUsed, UseRef, useKey } from "../statblock/uses";
+import { applyUsed, readUsed, setUsed, UseRef } from "../statblock/uses";
 import { linkifyElement } from "./linkify";
 import { findCondition } from "./linkResolve";
 import { LinkTag } from "./linkTags";
 import { makeDraggable } from "../ui/draggable";
+import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/combatantStatblock";
 
 /**
  * Ventanita de un enlace (1.4, paso 6; §12): la ficha de una condición o el statblock de una criatura.
@@ -32,8 +33,43 @@ const HIDE_DELAY_MS = 300;
 
 let hovering: LinkPopover | null = null;
 
+/** Ancho de una ventanita: condición; statblock en una columna; statblock en dos (`popoverTwoColumns`). */
+const WIDTH = { small: 320, statblock: 420, twoColumns: 820 };
+
+/** Columnas de los statblocks de las ventanitas (botón de su cabecera, se recuerda; 2026-11-28). */
+export function popoverColumns(plugin: StrakesTTRPG): 1 | 2 {
+	return plugin.settings.popoverTwoColumns ? 2 : 1;
+}
+
+/** Ancho de una ventanita de statblock, según sus columnas. */
+export function statblockPopoverWidth(plugin: StrakesTTRPG): number {
+	return popoverColumns(plugin) === 2 ? WIDTH.twoColumns : WIDTH.statblock;
+}
+
+/**
+ * Botón de dos columnas para la cabecera de una ventanita de statblock (entre la chincheta y la nota):
+ * cambia el ajuste `popoverTwoColumns`, que se recuerda y vale para todas (se redibujan con `settings`).
+ */
+export function columnsButton(plugin: StrakesTTRPG, head: HTMLElement, before: HTMLElement | null): HTMLElement {
+	const b = createEl("button", { cls: "clickable-icon" });
+	head.insertBefore(b, before);
+	setIcon(b, "columns-2");
+	const two = plugin.settings.popoverTwoColumns;
+	b.toggleClass("is-active", two);
+	b.setAttr("aria-label", two ? T("links.oneColumn") : T("links.twoColumns"));
+	b.addEventListener("click", () => {
+		plugin.settings.popoverTwoColumns = !plugin.settings.popoverTwoColumns;
+		void plugin.saveSettings();
+		plugin.events.trigger("settings");
+	});
+	return b;
+}
+
 class LinkPopover {
 	readonly el: HTMLElement;
+	private head!: HTMLElement;
+	private closeBtn!: HTMLElement;
+	private pinBtn!: HTMLElement;
 	private pinned = false;
 	/** Se está arrastrando (no se cierra) / se movió a mano (no vuelve junto a su enlace). */
 	private dragging = false;
@@ -47,16 +83,18 @@ class LinkPopover {
 		private anchor: HTMLElement,
 		readonly content: PopoverContent,
 		pinned: boolean,
+		/** Dónde abrirla (p. ej. donde estaba la del turno, al fijarla); si no, junto a `anchor`. */
+		at?: { left: number; top: number },
 	) {
 		const doc = anchor.doc;
 		this.component.load();
 		this.el = doc.body.createDiv("strakes-link-popover");
-		const head = this.el.createDiv("strakes-link-popover-head");
+		const head = (this.head = this.el.createDiv("strakes-link-popover-head"));
 		const title = head.createDiv("strakes-link-popover-title");
-		const pin = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("links.pin") } });
+		const pin = (this.pinBtn = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("links.pin") } }));
 		setIcon(pin, "pin");
 		pin.addEventListener("click", () => this.setPinned(!this.pinned, pin));
-		const close = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("links.close") } });
+		const close = (this.closeBtn = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("links.close") } }));
 		setIcon(close, "x");
 		close.addEventListener("click", () => this.close());
 		const body = this.el.createDiv("strakes-link-popover-body");
@@ -96,8 +134,27 @@ class LinkPopover {
 		};
 		doc.addEventListener("keydown", onKey, true);
 		this.cleanup.push(() => doc.removeEventListener("keydown", onKey, true));
+		if (at) {
+			this.moved = true;
+			this.el.setCssStyles({ left: `${at.left}px`, top: `${at.top}px` });
+		}
 		this.place();
 		if (pinned) this.setPinned(true, pin);
+	}
+
+	/** Botón de dos columnas (solo en las de statblock), y redibujar con su ajuste. */
+	private statblockColumns(draw: () => void): void {
+		const button = () => columnsButton(this.plugin, this.head, this.pinBtn.nextElementSibling as HTMLElement | null);
+		let b = button();
+		let two = this.plugin.settings.popoverTwoColumns;
+		const ref = this.plugin.events.on("settings", () => {
+			if (this.plugin.settings.popoverTwoColumns === two) return;
+			two = this.plugin.settings.popoverTwoColumns;
+			b.remove();
+			b = button();
+			draw();
+		});
+		this.cleanup.push(() => this.plugin.events.offref(ref));
 	}
 
 	private renderCondition(title: HTMLElement, body: HTMLElement, tag: LinkTag): void {
@@ -130,23 +187,30 @@ class LinkPopover {
 		}
 		title.setText(file.basename);
 		this.addOpenButton(title, file);
-		const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, settings.statblockPrefix, settings.statblockSuffix));
 		// Las casillas funcionan como en el statblock de su nota: lo gastado se lee y se guarda en su bloque.
 		const onUse = (ref: UseRef, used: number) => void setUsed(app, file, ref, used);
-		void readUsed(app, file)
-			.then((used) => {
-				applyUsed(sb, used);
-				const layout = statblockLayout(sb, { preset: presetFor(settings, sb.preset), catalog: settings });
-				return renderStatblock(app, body, layout, file.path, this.component, 1, onUse, false, (el) => linkifyElement(this.plugin, el));
-			})
-			.then(() => this.place());
+		let drawn: Component | null = null;
+		const draw = () => {
+			const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, settings.statblockPrefix, settings.statblockSuffix));
+			void readUsed(app, file)
+				.then((used) => {
+					applyUsed(sb, used);
+					const layout = statblockLayout(sb, { preset: presetFor(settings, sb.preset), catalog: settings });
+					if (drawn) this.component.removeChild(drawn);
+					drawn = this.component.addChild(new Component());
+					body.empty();
+					return renderStatblock(app, body, layout, file.path, drawn, popoverColumns(this.plugin), onUse, false, (el) => linkifyElement(this.plugin, el));
+				})
+				.then(() => this.place());
+		};
+		draw();
+		this.statblockColumns(draw);
 	}
 
-	/** Botón para abrir la nota, junto al título. */
-	private addOpenButton(title: HTMLElement, file: TFile): void {
-		const open = title.parentElement?.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("links.openNote") } });
-		if (!open) return;
-		title.parentElement?.insertBefore(open, title.nextSibling);
+	/** Botón para abrir la nota, antes de la × (cabecera: chincheta, columnas, nota, ×). */
+	private addOpenButton(_title: HTMLElement, file: TFile): void {
+		const open = createEl("button", { cls: "clickable-icon strakes-open-note", attr: { "aria-label": T("links.openNote") } });
+		this.head.insertBefore(open, this.closeBtn);
 		setIcon(open, "file-text");
 		open.addEventListener("click", () => void this.plugin.app.workspace.getLeaf("tab").openFile(file));
 	}
@@ -157,32 +221,26 @@ class LinkPopover {
 	 * combate que toque sus casillas, y se cierra si el combatiente se quita.
 	 */
 	private renderCombatant(title: HTMLElement, body: HTMLElement, id: string): void {
-		const { app, settings } = this.plugin;
-		const find = () => settings.combat.combatants.find((x) => x.id === id);
+		const find = () => this.plugin.settings.combat.combatants.find((x) => x.id === id);
 		const c = find();
-		const file = c?.statblock ? app.vault.getAbstractFileByPath(c.statblock) : null;
-		const fm: unknown = file instanceof TFile ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
+		const src = c ? combatantStatblockSource(this.plugin, c) : null;
 		title.setText(c?.name ?? "");
-		if (!c || !(file instanceof TFile) || !isStatblock(fm)) {
+		if (!c || !src) {
 			body.createDiv({ cls: "strakes-link-popover-empty", text: T("links.notFound", { name: c?.statblock ?? "" }) });
 			return;
 		}
-		this.addOpenButton(title, file);
-		const fallback = nameFromNote(file.basename, settings.statblockPrefix, settings.statblockSuffix);
+		this.addOpenButton(title, src.file);
 		let drawn: Component | null = null;
 		const draw = () => {
 			const current = find();
 			if (!current) return this.close();
-			const sb = readStatblock(fm as Record<string, unknown>, fallback);
-			applyUsed(sb, new Map(Object.entries(current.used ?? {})));
-			const onUse = (ref: UseRef, used: number) => this.plugin.tracker.setUsed(id, useKey(ref), used, isPerRound(sb, ref));
-			const layout = statblockLayout(sb, { preset: presetFor(settings, sb.preset), catalog: settings });
 			if (drawn) this.component.removeChild(drawn);
 			drawn = this.component.addChild(new Component());
 			body.empty();
-			void renderStatblock(app, body, layout, file.path, drawn, 1, onUse, false, (el) => linkifyElement(this.plugin, el)).then(() => this.place());
+			void drawCombatantStatblock(this.plugin, body, current, src, drawn, popoverColumns(this.plugin)).then(() => this.place());
 		};
 		draw();
+		this.statblockColumns(draw);
 		let last = JSON.stringify(c.used ?? {});
 		const ref = this.plugin.events.on("combat", () => {
 			const current = find();
@@ -198,7 +256,7 @@ class LinkPopover {
 	/** Debajo del enlace (o encima, si no cabe), sin salirse de la ventana. */
 	private place(): void {
 		const win = this.el.win;
-		const width = Math.min(this.el.hasClass("is-wide") ? 420 : 320, win.innerWidth - 16);
+		const width = Math.min(this.el.hasClass("is-wide") ? statblockPopoverWidth(this.plugin) : WIDTH.small, win.innerWidth - 16);
 		this.el.setCssStyles({ width: `${width}px` });
 		// Ya movida a mano: se queda donde está.
 		if (this.moved) return;
@@ -253,6 +311,14 @@ export function showLinkPopover(plugin: StrakesTTRPG, anchor: HTMLElement, tag: 
 	const p = new LinkPopover(plugin, anchor, { kind: "tag", tag }, pinned);
 	if (tag.kind === "creature") p.markWide();
 	if (!pinned) hovering = p;
+}
+
+/**
+ * Abre **ya fijada** la ventanita con el statblock de un combatiente (chincheta del statblock del turno, 1.5):
+ * se queda aunque pase el turno, y el statblock del turno sigue cambiando.
+ */
+export function pinCombatantStatblock(plugin: StrakesTTRPG, anchor: HTMLElement, combatantId: string, at?: { left: number; top: number }): void {
+	new LinkPopover(plugin, anchor, { kind: "combatant", id: combatantId }, true, at).markWide();
 }
 
 /**

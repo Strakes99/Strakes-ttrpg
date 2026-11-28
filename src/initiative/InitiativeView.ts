@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, setIcon, setTooltip, TFile, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Notice, setIcon, setTooltip, TFile, WorkspaceLeaf, WorkspaceWindow } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { confirmDialog } from "../ui/modals";
@@ -9,6 +9,7 @@ import { closeConditionCard, renderConditionChips, showConditionMenu } from "./c
 import { isDefeatedEnemy } from "./conditions";
 import { parseInitiative } from "./tracker";
 import { showCombatantStatblock } from "../links/linkPopover";
+import { TurnStatblock } from "./turnStatblock";
 import { initiativeInput, signedMod, StatblockStats, statblockStats } from "./statblockLink";
 import { StatblockChoice, StatblockPickerModal, StatblockSuggest } from "./statblockPicker";
 import { nameFromNote } from "../statblock/data";
@@ -36,16 +37,27 @@ export class InitiativeView extends ItemView {
 		const root = this.contentEl;
 		root.empty();
 		root.addClass("strakes-init");
-		this.headerEl = root.createDiv("strakes-init-header");
-		this.listEl = root.createDiv("strakes-init-list");
-		this.buildAddForm(root.createDiv("strakes-init-add"));
+		// Statblock del turno (1.5, paso 5): panel a la izquierda en una ventana aparte; el tracker, en su columna.
+		this.sbPanel = root.createDiv("strakes-init-sbpanel");
+		this.buildDivider(root.createDiv("strakes-init-divider"));
+		const main = root.createDiv("strakes-init-main");
+		this.headerEl = main.createDiv("strakes-init-header");
+		this.listEl = main.createDiv("strakes-init-list");
+		this.buildAddForm(main.createDiv("strakes-init-add"));
+		this.turnStatblock = new TurnStatblock(this.plugin, this);
 		this.registerEvent(this.plugin.events.on("combat", () => this.scheduleRender()));
 		this.registerEvent(this.plugin.events.on("settings", () => this.scheduleRender()));
 		// Los SVG se cargan tras el arranque: redibujar los iconos de las condiciones.
 		this.registerEvent(this.plugin.events.on("icons", () => this.scheduleRender()));
 		this.updateGap = watchStatusBarGap(this, root);
 		// Mover el panel entre la mitad superior/inferior de la barra lateral.
-		this.registerEvent(this.app.workspace.on("layout-change", () => this.updateGap?.()));
+		// …y al mover el tracker a otra ventana (o volverlo), el statblock del turno cambia de panel a flotante.
+		this.registerEvent(
+			this.app.workspace.on("layout-change", () => {
+				this.updateGap?.();
+				this.scheduleRender();
+			}),
+		);
 		this.render();
 	}
 
@@ -75,6 +87,52 @@ export class InitiativeView extends ItemView {
 
 	async onClose(): Promise<void> {
 		closeConditionCard();
+		this.turnStatblock?.destroy();
+	}
+
+	private sbPanel!: HTMLElement;
+	private turnStatblock: TurnStatblock | null = null;
+
+	/** ¿Está el tracker en una ventana aparte? (entonces, el statblock del turno va en el panel de la izquierda) */
+	private inPopout(): boolean {
+		return this.leaf.getContainer() instanceof WorkspaceWindow;
+	}
+
+	/**
+	 * División entre los statblocks y el tracker en la ventana aparte (pedido del desarrollador, 2026-11-28): se
+	 * arrastra y guarda el ancho **del tracker** (`trackerPopoutWidth`), para que al maximizar la ventana
+	 * crezcan los statblocks y el tracker se quede estrecho.
+	 */
+	private buildDivider(divider: HTMLElement): void {
+		divider.addEventListener("pointerdown", (e) => {
+			if (e.button !== 0) return;
+			e.preventDefault();
+			const root = this.contentEl;
+			const win = root.win;
+			let width = this.plugin.settings.trackerPopoutWidth;
+			const move = (ev: PointerEvent) => {
+				const r = root.getBoundingClientRect();
+				width = Math.round(Math.max(240, Math.min(r.right - ev.clientX - 8, r.width - 200)));
+				root.setCssProps({ "--strakes-tracker-width": `${width}px` });
+			};
+			const up = () => {
+				win.removeEventListener("pointermove", move);
+				win.removeEventListener("pointerup", up);
+				this.plugin.settings.trackerPopoutWidth = width;
+				void this.plugin.saveSettings();
+			};
+			win.addEventListener("pointermove", move);
+			win.addEventListener("pointerup", up);
+		});
+	}
+
+	/** Statblock del turno: panel en una ventana aparte; en la principal, la flotante si está encendida. */
+	private renderTurnStatblock(): void {
+		const popout = this.inPopout();
+		this.contentEl.toggleClass("is-popout", popout);
+		this.contentEl.setCssProps({ "--strakes-tracker-width": `${this.plugin.settings.trackerPopoutWidth}px` });
+		const mode = popout ? "panel" : this.plugin.settings.turnStatblockFloat ? "float" : "off";
+		this.turnStatblock?.update(mode, this.sbPanel, this.contentEl);
 	}
 
 	private render(): void {
@@ -87,6 +145,7 @@ export class InitiativeView extends ItemView {
 		this.renderHeader();
 		this.renderList();
 		this.updateHistoryButtons();
+		this.renderTurnStatblock();
 		if (focusKey) {
 			const el = this.listEl.querySelector<HTMLInputElement>(`[data-focus-key="${focusKey}"]`);
 			if (el) {
@@ -107,6 +166,12 @@ export class InitiativeView extends ItemView {
 		this.iconButton(nav, "chevron-left", T("initiativeView.previousTurn"), () => this.tracker.prev());
 		this.iconButton(nav, "chevron-right", T("initiativeView.nextTurn"), () => this.tracker.next(), "mod-cta");
 		this.iconButton(nav, "arrow-down-wide-narrow", T("initiativeView.sortByInitiative"), () => this.tracker.sort());
+		// Statblock del turno en una ventanita flotante (en una ventana aparte va siempre en el panel).
+		if (!this.inPopout()) {
+			const on = this.plugin.settings.turnStatblockFloat;
+			const sbBtn = this.iconButton(nav, "scroll-text", on ? T("initiativeView.turnStatblockHide") : T("initiativeView.turnStatblockShow"), () => void this.turnStatblock?.setFloat(!on));
+			sbBtn.toggleClass("is-active", on);
+		}
 		this.iconButton(nav, "more-vertical", T("initiativeView.moreOptions"), (evt) => this.moreMenu(evt));
 
 		const show = h.createDiv("strakes-init-show");

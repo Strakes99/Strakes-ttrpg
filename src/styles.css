@@ -461,10 +461,88 @@ input.strakes-portrait-zoom-num {
 /* =========================================================
    Panel de iniciativa (DM)
    ========================================================= */
+/* El tracker: su columna (cabecera, lista y alta) y, a la izquierda, el panel del statblock del turno, que
+   solo se ve con el tracker en una ventana aparte (1.5, paso 5). */
 .strakes-init {
+	display: flex;
+	flex-direction: row;
+	gap: 8px;
+}
+.strakes-init-main {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+}
+.strakes-init-sbpanel {
+	display: none;
+}
+/* En la ventana aparte: el tracker con su ancho (`trackerPopoutWidth`, se cambia con la división) y el resto
+   para el statblock del turno. */
+.strakes-init.is-popout > .strakes-init-sbpanel {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-width: 200px;
+	min-height: 0;
+}
+.strakes-init.is-popout > .strakes-init-main {
+	flex: 0 0 var(--strakes-tracker-width, 360px);
+}
+.strakes-init-divider {
+	display: none;
+}
+.strakes-init.is-popout > .strakes-init-divider {
+	display: block;
+	flex: 0 0 5px;
+	cursor: col-resize;
+	border-left: 1px solid var(--background-modifier-border);
+}
+.strakes-init.is-popout > .strakes-init-divider:hover {
+	border-left-color: var(--interactive-accent);
+	background-color: var(--background-modifier-hover);
+}
+.strakes-turn-sb-head {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+.strakes-init-sbpanel .strakes-turn-sb-head {
+	padding-bottom: var(--size-4-1);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.strakes-turn-sb-title {
+	flex: 1 1 auto;
+	font-weight: var(--font-semibold);
+}
+.strakes-turn-sb-head .clickable-icon.is-active {
+	color: var(--text-on-accent);
+	background-color: var(--interactive-accent);
+}
+.strakes-turn-sb-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+.strakes-init-sbpanel .strakes-turn-sb-body {
+	padding-top: var(--size-4-2);
+}
+.strakes-turn-sb-body .strakes-statblock {
+	width: 100%;
+}
+/* En el panel, centrado y sin estirarse demasiado: una columna, hasta 32em (unos 512 px con el texto a
+   16 px); dos, hasta 64em. */
+.strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-1 {
+	max-width: 32em;
+}
+.strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-2 {
+	max-width: 64em;
+}
+/* La flotante, en el turno de alguien sin statblock: oculta. */
+.strakes-turn-float.is-empty {
+	display: none;
 }
 .workspace-leaf-content .view-content.strakes-init {
 	padding: 8px;

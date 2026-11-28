@@ -1,0 +1,149 @@
+import { Component, setIcon, setTooltip } from "obsidian";
+import { T } from "../i18n";
+import type StrakesTTRPG from "../main";
+import { Combatant } from "../types";
+import { makeDraggable } from "../ui/draggable";
+import { combatantStatblockSource, drawCombatantStatblock } from "./combatantStatblock";
+import { columnsButton, pinCombatantStatblock, popoverColumns, statblockPopoverWidth } from "../links/linkPopover";
+
+/**
+ * Statblock del turno (1.5, paso 5; decidido por el desarrollador el 2026-11-27):
+ * - con el tracker en una **ventana aparte** (clic derecho en su pestaña → «Mover a una ventana nueva»), un
+ *   **panel a la izquierda** del tracker (`panel`);
+ * - en la **ventana principal**, con el botón de pergamino de su cabecera (`turnStatblockFloat`), una
+ *   **ventanita flotante** junto al tracker, que se arrastra desde su cabecera (`float`).
+ *
+ * Muestra el statblock del combatiente del turno, con sus casillas, y cambia al pasar el turno. La
+ * **chincheta** lo saca a una ventanita aparte, ya fijada, y el statblock del turno **sigue cambiando**
+ * (pedido del desarrollador, 2026-11-28; primero la chincheta congelaba el del turno). En el turno de un
+ * combatiente sin statblock (un PJ), **nada**: el panel se queda vacío y la flotante se oculta. En el panel,
+ * con las columnas del statblock o de su preset (dos, si hay sitio).
+ *
+ * La flotante (pedidos del 2026-11-28): al fijarla, la ventanita fijada sale **en su mismo sitio** y la
+ * flotante se oculta hasta el siguiente turno (parece la misma ventana que se queda); su × también la cierra
+ * **solo hasta el siguiente turno** (se apaga con el botón de la cabecera del tracker); y tiene el botón de
+ * dos columnas de las ventanitas (`popoverTwoColumns`).
+ */
+export type TurnStatblockMode = "panel" | "float" | "off";
+
+export class TurnStatblock {
+	/** Lo último dibujado (modo, combatiente, statblock, casillas…): sin cambios, no se vuelve a dibujar. */
+	private lastKey: string | null = null;
+	private drawn: Component | null = null;
+	private float: HTMLElement | null = null;
+	private floatMoved = false;
+	/** Combatiente cuyo turno tiene la flotante cerrada (al fijarla o con su ×); al cambiar el turno, vuelve. */
+	private hiddenFor: string | null = null;
+	private last: { mode: TurnStatblockMode; panel: HTMLElement; tracker: HTMLElement } | null = null;
+
+	constructor(
+		private plugin: StrakesTTRPG,
+		private owner: Component,
+	) {}
+
+	/** El combatiente del turno. */
+	private target(): Combatant | null {
+		const combat = this.plugin.settings.combat;
+		return combat.combatants.find((c) => c.id === combat.currentId) ?? null;
+	}
+
+	/** Dibuja según el modo (`panel`: en `panel`; `float`: la flotante, junto a `tracker`; `off`: nada). */
+	update(mode: TurnStatblockMode, panel: HTMLElement, tracker: HTMLElement): void {
+		this.last = { mode, panel, tracker };
+		if (mode !== "float") this.closeFloat();
+		const c = mode === "off" ? null : this.target();
+		if (this.hiddenFor && this.hiddenFor !== c?.id) this.hiddenFor = null;
+		const src = c ? combatantStatblockSource(this.plugin, c) : null;
+		const twoColumns = this.plugin.settings.popoverTwoColumns;
+		const key = JSON.stringify([mode, c?.id, c?.name, c?.statblock, c?.used, this.hiddenFor, mode === "float" && twoColumns]);
+		if (key === this.lastKey) return;
+		this.lastKey = key;
+		if (mode === "off") {
+			panel.empty();
+			return;
+		}
+		const host = mode === "panel" ? panel : this.ensureFloat(tracker);
+		host.empty();
+		const hidden = mode === "float" && this.hiddenFor !== null;
+		host.toggleClass("is-empty", !c || !src || hidden);
+		if (!c || !src || hidden) return;
+
+		const head = host.createDiv(mode === "panel" ? "strakes-turn-sb-head" : "strakes-link-popover-head strakes-turn-sb-head");
+		head.createDiv({ cls: "strakes-turn-sb-title", text: c.name });
+		const pin = head.createEl("button", { cls: "clickable-icon" });
+		setIcon(pin, "pin");
+		setTooltip(pin, T("initiativeView.turnStatblockPin"));
+		pin.addEventListener("click", () => {
+			if (mode !== "float") return pinCombatantStatblock(this.plugin, pin, c.id);
+			// La fijada, en el sitio de la flotante; la flotante, cerrada hasta el siguiente turno.
+			const r = host.getBoundingClientRect();
+			pinCombatantStatblock(this.plugin, pin, c.id, { left: r.left, top: r.top });
+			this.hideUntilNextTurn(c.id);
+		});
+		if (mode === "float") columnsButton(this.plugin, head, null);
+		const open = head.createEl("button", { cls: "clickable-icon" });
+		setIcon(open, "file-text");
+		setTooltip(open, T("links.openNote"));
+		open.addEventListener("click", () => void this.plugin.app.workspace.getLeaf("tab").openFile(src.file));
+		if (mode === "float") {
+			const close = head.createEl("button", { cls: "clickable-icon" });
+			setIcon(close, "x");
+			setTooltip(close, T("initiativeView.turnStatblockCloseForTurn"));
+			close.addEventListener("click", () => this.hideUntilNextTurn(c.id));
+			makeDraggable(host, head, { onStart: () => (this.floatMoved = true) });
+		}
+		const body = host.createDiv(mode === "panel" ? "strakes-turn-sb-body" : "strakes-link-popover-body strakes-turn-sb-body");
+		if (this.drawn) this.owner.removeChild(this.drawn);
+		this.drawn = this.owner.addChild(new Component());
+		void drawCombatantStatblock(this.plugin, body, c, src, this.drawn, mode === "panel" ? "own" : popoverColumns(this.plugin)).then(() => {
+			if (mode === "float") this.placeFloat(tracker);
+		});
+	}
+
+	/** Cierra la flotante hasta que cambie el turno (sin apagarla). */
+	private hideUntilNextTurn(id: string): void {
+		this.hiddenFor = id;
+		this.lastKey = null;
+		if (this.last) this.update(this.last.mode, this.last.panel, this.last.tracker);
+	}
+
+	/** Enciende o apaga la ventanita flotante (ajuste guardado; el tracker vuelve a dibujar). */
+	async setFloat(on: boolean): Promise<void> {
+		this.plugin.settings.turnStatblockFloat = on;
+		await this.plugin.saveSettings();
+		this.plugin.events.trigger("settings");
+	}
+
+	private ensureFloat(tracker: HTMLElement): HTMLElement {
+		if (this.float) return this.float;
+		this.float = tracker.doc.body.createDiv("strakes-link-popover strakes-turn-float");
+		this.floatMoved = false;
+		return this.float;
+	}
+
+	/** A la izquierda del tracker, arriba (o donde quepa); ya movida a mano, se queda donde está (solo cambia su ancho). */
+	private placeFloat(tracker: HTMLElement): void {
+		const el = this.float;
+		if (!el) return;
+		const win = el.win;
+		const width = Math.min(statblockPopoverWidth(this.plugin), win.innerWidth - 16);
+		el.setCssStyles({ width: `${width}px` });
+		if (this.floatMoved) return;
+		const r = tracker.getBoundingClientRect();
+		const left = r.left - width - 8 >= 8 ? r.left - width - 8 : Math.max(8, Math.min(r.left, win.innerWidth - width - 8));
+		el.setCssStyles({ width: `${width}px`, left: `${left}px`, top: `${Math.max(8, r.top)}px` });
+	}
+
+	private closeFloat(): void {
+		this.float?.remove();
+		this.float = null;
+	}
+
+	/** Al cerrar el tracker. */
+	destroy(): void {
+		this.closeFloat();
+		if (this.drawn) this.owner.removeChild(this.drawn);
+		this.drawn = null;
+		this.lastKey = null;
+	}
+}

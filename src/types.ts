@@ -288,6 +288,12 @@ export interface StrakesSettings {
 	statblockSuffix: string;
 	/** Statblocks: carpeta de las notas nuevas (se crea si no existe). Vacío = la raíz de la bóveda. */
 	statblockFolder: string;
+	/** Tracker (1.5): en una ventana aparte, ancho del tracker (px); el resto, para el statblock del turno. */
+	trackerPopoutWidth: number;
+	/** Tracker (1.5): en la ventana principal, el statblock del turno en una ventanita flotante (botón de su cabecera). */
+	turnStatblockFloat: boolean;
+	/** Statblocks de las ventanitas en dos columnas (botón de su cabecera; 2026-11-28). */
+	popoverTwoColumns: boolean;
 	/** Al arrastrar una ventanita de enlace o de statblock, se fija (2026-11-28). */
 	pinPopoverOnDrag: boolean;
 	/** Tracker (1.5): al cambiar el statblock de un combatiente, sus PG pasan a los medios del nuevo. */
@@ -336,6 +342,9 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockPrefix: "ST-",
 	statblockSuffix: "",
 	statblockFolder: "Statblocks",
+	trackerPopoutWidth: 360,
+	turnStatblockFloat: false,
+	popoverTwoColumns: false,
 	pinPopoverOnDrag: false,
 	statblockChangeHp: true,
 	statblockPreset: "dnd5e-2024",
