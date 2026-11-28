@@ -25,6 +25,16 @@ export interface Combatant {
 	 * modificador de iniciativa y el retrato recordado. Sigue a la nota si se renombra (`main.ts`).
 	 */
 	statblock?: string;
+	/**
+	 * Casillas de usos gastadas de su statblock (1.5): `clave: n`, con las claves de `useKey` (como el
+	 * bloque de la nota). Cada combatiente lleva las suyas: las de la nota no se tocan.
+	 */
+	used?: Record<string, number>;
+	/**
+	 * Claves de las casillas **por ronda** gastadas (`uses_per: round`). Se vacían al empezar el turno de este
+	 * combatiente, su dueño (decidido por el desarrollador el 2026-11-28).
+	 */
+	roundUses?: string[];
 }
 
 /**

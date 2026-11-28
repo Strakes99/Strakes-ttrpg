@@ -1225,5 +1225,6 @@
 	"initiativeView.chooseStatblockPlaceholder": "Busca un statblock…",
 	"initiativeView.quantity": "Cantidad (vacía = 1). Si son varios, se numeran: Goblin 1, Goblin 2…",
 	"initiativeView.quantityAtLeastOne": "La cantidad debe ser un número entero de 1 o más",
-	"initiativeView.unlinkStatblock": "Quitar el statblock"
+	"initiativeView.unlinkStatblock": "Quitar el statblock",
+	"initiativeView.showStatblock": "Statblock: {{name}}"
 }

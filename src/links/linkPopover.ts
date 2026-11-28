@@ -1,4 +1,4 @@
-import { Component, MarkdownRenderer, setIcon } from "obsidian";
+import { Component, MarkdownRenderer, setIcon, TFile } from "obsidian";
 import { T } from "../i18n";
 import { renderConditionIcon } from "../initiative/conditionUi";
 import type StrakesTTRPG from "../main";
@@ -6,7 +6,7 @@ import { isStatblock, nameFromNote, readStatblock } from "../statblock/data";
 import { statblockLayout } from "../statblock/layout";
 import { presetFor } from "../statblock/presets";
 import { renderStatblock } from "../statblock/render";
-import { applyUsed, readUsed, setUsed, UseRef } from "../statblock/uses";
+import { applyUsed, isPerRound, readUsed, setUsed, UseRef, useKey } from "../statblock/uses";
 import { linkifyElement } from "./linkify";
 import { findCondition } from "./linkResolve";
 import { LinkTag } from "./linkTags";
@@ -18,7 +18,14 @@ import { LinkTag } from "./linkTags";
  *    y de la ventanita (o con Escape); abrir otra la sustituye;
  *  - con la chincheta se fija: se queda hasta cerrarla con su ×, y se pueden tener varias.
  *  - Un clic en un enlace de condición la abre ya fijada.
+ *
+ * También muestra **el statblock de un combatiente** del tracker (1.5, §11; botón de pergamino de su fila):
+ * con las casillas **del combatiente** (`Combatant.used`), no las de la nota, y se vuelve a dibujar cuando
+ * cambian (al marcarlas o al vaciarse las de por ronda).
  */
+
+/** Qué muestra: lo de un enlace, o el statblock de un combatiente (por su id). */
+type PopoverContent = { kind: "tag"; tag: LinkTag } | { kind: "combatant"; id: string };
 
 const HIDE_DELAY_MS = 300;
 
@@ -34,7 +41,7 @@ class LinkPopover {
 	constructor(
 		private plugin: StrakesTTRPG,
 		private anchor: HTMLElement,
-		tag: LinkTag,
+		readonly content: PopoverContent,
 		pinned: boolean,
 	) {
 		const doc = anchor.doc;
@@ -50,8 +57,9 @@ class LinkPopover {
 		close.addEventListener("click", () => this.close());
 		const body = this.el.createDiv("strakes-link-popover-body");
 
-		if (tag.kind === "condition") this.renderCondition(title, body, tag);
-		else this.renderCreature(title, body, tag);
+		if (content.kind === "combatant") this.renderCombatant(title, body, content.id);
+		else if (content.tag.kind === "condition") this.renderCondition(title, body, content.tag);
+		else this.renderCreature(title, body, content.tag);
 
 		// Sin fijar: se cierra al salir del enlace y de la ventanita.
 		const enter = () => this.cancelHide();
@@ -102,12 +110,7 @@ class LinkPopover {
 			return;
 		}
 		title.setText(file.basename);
-		const open = title.parentElement?.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("links.openNote") } });
-		if (open) {
-			title.parentElement?.insertBefore(open, title.nextSibling);
-			setIcon(open, "file-text");
-			open.addEventListener("click", () => void app.workspace.getLeaf("tab").openFile(file));
-		}
+		this.addOpenButton(title, file);
 		const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, settings.statblockPrefix, settings.statblockSuffix));
 		// Las casillas funcionan como en el statblock de su nota: lo gastado se lee y se guarda en su bloque.
 		const onUse = (ref: UseRef, used: number) => void setUsed(app, file, ref, used);
@@ -120,8 +123,63 @@ class LinkPopover {
 			.then(() => this.place());
 	}
 
+	/** Botón para abrir la nota, junto al título. */
+	private addOpenButton(title: HTMLElement, file: TFile): void {
+		const open = title.parentElement?.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("links.openNote") } });
+		if (!open) return;
+		title.parentElement?.insertBefore(open, title.nextSibling);
+		setIcon(open, "file-text");
+		open.addEventListener("click", () => void this.plugin.app.workspace.getLeaf("tab").openFile(file));
+	}
+
+	/**
+	 * El statblock de un combatiente, con sus casillas. Marcar una la guarda en el combatiente
+	 * (`tracker.setUsed`; las por ronda, con quién tiene el turno). Se vuelve a dibujar con cada cambio del
+	 * combate que toque sus casillas, y se cierra si el combatiente se quita.
+	 */
+	private renderCombatant(title: HTMLElement, body: HTMLElement, id: string): void {
+		const { app, settings } = this.plugin;
+		const find = () => settings.combat.combatants.find((x) => x.id === id);
+		const c = find();
+		const file = c?.statblock ? app.vault.getAbstractFileByPath(c.statblock) : null;
+		const fm: unknown = file instanceof TFile ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
+		title.setText(c?.name ?? "");
+		if (!c || !(file instanceof TFile) || !isStatblock(fm)) {
+			body.createDiv({ cls: "strakes-link-popover-empty", text: T("links.notFound", { name: c?.statblock ?? "" }) });
+			return;
+		}
+		this.addOpenButton(title, file);
+		const fallback = nameFromNote(file.basename, settings.statblockPrefix, settings.statblockSuffix);
+		let drawn: Component | null = null;
+		const draw = () => {
+			const current = find();
+			if (!current) return this.close();
+			const sb = readStatblock(fm as Record<string, unknown>, fallback);
+			applyUsed(sb, new Map(Object.entries(current.used ?? {})));
+			const onUse = (ref: UseRef, used: number) => this.plugin.tracker.setUsed(id, useKey(ref), used, isPerRound(sb, ref));
+			const layout = statblockLayout(sb, { preset: presetFor(settings, sb.preset), catalog: settings });
+			if (drawn) this.component.removeChild(drawn);
+			drawn = this.component.addChild(new Component());
+			body.empty();
+			void renderStatblock(app, body, layout, file.path, drawn, 1, onUse, false, (el) => linkifyElement(this.plugin, el)).then(() => this.place());
+		};
+		draw();
+		let last = JSON.stringify(c.used ?? {});
+		const ref = this.plugin.events.on("combat", () => {
+			const current = find();
+			if (!current) return this.close();
+			const now = JSON.stringify(current.used ?? {});
+			if (now === last) return;
+			last = now;
+			draw();
+		});
+		this.cleanup.push(() => this.plugin.events.offref(ref));
+	}
+
 	/** Debajo del enlace (o encima, si no cabe), sin salirse de la ventana. */
 	private place(): void {
+		// El botón del tracker se vuelve a dibujar con cada cambio del combate: sin él, la ventanita se queda donde está.
+		if (!this.anchor.isConnected) return;
 		const win = this.anchor.win;
 		const r = this.anchor.getBoundingClientRect();
 		const width = Math.min(this.el.hasClass("is-wide") ? 420 : 320, win.innerWidth - 16);
@@ -170,7 +228,22 @@ class LinkPopover {
 /** Abre la ventanita de un enlace. Sin fijar, sustituye a la que hubiera sin fijar. */
 export function showLinkPopover(plugin: StrakesTTRPG, anchor: HTMLElement, tag: LinkTag, pinned: boolean): void {
 	if (!pinned && hovering) hovering.close();
-	const p = new LinkPopover(plugin, anchor, tag, pinned);
+	const p = new LinkPopover(plugin, anchor, { kind: "tag", tag }, pinned);
 	if (tag.kind === "creature") p.markWide();
 	if (!pinned) hovering = p;
+}
+
+/**
+ * Abre (sin fijar) la ventanita con el statblock de un combatiente, junto a `anchor` (su botón de pergamino).
+ * Si ya estaba abierta sin fijar para ese combatiente, la cierra.
+ */
+export function showCombatantStatblock(plugin: StrakesTTRPG, anchor: HTMLElement, combatantId: string): void {
+	const open = hovering;
+	if (open) {
+		open.close();
+		if (open.content.kind === "combatant" && open.content.id === combatantId) return;
+	}
+	const p = new LinkPopover(plugin, anchor, { kind: "combatant", id: combatantId }, false);
+	p.markWide();
+	hovering = p;
 }

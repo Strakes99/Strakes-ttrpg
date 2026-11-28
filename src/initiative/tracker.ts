@@ -180,6 +180,45 @@ export class InitiativeTracker {
 		this.changed();
 	}
 
+	// ---------- Casillas de su statblock (1.5) ----------
+
+	/**
+	 * Marca lo gastado de una casilla del statblock de un combatiente (`key` de `useKey`; 0 = nada). Las
+	 * casillas por ronda (`perRound`) se apuntan en `roundUses`, para vaciarlas al empezar su turno
+	 * (`expireRoundUses`).
+	 */
+	setUsed(id: string, key: string, used: number, perRound: boolean): void {
+		const c = this.combatants.find((x) => x.id === id);
+		if (!c) return;
+		const map = { ...(c.used ?? {}) };
+		const rounds = new Set(c.roundUses ?? []);
+		if (used > 0) {
+			map[key] = Math.round(used);
+			if (perRound) rounds.add(key);
+		} else {
+			delete map[key];
+			rounds.delete(key);
+		}
+		if (Object.keys(map).length) c.used = map;
+		else delete c.used;
+		if (rounds.size) c.roundUses = [...rounds];
+		else delete c.roundUses;
+		this.changed();
+	}
+
+	/**
+	 * Al empezar el turno de un combatiente (`toId`): vacía sus casillas por ronda. Es el turno de su dueño,
+	 * no el de quien tenía el turno al gastarlas, como en las condiciones (decidido por el desarrollador el
+	 * 2026-11-28: son acciones de la criatura, que las recupera al empezar su turno).
+	 */
+	private expireRoundUses(toId: string): void {
+		const c = this.combatants.find((x) => x.id === toId);
+		if (!c?.roundUses) return;
+		for (const key of c.roundUses) if (c.used) delete c.used[key];
+		delete c.roundUses;
+		if (c.used && !Object.keys(c.used).length) delete c.used;
+	}
+
 	/** Cambia el retrato y lo recuerda (por statblock o nombre; null = quitarlo y olvidarlo). */
 	setPortrait(id: string, portrait: Portrait | null): void {
 		const c = this.combatants.find((x) => x.id === id);
@@ -462,6 +501,7 @@ export class InitiativeTracker {
 	 * tocan y avisa de las salvaciones que se repiten.
 	 */
 	private passTurn(fromId: string | null, toId: string, roundsPassed: number): void {
+		this.expireRoundUses(toId);
 		const endings: { c: Combatant; id: string; reason: string }[] = [];
 		const saves: { c: Combatant; e: ConditionEntry; s: EntrySave }[] = [];
 		for (const c of this.combatants) {

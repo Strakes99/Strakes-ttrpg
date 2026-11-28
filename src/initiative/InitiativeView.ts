@@ -8,6 +8,7 @@ import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } 
 import { closeConditionCard, renderConditionChips, showConditionMenu } from "./conditionUi";
 import { isDefeatedEnemy } from "./conditions";
 import { parseInitiative } from "./tracker";
+import { showCombatantStatblock } from "../links/linkPopover";
 import { initiativeInput, signedMod, StatblockStats, statblockStats } from "./statblockLink";
 import { StatblockChoice, StatblockPickerModal, StatblockSuggest } from "./statblockPicker";
 import { nameFromNote } from "../statblock/data";
@@ -197,6 +198,15 @@ export class InitiativeView extends ItemView {
 
 		const name = line1.createEl("input", { type: "text", cls: "strakes-init-name", value: c.name });
 		name.onchange = () => this.tracker.update(c.id, { name: name.value.trim() || c.name });
+
+		// Su statblock (1.5): la ventanita, con sus propias casillas.
+		if (c.statblock) {
+			const sbName = c.statblock.split("/").pop()?.replace(/\.md$/i, "") ?? c.statblock;
+			const sbBtn = this.iconButton(line1, "scroll-text", T("initiativeView.showStatblock", { name: sbName }), (evt) =>
+				showCombatantStatblock(this.plugin, evt.currentTarget as HTMLElement, c.id),
+			);
+			sbBtn.addClass("strakes-init-sb");
+		}
 
 		this.iconButton(line1, "more-horizontal", T("initiativeView.options"), (evt) => this.rowMenu(evt, c));
 

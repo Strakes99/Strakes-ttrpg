@@ -94,6 +94,13 @@ export function remapListKeys(used: Map<string, number>, list: string, move: Ind
 	return out;
 }
 
+/** ¿Es por ronda la casilla? (entrada o bloque de conjuros con `uses_per: round`; 1.5). */
+export function isPerRound(sb: Statblock, ref: UseRef): boolean {
+	if (ref.kind === "entry") return sb.entries[ref.section].find((e) => e.index === ref.index)?.uses_per === "round";
+	if (ref.kind === "block") return sb.spellcasting.find((b) => b.index === ref.block)?.uses_per === "round";
+	return false;
+}
+
 /** Pone en el statblock leído de las propiedades lo gastado del bloque. */
 export function applyUsed(sb: Statblock, used: Map<string, number>): void {
 	sb.legendary_used = used.get("legendary") ?? 0;
