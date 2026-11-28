@@ -31,6 +31,7 @@ import { linkifyElement } from "./links/linkify";
 import { CreatureIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
 import { STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
+import { statblockAt } from "./initiative/statblockPicker";
 import { addLinkAsItems } from "./links/linkMenu";
 import { wrapLinkTag } from "./links/linkTags";
 import { newStatblock, statblockFrontmatter } from "./statblock/actions";
@@ -95,6 +96,8 @@ export default class StrakesTTRPG extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		this.tracker = new InitiativeTracker(this);
+		// Los avisos del tracker (1.5) leen el statblock de cada combatiente.
+		this.tracker.statblockOf = (c) => (c.statblock ? statblockAt(this, c.statblock) : null);
 
 		// Iconos SVG personalizados (carpeta icons/ dentro del plugin). Se leen cuando
 		// Obsidian termina de arrancar, sin retrasar la carga del plugin (con miles de SVG

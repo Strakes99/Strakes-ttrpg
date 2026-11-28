@@ -1226,5 +1226,10 @@
 	"initiativeView.quantity": "Cantidad (vacía = 1). Si son varios, se numeran: Goblin 1, Goblin 2…",
 	"initiativeView.quantityAtLeastOne": "La cantidad debe ser un número entero de 1 o más",
 	"initiativeView.unlinkStatblock": "Quitar el statblock",
-	"initiativeView.showStatblock": "Statblock: {{name}}"
+	"initiativeView.showStatblock": "Statblock: {{name}}",
+	"tracker.immuneToCondition": "ATENCIÓN: {{name}} es inmune a {{condition}}",
+	"tracker.vulnerableTo": "vulnerable a {{list}}",
+	"tracker.resistantTo": "resistente a {{list}}",
+	"tracker.immuneTo": "inmune a {{list}}",
+	"tracker.usesRecovered": "{{name}} recupera: {{list}}"
 }

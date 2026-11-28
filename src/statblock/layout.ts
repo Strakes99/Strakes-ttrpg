@@ -369,7 +369,8 @@ function skillNames(d: Derived): { name: string; value: string }[] {
 }
 
 
-const damageList = (xs: string[]) => xs.map((x) => (known(DAMAGE_TYPES, x) ? tk(`statblock.damage.${x.toLowerCase()}`) : keepLinks(x)));
+/** Tipos de daño en el idioma del contenido (los desconocidos, tal cual). También para los avisos del tracker (1.5). */
+export const damageList = (xs: string[]): string[] => xs.map((x) => (known(DAMAGE_TYPES, x) ? tk(`statblock.damage.${x.toLowerCase()}`) : keepLinks(x)));
 
 function conditionName(x: string, catalog: ConditionCatalog): string {
 	// Como enlace a su ficha (§10.1-4), con su nombre en el idioma del contenido.

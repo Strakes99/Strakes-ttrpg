@@ -1,4 +1,5 @@
 import { AbstractInputSuggest, App, FuzzySuggestModal, TFile } from "obsidian";
+import { isStatblock, nameFromNote, readStatblock, Statblock } from "../statblock/data";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { normalizeName } from "../links/linkTags";
@@ -79,4 +80,14 @@ export class StatblockPickerModal extends FuzzySuggestModal<StatblockChoice> {
 	onChooseItem(c: StatblockChoice): void {
 		this.onPick(c);
 	}
+}
+
+/** El statblock de una nota (por su ruta), o null si ya no existe o no es un statblock. */
+export function statblockAt(plugin: StrakesTTRPG, path: string): Statblock | null {
+	const file = plugin.app.vault.getAbstractFileByPath(path);
+	if (!(file instanceof TFile)) return null;
+	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+	if (!isStatblock(fm)) return null;
+	const s = plugin.settings;
+	return readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, s.statblockPrefix, s.statblockSuffix));
 }

@@ -4,6 +4,8 @@ import type StrakesTTRPG from "../main";
 import { ActiveCondition, allConditions, combatantConditions, concentrationDC, conditionById, isDefeatedEnemy } from "./conditions";
 import { CasterRef, Combatant, CombatState, ConditionEntry, EntryDuration, EntrySave, Portrait, uid } from "../types";
 import { memoryKey, recalledPortrait, rememberPortrait, splitName } from "./portrait";
+import { damageTraits, isImmuneToCondition, useNames } from "./statblockLink";
+import type { Statblock } from "../statblock/data";
 
 /**
  * Siguiente nombre numerado libre: el mayor número ya usado con la misma base, más uno.
@@ -55,6 +57,12 @@ function roll(count: number, sides: number, modifier: number): RollResult {
 /** Lógica del combate. Todos los cambios se guardan y emiten el evento "combat". */
 export class InitiativeTracker {
 	constructor(private plugin: StrakesTTRPG) {}
+
+	/**
+	 * El statblock de un combatiente, para los avisos (1.5): inmunidades, daño y usos recuperados. Lo pone
+	 * `main.ts` (lee la nota); los tests ponen uno inventado. Sin él, ningún aviso.
+	 */
+	statblockOf: (c: Combatant) => Statblock | null = () => null;
 
 	get state(): CombatState {
 		return this.plugin.settings.combat;
@@ -214,6 +222,10 @@ export class InitiativeTracker {
 	private expireRoundUses(toId: string): void {
 		const c = this.combatants.find((x) => x.id === toId);
 		if (!c?.roundUses) return;
+		// Aviso de lo que recupera (pedido del desarrollador, 2026-11-28): «Goblin recupera: Parada».
+		const sb = this.statblockOf(c);
+		const names = sb ? useNames(sb, c.roundUses.filter((k) => (c.used?.[k] ?? 0) > 0)) : [];
+		if (names.length) new Notice(T("tracker.usesRecovered", { name: c.name, list: names.join(", ") }), 6000);
 		for (const key of c.roundUses) if (c.used) delete c.used[key];
 		delete c.roundUses;
 		if (c.used && !Object.keys(c.used).length) delete c.used;
@@ -257,9 +269,26 @@ export class InitiativeTracker {
 		const rest = amount - fromTemp;
 		if (rest && c.hp !== null) c.hp = c.hp - rest;
 		this.damageSaves(c, amount);
+		this.damageReminder(c);
 		this.followAutoChanges(c, before, true);
 		this.checkEndings(c);
 		this.changed();
+	}
+
+	/**
+	 * Al hacer daño a un combatiente con statblock: un aviso que recuerda sus vulnerabilidades, resistencias e
+	 * inmunidades al daño, sin calcular nada (el daño no tiene tipo; §11).
+	 */
+	private damageReminder(c: Combatant): void {
+		const sb = this.statblockOf(c);
+		if (!sb) return;
+		const t = damageTraits(sb);
+		const parts = [
+			t.vulnerable.length ? T("tracker.vulnerableTo", { list: t.vulnerable.join(", ") }) : "",
+			t.resistant.length ? T("tracker.resistantTo", { list: t.resistant.join(", ") }) : "",
+			t.immune.length ? T("tracker.immuneTo", { list: t.immune.join(", ") }) : "",
+		].filter(Boolean);
+		if (parts.length) new Notice(`${c.name}: ${parts.join(" · ")}`, 6000);
 	}
 
 	// ---------- Automatismos de las condiciones (ver ConditionRules) ----------
@@ -376,6 +405,11 @@ export class InitiativeTracker {
 			existing.level = Math.min(maxLevel, (existing.level ?? 1) + 1);
 		} else {
 			c.conditions.push(maxLevel ? { id: condId, level: 1 } : { id: condId });
+			// Inmune según su statblock (1.5): se aplica igualmente (casos especiales), con un aviso.
+			const sb = this.statblockOf(c);
+			const info = conditionById(condId, this.plugin.settings, true);
+			if (sb && info && isImmuneToCondition(sb, condId, this.plugin.settings))
+				new Notice(T("tracker.immuneToCondition", { name: c.name, condition: info.name }), 6000);
 		}
 		// Subir un nivel puede activar automáticas (Agotamiento 6 → Muerto).
 		this.followAutoChanges(c, before, true);

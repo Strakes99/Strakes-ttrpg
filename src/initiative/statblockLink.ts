@@ -1,5 +1,8 @@
 import { derive } from "../statblock/compute";
-import { readStatblock } from "../statblock/data";
+import { ENTRY_SECTIONS, EntrySection, readStatblock, Statblock } from "../statblock/data";
+import { damageList, plainTags } from "../statblock/layout";
+import { findCondition } from "../links/linkResolve";
+import { ConditionCatalog } from "./conditions";
 
 /**
  * Combatientes vinculados a un statblock (1.5, §11, sin DOM). Al añadirlos, el statblock da los PG medios y
@@ -38,4 +41,37 @@ export function initiativeInput(typed: string, mod: number | undefined): string 
 /** «+3», «−1»: el modificador para mostrarlo en el campo de iniciativa. */
 export function signedMod(mod: number): string {
 	return mod >= 0 ? `+${mod}` : `−${-mod}`;
+}
+
+// ---------------------------------------------------------------- avisos (1.5, paso 3)
+
+/**
+ * ¿Es inmune a la condición? Sus `condition_immunities` se comparan por condición (id o nombre en cualquier
+ * idioma, también las personalizadas; `findCondition`), no por texto.
+ */
+export function isImmuneToCondition(sb: Statblock, condId: string, catalog: ConditionCatalog): boolean {
+	return sb.condition_immunities.some((x) => findCondition(x, catalog)?.id === condId);
+}
+
+/** Vulnerabilidades, resistencias e inmunidades al daño, en el idioma del contenido (para el aviso al hacer daño). */
+export function damageTraits(sb: Statblock): { vulnerable: string[]; resistant: string[]; immune: string[] } {
+	return { vulnerable: damageList(sb.vulnerabilities), resistant: damageList(sb.resistances), immune: damageList(sb.immunities) };
+}
+
+/**
+ * Nombres de las entradas (o bloques de conjuros) de unas casillas, por su clave (`traits.1`,
+ * `spellcasting.0`…), sin repetir. Las que no se encuentran, fuera.
+ */
+export function useNames(sb: Statblock, keys: string[]): string[] {
+	const names: string[] = [];
+	for (const key of keys) {
+		const entry = /^(\w+)\.(\d+)$/.exec(key);
+		let name = "";
+		if (entry && (ENTRY_SECTIONS as readonly string[]).includes(entry[1]))
+			name = sb.entries[entry[1] as EntrySection].find((e) => e.index === Number(entry[2]))?.name ?? "";
+		else if (entry && entry[1] === "spellcasting") name = sb.spellcasting.find((b) => b.index === Number(entry[2]))?.name ?? "";
+		name = plainTags(name).trim();
+		if (name && !names.includes(name)) names.push(name);
+	}
+	return names;
 }
