@@ -20,16 +20,27 @@ export function placeholderLabel(name: string): string {
 }
 
 /** Clave para recordar el retrato por nombre (sin número ni mayúsculas). */
-export function memoryKey(name: string): string {
-	return splitName(name).base.toLowerCase();
+/** De quién se recuerda un retrato: un nombre, o un combatiente (o el alta) con su statblock. */
+export type PortraitOwner = string | { name: string; statblock?: string };
+
+/** Prefijo de las claves de los retratos recordados por statblock (1.5). */
+export const STATBLOCK_PORTRAIT_PREFIX = "statblock:";
+
+/**
+ * Clave del retrato recordado. Con statblock (1.5, §11), por su nota: `statblock:<ruta>` (sigue sus
+ * renombrados, `main.ts`); sin él (PJ, texto libre), por el nombre sin número ni mayúsculas, como antes.
+ */
+export function memoryKey(owner: PortraitOwner): string {
+	if (typeof owner !== "string" && owner.statblock) return `${STATBLOCK_PORTRAIT_PREFIX}${owner.statblock}`;
+	return splitName(typeof owner === "string" ? owner : owner.name).base.toLowerCase();
 }
 
-export function rememberPortrait(plugin: StrakesTTRPG, name: string, portrait: Portrait): void {
-	plugin.settings.portraitMemory[memoryKey(name)] = { ...portrait };
+export function rememberPortrait(plugin: StrakesTTRPG, owner: PortraitOwner, portrait: Portrait): void {
+	plugin.settings.portraitMemory[memoryKey(owner)] = { ...portrait };
 }
 
-export function recalledPortrait(plugin: StrakesTTRPG, name: string): Portrait | null {
-	const p = plugin.settings.portraitMemory[memoryKey(name)];
+export function recalledPortrait(plugin: StrakesTTRPG, owner: PortraitOwner): Portrait | null {
+	const p = plugin.settings.portraitMemory[memoryKey(owner)];
 	return p ? { ...p } : null;
 }
 

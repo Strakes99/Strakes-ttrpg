@@ -34,7 +34,8 @@ Opens in the right sidebar.
 
 - **Adding combatants**:
   - Initiative accepts a fixed number (`15`), a modifier (`+3` rolls 1d20+3), dice (`d20+2`, `2d6-1`) or nothing (1d20).
-  - `Goblin x3` adds Goblin 1, 2 and 3, each with its own roll.
+  - **Quantity**: 3 adds Goblin 1, 2 and 3, each with its own roll.
+  - **Statblocks**: the name field suggests your statblock notes; picking one links it, and the scroll button picks a statblock with a different name ("Strahd" with a Vampire statblock). Empty HP and initiative fields take the statblock's average HP and roll 1d20 + its initiative modifier. The portrait is remembered per statblock.
   - **Undo / redo** buttons revert or restore the last batch of added combatants.
   - The *PC/Ally* checkbox clears itself after each addition.
   - The *Hidden* checkbox (or the eye on each row) hides a combatant from the player screen.

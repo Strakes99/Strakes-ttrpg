@@ -20,6 +20,11 @@ export interface Combatant {
 	hidden: boolean;
 	/** Condiciones elegidas (las que estas aplican se calculan al mostrarlas). */
 	conditions: ConditionEntry[];
+	/**
+	 * Nota de statblock vinculada (1.5): su ruta en la bóveda. Se elige al añadirlo; da los PG medios, el
+	 * modificador de iniciativa y el retrato recordado. Sigue a la nota si se renombra (`main.ts`).
+	 */
+	statblock?: string;
 }
 
 /**

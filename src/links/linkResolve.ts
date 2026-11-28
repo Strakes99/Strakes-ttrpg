@@ -39,11 +39,18 @@ export function findCondition(name: string, catalog: ConditionCatalog): Conditio
  */
 export class CreatureIndex {
 	private lookup: ((name: string, source?: string) => TFile | null) | null = null;
+	private list: CreatureNote<TFile>[] = [];
 
 	constructor(private plugin: StrakesTTRPG) {}
 
 	invalidate(): void {
 		this.lookup = null;
+	}
+
+	/** Todas las notas de statblock, por orden de ruta (para elegir una: sugerencias del tracker, 1.5). */
+	notes(): CreatureNote<TFile>[] {
+		if (!this.lookup) this.lookup = this.build();
+		return this.list;
 	}
 
 	/** La nota de una criatura por su nombre y, si el enlace lo da, su libro. */
@@ -66,6 +73,7 @@ export class CreatureIndex {
 				source: typeof source === "string" ? source : "",
 			});
 		}
+		this.list = notes;
 		return creatureLookup(notes);
 	}
 }

@@ -1,0 +1,82 @@
+import { AbstractInputSuggest, App, FuzzySuggestModal, TFile } from "obsidian";
+import { T } from "../i18n";
+import type StrakesTTRPG from "../main";
+import { normalizeName } from "../links/linkTags";
+import { bookLabel } from "../statblock/import5e";
+
+/**
+ * Elegir el statblock de un combatiente (1.5, §11): las sugerencias del campo de nombre del alta y la
+ * ventana del botón de pergamino (para un nombre distinto del de la criatura, p. ej. «Strahd» con el
+ * statblock de Vampiro).
+ */
+
+/** Una nota de statblock para elegirla: el nombre de la criatura y, debajo, la nota (con su libro). */
+export interface StatblockChoice {
+	file: TFile;
+	name: string;
+	detail: string;
+}
+
+export function statblockChoices(plugin: StrakesTTRPG): StatblockChoice[] {
+	return plugin.creatures.notes().map((n) => ({
+		file: n.file,
+		name: n.name.trim() || n.noteNames[0],
+		detail: n.source.trim() ? `${n.file.basename} · ${bookLabel(n.source.trim())}` : n.file.basename,
+	}));
+}
+
+const matches = (c: StatblockChoice, query: string) => {
+	const q = normalizeName(query);
+	return !!q && (normalizeName(c.name).includes(q) || normalizeName(c.file.basename).includes(q));
+};
+
+/** Sugerencias de statblocks mientras se escribe el nombre. Elegir una lo vincula (`onPick`). */
+export class StatblockSuggest extends AbstractInputSuggest<StatblockChoice> {
+	constructor(
+		app: App,
+		input: HTMLInputElement,
+		private plugin: StrakesTTRPG,
+		private onPick: (choice: StatblockChoice) => void,
+	) {
+		super(app, input);
+		this.limit = 30;
+	}
+
+	getSuggestions(query: string): StatblockChoice[] {
+		return statblockChoices(this.plugin).filter((c) => matches(c, query));
+	}
+
+	renderSuggestion(c: StatblockChoice, el: HTMLElement): void {
+		el.createDiv({ text: c.name });
+		el.createDiv({ cls: "strakes-suggest-detail", text: c.detail });
+	}
+
+	selectSuggestion(c: StatblockChoice): void {
+		this.onPick(c);
+		this.close();
+	}
+}
+
+/** La ventana del botón de pergamino: buscar y elegir un statblock. */
+export class StatblockPickerModal extends FuzzySuggestModal<StatblockChoice> {
+	constructor(
+		app: App,
+		private plugin: StrakesTTRPG,
+		private onPick: (choice: StatblockChoice) => void,
+	) {
+		super(app);
+		this.setPlaceholder(T("initiativeView.chooseStatblockPlaceholder"));
+	}
+
+	getItems(): StatblockChoice[] {
+		return statblockChoices(this.plugin);
+	}
+
+	getItemText(c: StatblockChoice): string {
+		return `${c.name} (${c.detail})`;
+	}
+
+	onChooseItem(c: StatblockChoice): void {
+		this.onPick(c);
+	}
+}

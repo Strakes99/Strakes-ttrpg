@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, setIcon, setTooltip, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Notice, setIcon, setTooltip, TFile, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { confirmDialog } from "../ui/modals";
@@ -7,7 +7,10 @@ import { Combatant, InitiativeDisplay, Portrait, VIEW_TYPE_INITIATIVE } from "..
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { closeConditionCard, renderConditionChips, showConditionMenu } from "./conditionUi";
 import { isDefeatedEnemy } from "./conditions";
-import { parseInitiative, splitGroup } from "./tracker";
+import { parseInitiative } from "./tracker";
+import { initiativeInput, signedMod, StatblockStats, statblockStats } from "./statblockLink";
+import { StatblockChoice, StatblockPickerModal, StatblockSuggest } from "./statblockPicker";
+import { nameFromNote } from "../statblock/data";
 
 /** Panel del DM para gestionar el orden de iniciativa. */
 export class InitiativeView extends ItemView {
@@ -330,17 +333,21 @@ export class InitiativeView extends ItemView {
 		});
 		this.updateHistoryButtons();
 		const r1 = form.createDiv("strakes-init-line");
-		// Retrato del formulario: el elegido aquí o, si no, el último usado con ese nombre.
+		// Statblock vinculado (1.5, §11): elegido en las sugerencias del nombre o con el pergamino. Da los PG
+		// medios y el modificador de iniciativa (como textos de ejemplo de sus campos) y el retrato recordado.
+		let linked: { file: TFile; stats: StatblockStats } | null = null;
+		// Retrato del formulario: el elegido aquí o, si no, el último usado (por statblock o por nombre).
 		let formPortrait: Portrait | undefined;
-		// «Quitar retrato» en el formulario: para qué nombre se quitó (clave de memoria). Mientras
-		// el nombre siga siendo ese, no se usa el retrato recordado; al añadir, se olvida.
+		// «Quitar retrato» en el formulario: para qué clave de memoria se quitó. Mientras siga siendo esa, no
+		// se usa el retrato recordado; al añadir, se olvida.
 		let removedFor: string | null = null;
-		const formBase = () => splitName(splitGroup(name.value).base).base;
-		const removedHere = () => removedFor !== null && removedFor === memoryKey(formBase());
+		const formBase = () => splitName(name.value.trim() || linked?.stats.name || "").base;
+		const owner = () => ({ name: formBase(), statblock: linked?.file.path });
+		const removedHere = () => removedFor !== null && removedFor === memoryKey(owner());
 		const thumb = r1.createEl("button", { cls: "strakes-init-thumb" });
 		const refreshThumb = () => {
 			const base = formBase();
-			const shown = formPortrait ?? (base && !removedHere() ? recalledPortrait(this.plugin, base) : null);
+			const shown = formPortrait ?? (base && !removedHere() ? recalledPortrait(this.plugin, owner()) : null);
 			thumb.empty();
 			if (shown) {
 				renderPortrait(this.app, thumb, { name: base, isPlayer: pj.checked, portrait: shown } as Combatant);
@@ -360,21 +367,67 @@ export class InitiativeView extends ItemView {
 			const base = formBase();
 			editPortrait(
 				this.app,
-				formPortrait ?? (base && !removedHere() ? recalledPortrait(this.plugin, base) : null),
+				formPortrait ?? (base && !removedHere() ? recalledPortrait(this.plugin, owner()) : null),
 				(p) => {
 					formPortrait = p ?? undefined;
-					removedFor = p ? null : memoryKey(base);
+					removedFor = p ? null : memoryKey(owner());
 					refreshThumb();
 				},
 				base,
 			);
 		};
-		const name = r1.createEl("input", { type: "text", cls: "strakes-init-name", attr: { placeholder: T("initiativeView.nameGoblinX3") } });
+		const name = r1.createEl("input", { type: "text", cls: "strakes-init-name", attr: { placeholder: T("initiativeView.namePlaceholder") } });
 		name.addEventListener("change", refreshThumb);
+		const pick = this.iconButton(r1, "scroll-text", T("initiativeView.chooseStatblock"), () =>
+			new StatblockPickerModal(this.app, this.plugin, (c) => {
+				setLinked(c);
+				if (!name.value.trim()) name.value = linked?.stats.name ?? "";
+				refreshThumb();
+				name.focus();
+			}).open(),
+		);
+		pick.addClass("strakes-init-pick");
 		const init = r1.createEl("input", { type: "text", cls: "strakes-init-num", attr: { placeholder: "Init" } });
 		setTooltip(init, T("initiativeView.numberModRolls1d20Mod"));
+		// El statblock elegido, debajo del nombre, con una × para quitarlo.
+		const linkRow = form.createDiv("strakes-init-statblock");
 		const r2 = form.createDiv("strakes-init-line");
+		const qty = r2.createEl("input", { type: "text", cls: "strakes-init-qty", attr: { placeholder: "1", inputmode: "numeric" } });
+		setTooltip(qty, T("initiativeView.quantity"));
 		const hp = r2.createEl("input", { type: "text", attr: { placeholder: T("initiativeView.hp") } });
+		/** Vincula un statblock (o lo quita): campos de ejemplo, la línea de debajo del nombre y el retrato. */
+		const setLinked = (c: StatblockChoice | null) => {
+			linked = null;
+			if (c) {
+				const fm: unknown = this.app.metadataCache.getFileCache(c.file)?.frontmatter;
+				const s = this.plugin.settings;
+				const fallback = nameFromNote(c.file.basename, s.statblockPrefix, s.statblockSuffix);
+				linked = { file: c.file, stats: statblockStats(fm && typeof fm === "object" ? (fm as Record<string, unknown>) : {}, fallback) };
+			}
+			const st = linked?.stats;
+			hp.placeholder = st?.hp !== undefined ? `${T("initiativeView.hp")} (${st.hp})` : T("initiativeView.hp");
+			init.placeholder = st?.initiative !== undefined ? `Init (${signedMod(st.initiative)})` : "Init";
+			linkRow.empty();
+			linkRow.toggleClass("is-empty", !linked);
+			if (linked) {
+				const icon = linkRow.createSpan("strakes-init-statblock-icon");
+				setIcon(icon, "scroll-text");
+				linkRow.createSpan({ text: linked.file.basename });
+				const x = linkRow.createEl("button", { cls: "clickable-icon strakes-init-statblock-remove" });
+				setIcon(x, "x");
+				setTooltip(x, T("initiativeView.unlinkStatblock"));
+				x.onclick = () => {
+					setLinked(null);
+					refreshThumb();
+				};
+			}
+		};
+		new StatblockSuggest(this.app, name, this.plugin, (c) => {
+			setLinked(c);
+			name.value = linked?.stats.name ?? c.name;
+			refreshThumb();
+		});
+		setLinked(null);
 		const pjLabel = r2.createEl("label", { cls: "strakes-init-check" });
 		const pj = pjLabel.createEl("input", { type: "checkbox" });
 		pjLabel.appendText(T("initiativeView.pcAlly"));
@@ -386,30 +439,35 @@ export class InitiativeView extends ItemView {
 		refreshThumb();
 
 		const submit = () => {
-			if (!name.value.trim()) { new Notice(T("initiativeView.enterAName")); return; }
-			const group = splitGroup(name.value);
-			const base = group.base;
-			// «Goblin x0»: avisar y no tocar el formulario (antes no añadía nada y lo vaciaba).
-			if (group.count === 0) {
-				new Notice(T("initiativeView.aGroupNeedsAtLeast"));
+			// Sin nombre escrito, el de la criatura del statblock elegido.
+			const base = name.value.trim() || linked?.stats.name || "";
+			if (!base) { new Notice(T("initiativeView.enterAName")); return; }
+			// Cantidad (1.5; sustituye a «Goblin x3»): vacía, 1; hasta 30.
+			const raw = qty.value.trim();
+			const count = raw === "" ? 1 : /^\d+$/.test(raw) ? parseInt(raw, 10) : NaN;
+			if (!(count >= 1)) {
+				new Notice(T("initiativeView.quantityAtLeastOne"));
 				return;
 			}
-			const count = group.count === null ? 1 : Math.min(group.count, 30);
-			const hpN = parseInt(hp.value, 10);
+			const total = Math.min(count, 30);
+			// PG e iniciativa: lo escrito o, vacíos, los del statblock (PG medios; 1d20 + su modificador).
+			const hpN = hp.value.trim() ? parseInt(hp.value, 10) : (linked?.stats.hp ?? NaN);
+			const initText = initiativeInput(init.value, linked?.stats.initiative);
 			// Validar antes de añadir nada, para no dejar un grupo a medias.
-			if (!parseInitiative(init.value)) { new Notice(T("initiativeView.invalidInitiative")); return; }
+			if (!parseInitiative(initText)) { new Notice(T("initiativeView.invalidInitiative")); return; }
 			const rolls: string[] = [];
 			const added: Combatant[] = [];
-			for (let k = 1; k <= count; k++) {
-				const r = parseInitiative(init.value)!;
-				if (!/^-?\d+$/.test(init.value.trim())) rolls.push(`${count > 1 ? `${base} ${k}` : base}: ${r.detail}`);
+			for (let k = 1; k <= total; k++) {
+				const r = parseInitiative(initText)!;
+				if (!/^-?\d+$/.test(initText.trim())) rolls.push(`${total > 1 ? `${base} ${k}` : base}: ${r.detail}`);
 				const created = this.tracker.add({
-					name: count > 1 ? `${base} ${k}` : base,
+					name: total > 1 ? `${base} ${k}` : base,
 					initiative: r.value,
 					hp: isNaN(hpN) ? null : hpN,
 					maxHp: isNaN(hpN) ? null : hpN,
 					isPlayer: pj.checked,
 					hidden: hid.checked,
+					...(linked ? { statblock: linked.file.path } : {}),
 					// Sin retrato elegido: el tracker usa el último recordado para ese nombre,
 					// salvo que se haya quitado en el formulario (null = sin retrato).
 					...(formPortrait ? { portrait: { ...formPortrait } } : removedHere() ? { portrait: null } : {}),
@@ -418,13 +476,15 @@ export class InitiativeView extends ItemView {
 			}
 			// Retrato quitado en el formulario: se olvida también el recordado para ese nombre
 			// (como al quitarlo desde una fila).
-			if (removedHere()) delete this.plugin.settings.portraitMemory[memoryKey(base)];
-			// Todo el grupo («Goblin x3») se deshace o rehace de una vez.
+			if (removedHere()) delete this.plugin.settings.portraitMemory[memoryKey(owner())];
+			// Todos los de una misma alta (Cantidad) se deshacen o rehacen de una vez.
 			this.tracker.recordAdded(added);
 			if (rolls.length) new Notice(rolls.join("\n"), 6000);
 			name.value = "";
 			init.value = "";
 			hp.value = "";
+			qty.value = "";
+			setLinked(null);
 			// PJ/Aliado se desmarca solo tras cada alta (Oculto no, para evitar sorpresas).
 			pj.checked = false;
 			formPortrait = undefined;
@@ -433,7 +493,7 @@ export class InitiativeView extends ItemView {
 			name.focus();
 		};
 		addBtn.onclick = submit;
-		for (const el of [name, init, hp])
+		for (const el of [name, init, hp, qty])
 			el.addEventListener("keydown", (e) => {
 				if (e.key === "Enter") submit();
 			});

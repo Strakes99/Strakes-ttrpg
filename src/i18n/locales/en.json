@@ -179,12 +179,10 @@
 	"initiativeView.chosenPortraitClickToChange": "Chosen portrait (click to change it)",
 	"initiativeView.rememberedPortraitForClickTo": "Remembered portrait for \"{{base}}\" (click to change it)",
 	"initiativeView.portraitForCardsMode": "Portrait for Cards mode",
-	"initiativeView.nameGoblinX3": "Name (Goblin x3)",
 	"initiativeView.numberModRolls1d20Mod": "Number, +mod (rolls 1d20+mod) or dice (d20+2). Empty = 1d20",
 	"initiativeView.pcAlly": "PC/Ally",
 	"initiativeView.add": "Add",
 	"initiativeView.enterAName": "Enter a name",
-	"initiativeView.aGroupNeedsAtLeast": "A group needs at least 1 combatant (e.g. Goblin x3)",
 	"portrait.couldntLoadTheImage": "Couldn't load the image",
 	"portrait.chooseThePortraitImage": "Choose the portrait image…",
 	"portrait.framePortrait": "Frame portrait",
@@ -1221,5 +1219,11 @@
 	"bestiary.habitat": "Habitat",
 	"bestiary.source": "Source",
 	"links.linkAs": "Link as",
-	"links.linkAsKind": "Link as {{kind}}"
+	"links.linkAsKind": "Link as {{kind}}",
+	"initiativeView.namePlaceholder": "Name",
+	"initiativeView.chooseStatblock": "Choose a statblock (its name can differ from the combatant's)",
+	"initiativeView.chooseStatblockPlaceholder": "Search a statblock…",
+	"initiativeView.quantity": "Quantity (empty = 1). Several are numbered: Goblin 1, Goblin 2…",
+	"initiativeView.quantityAtLeastOne": "The quantity must be a whole number of 1 or more",
+	"initiativeView.unlinkStatblock": "Remove the statblock"
 }

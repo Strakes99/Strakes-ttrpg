@@ -972,6 +972,30 @@ input.strakes-portrait-zoom-num {
 }
 .strakes-init-add input[type="text"] { width: 4em; }
 .strakes-init-add .strakes-init-name { width: auto; }
+/* Alta con statblock (1.5): la iniciativa enseña el modificador («Init (+2)»), la cantidad es corta y el
+   statblock elegido va en su propia línea, debajo del nombre, con una × para quitarlo. */
+.strakes-init-add .strakes-init-num { width: 4.8em; }
+.strakes-init-line input.strakes-init-qty {
+	width: 2.6em;
+	text-align: center;
+}
+.strakes-init-statblock {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-top: 4px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.strakes-init-statblock.is-empty { display: none; }
+.strakes-init-statblock-icon { display: flex; }
+.strakes-init-statblock-icon svg { width: 14px; height: 14px; }
+.strakes-init-statblock-remove { padding: 2px; }
+/* Sugerencias de statblocks: debajo del nombre de la criatura, la nota y su libro. */
+.strakes-suggest-detail {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
 .strakes-init-check {
 	display: flex;
 	align-items: center;

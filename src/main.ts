@@ -30,6 +30,7 @@ import { registerStatblockBlock } from "./statblock/processor";
 import { linkifyElement } from "./links/linkify";
 import { CreatureIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
+import { STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
 import { addLinkAsItems } from "./links/linkMenu";
 import { wrapLinkTag } from "./links/linkTags";
 import { newStatblock, statblockFrontmatter } from "./statblock/actions";
@@ -522,6 +523,19 @@ export default class StrakesTTRPG extends Plugin {
 				p.path = file.path;
 				portraitsChanged = true;
 			}
+		}
+		// Statblocks de los combatientes (1.5) y retratos recordados por statblock: siguen a la nota.
+		for (const c of this.settings.combat.combatants)
+			if (c.statblock === oldPath) {
+				c.statblock = file.path;
+				portraitsChanged = true;
+			}
+		const oldKey = `${STATBLOCK_PORTRAIT_PREFIX}${oldPath}`;
+		const memory = this.settings.portraitMemory;
+		if (memory[oldKey]) {
+			memory[`${STATBLOCK_PORTRAIT_PREFIX}${file.path}`] = memory[oldKey];
+			delete memory[oldKey];
+			portraitsChanged = true;
 		}
 		if (portraitsChanged) {
 			await this.saveSettings();

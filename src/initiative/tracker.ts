@@ -6,16 +6,6 @@ import { CasterRef, Combatant, CombatState, ConditionEntry, EntryDuration, Entry
 import { memoryKey, recalledPortrait, rememberPortrait, splitName } from "./portrait";
 
 /**
- * Grupo en el nombre: «Goblin x3» o «Goblin ×3» → base «Goblin», cantidad 3.
- * La «x» tiene que ir separada del nombre por un espacio, para que nombres como
- * «T-Rex2» no se tomen por «T-Re» ×2. Sin grupo, la cantidad es null.
- */
-export function splitGroup(text: string): { base: string; count: number | null } {
-	const m = text.trim().match(/^(.+?)\s+[x×]\s*(\d+)$/i);
-	return m ? { base: m[1], count: parseInt(m[2], 10) } : { base: text.trim(), count: null };
-}
-
-/**
  * Siguiente nombre numerado libre: el mayor número ya usado con la misma base, más uno.
  * Un nombre sin número cuenta como el 1 («Strahd» → «Strahd 2»). Sin distinguir mayúsculas.
  */
@@ -117,6 +107,7 @@ export class InitiativeTracker {
 			maxHp: c.maxHp,
 			isPlayer: c.isPlayer,
 			hidden: c.hidden,
+			...(c.statblock ? { statblock: c.statblock } : {}),
 		});
 		this.recordAdded([copy]);
 		return copy;
@@ -162,9 +153,9 @@ export class InitiativeTracker {
 			...partial,
 		};
 		if (c.maxHp === null && c.hp !== null) c.maxHp = c.hp;
-		// Retrato: el elegido (y se recuerda para ese nombre) o el último usado con ese nombre.
-		if (c.portrait) rememberPortrait(this.plugin, c.name, c.portrait);
-		else if (c.portrait === undefined) c.portrait = recalledPortrait(this.plugin, c.name);
+		// Retrato: el elegido (y se recuerda) o el último usado; por statblock si lo tiene, si no por nombre.
+		if (c.portrait) rememberPortrait(this.plugin, c, c.portrait);
+		else if (c.portrait === undefined) c.portrait = recalledPortrait(this.plugin, c);
 		// Avisos de las automáticas con las que ya entra (p. ej. un PJ a 0 PG: Inconsciente).
 		this.followAutoChanges(c, new Map(), true);
 		this.combatants.push(c);
@@ -189,13 +180,13 @@ export class InitiativeTracker {
 		this.changed();
 	}
 
-	/** Cambia el retrato y lo recuerda para ese nombre (null = quitarlo y olvidarlo). */
+	/** Cambia el retrato y lo recuerda (por statblock o nombre; null = quitarlo y olvidarlo). */
 	setPortrait(id: string, portrait: Portrait | null): void {
 		const c = this.combatants.find((x) => x.id === id);
 		if (!c) return;
 		c.portrait = portrait;
-		if (portrait) rememberPortrait(this.plugin, c.name, portrait);
-		else delete this.plugin.settings.portraitMemory[memoryKey(c.name)];
+		if (portrait) rememberPortrait(this.plugin, c, portrait);
+		else delete this.plugin.settings.portraitMemory[memoryKey(c)];
 		this.changed();
 	}
 

@@ -179,12 +179,10 @@
 	"initiativeView.chosenPortraitClickToChange": "Retrato elegido (clic para cambiarlo)",
 	"initiativeView.rememberedPortraitForClickTo": "Retrato recordado para «{{base}}» (clic para cambiarlo)",
 	"initiativeView.portraitForCardsMode": "Retrato para el modo Tarjetas",
-	"initiativeView.nameGoblinX3": "Nombre (Goblin x3)",
 	"initiativeView.numberModRolls1d20Mod": "Número, +mod (tira 1d20+mod) o dados (d20+2). Vacío = 1d20",
 	"initiativeView.pcAlly": "PJ/Aliado",
 	"initiativeView.add": "Añadir",
 	"initiativeView.enterAName": "Escribe un nombre",
-	"initiativeView.aGroupNeedsAtLeast": "Un grupo necesita al menos 1 combatiente (p. ej. Goblin x3)",
 	"portrait.couldntLoadTheImage": "No se pudo cargar la imagen",
 	"portrait.chooseThePortraitImage": "Elige la imagen del retrato…",
 	"portrait.framePortrait": "Encuadrar retrato",
@@ -1221,5 +1219,11 @@
 	"bestiary.habitat": "Hábitat",
 	"bestiary.source": "Fuente",
 	"links.linkAs": "Enlazar como",
-	"links.linkAsKind": "Enlazar como {{kind}}"
+	"links.linkAsKind": "Enlazar como {{kind}}",
+	"initiativeView.namePlaceholder": "Nombre",
+	"initiativeView.chooseStatblock": "Elegir un statblock (puede tener otro nombre que el combatiente)",
+	"initiativeView.chooseStatblockPlaceholder": "Busca un statblock…",
+	"initiativeView.quantity": "Cantidad (vacía = 1). Si son varios, se numeran: Goblin 1, Goblin 2…",
+	"initiativeView.quantityAtLeastOne": "La cantidad debe ser un número entero de 1 o más",
+	"initiativeView.unlinkStatblock": "Quitar el statblock"
 }
