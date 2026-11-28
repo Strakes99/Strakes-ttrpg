@@ -4,7 +4,7 @@ import type StrakesTTRPG from "../main";
 import { Combatant } from "../types";
 import { makeDraggable } from "../ui/draggable";
 import { combatantStatblockSource, drawCombatantStatblock } from "./combatantStatblock";
-import { columnsButton, pinCombatantStatblock, popoverColumns, statblockPopoverWidth } from "../links/linkPopover";
+import { columnsButton, pinCombatantStatblock, popoverColumns, statblockHeightHandle, statblockPopoverWidth } from "../links/linkPopover";
 
 /**
  * Statblock del turno (1.5, paso 5; decidido por el desarrollador el 2026-11-27):
@@ -22,7 +22,10 @@ import { columnsButton, pinCombatantStatblock, popoverColumns, statblockPopoverW
  * La flotante (pedidos del 2026-11-28): al fijarla, la ventanita fijada sale **en su mismo sitio** y la
  * flotante se oculta hasta el siguiente turno (parece la misma ventana que se queda); su × también la cierra
  * **solo hasta el siguiente turno** (se apaga con el botón de la cabecera del tracker); y tiene el botón de
- * dos columnas de las ventanitas (`popoverTwoColumns`).
+ * dos columnas de las ventanitas (por statblock, `popoverColumns`).
+ *
+ * El panel (2026-11-28) tiene un botón de columnas con tres estados, que se recuerda por statblock
+ * (`panelColumns`): **por preset** (sin entrada: las del statblock o su preset), **una** o **dos**.
  */
 export type TurnStatblockMode = "panel" | "float" | "off";
 
@@ -34,6 +37,8 @@ export class TurnStatblock {
 	private floatMoved = false;
 	/** Combatiente cuyo turno tiene la flotante cerrada (al fijarla o con su ×); al cambiar el turno, vuelve. */
 	private hiddenFor: string | null = null;
+	/** La nota del statblock de la flotante (para su ancho). */
+	private floatPath = "";
 	private last: { mode: TurnStatblockMode; panel: HTMLElement; tracker: HTMLElement } | null = null;
 
 	constructor(
@@ -54,8 +59,9 @@ export class TurnStatblock {
 		const c = mode === "off" ? null : this.target();
 		if (this.hiddenFor && this.hiddenFor !== c?.id) this.hiddenFor = null;
 		const src = c ? combatantStatblockSource(this.plugin, c) : null;
-		const twoColumns = this.plugin.settings.popoverTwoColumns;
-		const key = JSON.stringify([mode, c?.id, c?.name, c?.statblock, c?.used, this.hiddenFor, mode === "float" && twoColumns]);
+		const path = src?.file.path ?? "";
+		const columns = mode === "panel" ? (this.plugin.settings.panelColumns[path] ?? "own") : popoverColumns(this.plugin, path);
+		const key = JSON.stringify([mode, c?.id, c?.name, c?.statblock, c?.used, this.hiddenFor, columns]);
 		if (key === this.lastKey) return;
 		this.lastKey = key;
 		if (mode === "off") {
@@ -80,7 +86,11 @@ export class TurnStatblock {
 			pinCombatantStatblock(this.plugin, pin, c.id, { left: r.left, top: r.top });
 			this.hideUntilNextTurn(c.id);
 		});
-		if (mode === "float") columnsButton(this.plugin, head, null);
+		if (mode === "float") {
+			this.floatPath = path;
+			columnsButton(this.plugin, head, null, path);
+		}
+		else this.panelColumnsButton(head, path);
 		const open = head.createEl("button", { cls: "clickable-icon" });
 		setIcon(open, "file-text");
 		setTooltip(open, T("links.openNote"));
@@ -93,10 +103,30 @@ export class TurnStatblock {
 			makeDraggable(host, head, { onStart: () => (this.floatMoved = true) });
 		}
 		const body = host.createDiv(mode === "panel" ? "strakes-turn-sb-body" : "strakes-link-popover-body strakes-turn-sb-body");
+		if (mode === "float") this.floatHeight(host);
 		if (this.drawn) this.owner.removeChild(this.drawn);
 		this.drawn = this.owner.addChild(new Component());
-		void drawCombatantStatblock(this.plugin, body, c, src, this.drawn, mode === "panel" ? "own" : popoverColumns(this.plugin)).then(() => {
+		void drawCombatantStatblock(this.plugin, body, c, src, this.drawn, columns).then(() => {
 			if (mode === "float") this.placeFloat(tracker);
+		});
+	}
+
+	/**
+	 * Botón de columnas del panel, con tres estados que se recuerdan por statblock: por preset → una → dos →
+	 * por preset. El icono y el texto dicen el estado actual.
+	 */
+	private panelColumnsButton(head: HTMLElement, path: string): void {
+		const map = this.plugin.settings.panelColumns;
+		const now: 1 | 2 | "preset" = path in map ? map[path] : "preset";
+		const b = head.createEl("button", { cls: "clickable-icon" });
+		setIcon(b, now === 1 ? "rectangle-vertical" : now === 2 ? "columns-2" : "layout-template");
+		setTooltip(b, now === 1 ? T("initiativeView.panelColumnsOne") : now === 2 ? T("initiativeView.panelColumnsTwo") : T("initiativeView.panelColumnsPreset"));
+		b.addEventListener("click", () => {
+			if (now === "preset") map[path] = 1;
+			else if (now === 1) map[path] = 2;
+			else delete map[path];
+			void this.plugin.saveSettings();
+			this.plugin.events.trigger("settings");
 		});
 	}
 
@@ -121,12 +151,19 @@ export class TurnStatblock {
 		return this.float;
 	}
 
+	/** La altura de la flotante (la de las ventanitas de statblock), con su borde para cambiarla; tras cada `empty()`. */
+	private floatHeight(host: HTMLElement): void {
+		this.floatHeightOff?.();
+		this.floatHeightOff = statblockHeightHandle(this.plugin, host);
+	}
+	private floatHeightOff: (() => void) | null = null;
+
 	/** A la izquierda del tracker, arriba (o donde quepa); ya movida a mano, se queda donde está (solo cambia su ancho). */
 	private placeFloat(tracker: HTMLElement): void {
 		const el = this.float;
 		if (!el) return;
 		const win = el.win;
-		const width = Math.min(statblockPopoverWidth(this.plugin), win.innerWidth - 16);
+		const width = Math.min(statblockPopoverWidth(this.plugin, this.floatPath), win.innerWidth - 16);
 		el.setCssStyles({ width: `${width}px` });
 		if (this.floatMoved) return;
 		const r = tracker.getBoundingClientRect();
@@ -135,6 +172,8 @@ export class TurnStatblock {
 	}
 
 	private closeFloat(): void {
+		this.floatHeightOff?.();
+		this.floatHeightOff = null;
 		this.float?.remove();
 		this.float = null;
 	}

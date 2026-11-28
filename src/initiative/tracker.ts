@@ -558,7 +558,8 @@ export class InitiativeTracker {
 	 */
 	private passTurn(fromId: string | null, toId: string, roundsPassed: number): void {
 		this.expireRoundUses(toId);
-		const endings: { c: Combatant; id: string; reason: string }[] = [];
+		// `spellOf`: al terminar por rondas una duración de concentración, el lanzador pierde la concentración.
+		const endings: { c: Combatant; id: string; reason: string; spellOf?: string }[] = [];
 		const saves: { c: Combatant; e: ConditionEntry; s: EntrySave }[] = [];
 		for (const c of this.combatants) {
 			for (const e of c.conditions) {
@@ -566,17 +567,24 @@ export class InitiativeTracker {
 				// duración ni repite salvaciones. Si se vuelve a mostrar, sigue donde estaba.
 				if (this.isHiddenCondition(e.id)) continue;
 				const d = e.duration;
-				if (d && d.kind !== "concentration") {
+				if (d && (d.kind !== "concentration" || d.rounds)) {
 					const reason = this.tickDuration(c, e, d, fromId, toId, roundsPassed);
 					if (reason) {
-						endings.push({ c, id: e.id, reason });
+						const caster = d.kind === "concentration" ? this.casterId(e) : null;
+						endings.push({ c, id: e.id, reason, ...(caster ? { spellOf: caster } : {}) });
 						continue;
 					}
 				}
 				if (e.save && ((e.save.when === "end" && fromId === c.id) || (e.save.when === "start" && toId === c.id))) saves.push({ c, e, s: e.save });
 			}
 		}
-		for (const x of endings) this.endEntry(x.c, x.id, x.reason);
+		for (const x of endings) {
+			this.endEntry(x.c, x.id, x.reason);
+			// Se acabaron las rondas del hechizo: el lanzador deja de concentrarse (y terminan las demás ligadas).
+			const caster = x.spellOf ? this.combatants.find((y) => y.id === x.spellOf) : undefined;
+			const conc = caster ? this.concentrationEntry(caster) : null;
+			if (caster && conc) this.endEntry(caster, conc.id, T("tracker.spellRoundsEnded"));
+		}
 		for (const x of saves) if (x.c.conditions.includes(x.e)) this.saveNotice(x.c, x.e, x.s);
 	}
 
@@ -586,10 +594,14 @@ export class InitiativeTracker {
 	}
 
 	/** Avanza una duración por turnos o rondas. Devuelve el motivo si termina ahora. */
-	private tickDuration(c: Combatant, e: ConditionEntry, d: Exclude<EntryDuration, { kind: "concentration" }>, fromId: string | null, toId: string, roundsPassed: number): string | null {
-		if (d.kind === "rounds") {
-			const anchorAlive = d.anchorId !== null && this.combatants.some((x) => x.id === d.anchorId);
-			if (anchorAlive ? toId === d.anchorId : roundsPassed > 0) d.left -= anchorAlive ? 1 : roundsPassed;
+	private tickDuration(c: Combatant, e: ConditionEntry, d: EntryDuration, fromId: string | null, toId: string, roundsPassed: number): string | null {
+		// Por rondas, o la concentración con un máximo de rondas (cuenta igual).
+		if (d.kind === "rounds" || d.kind === "concentration") {
+			if (!d.rounds) return null;
+			const anchorId = d.anchorId ?? null;
+			const anchorAlive = anchorId !== null && this.combatants.some((x) => x.id === anchorId);
+			const left = d.left ?? d.rounds;
+			d.left = anchorAlive ? (toId === anchorId ? left - 1 : left) : roundsPassed > 0 ? left - roundsPassed : left;
 			return d.left <= 0 ? T("tracker.rounds", { count: d.rounds }) : null;
 		}
 		// Si el lanzador ya no está en el combate, la duración pasa a contar con el turno del afectado.
@@ -617,13 +629,32 @@ export class InitiativeTracker {
 		success.onclick = (ev) => {
 			ev.stopPropagation();
 			notice.hide();
+			if (!c.conditions.includes(e)) return;
+			const caster = e.duration?.kind === "concentration" ? this.casterId(e) : null;
 			// En una acumulable, superarla quita un nivel (como el clic derecho), no todos.
-			if (c.conditions.includes(e)) this.removeCondition(c.id, e.id, { oneLevel: !!info.maxLevel });
+			this.removeCondition(c.id, e.id, { oneLevel: !!info.maxLevel });
+			if (caster && !c.conditions.some((x) => x.id === e.id)) this.endUnusedConcentration(caster);
 		};
 		fail.onclick = (ev) => {
 			ev.stopPropagation();
 			notice.hide();
 		};
+	}
+
+	/**
+	 * Tras superar la salvación una condición ligada a la concentración de `casterId`: el hechizo termina para esa
+	 * criatura. Si ya no queda **ninguna** condición ligada a esa concentración (era el último objetivo), el
+	 * lanzador la pierde; si quedan otros afectados, la mantiene (decidido por el desarrollador el 2026-11-28,
+	 * como en las reglas: p. ej. *Hold Person* sobre varios objetivos sigue en los demás).
+	 */
+	private endUnusedConcentration(casterId: string): void {
+		const caster = this.combatants.find((x) => x.id === casterId);
+		if (!caster) return;
+		const stillLinked = this.combatants.some((x) => x.conditions.some((e) => e.duration?.kind === "concentration" && this.casterId(e) === casterId));
+		const conc = this.concentrationEntry(caster);
+		if (stillLinked || !conc) return;
+		this.endEntry(caster, conc.id, T("tracker.concentrationNoTargets"));
+		this.changed();
 	}
 
 	/** Termina una condición aplicada (por su duración o su concentración): deja lo suyo y avisa. */
@@ -716,14 +747,19 @@ export class InitiativeTracker {
 	 * rondas se anclan a quien tiene el turno ahora; la de concentración se liga al lanzador
 	 * (si no tiene Concentración, se le aplica y se avisa).
 	 */
-	setEntryDuration(cid: string, condId: string, duration: { kind: "turn-end" | "turn-start"; of: "target" | "caster" } | { kind: "rounds"; rounds: number } | { kind: "concentration" } | null): void {
+	setEntryDuration(
+		cid: string,
+		condId: string,
+		duration: { kind: "turn-end" | "turn-start"; of: "target" | "caster" } | { kind: "rounds"; rounds: number } | { kind: "concentration"; rounds?: number } | null,
+	): void {
 		const found = this.entry(cid, condId);
 		if (!found) return;
 		const { e } = found;
 		if (!duration) delete e.duration;
 		else if (duration.kind === "rounds") e.duration = { kind: "rounds", rounds: duration.rounds, left: duration.rounds, anchorId: this.state.currentId };
 		else if (duration.kind === "concentration") {
-			e.duration = { kind: "concentration" };
+			const rounds = duration.rounds && duration.rounds >= 1 ? Math.round(duration.rounds) : undefined;
+			e.duration = rounds ? { kind: "concentration", rounds, left: rounds, anchorId: this.state.currentId } : { kind: "concentration" };
 			if (!this.linkConcentration(e)) delete e.duration;
 		} else e.duration = { kind: duration.kind, of: duration.of, armed: false };
 		this.changed();
@@ -761,20 +797,22 @@ export class InitiativeTracker {
 	}
 
 	/**
-	 * Hechizo de una concentración. Ponerlo por primera vez no rompe nada (las condiciones
-	 * ligadas toman ese nombre); cambiarlo por otro termina las ligadas a la concentración.
+	 * Hechizo de una concentración. Ponerlo por primera vez no rompe nada (las condiciones ligadas toman ese
+	 * nombre); cambiarlo por otro termina las ligadas a la concentración. Con `rename` (la ficha, mientras se
+	 * escribe el hechizo por primera vez, aunque se guarde a medias y se corrija; pedido del desarrollador el
+	 * 2026-11-28) no es «cambiar de hechizo»: las ligadas toman el nombre nuevo.
 	 */
-	setFocus(cid: string, condId: string, focus: string | null): void {
+	setFocus(cid: string, condId: string, focus: string | null, rename = false): void {
 		const found = this.entry(cid, condId);
 		if (!found) return;
 		const old = found.e.focus;
 		const next = focus?.trim() || undefined;
 		if (next) found.e.focus = next;
 		else delete found.e.focus;
-		if (old === undefined && next !== undefined)
+		if ((old === undefined || rename) && next !== undefined)
 			for (const other of this.combatants)
 				for (const e of other.conditions)
-					if (e.duration?.kind === "concentration" && e.duration.focus === undefined && this.casterId(e) === cid) e.duration.focus = next;
+					if (e.duration?.kind === "concentration" && (e.duration.focus === undefined || e.duration.focus === old) && this.casterId(e) === cid) e.duration.focus = next;
 		this.changed();
 	}
 

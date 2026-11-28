@@ -85,7 +85,12 @@ export type CasterRef = { id: string } | { text: string };
 export type EntryDuration =
 	| { kind: "turn-end" | "turn-start"; of: "target" | "caster"; armed?: boolean }
 	| { kind: "rounds"; rounds: number; left: number; anchorId: string | null }
-	| { kind: "concentration"; focus?: string };
+	/**
+	 * Mientras el lanzador mantenga la concentración. Con `rounds` (1.5, 2026-11-28), además **como mucho N
+	 * rondas** (contadas como `rounds`, con `left` y `anchorId`): termina con lo primero que llegue, y si
+	 * terminan las rondas, el lanzador pierde la concentración (el hechizo acaba).
+	 */
+	| { kind: "concentration"; focus?: string; rounds?: number; left?: number; anchorId?: string | null };
 
 /** Salvación que se repite al final o al inicio de cada turno del objetivo. CD opcional. */
 export interface EntrySave {
@@ -292,8 +297,15 @@ export interface StrakesSettings {
 	trackerPopoutWidth: number;
 	/** Tracker (1.5): en la ventana principal, el statblock del turno en una ventanita flotante (botón de su cabecera). */
 	turnStatblockFloat: boolean;
-	/** Statblocks de las ventanitas en dos columnas (botón de su cabecera; 2026-11-28). */
-	popoverTwoColumns: boolean;
+	/**
+	 * Columnas de cada statblock (por la ruta de su nota; 2026-11-28), que se recuerdan con el botón de columnas:
+	 * en las ventanitas, los que van en dos (sin entrada, una); en el panel del tracker en una ventana aparte,
+	 * los que van en una o dos fijas (sin entrada, las del statblock o su preset). Siguen a la nota al renombrarla.
+	 */
+	popoverColumns: Record<string, 2>;
+	/** Altura máxima de las ventanitas de statblock (px; 0 = el 60 % de la ventana), arrastrando su borde inferior. */
+	statblockPopoverHeight: number;
+	panelColumns: Record<string, 1 | 2>;
 	/** Al arrastrar una ventanita de enlace o de statblock, se fija (2026-11-28). */
 	pinPopoverOnDrag: boolean;
 	/** Tracker (1.5): al cambiar el statblock de un combatiente, sus PG pasan a los medios del nuevo. */
@@ -344,7 +356,9 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockFolder: "Statblocks",
 	trackerPopoutWidth: 360,
 	turnStatblockFloat: false,
-	popoverTwoColumns: false,
+	popoverColumns: {},
+	statblockPopoverHeight: 0,
+	panelColumns: {},
 	pinPopoverOnDrag: false,
 	statblockChangeHp: true,
 	statblockPreset: "dnd5e-2024",

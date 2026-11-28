@@ -5,7 +5,7 @@ import { confirmDialog } from "../ui/modals";
 import { watchStatusBarGap } from "../ui/statusBarGap";
 import { Combatant, InitiativeDisplay, Portrait, VIEW_TYPE_INITIATIVE } from "../types";
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
-import { closeConditionCard, renderConditionChips, showConditionMenu } from "./conditionUi";
+import { closeConditionCard, refreshConditionCard, renderConditionChips, showConditionMenu } from "./conditionUi";
 import { isDefeatedEnemy } from "./conditions";
 import { parseInitiative } from "./tracker";
 import { showCombatantStatblock } from "../links/linkPopover";
@@ -136,14 +136,14 @@ export class InitiativeView extends ItemView {
 	}
 
 	private render(): void {
-		// La ficha de una condición se ancla a su icono, que se va a redibujar.
-		closeConditionCard();
 		const active = this.contentEl.doc.activeElement as HTMLInputElement | null;
 		const focusKey = active && this.listEl.contains(active) ? active.dataset.focusKey : undefined;
 		const selStart = active?.selectionStart ?? null;
 		const selEnd = active?.selectionEnd ?? null;
 		this.renderHeader();
 		this.renderList();
+		// La ficha de una condición abierta pasa a su icono nuevo y se rehace (sus datos se editan dentro, 1.5).
+		refreshConditionCard(this.listEl);
 		this.updateHistoryButtons();
 		this.renderTurnStatblock();
 		if (focusKey) {

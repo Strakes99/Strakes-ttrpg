@@ -8,7 +8,7 @@ import { confirmDialog, modalFooter } from "../ui/modals";
 import { linkifyElement } from "../links/linkify";
 import { GridMenuItem, showGridMenu } from "../ui/gridMenu";
 import { ActiveCondition, allConditions, BUILTIN_CONDITIONS, builtinInfo, combatantConditions, ConditionInfo } from "./conditions";
-import { entryTooltipLines, renderEntryDetails } from "./conditionDetails";
+import { entryTooltipLines, renderEntryDetails, resetEntryDetails } from "./conditionDetails";
 import { makeDraggable } from "../ui/draggable";
 
 const DEFAULT_CUSTOM_COLOR = "#e03131";
@@ -39,6 +39,9 @@ export function renderConditionChips(container: HTMLElement, c: Combatant, opts:
 	const list = opts.onlyIds ? all.filter((a) => opts.onlyIds!.includes(a.info.id)) : all;
 	for (const a of list) {
 		const chip = container.createSpan("strakes-cond-chip");
+		// Para volver a encontrar su icono cuando el tracker se redibuja (`refreshConditionCard`).
+		chip.setAttr("data-cid", c.id);
+		chip.setAttr("data-cond", a.info.id);
 		chip.toggleClass("is-implied", !a.explicit);
 		renderConditionIcon(chip, a.info);
 		if (a.level) chip.createSpan({ cls: "strakes-cond-level", text: String(a.level) });
@@ -87,71 +90,105 @@ export function renderConditionChips(container: HTMLElement, c: Combatant, opts:
 
 // ---------- Ficha con la descripción (clic en el icono) ----------
 
-let openCard: { el: HTMLElement; anchor: HTMLElement; cleanup: () => void } | null = null;
+/**
+ * La ficha abierta (una a la vez). Se identifica por combatiente y condición, no por su icono: el tracker se
+ * redibuja con cada cambio del combate, y la ficha **se queda abierta y se rehace** con los datos nuevos
+ * (`refreshConditionCard`). Hace falta desde que sus datos se editan dentro de ella (1.5, paso 6).
+ */
+let openCard: { el: HTMLElement; anchor: HTMLElement; cid: string; condId: string; cleanup: () => void; fill: () => void } | null = null;
 
 export function closeConditionCard(): void {
 	if (!openCard) return;
 	openCard.cleanup();
 	openCard.el.remove();
 	openCard = null;
+	resetEntryDetails();
+}
+
+/**
+ * Tras redibujar el tracker (`root`, su lista): la ficha abierta pasa al icono nuevo de su condición y se
+ * rehace con los datos al día; si el combatiente o la condición ya no están, se cierra.
+ */
+export function refreshConditionCard(root: HTMLElement): void {
+	const card = openCard;
+	if (!card) return;
+	const chip = Array.from(root.querySelectorAll<HTMLElement>(".strakes-cond-chip")).find((x) => x.getAttr("data-cid") === card.cid && x.getAttr("data-cond") === card.condId);
+	if (!chip) return closeConditionCard();
+	card.anchor = chip;
+	card.fill();
 }
 
 /** Abre (o cierra, si ya estaba abierta) la descripción de la condición junto a su icono. */
 function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: StrakesTTRPG, c: Combatant): void {
 	const app = plugin.app;
-	if (openCard?.anchor === anchor) {
+	if (openCard && openCard.cid === c.id && openCard.condId === a.info.id) {
 		closeConditionCard();
 		return;
 	}
 	closeConditionCard();
 	const doc = anchor.doc;
-	const card = doc.body.createDiv("strakes-cond-card");
-	const head = card.createDiv("strakes-cond-card-head");
-	renderConditionIcon(head.createSpan(), a.info);
-	head.createSpan({ cls: "strakes-cond-card-title", text: a.level ? T("conditionUi.level2", { name: a.info.name, level: a.level }) : a.info.name });
-	if (a.auto) card.createDiv({ cls: "strakes-cond-card-note", text: T("conditionUi.automatic2", { reason: a.reason }) });
-	else if (!a.explicit)
-		card.createDiv({ cls: "strakes-cond-card-note", text: T("conditionUi.appliedBy2", { impliedBy: a.impliedBy.join(", ") }) });
-	// Descripción en Markdown (negrita, cursiva, encabezados…), con el renderizador de Obsidian.
-	const text = card.createDiv("strakes-cond-card-text");
-	const markdown = new Component();
-	markdown.load();
-	const description = a.info.description.trim();
-	// Con los enlaces {@condition}/{@creature} de la descripción (1.4, paso 6).
-	if (description)
-		void MarkdownRenderer.render(app, description, text, "", markdown).then(() => {
-			linkifyElement(plugin, text);
-			place();
-		});
-	else text.setText(T("conditionUi.noDescription"));
-	// Las puestas a mano: duración, lanzador, salvación (y hechizo, si es una concentración).
-	const entry = a.explicit ? c.conditions.find((x) => x.id === a.info.id) : undefined;
-	if (entry) renderEntryDetails(card, plugin, c, entry, a.info);
-	card.createDiv({
-		cls: "strakes-cond-card-hint",
-		text: a.auto ? T("conditionUi.itGoesAwayOnIts", { endsWhen: a.endsWhen }) : T("conditionUi.rightClickTheIconTo"),
-	});
-
-	// Posición: debajo del icono, sin salirse de la ventana (se recalcula al terminar el Markdown). Se arrastra
-	// desde su cabecera (2026-11-28); ya movida, se queda donde está.
 	const win = anchor.win;
+	const card = doc.body.createDiv("strakes-cond-card");
+	const state = { el: card, anchor, cid: c.id, condId: a.info.id, cleanup: () => {}, fill: () => {} };
+	// Se arrastra desde su cabecera (2026-11-28); ya movida, se queda donde está.
 	let moved = false;
-	makeDraggable(card, head, { onStart: () => (moved = true) });
+	let markdown: Component | null = null;
+
+	// Posición: debajo del icono, sin salirse de la ventana (se recalcula al terminar el Markdown).
 	const place = () => {
 		const width = Math.min(300, win.innerWidth - 16);
 		card.setCssStyles({ width: `${width}px` });
 		if (moved) return;
-		const r = anchor.getBoundingClientRect();
+		const r = state.anchor.getBoundingClientRect();
 		const left = Math.max(8, Math.min(r.left, win.innerWidth - width - 8));
 		card.setCssStyles({ left: `${left}px`, top: `${r.bottom + 6}px` });
 		// Si no cabe debajo, se abre encima.
 		const h = card.offsetHeight;
 		if (r.bottom + 6 + h > win.innerHeight - 8 && r.top - 6 - h > 8) card.setCssStyles({ top: `${r.top - 6 - h}px` });
 	};
-	place();
+
+	/** Rehace el contenido con el combatiente y la condición actuales. */
+	const fill = () => {
+		const cur = plugin.settings.combat.combatants.find((x) => x.id === state.cid);
+		const act = cur ? combatantConditions(cur, plugin.settings).find((x) => x.info.id === state.condId) : undefined;
+		if (!cur || !act) return closeConditionCard();
+		markdown?.unload();
+		markdown = new Component();
+		markdown.load();
+		const md = markdown;
+		card.empty();
+		const head = card.createDiv("strakes-cond-card-head");
+		renderConditionIcon(head.createSpan(), act.info);
+		head.createSpan({ cls: "strakes-cond-card-title", text: act.level ? T("conditionUi.level2", { name: act.info.name, level: act.level }) : act.info.name });
+		makeDraggable(card, head, { onStart: () => (moved = true) });
+		if (act.auto) card.createDiv({ cls: "strakes-cond-card-note", text: T("conditionUi.automatic2", { reason: act.reason }) });
+		else if (!act.explicit)
+			card.createDiv({ cls: "strakes-cond-card-note", text: T("conditionUi.appliedBy2", { impliedBy: act.impliedBy.join(", ") }) });
+		// Las puestas a mano: duración, salvación (y hechizo, si es una concentración), editadas aquí. **Arriba**, bajo
+		// el título, en todas las fichas: la descripción puede ser larga (pedido del desarrollador, 2026-11-28).
+		const entry = act.explicit ? cur.conditions.find((x) => x.id === act.info.id) : undefined;
+		if (entry) renderEntryDetails(card, plugin, cur, entry, act.info, fill);
+		// Descripción en Markdown (negrita, cursiva, encabezados…), con el renderizador de Obsidian.
+		const text = card.createDiv("strakes-cond-card-text");
+		const description = act.info.description.trim();
+		// Con los enlaces {@condition}/{@creature} de la descripción (1.4, paso 6).
+		if (description)
+			void MarkdownRenderer.render(app, description, text, "", md).then(() => {
+				linkifyElement(plugin, text);
+				place();
+			});
+		else text.setText(T("conditionUi.noDescription"));
+		card.createDiv({
+			cls: "strakes-cond-card-hint",
+			text: act.auto ? T("conditionUi.itGoesAwayOnIts", { endsWhen: act.endsWhen }) : T("conditionUi.rightClickTheIconTo"),
+		});
+		place();
+	};
+	state.fill = fill;
+	fill();
 
 	const onDown = (e: MouseEvent) => {
-		if (!card.contains(e.target as Node) && !anchor.contains(e.target as Node)) closeConditionCard();
+		if (!card.contains(e.target as Node) && !state.anchor.contains(e.target as Node)) closeConditionCard();
 	};
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key === "Escape") closeConditionCard();
@@ -162,16 +199,13 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 	doc.addEventListener("mousedown", onDown, true);
 	doc.addEventListener("keydown", onKey, true);
 	doc.addEventListener("scroll", onScroll, true);
-	openCard = {
-		el: card,
-		anchor,
-		cleanup: () => {
-			doc.removeEventListener("mousedown", onDown, true);
-			doc.removeEventListener("keydown", onKey, true);
-			doc.removeEventListener("scroll", onScroll, true);
-			markdown.unload();
-		},
+	state.cleanup = () => {
+		doc.removeEventListener("mousedown", onDown, true);
+		doc.removeEventListener("keydown", onKey, true);
+		doc.removeEventListener("scroll", onScroll, true);
+		markdown?.unload();
 	};
+	openCard = state;
 }
 
 // ---------- Desplegable para añadir / quitar ----------

@@ -257,3 +257,67 @@ const has = (c: Combatant, id: string) => c.conditions.some((e) => e.id === id);
 	press("Superada: quitar");
 	t("acumulable: «Superada» baja un nivel", orc.conditions.find((x) => x.id === "exhaustion")?.level, 1);
 }
+
+// ---------- Concentración con un máximo de rondas (1.5, 2026-11-28) ----------
+{
+	const { tr, mage, orc, goblin } = combat();
+	tr.setCurrent(mage.id); // el Mago sujeta al Orco y al Goblin: concentración, como mucho 1 ronda
+	tr.addCondition(orc.id, "restrained");
+	tr.setEntryCaster(orc.id, "restrained", { id: mage.id });
+	tr.setEntryDuration(orc.id, "restrained", { kind: "concentration", rounds: 1 });
+	tr.addCondition(goblin.id, "restrained");
+	tr.setEntryCaster(goblin.id, "restrained", { id: mage.id });
+	tr.setEntryDuration(goblin.id, "restrained", { kind: "concentration" });
+	t("concentración con máximo: el lanzador recibe la Concentración", has(mage, "concentration"), true);
+	tr.next(); // Orco
+	tr.next(); // Goblin
+	t("concentración con máximo: sigue mientras quedan rondas", has(orc, "restrained"), true);
+	clearNotices();
+	tr.next(); // Mago: se cumple la ronda
+	t("concentración con máximo: al acabarse las rondas termina, y el lanzador pierde la Concentración (y las demás ligadas)", [has(orc, "restrained"), has(mage, "concentration"), has(goblin, "restrained")], [false, false, false]);
+}
+{
+	const { tr, mage, orc } = combat();
+	tr.setCurrent(mage.id);
+	tr.addCondition(orc.id, "restrained");
+	tr.setEntryCaster(orc.id, "restrained", { id: mage.id });
+	tr.setEntryDuration(orc.id, "restrained", { kind: "concentration", rounds: 10 });
+	tr.removeCondition(mage.id, "concentration");
+	t("concentración con máximo: si el lanzador la pierde antes, termina antes (lo primero que llegue)", has(orc, "restrained"), false);
+}
+
+// ---------- Hechizo escrito por primera vez (1.5, 2026-11-28) ----------
+{
+	const { tr, mage, orc } = combat();
+	tr.setCurrent(mage.id);
+	tr.addCondition(orc.id, "restrained");
+	tr.setEntryCaster(orc.id, "restrained", { id: mage.id });
+	tr.setEntryDuration(orc.id, "restrained", { kind: "concentration" });
+	tr.setFocus(mage.id, "concentration", "Hold", true); // guardado a medias
+	tr.setFocus(mage.id, "concentration", "Hold Person", true); // corregido sin cerrar su editor
+	const d = orc.conditions.find((e) => e.id === "restrained")?.duration;
+	t("hechizo por primera vez: escribirlo y corregirlo no corta las ligadas, que toman el nombre", [has(orc, "restrained"), d?.kind === "concentration" ? d.focus : null], [true, "Hold Person"]);
+	tr.setFocus(mage.id, "concentration", "Fireball");
+	t("hechizo: cambiarlo después por otro sí termina las ligadas", has(orc, "restrained"), false);
+}
+
+// ---------- Salvación superada en una condición ligada a la concentración (2026-11-28) ----------
+{
+	const { tr, mage, orc, goblin } = combat();
+	tr.setCurrent(mage.id); // Hold Person sobre el Orco y el Goblin, con salvación al final de su turno
+	for (const x of [orc, goblin]) {
+		tr.addCondition(x.id, "paralyzed");
+		tr.setEntryCaster(x.id, "paralyzed", { id: mage.id });
+		tr.setEntryDuration(x.id, "paralyzed", { kind: "concentration" });
+		tr.setEntrySave(x.id, "paralyzed", { ability: "Sabiduría", when: "end" });
+	}
+	tr.next(); // Orco
+	tr.next(); // termina el turno del Orco: salva
+	press("Superada: quitar");
+	t("salvación superada con otro afectado: solo termina para él; el lanzador mantiene la Concentración", [has(orc, "paralyzed"), has(goblin, "paralyzed"), has(mage, "concentration")], [false, true, true]);
+	tr.next(); // termina el turno del Goblin: salva
+	clearNotices();
+	press("Superada: quitar");
+	t("salvación superada del último afectado: el lanzador pierde la Concentración", [has(goblin, "paralyzed"), has(mage, "concentration")], [false, false]);
+	t("aviso de la Concentración perdida", notices().some((n) => n.includes("Mago") && n.includes("ya no afecta a nadie")), true);
+}

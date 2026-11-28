@@ -10,7 +10,7 @@ import { applyUsed, readUsed, setUsed, UseRef } from "../statblock/uses";
 import { linkifyElement } from "./linkify";
 import { findCondition } from "./linkResolve";
 import { LinkTag } from "./linkTags";
-import { makeDraggable } from "../ui/draggable";
+import { makeDraggable, makeResizableHeight } from "../ui/draggable";
 import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/combatantStatblock";
 
 /**
@@ -33,32 +33,62 @@ const HIDE_DELAY_MS = 300;
 
 let hovering: LinkPopover | null = null;
 
-/** Ancho de una ventanita: condición; statblock en una columna; statblock en dos (`popoverTwoColumns`). */
+/** Ancho de una ventanita: condición; statblock en una columna; statblock en dos. */
 const WIDTH = { small: 320, statblock: 420, twoColumns: 820 };
 
-/** Columnas de los statblocks de las ventanitas (botón de su cabecera, se recuerda; 2026-11-28). */
-export function popoverColumns(plugin: StrakesTTRPG): 1 | 2 {
-	return plugin.settings.popoverTwoColumns ? 2 : 1;
+/**
+ * Altura de las ventanitas de statblock (2026-11-28): una para todas, que se cambia arrastrando su borde
+ * inferior y se recuerda (`statblockPopoverHeight`; 0 = la de siempre, el 60 % de la ventana). Es su altura
+ * máxima: un statblock más corto deja la ventanita a su medida, sin cambiar la recordada.
+ */
+export function statblockHeight(plugin: StrakesTTRPG, el: HTMLElement): void {
+	const h = plugin.settings.statblockPopoverHeight;
+	el.setCssStyles({ maxHeight: h > 0 ? `${h}px` : "" });
 }
 
-/** Ancho de una ventanita de statblock, según sus columnas. */
-export function statblockPopoverWidth(plugin: StrakesTTRPG): number {
-	return popoverColumns(plugin) === 2 ? WIDTH.twoColumns : WIDTH.statblock;
+/** Añade a una ventanita de statblock su borde para cambiar la altura y la aplica (también al cambiar el ajuste). */
+export function statblockHeightHandle(plugin: StrakesTTRPG, el: HTMLElement, onStart?: () => void, onEnd?: () => void): () => void {
+	statblockHeight(plugin, el);
+	const handle = el.createDiv("strakes-popover-resize");
+	makeResizableHeight(el, handle, {
+		onStart,
+		onEnd: (height) => {
+			onEnd?.();
+			if (plugin.settings.statblockPopoverHeight === height) return;
+			plugin.settings.statblockPopoverHeight = height;
+			void plugin.saveSettings();
+			plugin.events.trigger("settings");
+		},
+	});
+	const ref = plugin.events.on("settings", () => statblockHeight(plugin, el));
+	return () => plugin.events.offref(ref);
+}
+
+/** Columnas de un statblock (por la ruta de su nota) en las ventanitas: las que se eligieron con su botón (2026-11-28). */
+export function popoverColumns(plugin: StrakesTTRPG, path: string): 1 | 2 {
+	return plugin.settings.popoverColumns[path] === 2 ? 2 : 1;
+}
+
+/** Ancho de la ventanita de un statblock, según sus columnas. */
+export function statblockPopoverWidth(plugin: StrakesTTRPG, path: string): number {
+	return popoverColumns(plugin, path) === 2 ? WIDTH.twoColumns : WIDTH.statblock;
 }
 
 /**
- * Botón de dos columnas para la cabecera de una ventanita de statblock (entre la chincheta y la nota):
- * cambia el ajuste `popoverTwoColumns`, que se recuerda y vale para todas (se redibujan con `settings`).
+ * Botón de dos columnas para la cabecera de una ventanita de statblock (entre la chincheta y la nota): se
+ * recuerda **por statblock** (`popoverColumns`, por la ruta de su nota); las ventanitas abiertas de ese
+ * statblock se redibujan (evento `settings`).
  */
-export function columnsButton(plugin: StrakesTTRPG, head: HTMLElement, before: HTMLElement | null): HTMLElement {
+export function columnsButton(plugin: StrakesTTRPG, head: HTMLElement, before: HTMLElement | null, path: string): HTMLElement {
 	const b = createEl("button", { cls: "clickable-icon" });
 	head.insertBefore(b, before);
 	setIcon(b, "columns-2");
-	const two = plugin.settings.popoverTwoColumns;
+	const two = popoverColumns(plugin, path) === 2;
 	b.toggleClass("is-active", two);
 	b.setAttr("aria-label", two ? T("links.oneColumn") : T("links.twoColumns"));
 	b.addEventListener("click", () => {
-		plugin.settings.popoverTwoColumns = !plugin.settings.popoverTwoColumns;
+		if (two) delete plugin.settings.popoverColumns[path];
+		else plugin.settings.popoverColumns[path] = 2;
 		void plugin.saveSettings();
 		plugin.events.trigger("settings");
 	});
@@ -70,6 +100,8 @@ class LinkPopover {
 	private head!: HTMLElement;
 	private closeBtn!: HTMLElement;
 	private pinBtn!: HTMLElement;
+	/** La nota del statblock que muestra (para sus columnas), si muestra uno. */
+	private statblockPath: string | null = null;
 	private pinned = false;
 	/** Se está arrastrando (no se cierra) / se movió a mano (no vuelve junto a su enlace). */
 	private dragging = false;
@@ -143,13 +175,14 @@ class LinkPopover {
 	}
 
 	/** Botón de dos columnas (solo en las de statblock), y redibujar con su ajuste. */
-	private statblockColumns(draw: () => void): void {
-		const button = () => columnsButton(this.plugin, this.head, this.pinBtn.nextElementSibling as HTMLElement | null);
+	private statblockColumns(draw: () => void, path: string): void {
+		this.statblockPath = path;
+		const button = () => columnsButton(this.plugin, this.head, this.pinBtn.nextElementSibling as HTMLElement | null, path);
 		let b = button();
-		let two = this.plugin.settings.popoverTwoColumns;
+		let cols = popoverColumns(this.plugin, path);
 		const ref = this.plugin.events.on("settings", () => {
-			if (this.plugin.settings.popoverTwoColumns === two) return;
-			two = this.plugin.settings.popoverTwoColumns;
+			if (popoverColumns(this.plugin, path) === cols) return;
+			cols = popoverColumns(this.plugin, path);
 			b.remove();
 			b = button();
 			draw();
@@ -199,12 +232,12 @@ class LinkPopover {
 					if (drawn) this.component.removeChild(drawn);
 					drawn = this.component.addChild(new Component());
 					body.empty();
-					return renderStatblock(app, body, layout, file.path, drawn, popoverColumns(this.plugin), onUse, false, (el) => linkifyElement(this.plugin, el));
+					return renderStatblock(app, body, layout, file.path, drawn, popoverColumns(this.plugin, file.path), onUse, false, (el) => linkifyElement(this.plugin, el));
 				})
 				.then(() => this.place());
 		};
 		draw();
-		this.statblockColumns(draw);
+		this.statblockColumns(draw, file.path);
 	}
 
 	/** Botón para abrir la nota, antes de la × (cabecera: chincheta, columnas, nota, ×). */
@@ -237,10 +270,10 @@ class LinkPopover {
 			if (drawn) this.component.removeChild(drawn);
 			drawn = this.component.addChild(new Component());
 			body.empty();
-			void drawCombatantStatblock(this.plugin, body, current, src, drawn, popoverColumns(this.plugin)).then(() => this.place());
+			void drawCombatantStatblock(this.plugin, body, current, src, drawn, popoverColumns(this.plugin, src.file.path)).then(() => this.place());
 		};
 		draw();
-		this.statblockColumns(draw);
+		this.statblockColumns(draw, src.file.path);
 		let last = JSON.stringify(c.used ?? {});
 		const ref = this.plugin.events.on("combat", () => {
 			const current = find();
@@ -256,7 +289,7 @@ class LinkPopover {
 	/** Debajo del enlace (o encima, si no cabe), sin salirse de la ventana. */
 	private place(): void {
 		const win = this.el.win;
-		const width = Math.min(this.el.hasClass("is-wide") ? statblockPopoverWidth(this.plugin) : WIDTH.small, win.innerWidth - 16);
+		const width = Math.min(this.el.hasClass("is-wide") ? (this.statblockPath ? statblockPopoverWidth(this.plugin, this.statblockPath) : WIDTH.statblock) : WIDTH.small, win.innerWidth - 16);
 		this.el.setCssStyles({ width: `${width}px` });
 		// Ya movida a mano: se queda donde está.
 		if (this.moved) return;
@@ -299,8 +332,23 @@ class LinkPopover {
 		if (hovering === this) hovering = null;
 	}
 
+	/** Ventanita de statblock: más ancha y con su altura (que se cambia desde el borde inferior). */
 	markWide(): void {
 		this.el.addClass("is-wide");
+		this.cleanup.push(
+			statblockHeightHandle(
+				this.plugin,
+				this.el,
+				() => {
+					this.dragging = true;
+					this.cancelHide();
+				},
+				() => {
+					this.dragging = false;
+					if (!this.el.matches(":hover")) this.scheduleHide();
+				},
+			),
+		);
 		this.place();
 	}
 }

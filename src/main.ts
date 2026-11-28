@@ -162,6 +162,11 @@ export default class StrakesTTRPG extends Plugin {
 		if (!unitOptions().some((o) => o.value === this.settings.displayUnit)) this.settings.displayUnit = "km";
 		// Presets de los statblocks: lo que no se pueda leer se descarta.
 		this.settings.statblockPresets = (Array.isArray(loaded.statblockPresets) ? loaded.statblockPresets : []).map(normalizePreset).filter((p): p is StatblockPreset => p !== null);
+		// Columnas por statblock (1.5): copias propias, solo con valores válidos.
+		const cols = (v: unknown, ok: number[]) =>
+			Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).filter(([, n]) => ok.includes(n as number)));
+		this.settings.popoverColumns = cols(loaded.popoverColumns, [2]);
+		this.settings.panelColumns = cols(loaded.panelColumns, [1, 2]);
 		this.settings.portraitMemory = loaded.portraitMemory && typeof loaded.portraitMemory === "object" ? { ...loaded.portraitMemory } : {};
 		// Condiciones de los combatientes: lista de { id, level }. Lo que no lo sea se descarta.
 		// La CA se quitó del tracker en la 1.4 (se ve en el statblock): la de los combates guardados se descarta.
@@ -531,6 +536,12 @@ export default class StrakesTTRPG extends Plugin {
 		for (const c of this.settings.combat.combatants)
 			if (c.statblock === oldPath) {
 				c.statblock = file.path;
+				portraitsChanged = true;
+			}
+		for (const map of [this.settings.popoverColumns, this.settings.panelColumns] as Record<string, number>[])
+			if (oldPath in map) {
+				map[file.path] = map[oldPath];
+				delete map[oldPath];
 				portraitsChanged = true;
 			}
 		const oldKey = `${STATBLOCK_PORTRAIT_PREFIX}${oldPath}`;

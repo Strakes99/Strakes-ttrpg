@@ -765,7 +765,7 @@ input.strakes-portrait-zoom-num {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 4px;
-	margin-top: 8px;
+	margin: 8px 0;
 }
 .strakes-cond-detail-add {
 	display: inline-flex;
@@ -798,29 +798,52 @@ input.strakes-portrait-zoom-num {
 .strakes-cond-detail .clickable-icon {
 	padding: 2px;
 }
-/* Buscador de lanzador y avisos con botones. */
-.strakes-caster-option {
+/* Editor de un dato dentro de la ficha (1.5, paso 6): a todo el ancho, debajo de su fila. */
+.strakes-cond-detail-add.is-active,
+.strakes-cond-detail .clickable-icon.is-active {
+	color: var(--text-on-accent);
+	background-color: var(--interactive-accent);
+}
+.strakes-cond-editor {
+	flex: 1 1 100%;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 6px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background-color: var(--background-secondary);
+}
+.strakes-cond-editor-row {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 }
-.strakes-caster-tag {
+.strakes-cond-editor-label {
+	flex: 0 0 auto;
+	min-width: 6em;
 	font-size: var(--font-ui-smaller);
-	padding: 0 6px;
-	border-radius: var(--radius-s);
-	background: var(--background-modifier-hover);
+	color: var(--text-muted);
 }
-.strakes-caster-tag.is-player {
-	color: var(--color-blue);
+.strakes-cond-editor-row select,
+.strakes-cond-editor-row input,
+.strakes-cond-editor > input {
+	flex: 1 1 auto;
+	min-width: 0;
 }
-.strakes-caster-tag.is-enemy {
-	color: var(--color-red);
+.strakes-cond-editor-quick {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
 }
-.strakes-caster-current {
-	margin-left: auto;
+.strakes-cond-editor-hint {
 	font-size: var(--font-ui-smaller);
-	color: var(--text-accent);
+	color: var(--text-muted);
 }
+.strakes-cond-editor-hint.mod-warning {
+	color: var(--text-warning);
+}
+/* Avisos con botones. (El buscador de lanzador se quitó en la 1.5: el lanzador se elige dentro de la ficha.) */
 .strakes-notice-buttons {
 	display: flex;
 	gap: 6px;
@@ -2418,6 +2441,16 @@ input[type="number"].strakes-fog-size-number {
 	color: var(--text-on-accent);
 	background-color: var(--interactive-accent);
 }
+/* Borde inferior de las ventanitas de statblock: arrastrarlo cambia su altura (2026-11-28). */
+.strakes-popover-resize {
+	flex: 0 0 6px;
+	cursor: ns-resize;
+	border-top: 1px solid var(--background-modifier-border);
+}
+.strakes-popover-resize:hover {
+	background-color: var(--background-modifier-hover);
+	border-top-color: var(--interactive-accent);
+}
 /* Ventanitas que se arrastran desde su cabecera (`ui/draggable.ts`). */
 .strakes-drag-handle {
 	cursor: grab;
@@ -2427,6 +2460,8 @@ input[type="number"].strakes-fog-size-number {
 	cursor: grabbing;
 }
 .strakes-link-popover-body {
+	flex: 1 1 auto;
+	min-height: 0;
 	overflow-y: auto;
 	padding: var(--size-4-2) var(--size-4-3);
 }

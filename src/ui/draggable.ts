@@ -42,3 +42,33 @@ export function makeDraggable(el: HTMLElement, handle: HTMLElement, opts: { onSt
 		win.addEventListener("pointerup", up);
 	});
 }
+
+/**
+ * Cambiar la altura de `el` arrastrando `handle` (su borde inferior). Cambia su altura **máxima**: si el
+ * contenido es más corto, la ventanita se queda a su medida, sin hueco (pedido del desarrollador,
+ * 2026-11-28). `onEnd` recibe la altura elegida.
+ */
+export function makeResizableHeight(el: HTMLElement, handle: HTMLElement, opts: { onStart?: () => void; onEnd: (height: number) => void }): void {
+	handle.addEventListener("pointerdown", (e) => {
+		if (e.button !== 0) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const win = el.win;
+		const r = el.getBoundingClientRect();
+		const startY = e.clientY;
+		let height = r.height;
+		opts.onStart?.();
+		const move = (ev: PointerEvent) => {
+			const top = el.getBoundingClientRect().top;
+			height = Math.round(Math.max(120, Math.min(r.height + ev.clientY - startY, win.innerHeight - top - 8)));
+			el.setCssStyles({ maxHeight: `${height}px` });
+		};
+		const up = () => {
+			win.removeEventListener("pointermove", move);
+			win.removeEventListener("pointerup", up);
+			opts.onEnd(height);
+		};
+		win.addEventListener("pointermove", move);
+		win.addEventListener("pointerup", up);
+	});
+}
