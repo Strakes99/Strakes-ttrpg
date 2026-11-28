@@ -288,6 +288,10 @@ export interface StrakesSettings {
 	statblockSuffix: string;
 	/** Statblocks: carpeta de las notas nuevas (se crea si no existe). Vacío = la raíz de la bóveda. */
 	statblockFolder: string;
+	/** Al arrastrar una ventanita de enlace o de statblock, se fija (2026-11-28). */
+	pinPopoverOnDrag: boolean;
+	/** Tracker (1.5): al cambiar el statblock de un combatiente, sus PG pasan a los medios del nuevo. */
+	statblockChangeHp: boolean;
 	/** Statblocks (paso 8): id del preset general («dnd5e-2024» = «D&D 2024», el que viene hecho). */
 	statblockPreset: string;
 	/** Statblocks: presets del usuario (qué se muestra, orden, columnas y metros). */
@@ -332,6 +336,8 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockPrefix: "ST-",
 	statblockSuffix: "",
 	statblockFolder: "Statblocks",
+	pinPopoverOnDrag: false,
+	statblockChangeHp: true,
 	statblockPreset: "dnd5e-2024",
 	statblockPresets: [],
 	translateContent: true,

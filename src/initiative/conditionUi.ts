@@ -9,6 +9,7 @@ import { linkifyElement } from "../links/linkify";
 import { GridMenuItem, showGridMenu } from "../ui/gridMenu";
 import { ActiveCondition, allConditions, BUILTIN_CONDITIONS, builtinInfo, combatantConditions, ConditionInfo } from "./conditions";
 import { entryTooltipLines, renderEntryDetails } from "./conditionDetails";
+import { makeDraggable } from "../ui/draggable";
 
 const DEFAULT_CUSTOM_COLOR = "#e03131";
 
@@ -131,13 +132,18 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		text: a.auto ? T("conditionUi.itGoesAwayOnIts", { endsWhen: a.endsWhen }) : T("conditionUi.rightClickTheIconTo"),
 	});
 
-	// Posición: debajo del icono, sin salirse de la ventana (se recalcula al terminar el Markdown).
+	// Posición: debajo del icono, sin salirse de la ventana (se recalcula al terminar el Markdown). Se arrastra
+	// desde su cabecera (2026-11-28); ya movida, se queda donde está.
 	const win = anchor.win;
+	let moved = false;
+	makeDraggable(card, head, { onStart: () => (moved = true) });
 	const place = () => {
-		const r = anchor.getBoundingClientRect();
 		const width = Math.min(300, win.innerWidth - 16);
+		card.setCssStyles({ width: `${width}px` });
+		if (moved) return;
+		const r = anchor.getBoundingClientRect();
 		const left = Math.max(8, Math.min(r.left, win.innerWidth - width - 8));
-		card.setCssStyles({ width: `${width}px`, left: `${left}px`, top: `${r.bottom + 6}px` });
+		card.setCssStyles({ left: `${left}px`, top: `${r.bottom + 6}px` });
 		// Si no cabe debajo, se abre encima.
 		const h = card.offsetHeight;
 		if (r.bottom + 6 + h > win.innerHeight - 8 && r.top - 6 - h > 8) card.setCssStyles({ top: `${r.top - 6 - h}px` });

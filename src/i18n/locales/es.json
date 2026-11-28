@@ -1231,5 +1231,11 @@
 	"tracker.vulnerableTo": "vulnerable a {{list}}",
 	"tracker.resistantTo": "resistente a {{list}}",
 	"tracker.immuneTo": "inmune a {{list}}",
-	"tracker.usesRecovered": "{{name}} recupera: {{list}}"
+	"tracker.usesRecovered": "{{name}} recupera: {{list}}",
+	"initiativeView.changeStatblock": "Cambiar el statblock…",
+	"initiativeView.chooseStatblockMenu": "Elegir un statblock…",
+	"settings.statblockChangeHp": "Cambiar los PG al cambiar el statblock",
+	"settings.statblockChangeHpDesc": "Al cambiar el statblock de un combatiente en pleno combate («Cambiar el statblock…» en su menú, p. ej. una segunda fase), sus PG actuales y máximos pasan a los medios del nuevo. Desactivado, se quedan como están. En los dos casos se conservan las condiciones y las casillas de usos empiezan vacías.",
+	"settings.pinPopoverOnDrag": "Fijar las ventanitas al moverlas",
+	"settings.pinPopoverOnDragDesc": "Al arrastrar una ventanita de un enlace o de un statblock desde su cabecera, se fija: no se cierra al sacar el ratón de ella."
 }

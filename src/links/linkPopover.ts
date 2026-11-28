@@ -10,6 +10,7 @@ import { applyUsed, isPerRound, readUsed, setUsed, UseRef, useKey } from "../sta
 import { linkifyElement } from "./linkify";
 import { findCondition } from "./linkResolve";
 import { LinkTag } from "./linkTags";
+import { makeDraggable } from "../ui/draggable";
 
 /**
  * Ventanita de un enlace (1.4, paso 6; §12): la ficha de una condición o el statblock de una criatura.
@@ -34,6 +35,9 @@ let hovering: LinkPopover | null = null;
 class LinkPopover {
 	readonly el: HTMLElement;
 	private pinned = false;
+	/** Se está arrastrando (no se cierra) / se movió a mano (no vuelve junto a su enlace). */
+	private dragging = false;
+	private moved = false;
 	private hideTimer: number | null = null;
 	private component = new Component();
 	private cleanup: (() => void)[] = [];
@@ -56,6 +60,21 @@ class LinkPopover {
 		setIcon(close, "x");
 		close.addEventListener("click", () => this.close());
 		const body = this.el.createDiv("strakes-link-popover-body");
+		// Se arrastra desde la cabecera (2026-11-28). Mientras se arrastra no se cierra; con el ajuste «Fijar las
+		// ventanitas al moverlas», se fija. Ya movida, no vuelve junto a su enlace al redibujarse.
+		makeDraggable(this.el, head, {
+			onStart: () => {
+				this.dragging = true;
+				this.moved = true;
+				this.cancelHide();
+				if (this.plugin.settings.pinPopoverOnDrag && !this.pinned) this.setPinned(true, pin);
+			},
+			onEnd: () => {
+				this.dragging = false;
+				// Soltada sin fijar con el ratón fuera: se cierra como al salir de ella.
+				if (!this.el.matches(":hover")) this.scheduleHide();
+			},
+		});
 
 		if (content.kind === "combatant") this.renderCombatant(title, body, content.id);
 		else if (content.tag.kind === "condition") this.renderCondition(title, body, content.tag);
@@ -178,13 +197,16 @@ class LinkPopover {
 
 	/** Debajo del enlace (o encima, si no cabe), sin salirse de la ventana. */
 	private place(): void {
+		const win = this.el.win;
+		const width = Math.min(this.el.hasClass("is-wide") ? 420 : 320, win.innerWidth - 16);
+		this.el.setCssStyles({ width: `${width}px` });
+		// Ya movida a mano: se queda donde está.
+		if (this.moved) return;
 		// El botón del tracker se vuelve a dibujar con cada cambio del combate: sin él, la ventanita se queda donde está.
 		if (!this.anchor.isConnected) return;
-		const win = this.anchor.win;
 		const r = this.anchor.getBoundingClientRect();
-		const width = Math.min(this.el.hasClass("is-wide") ? 420 : 320, win.innerWidth - 16);
 		const left = Math.max(8, Math.min(r.left, win.innerWidth - width - 8));
-		this.el.setCssStyles({ width: `${width}px`, left: `${left}px`, top: `${r.bottom + 6}px` });
+		this.el.setCssStyles({ left: `${left}px`, top: `${r.bottom + 6}px` });
 		const h = this.el.offsetHeight;
 		if (r.bottom + 6 + h > win.innerHeight - 8 && r.top - 6 - h > 8) this.el.setCssStyles({ top: `${r.top - 6 - h}px` });
 	}
@@ -206,7 +228,7 @@ class LinkPopover {
 	}
 
 	private scheduleHide(): void {
-		if (this.pinned) return;
+		if (this.pinned || this.dragging) return;
 		this.cancelHide();
 		this.hideTimer = window.setTimeout(() => this.close(), HIDE_DELAY_MS);
 	}

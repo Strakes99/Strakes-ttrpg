@@ -231,6 +231,28 @@ export class InitiativeTracker {
 		if (c.used && !Object.keys(c.used).length) delete c.used;
 	}
 
+	/**
+	 * Cambia el statblock de un combatiente en pleno combate (1.5; enemigos con dos fases). Decidido por el
+	 * desarrollador el 2026-11-27: **las condiciones se conservan** y **las casillas empiezan vacías**; los PG
+	 * pasan a `hp` (los medios del nuevo) si se dan (ajuste «Al cambiar el statblock, cambiar los PG»), como
+	 * un cambio natural (las automáticas siguen sus reglas), sin contar como daño ni curación.
+	 */
+	changeStatblock(id: string, path: string, hp?: number): void {
+		const c = this.combatants.find((x) => x.id === id);
+		if (!c) return;
+		const before = this.autoConditions(c);
+		c.statblock = path;
+		delete c.used;
+		delete c.roundUses;
+		if (hp !== undefined) {
+			c.hp = hp;
+			c.maxHp = hp;
+		}
+		this.followAutoChanges(c, before, true);
+		this.checkEndings(c);
+		this.changed();
+	}
+
 	/** Cambia el retrato y lo recuerda (por statblock o nombre; null = quitarlo y olvidarlo). */
 	setPortrait(id: string, portrait: Portrait | null): void {
 		const c = this.combatants.find((x) => x.id === id);

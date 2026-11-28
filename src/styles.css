@@ -2334,8 +2334,19 @@ input[type="number"].strakes-fog-size-number {
 	gap: var(--size-4-2);
 	font-weight: var(--font-semibold);
 }
+/* Chincheta activa: el icono en el color sobre acento, para que no se pierda en su fondo (antes quedaba del
+   mismo color; visto por el desarrollador el 2026-11-28). */
 .strakes-link-popover-head .clickable-icon.is-active {
-	color: var(--interactive-accent);
+	color: var(--text-on-accent);
+	background-color: var(--interactive-accent);
+}
+/* Ventanitas que se arrastran desde su cabecera (`ui/draggable.ts`). */
+.strakes-drag-handle {
+	cursor: grab;
+	user-select: none;
+}
+.strakes-drag-handle:active {
+	cursor: grabbing;
 }
 .strakes-link-popover-body {
 	overflow-y: auto;

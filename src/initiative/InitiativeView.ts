@@ -307,6 +307,20 @@ export class InitiativeView extends ItemView {
 				.setIcon(c.hidden ? "eye" : "eye-off")
 				.onClick(() => this.tracker.update(c.id, { hidden: !c.hidden })),
 		);
+		// Statblock (1.5): elegirlo o cambiarlo en pleno combate (enemigos con dos fases).
+		m.addItem((i) =>
+			i
+				.setTitle(c.statblock ? T("initiativeView.changeStatblock") : T("initiativeView.chooseStatblockMenu"))
+				.setIcon("scroll-text")
+				.onClick(() =>
+					new StatblockPickerModal(this.app, this.plugin, (choice) => {
+						const fm: unknown = this.app.metadataCache.getFileCache(choice.file)?.frontmatter;
+						const s = this.plugin.settings;
+						const stats = statblockStats(fm && typeof fm === "object" ? (fm as Record<string, unknown>) : {}, nameFromNote(choice.file.basename, s.statblockPrefix, s.statblockSuffix));
+						this.tracker.changeStatblock(c.id, choice.file.path, s.statblockChangeHp ? stats.hp : undefined);
+					}).open(),
+				),
+		);
 		m.addItem((i) =>
 			i
 				.setTitle(T("initiativeView.duplicate"))

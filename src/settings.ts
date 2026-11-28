@@ -90,11 +90,6 @@ export class StrakesSettingTab extends PluginSettingTab {
 		// Cada sección es una página de los ajustes (1.4): la API de Obsidian no tiene secciones plegables, y
 		// así la lista no queda tan agrupada. La atribución del SRD va al final de todo, fuera de las páginas.
 		return [
-			// General: afecta a statblocks y condiciones, así que va fuera de las páginas, al principio.
-			{
-				type: "group",
-				items: [{ name: T("settings.translateContent"), desc: T("settings.translateContentDesc"), control: { type: "toggle", key: "translateContent" } }],
-			},
 			{
 				type: "page",
 				name: T("settings.playerScreen"),
@@ -150,6 +145,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 						name: T("settings.showHpOfEnemies"),
 						desc: T("settings.playersSeeTheHitPoints2"),
 						control: { type: "toggle", key: "showNpcHp" },
+					},
+					{
+						name: T("settings.statblockChangeHp"),
+						desc: T("settings.statblockChangeHpDesc"),
+						control: { type: "toggle", key: "statblockChangeHp" },
 					},
 				] }],
 			},
@@ -324,6 +324,14 @@ export class StrakesSettingTab extends PluginSettingTab {
 					},
 					this.presetsPage(),
 				] }],
+			},
+			// Generales (afectan a varias páginas), debajo de las páginas (pedido del desarrollador, 2026-11-28).
+			{
+				type: "group",
+				items: [
+					{ name: T("settings.translateContent"), desc: T("settings.translateContentDesc"), control: { type: "toggle", key: "translateContent" } },
+					{ name: T("settings.pinPopoverOnDrag"), desc: T("settings.pinPopoverOnDragDesc"), control: { type: "toggle", key: "pinPopoverOnDrag" } },
+				],
 			},
 			// Atribución del SRD 5.2 (exigida por su licencia), al final de todo: habrá más datos del SRD.
 			{ type: "group", heading: T("settings.srdAttribution"), items: [{ name: "SRD 5.2", desc: srdAttribution() }] },

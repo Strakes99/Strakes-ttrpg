@@ -1231,5 +1231,11 @@
 	"tracker.vulnerableTo": "vulnerable to {{list}}",
 	"tracker.resistantTo": "resistant to {{list}}",
 	"tracker.immuneTo": "immune to {{list}}",
-	"tracker.usesRecovered": "{{name}} recovers: {{list}}"
+	"tracker.usesRecovered": "{{name}} recovers: {{list}}",
+	"initiativeView.changeStatblock": "Change statblock…",
+	"initiativeView.chooseStatblockMenu": "Choose a statblock…",
+	"settings.statblockChangeHp": "Change HP when changing a statblock",
+	"settings.statblockChangeHpDesc": "When a combatant's statblock is changed mid-combat (\"Change statblock…\" in its menu, e.g. a second phase), its current and maximum HP become the new statblock's average. Off, they stay as they are. Conditions are kept and use checkboxes start empty either way.",
+	"settings.pinPopoverOnDrag": "Pin popovers when moved",
+	"settings.pinPopoverOnDragDesc": "Dragging a link or statblock popover by its header pins it, so it doesn't close when the mouse leaves it."
 }
