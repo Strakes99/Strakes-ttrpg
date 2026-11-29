@@ -4,7 +4,7 @@ A toolkit for game masters who run tabletop RPGs from Obsidian:
 
 - **Maps** — interactive image maps with markers, zones, layers, curved routes with distances and travel times, shortest and fastest paths, portals/stairs and a fog of war. Show them to your players, with what they can see under your control, and point or draw on them live.
 - **Player screen** — a separate window for your second monitor or projector that shows notes, sections, selections, images and maps to your players.
-- **Initiative tracker** — turns, rounds, hit points (including temporary HP), conditions with icons, and a portrait "cards" view for the player screen.
+- **Initiative tracker** — turns, rounds, hit points (including temporary HP), conditions with durations and saves, combatants linked to their statblocks, saved encounters, undo for everything, and a portrait "cards" view for the player screen.
 - **Statblocks** — D&D 5e creature statblocks as notes, drawn in a layout close to the 2024 books, with a form editor, use checkboxes, display presets and JSON import.
 - **Links** — `{@condition Grappled}`, `{@creature Goblin}` and `{@spell Fireball}` in any note, with a preview of the condition or the creature's statblock.
 
@@ -32,14 +32,19 @@ Desktop only (it uses a pop-out window for the player screen). Requires Obsidian
 
 Opens in the right sidebar.
 
-- **Adding combatants**:
+- **Header**: the round, next/previous turn, **+** (shows or hides the form to add combatants), **undo / redo**, the encounters button, the turn statblock, the notice history and a menu with *Restart combat*, *Remove enemies* and *Clear all*.
+- **Undo / redo** revert or restore any change to the combat: damage, healing, conditions, turns, added combatants, a loaded encounter, removing enemies… One action is one step. They last until Obsidian closes.
+- **Adding combatants** (the **+** button; the form stays open to add several in a row):
   - Initiative accepts a fixed number (`15`), a modifier (`+3` rolls 1d20+3), dice (`d20+2`, `2d6-1`) or nothing (1d20).
   - **Quantity**: 3 adds Goblin 1, 2 and 3, each with its own roll.
-  - **Statblocks**: the name field suggests your statblock notes; picking one links it, and the scroll button picks a statblock with a different name ("Strahd" with a Vampire statblock). Empty HP and initiative fields take the statblock's average HP and roll 1d20 + its initiative modifier. The portrait is remembered per statblock.
-  - **Undo / redo** buttons revert or restore the last batch of added combatants.
-  - The *PC/Ally* checkbox clears itself after each addition.
-  - The *Hidden* checkbox (or the eye on each row) hides a combatant from the player screen.
-  - *Duplicate* adds a copy with the next free number (Goblin 7), full HP, the same initiative and no conditions.
+  - **Statblocks**: the name field suggests your statblock notes; picking one links it. The scroll button picks a statblock with a different name ("Strahd" with a Vampire statblock); once one is linked, it lets you view, edit, change or remove it. Empty HP and initiative take the statblock's average HP and roll 1d20 + its initiative modifier, shown as placeholders. The portrait is remembered per statblock.
+  - **PC/Ally** (person icon) clears itself after each addition; **Hidden** (eye) hides a combatant from the player screen.
+- **Rows**: portrait, statblock, name, initiative and a menu; then HP and the heal/damage/temporary HP buttons, the conditions button and the eye; and the condition icons, only when there are any. Click the colored line on the left of a row to give that combatant the turn.
+- **Linked statblocks**:
+  - The scroll button on a row opens the combatant's statblock in a floating card, with **its own use checkboxes** (two goblins with the same statblock spend their own uses). Per-round uses are cleared when the combatant's turn starts, with a notice.
+  - **Notices**: applying a condition the creature is immune to, or damaging a creature with damage resistances, immunities or vulnerabilities, shows a notice (nothing is calculated: damage has no type).
+  - *Change statblock* in the row menu swaps it mid-combat (a monster's second phase); a setting decides whether its HP changes to the new average.
+  - **Turn statblock**: a button in the header shows the statblock of whoever has the turn in a floating card that follows the turns. With the tracker in its own window, it sits in a panel next to it, with a draggable divider. A pin keeps any statblock open apart.
 - **Turns**:
   - Next/previous turn and a round counter.
   - Defeated enemies (*Dead*) are skipped automatically; PCs and allies are never skipped.
@@ -48,7 +53,7 @@ Opens in the right sidebar.
   - Temporary HP doesn't stack: a new value replaces the old one and you get a notice.
   - HP can go below 0. HP is shown as `30(18)/45` (current (temporary) / maximum).
 - **Conditions**:
-  - **Built-in conditions** from the SRD 5.2, plus *Bloodied*, *Concentration* and *Dead*. Each has an icon. Hover shows the name, click shows the description, right-click removes it.
+  - **Built-in conditions** from the SRD 5.2, plus *Bloodied*, *Concentration* and *Dead*. Each has an icon. Hover shows the name, click opens its card, right-click removes it.
   - **Chained and cumulative**: conditions that apply others add them automatically (e.g. *Paralyzed* → *Incapacitated*). *Exhaustion* is cumulative and shows its level.
   - **Automatic**:
     - *Bloodied* is applied from HP (half or less).
@@ -56,7 +61,15 @@ Opens in the right sidebar.
     - PCs/allies at 0 HP become *Unconscious*; when healed above 0 they stay *Prone*.
     - *Concentration* reminds you of the Constitution save DC when damaged, and ends when the creature is incapacitated or drops to 0 HP.
   - **Editing**: built-in and custom conditions share the same editor: name, Markdown description, icon, color, applied conditions, levels and automations (apply at HP thresholds or at another condition's level, leave another condition when ending, end with other conditions or at 0 HP, save on damage, defeat the enemy, notify). Built-in conditions can be reset or hidden.
-  - **Duration, caster and saves**: from a condition's description card you can set a duration (end or start of the target's or caster's next turn, a number of rounds, or while the caster keeps *Concentration*), who caused it, and a saving throw repeated at the end or start of each of the target's turns. Only *Next turn* advances durations; when a timed *Exhaustion* ends, it drops one level. Players don't see any of this.
+  - **Duration, caster and saves**, all in the condition's card and applied as you change them: a duration (end or start of the target's or caster's next turn, a number of rounds, or while the caster keeps *Concentration*, with an optional spell name and maximum rounds), with quick buttons for *1 round*, *1 minute* and *Concentration*; who caused it; and a saving throw repeated at the end or start of each of the target's turns, with *Success* / *Failure* buttons on its notice. When the last target of a concentration spell succeeds, the caster loses *Concentration*. Only *Next turn* advances durations. Players don't see any of this.
+- **Saved encounters** (the encounters button; right-click it to save or load one):
+  - Save the current combat as an encounter, or make one from scratch, to prepare fights or to keep a combat's state. Each encounter is a JSON file in the plugin's `encounters/` folder.
+  - The **Encounters window** floats inside Obsidian (drag it, resize it, keep using the tracker): a list of encounters (load, duplicate, delete) and an editor with a table of combatants where everything can be changed, with undo/redo and a *Save* button. It asks before leaving or loading with unsaved changes.
+  - Columns: portrait, statblock, name, initiative, quantity (*Goblin* × 4 loads Goblin 1–4), HP, max HP, temporary HP, conditions, used resources, PC/ally and hidden. Each data column has a checkbox: unchecked columns are kept but not loaded by default. Click a header to sort; drag its edge to resize (widths are remembered, with a reset in the settings).
+  - Empty HP means the statblock's average; an initiative of `+3` is a modifier rolled when loading; empty means the statblock's modifier.
+  - **Group identical ones** turns Goblin 1–4 into Goblin × 4. The settings choose what is ignored when comparing (initiative and unchecked columns by default).
+  - **Load** shows the same table: add to the combat or replace it, pick rows and columns, skip combatants already in the combat (same name), restore the round and turn. Names are numbered after the ones already in the combat, and conditions keep their casters.
+- **Notices**: a setting sets how long the plugin's notices stay (in seconds; 0 keeps them until clicked). The bell in the header shows the last 25 notices, in case you missed one; a setting hides it.
 - **On the player screen**: *Hidden*, *List* or *Cards*.
   - **List**: a corner box over the shown content, or the whole screen when nothing is shown. It flows into columns so nothing needs scrolling.
   - **Cards**: one card per combatant with name, square portrait, HP (optional) and condition icons. The current turn gets a glowing white frame. Card size, spacing and text size are configurable; cards shrink only when they don't fit the window.
@@ -64,7 +77,7 @@ Opens in the right sidebar.
 - **Portraits**:
   - Pick any image from your vault and frame it manually: drag to move, wheel or slider to zoom, and you can go beyond the image bounds.
   - The image search opens with the character's name already filled in (without its number).
-  - The last portrait used for each name is remembered.
+  - The last portrait used for each name (or statblock) is remembered.
   - Without a portrait, a card shows the initial plus the number (`G1`, `G2`…).
 
 ## Maps (`.smap` files)
@@ -133,6 +146,7 @@ A statblock is a note: the creature's data lives in the note's properties, and a
 Write `{@condition Grappled}`, `{@creature Goblin}` or `{@spell Fireball}` in any note. In reading view and Live Preview they become links:
 
 - **Conditions**: Ctrl/Cmd+hover shows the condition's card; clicking pins it.
+- Cards can be dragged by their header (a setting pins them when moved), and statblock cards can be resized from their bottom edge (the height is remembered) and switched between one and two columns.
 - **Creatures**: Ctrl/Cmd+hover shows the creature's statblock, with working checkboxes; clicking opens its note (Ctrl/Cmd+click, in a new tab). A creature is found by its note name (without the prefix and suffix) or its `name` property.
 - **Spells**: shown in italics for now.
 - `{@condition Prone|knocked down}` shows other text, as in `[[note|alias]]`. An optional third part names the book, to pick between creatures with the same name: `{@creature Aboleth||MM}` goes to the Aboleth note whose `source` property is MM. Links that aren't found are dimmed. Nothing is converted inside code.
@@ -154,8 +168,9 @@ Anything you leave out is shown in English, so a partial translation works. The 
 
 - **Maps** are plain JSON files with the `.smap` extension, stored in your vault.
 - **Statblocks** are Markdown notes: the creature in the note's properties and a `strakes-statblock` code block that draws it. Ticked use checkboxes are lines like `traits.1: 2` inside that code block.
-- **Settings, the current combat, custom conditions, statblock presets and remembered portraits** are stored in the plugin's `data.json`.
-- **Not saved**: labels, laser and pen drawings, and the live view only last while Obsidian is open.
+- **Settings, the current combat, custom conditions, statblock presets and remembered portraits** are stored in the plugin's `data.json`. Each combatant keeps its own ticked statblock checkboxes there.
+- **Saved encounters** are JSON files in `<vault>/.obsidian/plugins/strakes-ttrpg/encounters/`. Like the icons folder, plugin updates don't touch it, but uninstalling the plugin deletes it.
+- **Not saved**: labels, laser and pen drawings, the live view, undo history and the notice history only last while Obsidian is open.
 - **Custom SVG icons** live in `<vault>/.obsidian/plugins/strakes-ttrpg/icons/`. Plugin updates don't touch this folder, but uninstalling the plugin deletes it.
 - **SVG sanitizing**: every SVG is cleaned before it is displayed. Scripts, event handlers, HTML elements, link-changing animations, `javascript:` links and external resources (including those referenced from CSS) are removed.
 
@@ -167,6 +182,7 @@ Anything you leave out is shown in English, so a partial translation works. The 
 - **Links in Live Preview** are a CodeMirror 6 view plugin registered with `registerEditorExtension`.
 - **"Link as" submenu** in the editor's context menu uses the internal `MenuItem.setSubmenu()` (the public API has no submenus; Obsidian uses it for its own menus). It is guarded: if it is missing, the three options are added as plain items.
 - **The statblock form tab** calls the internal `leaf.updateHeader()` to refresh its title when its note is renamed. It is guarded: if it is missing, the title updates the next time the tab is opened.
+- **Closing the settings** when the Encounters window is opened from them uses the internal `app.setting.close()`. It is guarded: if it is missing, the settings stay open behind the window.
 - **Network and telemetry**: none.
 
 ## Attribution
