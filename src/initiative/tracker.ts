@@ -1,5 +1,5 @@
-import { Notice } from "obsidian";
 import { T } from "../i18n";
+import { notify } from "../ui/notify";
 import type StrakesTTRPG from "../main";
 import { ActiveCondition, allConditions, combatantConditions, concentrationDC, conditionById, isDefeatedEnemy } from "./conditions";
 import { CasterRef, Combatant, CombatState, ConditionEntry, EntryDuration, EntrySave, Portrait, uid } from "../types";
@@ -71,7 +71,10 @@ export class InitiativeTracker {
 	constructor(
 		private plugin: StrakesTTRPG,
 		private store: CombatStore | null = null,
-	) {}
+	) {
+		// La primera copia para deshacer (solo el tracker del combate; el de un encuentro no).
+		if (!store) this.history = { undo: [], redo: [], last: this.snapshot() };
+	}
 
 	/** ¿Es el tracker de un encuentro guardado? */
 	get isEncounter(): boolean {
@@ -83,6 +86,63 @@ export class InitiativeTracker {
 	 * `main.ts` (lee la nota); los tests ponen uno inventado. Sin él, ningún aviso.
 	 */
 	statblockOf: (c: Combatant) => Statblock | null = () => null;
+
+	// ---------- Deshacer / rehacer todo (2026-11-28; solo el combate, en memoria) ----------
+
+	/**
+	 * Copias del combate (`JSON` de combatientes, ronda y turno) antes de cada cambio: `undo()` / `redo()` deshacen
+	 * cualquier cosa (daño, condiciones, turnos, altas, quitar enemigos…). Solo en esta sesión; hasta 100 pasos. Los
+	 * avisos no se repiten al deshacer. Un encuentro abierto en la ventana Encuentros tiene las suyas
+	 * (`EncountersPanel`), con las marcas.
+	 */
+	private history: { undo: string[]; redo: string[]; last: string } | null = null;
+
+	private snapshot(): string {
+		const s = this.state;
+		return JSON.stringify({ combatants: s.combatants, round: s.round, currentId: s.currentId });
+	}
+
+	/** Apunta el estado anterior si algo cambió desde la última copia. */
+	private commitHistory(): void {
+		const h = this.history;
+		if (!h) return;
+		const now = this.snapshot();
+		if (now === h.last) return;
+		h.undo.push(h.last);
+		if (h.undo.length > 100) h.undo.shift();
+		h.redo = [];
+		h.last = now;
+	}
+
+	get canUndo(): boolean {
+		return !!this.history?.undo.length;
+	}
+
+	get canRedo(): boolean {
+		return !!this.history?.redo.length;
+	}
+
+	undo(): void {
+		this.step(true);
+	}
+
+	redo(): void {
+		this.step(false);
+	}
+
+	private step(back: boolean): void {
+		const h = this.history;
+		const json = h ? (back ? h.undo : h.redo).pop() : undefined;
+		if (!h || json === undefined) return;
+		(back ? h.redo : h.undo).push(h.last);
+		const snap = JSON.parse(json) as CombatState;
+		const s = this.state;
+		s.combatants = snap.combatants;
+		s.round = snap.round;
+		s.currentId = snap.currentId;
+		h.last = json;
+		this.changed();
+	}
 
 	get state(): CombatState {
 		return this.store ? this.store.state() : this.plugin.settings.combat;
@@ -246,7 +306,7 @@ export class InitiativeTracker {
 		// Aviso de lo que recupera (pedido del desarrollador, 2026-11-28): «Goblin recupera: Parada».
 		const sb = this.statblockOf(c);
 		const names = sb ? useNames(sb, c.roundUses.filter((k) => (c.used?.[k] ?? 0) > 0)) : [];
-		if (names.length) new Notice(T("tracker.usesRecovered", { name: c.name, list: names.join(", ") }), 6000);
+		if (names.length) notify(T("tracker.usesRecovered", { name: c.name, list: names.join(", ") }), 6000);
 		for (const key of c.roundUses) if (c.used) delete c.used[key];
 		delete c.roundUses;
 		if (c.used && !Object.keys(c.used).length) delete c.used;
@@ -332,7 +392,7 @@ export class InitiativeTracker {
 			t.resistant.length ? T("tracker.resistantTo", { list: t.resistant.join(", ") }) : "",
 			t.immune.length ? T("tracker.immuneTo", { list: t.immune.join(", ") }) : "",
 		].filter(Boolean);
-		if (parts.length) new Notice(`${c.name}: ${parts.join(" · ")}`, 6000);
+		if (parts.length) notify(`${c.name}: ${parts.join(" · ")}`, 6000);
 	}
 
 	// ---------- Automatismos de las condiciones (ver ConditionRules) ----------
@@ -352,13 +412,13 @@ export class InitiativeTracker {
 		const after = this.autoConditions(c);
 		for (const [id, a] of after)
 			if (!before.has(id) && a.info.rules.announce)
-				new Notice(T("tracker.autoConditionChange", { name: c.name, infoName: a.info.name, reason: a.reason ?? "" }), 6000);
+				notify(T("tracker.autoConditionChange", { name: c.name, infoName: a.info.name, reason: a.reason ?? "" }), 6000);
 		if (!natural) return;
 		for (const [id, a] of before) {
 			if (after.has(id)) continue;
 			const left = this.leave(c, a.info.rules.leaves);
 			if (a.info.rules.announce)
-				new Notice(
+				notify(
 					left.length
 						? T("tracker.endsStill", { name: c.name, infoName: a.info.name, left: left.join(", ") })
 						: T("tracker.ends", { name: c.name, infoName: a.info.name }),
@@ -390,7 +450,7 @@ export class InitiativeTracker {
 			if (!save) continue;
 			if (a.info.rules.endsAtZeroHp && c.hp !== null && c.hp <= 0) continue;
 			const dc = concentrationDC(damage);
-			new Notice(
+			notify(
 				T("tracker.takesDamageDcSavingThrow", { name: c.name, damage, ability: save.ability, dc, infoName: a.info.name }),
 				8000,
 			);
@@ -414,7 +474,7 @@ export class InitiativeTracker {
 			if (!reason) continue;
 			c.conditions = c.conditions.filter((x) => x.id !== e.id);
 			this.leave(c, info.rules.leaves);
-			new Notice(T("tracker.loses", { name: c.name, infoName: info.name, reason }), 6000);
+			notify(T("tracker.loses", { name: c.name, infoName: info.name, reason }), 6000);
 		}
 	}
 
@@ -428,8 +488,8 @@ export class InitiativeTracker {
 		const prev = c.tempHp ?? 0;
 		c.tempHp = amount > 0 ? amount : null;
 		if (prev > 0 && amount > 0)
-			new Notice(T("tracker.temporaryHpDoesntStack", { name: c.name, prev, amount }), 6000);
-		else if (prev > 0 && amount === 0) new Notice(T("tracker.temporaryHpRemoved", { name: c.name, prev }));
+			notify(T("tracker.temporaryHpDoesntStack", { name: c.name, prev, amount }), 6000);
+		else if (prev > 0 && amount === 0) notify(T("tracker.temporaryHpRemoved", { name: c.name, prev }));
 		this.changed();
 	}
 
@@ -454,7 +514,7 @@ export class InitiativeTracker {
 			const sb = this.statblockOf(c);
 			const info = conditionById(condId, this.plugin.settings, true);
 			if (sb && info && isImmuneToCondition(sb, condId, this.plugin.settings))
-				new Notice(T("tracker.immuneToCondition", { name: c.name, condition: info.name }), 6000);
+				notify(T("tracker.immuneToCondition", { name: c.name, condition: info.name }), 6000);
 		}
 		// Subir un nivel puede activar automáticas (Agotamiento 6 → Muerto).
 		this.followAutoChanges(c, before, true);
@@ -674,9 +734,10 @@ export class InitiativeTracker {
 		if (!info) return;
 		const dc = s.dc ? T("tracker.repeatSaveDc", { dc: s.dc }) : "";
 		const frag = createFragment();
-		frag.createDiv({ text: T("tracker.repeatsTheSave", { name: c.name, ability: s.ability, dc, condition: info.name }) });
+		const text = T("tracker.repeatsTheSave", { name: c.name, ability: s.ability, dc, condition: info.name });
+		frag.createDiv({ text });
 		const buttons = frag.createDiv({ cls: "strakes-notice-buttons" });
-		const notice = new Notice(frag, 0);
+		const notice = notify(frag, 0, text);
 		const success = buttons.createEl("button", { text: T("tracker.successRemove"), cls: "mod-cta" });
 		const fail = buttons.createEl("button", { text: T("tracker.failure") });
 		success.onclick = (ev) => {
@@ -723,7 +784,7 @@ export class InitiativeTracker {
 			delete entry.duration;
 			this.followAutoChanges(c, before, true);
 			this.checkEndings(c);
-			new Notice(
+			notify(
 				T("tracker.dropsToLevel", { name: c.name, infoName: info.name, level: entry.level, reason }),
 				6000,
 			);
@@ -734,7 +795,7 @@ export class InitiativeTracker {
 		this.followAutoChanges(c, before, true);
 		this.checkEndings(c);
 		const name = info?.name ?? condId;
-		new Notice(
+		notify(
 			left.length
 				? T("tracker.endsAndLeaves", { combatant: c.name, condition: name, reason, left: left.join(", ") })
 				: T("tracker.endsReason", { combatant: c.name, condition: name, reason }),
@@ -784,7 +845,7 @@ export class InitiativeTracker {
 		const needsCombatant = d && ((d.kind !== "rounds" && d.kind !== "concentration" && d.of === "caster") || d.kind === "concentration");
 		if (needsCombatant && !this.casterId(e)) {
 			delete e.duration;
-			new Notice(T("tracker.theDurationDependedOnThe"));
+			notify(T("tracker.theDurationDependedOnThe"));
 		} else if (d && d.kind === "concentration") {
 			// Si no se puede aplicar la Concentración al lanzador (p. ej. está oculta), se quita
 			// solo la duración, como en setEntryDuration (si no, terminaría la condición entera).
@@ -829,12 +890,12 @@ export class InitiativeTracker {
 		if (!conc) {
 			const info = allConditions(this.plugin.settings).find((x) => x.rules.concentration);
 			if (!info) {
-				new Notice(T("tracker.theresNoConcentrationConditionAvailable"));
+				notify(T("tracker.theresNoConcentrationConditionAvailable"));
 				return false;
 			}
 			conc = { id: info.id };
 			caster.conditions.push(conc);
-			new Notice(T("tracker.didntHaveItHasBeen", { name: caster.name, infoName: info.name }), 6000);
+			notify(T("tracker.didntHaveItHasBeen", { name: caster.name, infoName: info.name }), 6000);
 		}
 		e.duration.focus = conc.focus;
 		return true;
@@ -929,6 +990,7 @@ export class InitiativeTracker {
 
 	private changed(): void {
 		this.checkConcentrationLinks();
+		this.commitHistory();
 		if (this.store) this.store.save();
 		else void this.plugin.saveSettings();
 		this.plugin.events.trigger("combat");

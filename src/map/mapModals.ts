@@ -1,4 +1,5 @@
-import { App, ColorComponent, Modal, Notice, Setting, TextComponent } from "obsidian";
+import { App, ColorComponent, Modal, Setting, TextComponent } from "obsidian";
+import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import { uid } from "../types";
 import { FileInputSuggest, isImageFile, modalFooter, promptText } from "../ui/modals";
@@ -135,7 +136,7 @@ function layerDropdown(
  */
 function warnNegativeDistances(segments: number[]): void {
 	const list = segments.map((i) => i + 1).join(", ");
-	new Notice(T("mapModals.negativeDistance", { list, count: segments.length }), 8000);
+	notify(T("mapModals.negativeDistance", { list, count: segments.length }), 8000);
 }
 
 /** Añade al mapa las capas creadas en un diálogo (al guardarlo). */
@@ -312,7 +313,7 @@ export class PinModal extends Modal {
 		// destino (si no sale, el editor vuelve a abrir el diálogo).
 		const nameLater = action === "pick-target" && this.pin.autoName === true;
 		if (action !== "delete" && !nameLater && !this.pin.name.trim()) {
-			new Notice(
+			notify(
 				this.pin.autoName
 					? T("mapModals.autoHasNowhereToTake")
 					: T("mapModals.giveTheMarkerAName"),

@@ -392,6 +392,10 @@ export interface StrakesSettings {
 	 */
 	encounterSave: EncounterSaveOptions;
 	encounterLoad: EncounterLoadSettings;
+	/** Duración de los avisos del plugin, en segundos (0 = hasta hacer clic; 2026-11-28). */
+	noticeDuration: number;
+	/** La campana del tracker, con el historial de los avisos. */
+	noticeHistory: boolean;
 	/** Qué se ignora al agrupar los iguales en un encuentro. */
 	encounterGroupIgnore: EncounterGroupIgnore;
 	/** Anchos (px) de las columnas de las tablas de los encuentros, arrastrando su borde; comunes a todas (2026-11-28). */
@@ -404,18 +408,18 @@ export interface StrakesSettings {
 	statblockFolder: string;
 	/** Tracker (1.5): en una ventana aparte, ancho del tracker (px); el resto, para el statblock del turno. */
 	trackerPopoutWidth: number;
-	/** Tracker (1.5): en la ventana principal, el statblock del turno en una ventanita flotante (botón de su cabecera). */
+	/** Tracker (1.5): en la ventana principal, el statblock del turno en una ficha flotante flotante (botón de su cabecera). */
 	turnStatblockFloat: boolean;
 	/**
 	 * Columnas de cada statblock (por la ruta de su nota; 2026-11-28), que se recuerdan con el botón de columnas:
-	 * en las ventanitas, los que van en dos (sin entrada, una); en el panel del tracker en una ventana aparte,
+	 * en las fichas flotantes, los que van en dos (sin entrada, una); en el panel del tracker en una ventana aparte,
 	 * los que van en una o dos fijas (sin entrada, las del statblock o su preset). Siguen a la nota al renombrarla.
 	 */
 	popoverColumns: Record<string, 2>;
-	/** Altura máxima de las ventanitas de statblock (px; 0 = el 60 % de la ventana), arrastrando su borde inferior. */
+	/** Altura máxima de las fichas flotantes de statblock (px; 0 = el 60 % de la ventana), arrastrando su borde inferior. */
 	statblockPopoverHeight: number;
 	panelColumns: Record<string, 1 | 2>;
-	/** Al arrastrar una ventanita de enlace o de statblock, se fija (2026-11-28). */
+	/** Al arrastrar una ficha flotante de enlace o de statblock, se fija (2026-11-28). */
 	pinPopoverOnDrag: boolean;
 	/** Tracker (1.5): al cambiar el statblock de un combatiente, sus PG pasan a los medios del nuevo. */
 	statblockChangeHp: boolean;
@@ -462,6 +466,8 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	combat: { combatants: [], currentId: null, round: 1 },
 	encounterSave: { hp: false, maxHp: false, tempHp: false, initiative: false, conditions: false, used: false, portrait: false, turn: false, players: false },
 	encounterLoad: { replace: false, skipExisting: true },
+	noticeDuration: 5,
+	noticeHistory: true,
 	encounterGroupIgnore: { statblock: false, isPlayer: false, hidden: false, hp: false, maxHp: false, tempHp: false, initiative: true, conditions: false, used: false, portrait: false, unmarked: true },
 	encounterColumnWidths: {},
 	statblockPrefix: "ST-",

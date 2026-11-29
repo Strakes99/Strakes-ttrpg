@@ -1,4 +1,5 @@
-import { App, Modal, normalizePath, Notice, stringifyYaml, TFile } from "obsidian";
+import { App, Modal, normalizePath, stringifyYaml, TFile } from "obsidian";
+import { notify } from "../ui/notify";
 import { T, TC } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { modalFooter } from "../ui/modals";
@@ -82,7 +83,7 @@ class ImportModal extends Modal {
 	/** Añade criaturas y grupos de más archivos (sin repetir criaturas: mismo nombre y libro). */
 	async addFiles(files: File[]): Promise<this> {
 		const { monsters, groups, failed } = await readFiles(files);
-		if (failed.length) new Notice(T("sbImport.unreadable", { files: failed.join(", ") }));
+		if (failed.length) notify(T("sbImport.unreadable", { files: failed.join(", ") }));
 		const seen = new Set(this.candidates.map((c) => `${c.name}|${c.source}`));
 		for (const m of monsters) {
 			const name = String(m.name).trim();
@@ -188,7 +189,7 @@ class ImportModal extends Modal {
 		}
 		this.busy = true;
 		this.updateCount();
-		const progress = new Notice(T("sbImport.progress", { done: 0, total: list.length }), 0);
+		const progress = notify(T("sbImport.progress", { done: 0, total: list.length }), 0);
 		const ctx = { groups: this.groups, headings: { regionalEffects: TC("statblock.regionalEffects") } };
 		const folder = await ensureFolder(this.plugin, this.plugin.settings.statblockFolder);
 		let done = 0;
@@ -204,7 +205,7 @@ class ImportModal extends Modal {
 			if ((done + failed.length) % 10 === 0) progress.setMessage(T("sbImport.progress", { done: done + failed.length, total: list.length }));
 		}
 		progress.hide();
-		new Notice(failed.length ? T("sbImport.doneWithErrors", { count: done, failed: failed.join(", ") }) : T("sbImport.done", { count: done }));
+		notify(failed.length ? T("sbImport.doneWithErrors", { count: done, failed: failed.join(", ") }) : T("sbImport.done", { count: done }));
 		this.busy = false;
 		this.close();
 	}

@@ -13,12 +13,13 @@ import { LinkTag } from "./linkTags";
 import { makeDraggable, makeResizableHeight } from "../ui/draggable";
 import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/combatantStatblock";
 import type { InitiativeTracker } from "../initiative/tracker";
+import { noticeHistory } from "../ui/notify";
 
 /**
- * Ventanita de un enlace (1.4, paso 6; §12): la ficha de una condición o el statblock de una criatura.
+ * Ficha flotante de un enlace (1.4, paso 6; §12): la ficha de una condición o el statblock de una criatura.
  * Pequeña, como las fichas de condición del tracker, y **se puede fijar**:
  *  - al pasar el ratón con Ctrl/Cmd sobre el enlace se abre una sin fijar, que se cierra al salir del enlace
- *    y de la ventanita (o con Escape); abrir otra la sustituye;
+ *    y de la ficha flotante (o con Escape); abrir otra la sustituye;
  *  - con la chincheta se fija: se queda hasta cerrarla con su ×, y se pueden tener varias.
  *  - Un clic en un enlace de condición la abre ya fijada.
  *
@@ -32,26 +33,26 @@ import type { InitiativeTracker } from "../initiative/tracker";
  * `combatant`: `tracker`, el de sus filas (el del combate o el de un encuentro guardado, 1.5 paso 7); `readonly`, las
  * casillas solo se ven (un encuentro con el candado cerrado).
  */
-type PopoverContent = { kind: "tag"; tag: LinkTag } | { kind: "combatant"; id: string; tracker?: InitiativeTracker; readonly?: () => boolean };
+type PopoverContent = { kind: "tag"; tag: LinkTag } | { kind: "combatant"; id: string; tracker?: InitiativeTracker; readonly?: () => boolean } | { kind: "notices" };
 
 const HIDE_DELAY_MS = 300;
 
 let hovering: LinkPopover | null = null;
 
-/** Ancho de una ventanita: condición; statblock en una columna; statblock en dos. */
+/** Ancho de una ficha flotante: condición; statblock en una columna; statblock en dos. */
 const WIDTH = { small: 320, statblock: 420, twoColumns: 820 };
 
 /**
- * Altura de las ventanitas de statblock (2026-11-28): una para todas, que se cambia arrastrando su borde
+ * Altura de las fichas flotantes de statblock (2026-11-28): una para todas, que se cambia arrastrando su borde
  * inferior y se recuerda (`statblockPopoverHeight`; 0 = la de siempre, el 60 % de la ventana). Es su altura
- * máxima: un statblock más corto deja la ventanita a su medida, sin cambiar la recordada.
+ * máxima: un statblock más corto deja la ficha flotante a su medida, sin cambiar la recordada.
  */
 export function statblockHeight(plugin: StrakesTTRPG, el: HTMLElement): void {
 	const h = plugin.settings.statblockPopoverHeight;
 	el.setCssStyles({ maxHeight: h > 0 ? `${h}px` : "" });
 }
 
-/** Añade a una ventanita de statblock su borde para cambiar la altura y la aplica (también al cambiar el ajuste). */
+/** Añade a una ficha flotante de statblock su borde para cambiar la altura y la aplica (también al cambiar el ajuste). */
 export function statblockHeightHandle(plugin: StrakesTTRPG, el: HTMLElement, onStart?: () => void, onEnd?: () => void): () => void {
 	statblockHeight(plugin, el);
 	const handle = el.createDiv("strakes-popover-resize");
@@ -69,19 +70,19 @@ export function statblockHeightHandle(plugin: StrakesTTRPG, el: HTMLElement, onS
 	return () => plugin.events.offref(ref);
 }
 
-/** Columnas de un statblock (por la ruta de su nota) en las ventanitas: las que se eligieron con su botón (2026-11-28). */
+/** Columnas de un statblock (por la ruta de su nota) en las fichas flotantes: las que se eligieron con su botón (2026-11-28). */
 export function popoverColumns(plugin: StrakesTTRPG, path: string): 1 | 2 {
 	return plugin.settings.popoverColumns[path] === 2 ? 2 : 1;
 }
 
-/** Ancho de la ventanita de un statblock, según sus columnas. */
+/** Ancho de la ficha flotante de un statblock, según sus columnas. */
 export function statblockPopoverWidth(plugin: StrakesTTRPG, path: string): number {
 	return popoverColumns(plugin, path) === 2 ? WIDTH.twoColumns : WIDTH.statblock;
 }
 
 /**
- * Botón de dos columnas para la cabecera de una ventanita de statblock (entre la chincheta y la nota): se
- * recuerda **por statblock** (`popoverColumns`, por la ruta de su nota); las ventanitas abiertas de ese
+ * Botón de dos columnas para la cabecera de una ficha flotante de statblock (entre la chincheta y la nota): se
+ * recuerda **por statblock** (`popoverColumns`, por la ruta de su nota); las fichas flotantes abiertas de ese
  * statblock se redibujan (evento `settings`).
  */
 export function columnsButton(plugin: StrakesTTRPG, head: HTMLElement, before: HTMLElement | null, path: string): HTMLElement {
@@ -136,7 +137,7 @@ class LinkPopover {
 		close.addEventListener("click", () => this.close());
 		const body = this.el.createDiv("strakes-link-popover-body");
 		// Se arrastra desde la cabecera (2026-11-28). Mientras se arrastra no se cierra; con el ajuste «Fijar las
-		// ventanitas al moverlas», se fija. Ya movida, no vuelve junto a su enlace al redibujarse.
+		// fichas flotantes al moverlas», se fija. Ya movida, no vuelve junto a su enlace al redibujarse.
 		makeDraggable(this.el, head, {
 			onStart: () => {
 				this.dragging = true;
@@ -152,10 +153,11 @@ class LinkPopover {
 		});
 
 		if (content.kind === "combatant") this.renderCombatant(title, body, content.id, content.tracker ?? this.plugin.tracker, content.readonly);
+		else if (content.kind === "notices") this.renderNotices(title, body);
 		else if (content.tag.kind === "condition") this.renderCondition(title, body, content.tag);
 		else this.renderCreature(title, body, content.tag);
 
-		// Sin fijar: se cierra al salir del enlace y de la ventanita.
+		// Sin fijar: se cierra al salir del enlace y de la ficha flotante.
 		const enter = () => this.cancelHide();
 		const leave = () => this.scheduleHide();
 		for (const el of [this.anchor, this.el]) {
@@ -195,6 +197,30 @@ class LinkPopover {
 		this.cleanup.push(() => this.plugin.events.offref(ref));
 	}
 
+	/**
+	 * El historial de los avisos del plugin (2026-11-28): los 25 últimos, el más nuevo arriba, con la hora y la ronda;
+	 * solo la lista, con su barra de desplazamiento (sin botones). Se rehace con cada aviso nuevo.
+	 */
+	private renderNotices(title: HTMLElement, body: HTMLElement): void {
+		title.setText(T("links.noticeHistory"));
+		const list = body.createDiv("strakes-notice-history");
+		const draw = () => {
+			list.empty();
+			const entries = noticeHistory();
+			if (!entries.length) list.createDiv({ cls: "strakes-link-popover-empty", text: T("links.noNotices") });
+			for (const e of entries) {
+				const item = list.createDiv("strakes-notice-item");
+				const time = new Date(e.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+				item.createDiv({ cls: "strakes-notice-meta", text: e.round !== null ? `${time} · ${T("initiativeView.round", { round: e.round })}` : time });
+				item.createDiv({ cls: "strakes-notice-text", text: e.text });
+			}
+			this.place();
+		};
+		draw();
+		const ref = this.plugin.events.on("notices", draw);
+		this.cleanup.push(() => this.plugin.events.offref(ref));
+	}
+
 	private renderCondition(title: HTMLElement, body: HTMLElement, tag: LinkTag): void {
 		const info = findCondition(tag.name, this.plugin.settings);
 		if (!info) {
@@ -216,7 +242,8 @@ class LinkPopover {
 
 	private renderCreature(title: HTMLElement, body: HTMLElement, tag: LinkTag): void {
 		const { app, settings } = this.plugin;
-		const file = this.plugin.creatures.find(tag.name, tag.source);
+		const byPath = tag.path ? app.vault.getAbstractFileByPath(tag.path) : null;
+		const file = tag.path ? (byPath instanceof TFile ? byPath : null) : this.plugin.creatures.find(tag.name, tag.source);
 		const fm: unknown = file ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
 		if (!file || !isStatblock(fm)) {
 			title.setText(tag.display);
@@ -298,7 +325,7 @@ class LinkPopover {
 		this.el.setCssStyles({ width: `${width}px` });
 		// Ya movida a mano: se queda donde está.
 		if (this.moved) return;
-		// El botón del tracker se vuelve a dibujar con cada cambio del combate: sin él, la ventanita se queda donde está.
+		// El botón del tracker se vuelve a dibujar con cada cambio del combate: sin él, la ficha flotante se queda donde está.
 		if (!this.anchor.isConnected) return;
 		const r = this.anchor.getBoundingClientRect();
 		const left = Math.max(8, Math.min(r.left, win.innerWidth - width - 8));
@@ -337,7 +364,7 @@ class LinkPopover {
 		if (hovering === this) hovering = null;
 	}
 
-	/** Ventanita de statblock: más ancha y con su altura (que se cambia desde el borde inferior). */
+	/** Ficha flotante de statblock: más ancha y con su altura (que se cambia desde el borde inferior). */
 	markWide(): void {
 		this.el.addClass("is-wide");
 		this.cleanup.push(
@@ -358,7 +385,7 @@ class LinkPopover {
 	}
 }
 
-/** Abre la ventanita de un enlace. Sin fijar, sustituye a la que hubiera sin fijar. */
+/** Abre la ficha flotante de un enlace. Sin fijar, sustituye a la que hubiera sin fijar. */
 export function showLinkPopover(plugin: StrakesTTRPG, anchor: HTMLElement, tag: LinkTag, pinned: boolean): void {
 	if (!pinned && hovering) hovering.close();
 	const p = new LinkPopover(plugin, anchor, { kind: "tag", tag }, pinned);
@@ -366,8 +393,24 @@ export function showLinkPopover(plugin: StrakesTTRPG, anchor: HTMLElement, tag: 
 	if (!pinned) hovering = p;
 }
 
+/** La ficha flotante con el statblock de una nota (el pergamino del formulario de alta, 2026-11-28). */
+export function showStatblockFile(plugin: StrakesTTRPG, anchor: HTMLElement, path: string): void {
+	const name = path.split("/").pop()?.replace(/\.md$/i, "") ?? path;
+	showLinkPopover(plugin, anchor, { kind: "creature", name, display: name, raw: name, path }, false);
+}
+
+/** Abre (sin fijar) el historial de avisos junto a la campana del tracker; si ya estaba abierto, lo cierra. */
+export function showNoticeHistory(plugin: StrakesTTRPG, anchor: HTMLElement): void {
+	const open = hovering;
+	if (open) {
+		open.close();
+		if (open.content.kind === "notices") return;
+	}
+	hovering = new LinkPopover(plugin, anchor, { kind: "notices" }, false);
+}
+
 /**
- * Abre **ya fijada** la ventanita con el statblock de un combatiente (chincheta del statblock del turno, 1.5):
+ * Abre **ya fijada** la ficha flotante con el statblock de un combatiente (chincheta del statblock del turno, 1.5):
  * se queda aunque pase el turno, y el statblock del turno sigue cambiando.
  */
 export function pinCombatantStatblock(plugin: StrakesTTRPG, anchor: HTMLElement, combatantId: string, at?: { left: number; top: number }): void {
@@ -375,7 +418,7 @@ export function pinCombatantStatblock(plugin: StrakesTTRPG, anchor: HTMLElement,
 }
 
 /**
- * Abre (sin fijar) la ventanita con el statblock de un combatiente, junto a `anchor` (su botón de pergamino).
+ * Abre (sin fijar) la ficha flotante con el statblock de un combatiente, junto a `anchor` (su botón de pergamino).
  * Si ya estaba abierta sin fijar para ese combatiente, la cierra.
  */
 export function showCombatantStatblock(plugin: StrakesTTRPG, anchor: HTMLElement, combatantId: string, tracker?: InitiativeTracker, readonly?: () => boolean): void {

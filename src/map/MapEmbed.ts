@@ -1,5 +1,6 @@
 import * as L from "leaflet";
-import { App, Component, Keymap, Menu, Notice, setIcon, setTooltip, TFile } from "obsidian";
+import { notify } from "../ui/notify";
+import { App, Component, Keymap, Menu, setIcon, setTooltip, TFile } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { resizeObserverFor } from "../ui/dom";
@@ -559,7 +560,7 @@ export class MapEmbed extends Component {
 	/** Abre la nota enlazada de un marcador, una zona o una ruta (Ctrl/Cmd+clic: en pestaña nueva). */
 	private openNote(link: string, evt: MouseEvent): void {
 		if (!resolveWikilink(this.app, link, this.file.path)) {
-			new Notice(T("mapEmbed.noteNotFound", { link }));
+			notify(T("mapEmbed.noteNotFound", { link }));
 			return;
 		}
 		void this.app.workspace.openLinkText(linktextOf(link), this.file.path, Keymap.isModEvent(evt));
@@ -590,7 +591,7 @@ export class MapEmbed extends Component {
 		const target = pin.targetPinId ? data.pins.find((p) => p.id === pin.targetPinId) : null;
 		const dest = target ?? pin.target;
 		if (!dest) {
-			new Notice(T("mapEmbed.thisPortalStairsHasNo"));
+			notify(T("mapEmbed.thisPortalStairsHasNo"));
 			return;
 		}
 		map.flyTo(toLatLng(dest), target ? map.getZoom() : pin.target!.zoom, { duration: 0.9 });
@@ -633,7 +634,7 @@ export class MapEmbed extends Component {
 			map.fitBounds(mapBounds(data), { animate: false });
 			map.setView(toLatLng(pin), Math.min(map.getZoom() + 2, map.getMaxZoom()), { animate: false });
 		} else {
-			if (wanted) new Notice(T("mapEmbed.mapTheresNoMarkerNamed", { basename: this.file.basename, wanted }));
+			if (wanted) notify(T("mapEmbed.mapTheresNoMarkerNamed", { basename: this.file.basename, wanted }));
 			this.fitWhole(false);
 		}
 	}

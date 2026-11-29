@@ -1,4 +1,5 @@
-import { Component, ItemView, MarkdownRenderer, Notice, resolveSubpath, setIcon, setTooltip, TFile, WorkspaceLeaf } from "obsidian";
+import { Component, ItemView, MarkdownRenderer, resolveSubpath, setIcon, setTooltip, TFile, WorkspaceLeaf } from "obsidian";
+import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { renderConditionChips } from "../initiative/conditionUi";
@@ -102,7 +103,7 @@ export class PlayerScreenView extends ItemView {
 			void doc.exitFullscreen();
 		} else {
 			this.contentEl.requestFullscreen().catch(() => {
-				new Notice(T("playerScreenView.couldntEnterFullscreenDoubleClick"));
+				notify(T("playerScreenView.couldntEnterFullscreenDoubleClick"));
 			});
 		}
 	}
@@ -170,7 +171,7 @@ export class PlayerScreenView extends ItemView {
 						comp.unload();
 						if (token !== this.renderToken) return;
 						const section = (content.subpath ?? "").replace(/^#\^?/, "");
-						new Notice(
+						notify(
 							T("playerScreenView.theSectionNoLongerExists", { section, basename: file.basename }),
 							8000,
 						);

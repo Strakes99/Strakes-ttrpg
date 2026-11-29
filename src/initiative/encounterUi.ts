@@ -1,4 +1,5 @@
-import { AbstractInputSuggest, App, FuzzySuggestModal, Modal, Notice, setTooltip } from "obsidian";
+import { AbstractInputSuggest, App, FuzzySuggestModal, Modal, setTooltip } from "obsidian";
+import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant, Encounter, EncounterColumns, EncounterLoadOptions } from "../types";
@@ -76,16 +77,16 @@ function faint(td: HTMLElement, text: string): void {
 /**
  * «Guardar como encuentro…» (2026-11-28): un encuentro nuevo sin nombre con el combate (sin los PJ, salvo que la
  * última vez se guardaran), abierto en la ventana Encuentros para editarlo; su botón Guardar lo escribe (si se
- * cierra sin guardar, se descarta).
+ * sale sin guardar, pregunta).
  */
 export function saveEncounterDialog(plugin: StrakesTTRPG): void {
 	const state = plugin.settings.combat;
 	if (!state.combatants.length) {
-		new Notice(T("encounters.nothingToSave"));
+		notify(T("encounters.nothingToSave"));
 		return;
 	}
 	const { encounter, lostCasters } = draftFromCombat(state, plugin.settings.encounterSave);
-	if (lostCasters) new Notice(T("encounters.lostCasters", { count: lostCasters }), 8000);
+	if (lostCasters) notify(T("encounters.lostCasters", { count: lostCasters }), 8000);
 	void plugin.openEncounters(encounter, { hadPlayers: state.combatants.some((c) => c.isPlayer) });
 }
 
@@ -95,7 +96,7 @@ export function saveEncounterDialog(plugin: StrakesTTRPG): void {
 export async function chooseAndLoadEncounter(plugin: StrakesTTRPG): Promise<void> {
 	const files = await listEncounters(plugin);
 	if (!files.length) {
-		new Notice(T("encounters.noneSaved"));
+		notify(T("encounters.noneSaved"));
 		return;
 	}
 	new EncounterPickerModal(plugin.app, files, (f) => loadEncounterDialog(plugin, f.encounter)).open();
@@ -271,7 +272,7 @@ class LoadEncounterModal extends Modal {
 					.setCta()
 					.onClick(async () => {
 						if (!this.include.size) {
-							new Notice(T("encounters.chooseSomeone"));
+							notify(T("encounters.chooseSomeone"));
 							return;
 						}
 						this.plugin.settings.encounterLoad = { replace: this.opts.replace, skipExisting: this.opts.skipExisting };
@@ -297,7 +298,7 @@ class LoadEncounterModal extends Modal {
 			sync();
 		});
 		statblockCell(row.cell("statblock"), this.plugin, view, c, () => true);
-		nameCell(row.cell("name"), c);
+		nameCell(row.cell("name"), c, this.enc.currentId === c.id);
 		row.cell("count").setText(c.count && c.count > 1 ? `×${c.count}` : "");
 		flagCell(row.cell("isPlayer"), c.isPlayer);
 		flagCell(row.cell("hidden"), c.hidden);
@@ -340,7 +341,7 @@ export function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts: Enco
 		include,
 	);
 	tracker.insert(result.combatants, { replace: opts.replace, round: result.round, currentId: result.currentId });
-	new Notice(T("encounters.loaded", { name: enc.name, count: result.combatants.length }));
-	if (result.rolls.length) new Notice(result.rolls.join("\n"), 6000);
-	if (result.lostCasters) new Notice(T("encounters.lostCasters", { count: result.lostCasters }), 8000);
+	notify(T("encounters.loaded", { name: enc.name, count: result.combatants.length }));
+	if (result.rolls.length) notify(result.rolls.join("\n"), 6000);
+	if (result.lostCasters) notify(T("encounters.lostCasters", { count: result.lostCasters }), 8000);
 }

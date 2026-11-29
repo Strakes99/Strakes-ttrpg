@@ -176,6 +176,36 @@ export function confirmDialog(app: App, title: string, message: string, okText =
 	});
 }
 
+/** Una opción de `choiceDialog`. */
+export interface DialogChoice<V> {
+	text: string;
+	value: V;
+	/** El botón principal (color de acento). */
+	cta?: boolean;
+}
+
+/** Pregunta con varias opciones y «Cancelar» (null si se cancela o se cierra). */
+export function choiceDialog<V>(app: App, title: string, message: string, choices: DialogChoice<V>[]): Promise<V | null> {
+	return new Promise((resolve) => {
+		const m = new Modal(app);
+		let result: V | null = null;
+		m.titleEl.setText(title);
+		m.contentEl.createEl("p", { text: message });
+		const row = new Setting(m.contentEl);
+		for (const c of choices)
+			row.addButton((b) => {
+				b.setButtonText(c.text).onClick(() => {
+					result = c.value;
+					m.close();
+				});
+				if (c.cta) b.setCta();
+			});
+		row.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => m.close()));
+		m.onClose = () => resolve(result);
+		m.open();
+	});
+}
+
 export function isImageFile(f: TFile): boolean {
 	return IMAGE_EXTENSIONS.includes(f.extension.toLowerCase());
 }

@@ -8,6 +8,7 @@ import { closeConditionCard, refreshConditionCard } from "./conditionUi";
 import { TurnStatblock } from "./turnStatblock";
 import { buildAddForm, iconButton, renderCombatantRow, RowsContext } from "./combatantRows";
 import { chooseAndLoadEncounter, saveEncounterDialog } from "./encounterUi";
+import { showNoticeHistory } from "../links/linkPopover";
 
 /** Panel del DM para gestionar el orden de iniciativa. */
 export class InitiativeView extends ItemView {
@@ -37,8 +38,10 @@ export class InitiativeView extends ItemView {
 		this.buildDivider(root.createDiv("strakes-init-divider"));
 		const main = root.createDiv("strakes-init-main");
 		this.headerEl = main.createDiv("strakes-init-header");
+		// El formulario de alta, arriba y oculto hasta pulsar «+» (2026-11-28; empieza siempre cerrado).
+		this.formEl = main.createDiv("strakes-init-add is-hidden");
+		this.form = buildAddForm(this.formEl, this.rows);
 		this.listEl = main.createDiv("strakes-init-list");
-		this.form = buildAddForm(main.createDiv("strakes-init-add"), this.rows);
 		this.turnStatblock = new TurnStatblock(this.plugin, this);
 		this.registerEvent(this.plugin.events.on("combat", () => this.scheduleRender()));
 		this.registerEvent(this.plugin.events.on("settings", () => this.scheduleRender()));
@@ -71,7 +74,17 @@ export class InitiativeView extends ItemView {
 		return { plugin: this.plugin, tracker: this.plugin.tracker };
 	}
 
-	private form: { updateHistory: () => void } | null = null;
+	private form: { focus: () => void } | null = null;
+	private formEl: HTMLElement | null = null;
+	/** El formulario de alta, abierto («+»): se queda abierto para añadir varios seguidos. */
+	private formOpen = false;
+
+	private toggleForm(): void {
+		this.formOpen = !this.formOpen;
+		this.formEl?.toggleClass("is-hidden", !this.formOpen);
+		this.renderHeader();
+		if (this.formOpen) this.form?.focus();
+	}
 
 	private renderTimer: number | null = null;
 
@@ -146,7 +159,6 @@ export class InitiativeView extends ItemView {
 		this.renderList();
 		// La ficha de una condición abierta pasa a su icono nuevo y se rehace (sus datos se editan dentro, 1.5).
 		refreshConditionCard(this.listEl, this.tracker);
-		this.form?.updateHistory();
 		this.renderTurnStatblock();
 		if (focusKey) {
 			const el = this.listEl.querySelector<HTMLInputElement>(`[data-focus-key="${focusKey}"]`);
@@ -162,20 +174,8 @@ export class InitiativeView extends ItemView {
 	private renderHeader(): void {
 		const h = this.headerEl;
 		h.empty();
-		const top = h.createDiv("strakes-init-top");
-		top.createDiv({ cls: "strakes-init-round", text: T("initiativeView.round", { round: this.tracker.state.round }) });
-		const nav = top.createDiv("strakes-init-nav");
-		iconButton(nav, "chevron-left", T("initiativeView.previousTurn"), () => this.tracker.prev());
-		iconButton(nav, "chevron-right", T("initiativeView.nextTurn"), () => this.tracker.next(), "mod-cta");
-		iconButton(nav, "arrow-down-wide-narrow", T("initiativeView.sortByInitiative"), () => this.tracker.sort());
-		// Statblock del turno en una ventanita flotante (en una ventana aparte va siempre en el panel).
-		if (!this.inPopout()) {
-			const on = this.plugin.settings.turnStatblockFloat;
-			const sbBtn = iconButton(nav, "scroll-text", on ? T("initiativeView.turnStatblockHide") : T("initiativeView.turnStatblockShow"), () => void this.turnStatblock?.setFloat(!on));
-			sbBtn.toggleClass("is-active", on);
-		}
-		iconButton(nav, "more-vertical", T("initiativeView.moreOptions"), (evt) => this.moreMenu(evt));
-
+		// «Jugadores» arriba y la ronda con los turnos debajo (2026-11-28): los avisos de Obsidian salen arriba a la
+		// derecha y tapaban «Siguiente turno».
 		const show = h.createDiv("strakes-init-show");
 		show.createSpan({ text: T("initiativeView.players") });
 		const seg = show.createDiv("strakes-segmented");
@@ -196,17 +196,48 @@ export class InitiativeView extends ItemView {
 			};
 		}
 		iconButton(show, "monitor", T("initiativeView.openPlayerScreen"), () => this.plugin.openPlayerScreen(true));
+
+		// La ronda (ocupa las dos líneas) y los botones (2026-11-28): arriba, el combate (turnos, añadir, deshacer y
+		// rehacer); abajo, las herramientas (encuentros, statblock del turno, historial de avisos y ⋮ con lo
+		// destructivo), pegadas a la derecha.
+		const top = h.createDiv("strakes-init-top");
+		top.createDiv({ cls: "strakes-init-round", text: T("initiativeView.round", { round: this.tracker.state.round }) });
+		const grid = top.createDiv("strakes-init-buttons");
+		const row1 = grid.createDiv("strakes-init-btnrow");
+		iconButton(row1, "chevron-left", T("initiativeView.previousTurn"), () => this.tracker.prev());
+		iconButton(row1, "chevron-right", T("initiativeView.nextTurn"), () => this.tracker.next(), "mod-cta");
+		const add = iconButton(row1, "plus", this.formOpen ? T("initiativeView.hideAddForm") : T("initiativeView.showAddForm"), () => this.toggleForm());
+		add.toggleClass("is-active", this.formOpen);
+		const undo = iconButton(row1, "undo-2", T("initiativeView.undo"), () => this.tracker.undo());
+		(undo as HTMLButtonElement).disabled = !this.tracker.canUndo;
+		const redo = iconButton(row1, "redo-2", T("initiativeView.redo"), () => this.tracker.redo());
+		(redo as HTMLButtonElement).disabled = !this.tracker.canRedo;
+		const row2 = grid.createDiv("strakes-init-btnrow");
+		// Encuentros: clic, la ventana; clic derecho, guardar o cargar uno.
+		const lib = iconButton(row2, "library", T("initiativeView.encountersButton"), () => void this.plugin.openEncounters());
+		lib.addEventListener("contextmenu", (evt) => {
+			evt.preventDefault();
+			const m = new Menu();
+			m.addItem((i) => i.setTitle(T("encounters.saveAs")).setIcon("save").onClick(() => saveEncounterDialog(this.plugin)));
+			m.addItem((i) => i.setTitle(T("encounters.loadOne")).setIcon("folder-open").onClick(() => void chooseAndLoadEncounter(this.plugin)));
+			m.showAtMouseEvent(evt);
+		});
+		// Statblock del turno en una ficha flotante (en una ventana aparte va siempre en el panel: sin este botón).
+		if (!this.inPopout()) {
+			const on = this.plugin.settings.turnStatblockFloat;
+			const sbBtn = iconButton(row2, "scroll-text", on ? T("initiativeView.turnStatblockHide") : T("initiativeView.turnStatblockShow"), () => void this.turnStatblock?.setFloat(!on));
+			sbBtn.toggleClass("is-active", on);
+		}
+		if (this.plugin.settings.noticeHistory) {
+			const bell = iconButton(row2, "bell", T("initiativeView.noticeHistory"), () => showNoticeHistory(this.plugin, bell));
+		}
+		iconButton(row2, "more-vertical", T("initiativeView.moreOptions"), (evt) => this.moreMenu(evt));
 	}
 
+	/** ⋮: lo destructivo (2026-11-28; se puede deshacer con ↶). */
 	private moreMenu(evt: MouseEvent): void {
 		const m = new Menu();
 		m.addItem((i) => i.setTitle(T("initiativeView.restartCombatRound1")).setIcon("rotate-ccw").onClick(() => this.tracker.restart()));
-		m.addSeparator();
-		// Encuentros guardados (1.5, paso 7).
-		m.addItem((i) => i.setTitle(T("encounters.saveAs")).setIcon("save").onClick(() => saveEncounterDialog(this.plugin)));
-		m.addItem((i) => i.setTitle(T("encounters.loadOne")).setIcon("folder-open").onClick(() => void chooseAndLoadEncounter(this.plugin)));
-		m.addItem((i) => i.setTitle(T("encounters.open")).setIcon("library").onClick(() => void this.plugin.openEncounters()));
-		m.addSeparator();
 		m.addItem((i) =>
 			i
 				.setTitle(T("initiativeView.removeEnemiesKeepPcsAnd"))

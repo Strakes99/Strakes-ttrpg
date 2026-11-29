@@ -1,4 +1,5 @@
-import { Notice, TFile } from "obsidian";
+import { TFile } from "obsidian";
+import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { promptText } from "../ui/modals";
@@ -34,6 +35,6 @@ export async function copyStatblock(plugin: StrakesTTRPG, file: TFile): Promise<
 	const s = plugin.settings;
 	const name = typeof draft.name === "string" && draft.name.trim() ? draft.name.trim() : nameFromNote(file.basename, s.statblockPrefix, s.statblockSuffix);
 	const copy = await createStatblockNote(plugin, name, draft);
-	new Notice(T("sbForm.copied", { name: copy.basename }));
+	notify(T("sbForm.copied", { name: copy.basename }));
 	await openStatblockEditor(plugin, copy);
 }

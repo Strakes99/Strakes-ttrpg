@@ -18,6 +18,8 @@ export interface LinkTag {
 	source?: string;
 	/** La marca tal cual, para la vista de edición. */
 	raw: string;
+	/** Solo para una criatura: la nota de su statblock (el pergamino del formulario de alta, 2026-11-28), sin buscarla por nombre. */
+	path?: string;
 }
 
 const KINDS: Record<string, LinkKind> = {

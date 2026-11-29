@@ -1,4 +1,5 @@
-import { Component, Editor, Events, MarkdownView, Menu, normalizePath, Notice, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
+import { Component, Editor, Events, MarkdownView, Menu, normalizePath, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
+import { initNotify, notify } from "./ui/notify";
 import { setTranslateContent, T } from "./i18n";
 import { normalizePreset, StatblockPreset } from "./statblock/presets";
 import { InitiativeTracker } from "./initiative/tracker";
@@ -90,7 +91,7 @@ export default class StrakesTTRPG extends Plugin {
 			if (!input.files?.length) return;
 			const n = await this.icons.importFiles(input.files, "", (conflict) => askIconConflict(this.app, conflict));
 			this.events.trigger("icons");
-			new Notice(
+			notify(
 				n
 					? T("main.iconsImported", { count: n })
 					: T("main.noIconsWereImported"),
@@ -102,6 +103,9 @@ export default class StrakesTTRPG extends Plugin {
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
+		// Los avisos del plugin: su duración (ajuste) y su historial (la campana del tracker).
+		initNotify(this);
+		this.register(() => initNotify(null));
 		this.tracker = new InitiativeTracker(this);
 		// Los avisos del tracker (1.5) leen el statblock de cada combatiente.
 		this.tracker.statblockOf = (c) => (c.statblock ? statblockAt(this, c.statblock) : null);
@@ -121,7 +125,8 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerView(VIEW_TYPE_MAP, (leaf) => new MapView(leaf, this));
 		this.registerView(VIEW_TYPE_STATBLOCK, (leaf) => new StatblockEditorView(leaf, this));
 		// La ventana Encuentros, si está abierta, se cierra con el plugin.
-		this.register(() => void this.encountersPanel?.close());
+		// Al cerrar Obsidian o el plugin, los cambios sin guardar de un encuentro se descartan (sin preguntar).
+		this.register(() => void this.encountersPanel?.close(false));
 		this.registerExtensions([MAP_EXTENSION], VIEW_TYPE_MAP);
 		this.registerMapEmbeds();
 		registerStatblockBlock(this);
@@ -169,6 +174,8 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings.encounterSave = { hp: flag("hp"), maxHp: flag("maxHp"), tempHp: flag("tempHp"), initiative: flag("initiative"), conditions: flag("conditions"), used: flag("used"), portrait: flag("portrait"), turn: flag("turn"), players: flag("players") };
 		const load: Partial<EncounterLoadSettings> = loaded.encounterLoad ?? {};
 		this.settings.encounterLoad = { replace: load.replace === true, skipExisting: load.skipExisting !== false };
+		const secs = loaded.noticeDuration;
+		this.settings.noticeDuration = typeof secs === "number" && secs >= 0 ? Math.round(secs) : DEFAULT_SETTINGS.noticeDuration;
 		const ignore: Partial<Record<string, unknown>> = { ...(loaded.encounterGroupIgnore ?? {}) };
 		const ignoreDef = DEFAULT_SETTINGS.encounterGroupIgnore;
 		this.settings.encounterGroupIgnore = Object.fromEntries(Object.entries(ignoreDef).map(([k, v]) => [k, typeof ignore[k] === "boolean" ? ignore[k] : v])) as unknown as EncounterGroupIgnore;
@@ -234,7 +241,7 @@ export default class StrakesTTRPG extends Plugin {
 				const line = editor.getCursor().line;
 				const h = [...headings].reverse().find((x) => x.position.start.line <= line);
 				if (!h) {
-					new Notice(T("main.theCursorIsntUnderAny"));
+					notify(T("main.theCursorIsntUnderAny"));
 					void this.sendToPlayers({ kind: "note", path: file.path });
 					return;
 				}
@@ -268,7 +275,7 @@ export default class StrakesTTRPG extends Plugin {
 				await this.saveSettings();
 				this.events.trigger("settings");
 				if (show) await this.openPlayerScreen(false);
-				new Notice(show ? T("main.initiativeShownOnThePlayer") : T("main.initiativeHiddenOnThePlayer"));
+				notify(show ? T("main.initiativeShownOnThePlayer") : T("main.initiativeHiddenOnThePlayer"));
 			},
 		});
 		this.addCommand({ id: "create-map", name: T("main.createNewMapFromAn"), callback: () => this.pickImageForMap() });
@@ -485,7 +492,7 @@ export default class StrakesTTRPG extends Plugin {
 		let panel = this.encountersPanel;
 		if (panel?.isIn(activeDocument)) panel.toFront();
 		else {
-			await panel?.close();
+			if (panel && !(await panel.close())) return;
 			panel = this.encountersPanel = new EncountersPanel(this, activeDocument);
 			await panel.show();
 		}
@@ -506,10 +513,9 @@ export default class StrakesTTRPG extends Plugin {
 	private async updateEncountersAfterRenames(): Promise<void> {
 		const renames = this.encounterRenames;
 		this.encounterRenames = [];
-		const open = new Set<string>();
-		const path = this.encountersPanel?.applyVaultRenames(renames);
-		if (path) open.add(path);
-		for (const f of await listEncounters(this)) if (!open.has(f.path) && applyRenames(f.encounter, renames)) await writeEncounter(this, f.encounter, f.path);
+		// El abierto en la ventana, en pantalla (y en su copia guardada); todos los archivos, aquí.
+		this.encountersPanel?.applyVaultRenames(renames);
+		for (const f of await listEncounters(this)) if (applyRenames(f.encounter, renames)) await writeEncounter(this, f.encounter, f.path);
 	}
 
 	async openInitiative(): Promise<void> {
@@ -557,7 +563,7 @@ export default class StrakesTTRPG extends Plugin {
 		try {
 			size = await loadImageSize(this.app.vault.getResourcePath(image));
 		} catch {
-			new Notice(T("main.couldntReadTheImageIt"));
+			notify(T("main.couldntReadTheImageIt"));
 		}
 		const folder = this.settings.mapFolder || image.parent?.path || "";
 		if (folder && !(this.app.vault.getAbstractFileByPath(folder) instanceof TFolder)) await this.app.vault.createFolder(folder);
@@ -566,7 +572,7 @@ export default class StrakesTTRPG extends Plugin {
 		const data = emptyMap(image.path, size.width, size.height, this.settings.displayUnit);
 		const file = await this.app.vault.create(path, JSON.stringify(data, null, "\t"));
 		await this.app.workspace.getLeaf(true).openFile(file);
-		new Notice(T("main.mapCreated", { path: file.path }));
+		notify(T("main.mapCreated", { path: file.path }));
 	}
 
 	/** Al renombrar o mover un archivo: actualiza lo que muestra la pantalla de jugadores, el estado en memoria de los mapas, los retratos y los mapas que lo enlazan. */

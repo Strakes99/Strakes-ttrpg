@@ -1,4 +1,5 @@
-import { App, ButtonComponent, Notice, PluginSettingTab, Setting, SettingDefinitionItem, SettingDefinitionPage, setIcon, setTooltip } from "obsidian";
+import { App, ButtonComponent, PluginSettingTab, Setting, SettingDefinitionItem, SettingDefinitionPage, setIcon, setTooltip } from "obsidian";
+import { notify } from "./ui/notify";
 import { setTranslateContent, T, TranslationKey } from "./i18n";
 import type StrakesTTRPG from "./main";
 import type { EncounterGroupIgnore } from "./types";
@@ -178,7 +179,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 								b.setButtonText(T("settings.encounterWidthsButton")).onClick(async () => {
 									this.plugin.settings.encounterColumnWidths = {};
 									await this.save();
-									new Notice(T("settings.encounterWidthsDone"));
+									notify(T("settings.encounterWidthsDone"));
 								}),
 							);
 						},
@@ -376,6 +377,9 @@ export class StrakesSettingTab extends PluginSettingTab {
 				items: [
 					{ name: T("settings.translateContent"), desc: T("settings.translateContentDesc"), control: { type: "toggle", key: "translateContent" } },
 					{ name: T("settings.pinPopoverOnDrag"), desc: T("settings.pinPopoverOnDragDesc"), control: { type: "toggle", key: "pinPopoverOnDrag" } },
+					// Avisos (2026-11-28): Obsidian no deja elegir cuánto duran; el plugin, los suyos.
+					{ name: T("settings.noticeDuration"), desc: T("settings.noticeDurationDesc"), control: { key: "noticeDuration", ...px(0, 600) } },
+					{ name: T("settings.noticeHistory"), desc: T("settings.noticeHistoryDesc"), control: { type: "toggle", key: "noticeHistory" } },
 				],
 			},
 			// Atribución del SRD 5.2 (exigida por su licencia), al final de todo: habrá más datos del SRD.

@@ -1,10 +1,12 @@
-import { Component, Notice, setIcon, setTooltip, TFile } from "obsidian";
+import { Component, setIcon, setTooltip, TFile } from "obsidian";
+import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
-import { CombatState, Combatant, Encounter } from "../types";
+import { CombatState, Combatant, Encounter, Portrait } from "../types";
 import { makeDraggable } from "../ui/draggable";
-import { confirmDialog, FileInputSuggest } from "../ui/modals";
-import { buildAddForm, iconButton, rowMenu, RowsContext, statblockStatsAt } from "./combatantRows";
+import { choiceDialog, confirmDialog, FileInputSuggest } from "../ui/modals";
+import { iconButton, linkedStatblockMenu, rowMenu, RowsContext, statblockStatsAt } from "./combatantRows";
+import { StatblockPickerModal, StatblockSuggest } from "./statblockPicker";
 import { closeConditionCard, refreshConditionCard, renderConditionChips, showConditionMenu } from "./conditionUi";
 import {
 	applyRenames,
@@ -21,8 +23,8 @@ import {
 	writeEncounter,
 } from "./encounters";
 import { EncounterTable, flagCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
-import { checkbox, EncounterNameSuggest, encounterSummary, loadEncounterFrom } from "./encounterUi";
-import { editPortrait, recalledPortrait, renderPortrait } from "./portrait";
+import { checkbox, EncounterNameSuggest, encounterSummary, loadEncounterDialog, loadEncounterFrom, saveEncounterDialog } from "./encounterUi";
+import { editPortrait, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { signedMod } from "./statblockLink";
 import { InitiativeTracker, parseInitiative } from "./tracker";
 
@@ -34,12 +36,32 @@ interface OpenEncounter {
 	path: string | null;
 	encounter: Encounter;
 	tracker: InitiativeTracker;
-	locked: boolean;
+	/** Deshacer y rehacer (2026-11-28): copias del encuentro (`snapshot`) antes de cada cambio. */
+	history: { undo: string[]; redo: string[]; last: string };
+	/** El encuentro tal como está guardado (JSON entero), para saber si hay cambios sin guardar. */
+	saved: string;
 	/** Uno nuevo desde el combate: al guardarlo se recuerdan sus marcas (y si llevaba PJ, si el combate tenía). */
 	origin?: DraftOrigin;
 	/** El orden elegido con los encabezados (para su flecha). */
 	sort: TableSort | null;
 }
+
+/** Lo que deshacer y rehacer cambian: los combatientes, las marcas y la ronda y el turno (no el nombre ni la nota). */
+type Snapshot = Pick<Encounter, "round" | "currentId" | "marks" | "combatants">;
+const snapshot = (e: Encounter): string => JSON.stringify({ round: e.round, currentId: e.currentId, marks: e.marks, combatants: e.combatants } satisfies Snapshot);
+/** Cuántos pasos se pueden deshacer. */
+const HISTORY_LIMIT = 100;
+
+/** Lo escrito en la fila de añadir (se conserva al redibujar la tabla). */
+interface AddDraft {
+	text: Record<"name" | "init" | "count" | "hp" | "maxHp" | "tempHp", string>;
+	statblock?: string;
+	portrait?: Portrait | null;
+	isPlayer: boolean;
+	hidden: boolean;
+}
+
+const emptyDraft = (hidden = false): AddDraft => ({ text: { name: "", init: "", count: "", hp: "", maxHp: "", tempHp: "" }, isPlayer: false, hidden });
 
 /** De dónde sale un encuentro nuevo: del combate («Guardar como encuentro…»), y si el combate tenía PJ o aliados. */
 export interface DraftOrigin {
@@ -51,18 +73,18 @@ export interface DraftOrigin {
  * duplicar, eliminar, nuevo) y, al abrir uno, su editor. En el editor **se edita todo** (decidido por el
  * desarrollador el 2026-11-28): nombre, nota enlazada, ronda y turno, y los combatientes en **la tabla** de la
  * ventana de cargar (`encounterTable.ts`), con las casillas de las columnas (lo desmarcado se conserva, pero no se
- * carga por defecto) y un botón para quitar cada uno, sobre un `InitiativeTracker` propio que guarda en el JSON del encuentro **al momento**. Con
- * un **candado**, como en los mapas: cerrado al abrir uno guardado; las casillas y los campos siguen en su sitio,
- * desactivados (abrirlo no mueve nada).
+ * carga por defecto) y un botón para quitar cada uno, sobre un `InitiativeTracker` propio que guarda en el JSON del encuentro **al momento**.
+ * **Deshacer y rehacer** cualquier cambio (2026-11-28; sustituyen al candado que tenía, como el de los mapas; las
+ * copias van solo en memoria y se pierden al cerrar el encuentro).
  *
  * **Guardar como encuentro…** (2026-11-28) abre aquí un encuentro nuevo sin nombre con el combate, y **Nuevo
  * encuentro**, uno vacío: se editan igual y su botón **Guardar** los escribe (desde entonces, como cualquier
- * guardado). Si se vuelve a la lista o se cierra la ventana sin guardarlo, se descarta.
+ * guardado). Si se vuelve a la lista o se cierra la ventana sin guardarlo, pregunta (`confirmLeave`).
  *
  * Es una **ventana flotante** dentro de Obsidian (pedido del desarrollador el 2026-11-28, como la de los ajustes;
  * primero fue una pestaña y luego una ventana aparte, que no se veía): se arrastra desde su cabecera, no se cierra
  * al hacer clic fuera (se sigue usando el tracker con ella abierta) y se cierra con su ×. Sale en la ventana desde
- * la que se abre (`activeDocument`), en la capa de las ventanitas: las fichas de condición y los statblocks que se
+ * la que se abre (`activeDocument`), en la capa de las fichas flotantes: las fichas de condición y los statblocks que se
  * abren desde ella quedan encima. Una sola a la vez (`plugin.encountersPanel`).
  */
 export class EncountersPanel extends Component {
@@ -71,8 +93,12 @@ export class EncountersPanel extends Component {
 	private titleEl: HTMLElement;
 	private contentEl: HTMLElement;
 	private open: OpenEncounter | null = null;
-	private form: { updateHistory: () => void } | null = null;
-	private saveTimer: number | null = null;
+	/** La fila de añadir de la tabla. */
+	private addDraft: AddDraft = emptyDraft();
+	/** Tras añadir, el foco vuelve al nombre de la fila de añadir. */
+	private focusAdd = false;
+	/** El botón Guardar del editor (se activa con cambios sin guardar). */
+	private saveBtn: HTMLButtonElement | null = null;
 	private renderTimer: number | null = null;
 	/** Los guardados, para las sugerencias del nombre de uno nuevo (y avisar si se va a sobrescribir). */
 	private files: EncounterFile[] = [];
@@ -92,7 +118,7 @@ export class EncountersPanel extends Component {
 		close.onclick = () => void this.close();
 		makeDraggable(this.el, head);
 		this.contentEl = this.el.createDiv("strakes-encounters");
-		// En el centro de la ventana (no recuerda dónde se dejó, como las ventanitas). Lo bastante ancha para la tabla
+		// En el centro de la ventana (no recuerda dónde se dejó, como las fichas flotantes). Lo bastante ancha para la tabla
 		// del editor sin desplazamiento horizontal (2026-11-28): sus columnas, los márgenes y la barra de desplazamiento.
 		const win = doc.win;
 		const width = Math.min(Math.max(680, tableWidth(plugin, { menu: true }) + 56), win.innerWidth - 32);
@@ -103,7 +129,34 @@ export class EncountersPanel extends Component {
 	private getDisplayText(): string {
 		const o = this.open;
 		if (!o) return T("encounters.viewTitle");
-		return o.path === null ? T("encounters.draftTitle") : T("encounters.viewTitleOne", { name: o.encounter.name });
+		if (o.path === null) return T("encounters.draftTitle");
+		const name = T("encounters.viewTitleOne", { name: o.encounter.name });
+		return this.isDirty() ? `${name} •` : name;
+	}
+
+	/**
+	 * ¿Tiene el encuentro abierto cambios sin guardar? Uno nuevo también pregunta al salir (2026-11-28): siempre el que sale
+	 * del combate; uno vacío (*Nuevo encuentro*), solo si se cambió algo.
+	 */
+	private isDirty(): boolean {
+		const o = this.open;
+		if (!o) return false;
+		if (o.path === null && o.origin) return true;
+		return JSON.stringify(o.encounter) !== o.saved;
+	}
+
+	/**
+	 * Antes de dejar un encuentro con cambios sin guardar (volver a la lista, cerrar la ventana, abrir otro):
+	 * *Guardar*, *No guardar* o *Cancelar*. Devuelve si se puede seguir.
+	 */
+	private async confirmLeave(): Promise<boolean> {
+		if (!this.isDirty()) return true;
+		const choice = await choiceDialog(this.plugin.app, T("encounters.unsavedTitle"), T("encounters.unsavedMessage"), [
+			{ text: T("encounters.save"), value: "save", cta: true },
+			{ text: T("encounters.dontSave"), value: "discard" },
+		]);
+		if (choice === "save") return this.saveOpen();
+		return choice === "discard";
 	}
 
 	/** ¿Está en este documento? (si se abre desde otra ventana, se cierra aquí y se abre allí) */
@@ -111,7 +164,7 @@ export class EncountersPanel extends Component {
 		return this.el.doc === doc;
 	}
 
-	/** Al frente de las ventanitas que ya hubiera. */
+	/** Al frente de las fichas flotantes que ya hubiera. */
 	toFront(): void {
 		this.el.doc.body.appendChild(this.el);
 	}
@@ -136,67 +189,162 @@ export class EncountersPanel extends Component {
 		}
 	}
 
-	/** Cierra la ventana (un encuentro nuevo sin guardar se descarta). */
-	async close(): Promise<void> {
-		await this.flush();
+	/**
+	 * Cierra la ventana. Con cambios sin guardar, pregunta (`ask`); al cerrar Obsidian o el plugin, no: se descartan
+	 * (decidido por el desarrollador el 2026-11-28). Devuelve si se cerró.
+	 */
+	async close(ask = true): Promise<boolean> {
+		if (ask && !(await this.confirmLeave())) return false;
 		closeConditionCard();
 		this.el.remove();
 		this.unload();
 		if (this.plugin.encountersPanel === this) this.plugin.encountersPanel = null;
+		return true;
 	}
 
 	// ---------------------------------------------------------------- guardar
 
-	/** Guarda el encuentro abierto en su JSON (al momento, agrupando los cambios seguidos). Uno nuevo, no: espera a Guardar. */
-	private queueSave(): void {
-		if (this.open?.path === null) return;
-		if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
-		this.saveTimer = window.setTimeout(() => void this.flush(), 250);
+	/**
+	 * Tras cada cambio: lo apunta para deshacerlo (`record` false: uno que no se deshace, como seguir un archivo
+	 * renombrado) y activa Guardar. Desde el 2026-11-28 no se guarda al momento: con el botón Guardar.
+	 */
+	private touched(record = true): void {
+		this.commit(record);
+		this.refreshDirty();
 	}
 
-	private async flush(): Promise<void> {
-		if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
-		this.saveTimer = null;
-		const o = this.open;
-		if (o?.path) await writeEncounter(this.plugin, o.encounter, o.path);
+	/** El punto del título y el botón Guardar, según haya cambios sin guardar. */
+	private refreshDirty(): void {
+		this.updateTitle();
+		if (this.saveBtn && this.open?.path) this.saveBtn.disabled = !this.isDirty();
 	}
 
-	/** Al renombrar o mover archivos de la bóveda: el encuentro abierto los sigue (los demás, en `main.ts`). */
-	applyVaultRenames(renames: [string, string][]): string | null {
+	/** Apunta el estado anterior en «deshacer» si algo cambió desde la última copia. */
+	private commit(record: boolean): void {
 		const o = this.open;
-		if (!o) return null;
-		if (applyRenames(o.encounter, renames)) {
-			this.queueSave();
-			this.scheduleRender();
+		if (!o) return;
+		const now = snapshot(o.encounter);
+		const h = o.history;
+		if (now === h.last) return;
+		if (record) {
+			h.undo.push(h.last);
+			if (h.undo.length > HISTORY_LIMIT) h.undo.shift();
+			h.redo = [];
 		}
-		return o.path;
+		h.last = now;
+	}
+
+	/**
+	 * Deshacer (`back`) o rehacer un cambio del encuentro (2026-11-28, sustituye al candado): cualquier cambio de los
+	 * combatientes, las marcas, la ronda o el turno; no el nombre ni la nota enlazada.
+	 */
+	private step(back: boolean): void {
+		const o = this.open;
+		if (!o) return;
+		const h = o.history;
+		const json = (back ? h.undo : h.redo).pop();
+		if (json === undefined) return;
+		(back ? h.redo : h.undo).push(h.last);
+		const snap = JSON.parse(json) as Snapshot;
+		const enc = o.encounter;
+		enc.round = snap.round;
+		enc.currentId = snap.currentId;
+		enc.marks = snap.marks;
+		enc.combatants.splice(0, enc.combatants.length, ...snap.combatants);
+		h.last = json;
+		this.touched();
+		this.renderEditor();
+	}
+
+	/**
+	 * Al renombrar o mover archivos de la bóveda: el encuentro abierto los sigue en pantalla y en su copia guardada
+	 * (su archivo lo actualiza `main.ts`, como los demás), sin que cuente como un cambio sin guardar.
+	 */
+	applyVaultRenames(renames: [string, string][]): void {
+		const o = this.open;
+		if (!o || !applyRenames(o.encounter, renames)) return;
+		if (o.path) {
+			const saved = JSON.parse(o.saved) as Encounter;
+			applyRenames(saved, renames);
+			o.saved = JSON.stringify(saved);
+		}
+		this.touched(false);
+		this.scheduleRender();
+	}
+
+	/** Guarda el encuentro abierto (uno nuevo, con `saveDraft`). Devuelve si se guardó. */
+	private async saveOpen(): Promise<boolean> {
+		const o = this.open;
+		if (!o) return false;
+		if (o.path === null) return this.saveDraft();
+		const enc = o.encounter;
+		const name = enc.name.trim();
+		const before = (JSON.parse(o.saved) as Encounter).name;
+		if (!name) {
+			notify(T("encounters.enterAName"));
+			return false;
+		}
+		enc.name = name;
+		// Otro nombre: el archivo se renombra (si ya hay otro con ese nombre, se avisa y no se guarda).
+		if (name !== before) {
+			if (await encounterExists(this.plugin, name, o.path)) {
+				notify(T("encounters.nameTaken", { name }));
+				return false;
+			}
+			const path = await renameEncounter(this.plugin, o.path, enc, name);
+			if (!path) return false;
+			o.path = path;
+		} else await writeEncounter(this.plugin, enc, o.path);
+		o.saved = JSON.stringify(enc);
+		this.plugin.events.trigger("encounters");
+		notify(T("encounters.saved", { name }));
+		if (this.open === o) this.renderEditor();
+		return true;
+	}
+
+	/**
+	 * Cargar: con cambios sin guardar, pregunta antes (decidido por el desarrollador el 2026-11-28): *Guardar y cargar*
+	 * o *Cargar sin guardar* (lo que se ve).
+	 */
+	private async loadOpen(): Promise<void> {
+		const o = this.open;
+		if (!o?.path) return;
+		if (this.isDirty()) {
+			const choice = await choiceDialog(this.plugin.app, T("encounters.unsavedTitle"), T("encounters.unsavedLoadMessage"), [
+				{ text: T("encounters.saveAndLoad"), value: "save", cta: true },
+				{ text: T("encounters.loadWithoutSaving"), value: "as-is" },
+			]);
+			if (choice === "as-is") return loadEncounterDialog(this.plugin, structuredClone(o.encounter));
+			if (choice !== "save" || !(await this.saveOpen()) || !o.path) return;
+		}
+		await loadEncounterFrom(this.plugin, o.path);
 	}
 
 	/**
 	 * Botón Guardar de un encuentro nuevo: con un nombre (uno existente se sobrescribe tras confirmarlo y conserva su
 	 * nota) y al menos un combatiente. Si sale del combate, recuerda sus marcas y si se guardaron PJ para el próximo.
 	 */
-	private async saveDraft(): Promise<void> {
+	private async saveDraft(): Promise<boolean> {
 		const o = this.open;
-		if (!o || o.path !== null) return;
+		if (!o || o.path !== null) return false;
 		const enc = o.encounter;
 		const name = enc.name.trim();
 		if (!name) {
-			new Notice(T("encounters.enterAName"));
+			notify(T("encounters.enterAName"));
 			this.contentEl.querySelector<HTMLInputElement>('[data-focus-key="enc:name"]')?.focus();
-			return;
+			return false;
 		}
 		if (!enc.combatants.length) {
-			new Notice(T("encounters.noCombatantsToSave"));
-			return;
+			notify(T("encounters.noCombatantsToSave"));
+			return false;
 		}
 		const existing = await encounterExists(this.plugin, name);
 		if (existing) {
 			const old = await readEncounter(this.plugin, existing);
-			if (!(await confirmDialog(this.plugin.app, T("encounters.overwriteTitle"), T("encounters.overwriteMessage", { name: old?.name ?? name }), T("encounters.overwrite")))) return;
+			if (!(await confirmDialog(this.plugin.app, T("encounters.overwriteTitle"), T("encounters.overwriteMessage", { name: old?.name ?? name }), T("encounters.overwrite")))) return false;
 			if (!enc.note && old?.note) enc.note = old.note;
 		}
-		if (this.open !== o) return;
+		if (this.open !== o) return false;
 		enc.name = name;
 		// Desde el combate: sus marcas y si llevaba PJ (si el combate tenía), para el próximo.
 		if (o.origin) {
@@ -205,20 +353,19 @@ export class EncountersPanel extends Component {
 			await this.plugin.saveSettings();
 		}
 		o.path = await writeEncounter(this.plugin, enc, existing ?? undefined);
-		o.locked = false;
+		o.saved = JSON.stringify(enc);
 		this.plugin.events.trigger("encounters");
-		new Notice(T("encounters.saved", { name }));
+		notify(T("encounters.saved", { name }));
 		this.renderEditor();
+		return true;
 	}
 
 	// ---------------------------------------------------------------- lista
 
-	/** La lista de los guardados (un encuentro nuevo sin guardar se descarta). */
+	/** La lista de los guardados. */
 	private async showList(): Promise<void> {
-		await this.flush();
 		closeConditionCard();
 		this.open = null;
-		this.form = null;
 		this.updateTitle();
 		const files = await listEncounters(this.plugin);
 		if (this.open) return;
@@ -226,6 +373,9 @@ export class EncountersPanel extends Component {
 		root.empty();
 		const head = root.createDiv("strakes-enc-head");
 		head.createDiv("strakes-enc-spacer");
+		// Lo mismo que «Guardar como encuentro…» del tracker (2026-11-28).
+		const fromCombat = head.createEl("button", { text: T("encounters.saveAs") });
+		fromCombat.onclick = () => saveEncounterDialog(this.plugin);
 		const add = head.createEl("button", { cls: "mod-cta", text: T("encounters.new") });
 		add.onclick = () => void this.createNew();
 		root.createDiv({ cls: "strakes-enc-hint", text: T("encounters.listHint") });
@@ -241,7 +391,7 @@ export class EncountersPanel extends Component {
 		const note = f.encounter.note ? this.plugin.app.vault.getAbstractFileByPath(f.encounter.note) : null;
 		main.createDiv({ cls: "strakes-enc-row-desc", text: [encounterSummary(f.encounter), note instanceof TFile ? note.basename : ""].filter(Boolean).join(" · ") });
 		setTooltip(main, T("encounters.openTip"));
-		main.onclick = () => void this.openEncounter(f.path, true);
+		main.onclick = () => void this.openEncounter(f.path);
 		const buttons = row.createDiv("strakes-enc-row-buttons");
 		iconButton(buttons, "swords", T("encounters.load"), () => void loadEncounterFrom(this.plugin, f.path));
 		iconButton(buttons, "copy", T("encounters.duplicate"), async () => {
@@ -264,32 +414,33 @@ export class EncountersPanel extends Component {
 
 	// ---------------------------------------------------------------- editor
 
-	/** Abre un encuentro guardado en el editor (`locked`: con el candado cerrado). */
-	async openEncounter(path: string, locked: boolean): Promise<void> {
-		await this.flush();
+	/** Abre un encuentro guardado en el editor. */
+	async openEncounter(path: string): Promise<void> {
+		if (!(await this.confirmLeave())) return;
 		const encounter = await readEncounter(this.plugin, path);
 		if (!encounter) {
-			new Notice(T("encounters.cantRead"));
+			notify(T("encounters.cantRead"));
 			return;
 		}
-		this.edit(path, encounter, locked);
+		this.edit(path, encounter);
 	}
 
-	/** Abre un encuentro nuevo sin guardar (vacío, o el de «Guardar como encuentro…», `origin`), sin candado. */
+	/** Abre un encuentro nuevo sin guardar (vacío, o el de «Guardar como encuentro…», `origin`). */
 	async openDraft(encounter: Encounter, origin?: DraftOrigin): Promise<void> {
-		await this.flush();
+		if (!(await this.confirmLeave())) return;
 		this.files = await listEncounters(this.plugin);
-		this.edit(null, encounter, false, origin);
+		this.edit(null, encounter, origin);
 		this.contentEl.querySelector<HTMLInputElement>('[data-focus-key="enc:name"]')?.focus();
 	}
 
-	private edit(path: string | null, encounter: Encounter, locked: boolean, origin?: DraftOrigin): void {
+	private edit(path: string | null, encounter: Encounter, origin?: DraftOrigin): void {
 		closeConditionCard();
 		// El estado que edita el tracker del encuentro: el propio encuentro (ronda, turno y combatientes).
 		const state: CombatState = encounter;
-		const tracker = new InitiativeTracker(this.plugin, { state: () => state, save: () => this.queueSave(), editing: true });
+		const tracker = new InitiativeTracker(this.plugin, { state: () => state, save: () => this.touched(), editing: true });
 		tracker.statblockOf = this.plugin.tracker.statblockOf;
-		this.open = { path, encounter, tracker, locked, origin, sort: null };
+		this.open = { path, encounter, tracker, history: { undo: [], redo: [], last: snapshot(encounter) }, saved: JSON.stringify(encounter), origin, sort: null };
+		this.addDraft = emptyDraft();
 		this.updateTitle();
 		this.renderEditor();
 	}
@@ -309,7 +460,7 @@ export class EncountersPanel extends Component {
 
 	private get rows(): RowsContext | null {
 		const o = this.open;
-		return o ? { plugin: this.plugin, tracker: o.tracker, locked: () => this.open?.locked === true } : null;
+		return o ? { plugin: this.plugin, tracker: o.tracker } : null;
 	}
 
 	private renderEditor(): void {
@@ -327,27 +478,20 @@ export class EncountersPanel extends Component {
 		root.empty();
 		const enc = o.encounter;
 		const draft = o.path === null;
-		const locked = o.locked;
 
-		// Cabecera: volver y, en uno nuevo, Guardar; en uno guardado, el candado y Cargar.
+		// Cabecera (2026-11-28): volver, Guardar (al lado, para no irse sin guardar; en uno guardado, solo con cambios)
+		// y Cargar (en uno guardado). Sin candado: lo sustituyen deshacer y rehacer.
 		const head = root.createDiv("strakes-enc-head");
-		iconButton(head, "arrow-left", draft ? T("encounters.discardDraft") : T("encounters.back"), () => void this.showList());
-		head.createDiv("strakes-enc-spacer");
-		if (draft) {
-			const save = head.createEl("button", { cls: "mod-cta", text: T("encounters.save") });
-			save.onclick = () => void this.saveDraft();
-		} else {
-			const lock = iconButton(head, locked ? "lock" : "lock-open", locked ? T("encounters.unlock") : T("encounters.lock"), () => {
-				o.locked = !o.locked;
-				if (o.locked) closeConditionCard();
-				this.renderEditor();
-			});
-			lock.toggleClass("is-active", !locked);
-			const load = head.createEl("button", { cls: "mod-cta", text: T("encounters.load") });
-			load.onclick = async () => {
-				await this.flush();
-				if (o.path) await loadEncounterFrom(this.plugin, o.path);
-			};
+		iconButton(head, "arrow-left", T("encounters.back"), async () => {
+			if (await this.confirmLeave()) await this.showList();
+		});
+		const save = head.createEl("button", { cls: "mod-cta", text: T("encounters.save") });
+		save.onclick = () => void this.saveOpen();
+		this.saveBtn = save;
+		if (!draft) {
+			save.disabled = !this.isDirty();
+			const load = head.createEl("button", { text: T("encounters.load") });
+			load.onclick = () => void this.loadOpen();
 		}
 		if (draft) root.createDiv({ cls: "strakes-enc-hint", text: o.origin ? T("encounters.draftHint") : T("encounters.draftHintEmpty") });
 
@@ -362,7 +506,6 @@ export class EncountersPanel extends Component {
 		const nameRow = field(T("encounters.name"));
 		const name = nameRow.createEl("input", { type: "text", value: enc.name, attr: { placeholder: T("encounters.namePlaceholder") } });
 		name.dataset.focusKey = "enc:name";
-		name.disabled = locked;
 		if (draft) {
 			// Uno nuevo: el nombre se guarda con Guardar; si ya existe, se avisa de que se sobrescribirá.
 			const hint = fields.createDiv("strakes-enc-hint");
@@ -385,42 +528,43 @@ export class EncountersPanel extends Component {
 				refresh();
 			});
 			refresh();
-		} else name.addEventListener("change", () => void this.rename(name));
+		} else
+			// El nombre (y el archivo) cambia al guardar.
+			name.addEventListener("input", () => {
+				enc.name = name.value;
+				this.refreshDirty();
+			});
 
 		const noteRow = field(T("encounters.note"));
 		const noteFile = enc.note ? this.plugin.app.vault.getAbstractFileByPath(enc.note) : null;
-		if (locked) {
-			if (noteFile instanceof TFile) {
-				const a = noteRow.createEl("a", { cls: "strakes-enc-note-link", text: noteFile.basename });
-				a.onclick = () => void this.plugin.app.workspace.getLeaf("tab").openFile(noteFile);
-			} else noteRow.createSpan({ cls: "strakes-enc-faint", text: enc.note ?? T("encounters.noNote") });
-		} else {
-			const note = noteRow.createEl("input", { type: "text", value: enc.note ?? "", attr: { placeholder: T("encounters.notePlaceholder") } });
-			note.dataset.focusKey = "enc:note";
-			const setNote = (path: string) => {
-				if (path) enc.note = path;
-				else delete enc.note;
-				this.queueSave();
-			};
-			new FileInputSuggest(this.plugin.app, note, (f) => f.extension === "md", (f) => setNote(f.path));
-			note.addEventListener("change", () => setNote(note.value.trim()));
-			if (noteFile instanceof TFile) iconButton(noteRow, "file-text", T("links.openNote"), () => void this.plugin.app.workspace.getLeaf("tab").openFile(noteFile));
-		}
+		const note = noteRow.createEl("input", { type: "text", value: enc.note ?? "", attr: { placeholder: T("encounters.notePlaceholder") } });
+		note.dataset.focusKey = "enc:note";
+		const setNote = (path: string) => {
+			if (path) enc.note = path;
+			else delete enc.note;
+			this.touched();
+		};
+		new FileInputSuggest(this.plugin.app, note, (f) => f.extension === "md", (f) => setNote(f.path));
+		note.addEventListener("change", () => setNote(note.value.trim()));
+		if (noteFile instanceof TFile) iconButton(noteRow, "file-text", T("links.openNote"), () => void this.plugin.app.workspace.getLeaf("tab").openFile(noteFile));
 
-		// Combatientes: ordenar, agrupar los iguales y la tabla.
+		// Combatientes: deshacer y rehacer, agrupar los iguales y la tabla (ordenar, con los encabezados; el botón de ordenar
+		// por iniciativa se quitó el 2026-11-28).
 		const tools = root.createDiv("strakes-enc-tools");
 		tools.createEl("h4", { cls: "strakes-enc-heading", text: T("encounters.combatantsHeading") });
 		tools.createDiv("strakes-enc-spacer");
-		const sort = iconButton(tools, "arrow-down-wide-narrow", T("initiativeView.sortByInitiative"), () => o.tracker.sort());
-		(sort as HTMLButtonElement).disabled = locked;
+		// Deshacer y rehacer cualquier cambio del encuentro (2026-11-28).
+		const undo = iconButton(tools, "undo-2", T("encounters.undo"), () => this.step(true));
+		(undo as HTMLButtonElement).disabled = !o.history.undo.length;
+		const redo = iconButton(tools, "redo-2", T("encounters.redo"), () => this.step(false));
+		(redo as HTMLButtonElement).disabled = !o.history.redo.length;
 		const group = tools.createEl("button", { text: T("encounters.optGroup") });
 		setTooltip(group, T("encounters.optGroupDesc"));
-		group.disabled = locked;
 		group.onclick = () => {
 			const n = groupAlike(enc, this.plugin.settings.encounterGroupIgnore);
-			new Notice(n ? T("encounters.grouped", { count: n }) : T("encounters.nothingToGroup"));
+			notify(n ? T("encounters.grouped", { count: n }) : T("encounters.nothingToGroup"));
 			if (!n) return;
-			this.queueSave();
+			this.touched();
 			this.renderEditor();
 		};
 		const all = enc.combatants;
@@ -429,16 +573,16 @@ export class EncountersPanel extends Component {
 				value: (key) => enc.marks[key],
 				onChange: (key, on) => {
 					enc.marks[key] = on;
-					this.queueSave();
+					this.touched();
 				},
 			},
 			sort: {
 				current: o.sort,
-				enabled: !locked,
+				enabled: true,
 				onSort: (key) => {
 					o.sort = { key, reverse: o.sort?.key === key ? !o.sort.reverse : false };
 					sortCombatantsBy(enc.combatants, key, o.sort.reverse);
-					this.queueSave();
+					this.touched();
 					this.renderEditor();
 				},
 			},
@@ -452,30 +596,26 @@ export class EncountersPanel extends Component {
 				portrait: T("encounters.tipColumnEdit"),
 			},
 			menu: true,
-			locked,
 		});
 		if (!all.length) root.createDiv({ cls: "strakes-init-empty", text: T("encounters.noCombatants") });
-		for (const c of all) this.editRow(table, rows, c, locked);
+		for (const c of all) this.editRow(table, rows, c);
+		this.addRow(table, rows);
 		table.syncColumns();
 		root.createDiv({ cls: "strakes-enc-hint", text: T("encounters.editHint") });
-		if (!locked) this.form = buildAddForm(root.createDiv("strakes-enc-tracker").createDiv("strakes-init-add"), rows);
-		else this.form = null;
 
 		// Del combate: la ronda y el turno (marcados o no; se guardan si un combatiente tiene el turno).
 		root.createEl("h4", { cls: "strakes-enc-heading", text: T("encounters.ofCombat") });
 		const turnRow = root.createDiv("strakes-enc-field");
 		const mark = checkbox(turnRow, T("encounters.roundAndTurn"), enc.marks.turn, (v) => {
 			enc.marks.turn = v;
-			this.queueSave();
+			this.touched();
 			turnRow.toggleClass("is-off", !v);
 		});
-		mark.disabled = locked;
 		turnRow.toggleClass("is-off", !enc.marks.turn);
 		setTooltip(mark, T("encounters.tipTurnEdit"));
 		if (enc.currentId) {
 			const round = turnRow.createEl("input", { type: "text", cls: "strakes-enc-round", value: String(enc.round), attr: { inputmode: "numeric" } });
 			round.dataset.focusKey = "enc:round";
-			round.disabled = locked;
 			round.addEventListener("change", () => {
 				const n = parseInt(round.value, 10);
 				if (n >= 1) o.tracker.setRound(n);
@@ -483,13 +623,15 @@ export class EncountersPanel extends Component {
 			});
 			const who = enc.combatants.find((c) => c.id === enc.currentId)?.name ?? "";
 			turnRow.createSpan({ cls: "strakes-enc-faint", text: T("encounters.turnOf", { name: who }) });
-			const clear = iconButton(turnRow, "x", T("encounters.clearTurn"), () => o.tracker.setCurrent(null));
-			(clear as HTMLButtonElement).disabled = locked;
+			iconButton(turnRow, "x", T("encounters.clearTurn"), () => o.tracker.setCurrent(null));
 		} else turnRow.createSpan({ cls: "strakes-enc-faint", text: T("encounters.noTurnHint") });
 
 		refreshConditionCard(table.table, o.tracker);
-		this.form?.updateHistory();
 		this.updateTitle();
+		if (this.focusAdd) {
+			this.focusAdd = false;
+			root.querySelector<HTMLInputElement>('[data-focus-key="add:name"]')?.focus();
+		}
 		root.scrollTop = scroll.top;
 		const wrap = root.querySelector(".strakes-enc-table-wrap");
 		if (wrap) {
@@ -505,11 +647,8 @@ export class EncountersPanel extends Component {
 		}
 	}
 
-	/**
-	 * Una fila del editor: todo editable (con el candado cerrado, en su sitio pero desactivado). Los cambios pasan por
-	 * el tracker del encuentro, que lo guarda.
-	 */
-	private editRow(table: EncounterTable, ctx: RowsContext, c: Combatant, locked: boolean): void {
+	/** Una fila del editor: todo editable. Los cambios pasan por el tracker del encuentro, que lo guarda. */
+	private editRow(table: EncounterTable, ctx: RowsContext, c: Combatant): void {
 		const plugin = this.plugin;
 		const tracker = ctx.tracker;
 		const isCurrent = tracker.state.currentId === c.id;
@@ -519,27 +658,23 @@ export class EncountersPanel extends Component {
 		const input = (td: HTMLElement, key: string, value: string, placeholder = "") => {
 			const el = td.createEl("input", { type: "text", cls: "strakes-enc-input", value, attr: { placeholder } });
 			el.dataset.focusKey = `${c.id}:${key}`;
-			el.disabled = locked;
 			return el;
 		};
 
-		// Su statblock (la ventanita, con sus casillas; con el candado cerrado, solo se ven).
-		statblockCell(row.cell("statblock"), plugin, tracker, c, () => this.open?.locked === true);
+		// Su statblock (la ficha flotante, con sus casillas).
+		statblockCell(row.cell("statblock"), plugin, tracker, c, () => false);
 
-		// Nombre: el turno (clic: darle el turno o quitárselo) y el nombre.
+		// Nombre, con la línea de la izquierda como en el tracker (2026-11-28, sin el círculo): gris, azul los PJ, el
+		// color de acento el del turno; clic en ella, darle el turno (o quitárselo).
 		const nameTd = row.cell("name");
 		nameTd.addClass("strakes-enc-name");
 		nameTd.toggleClass("is-player", c.isPlayer);
 		nameTd.toggleClass("is-hidden", c.hidden);
-		const line = nameTd.createDiv("strakes-enc-name-line");
-		const turn = line.createSpan("strakes-enc-turn");
-		setIcon(turn, isCurrent ? "play" : "circle");
-		if (!locked) {
-			turn.addClass("is-clickable");
-			setTooltip(turn, isCurrent ? T("encounters.clearTurn") : T("initiativeView.setAsCurrentTurn"));
-			turn.onclick = () => tracker.setCurrent(isCurrent ? null : c.id);
-		}
-		const name = input(line, "name", c.name);
+		nameTd.toggleClass("is-current", isCurrent);
+		const strip = nameTd.createDiv("strakes-enc-strip");
+		setTooltip(strip, isCurrent ? T("encounters.clearTurn") : T("initiativeView.setAsCurrentTurn"));
+		strip.onclick = () => tracker.setCurrent(isCurrent ? null : c.id);
+		const name = input(nameTd, "name", c.name);
 		name.addEventListener("change", () => tracker.update(c.id, { name: name.value.trim() || c.name }));
 
 		// Cantidad, PJ/Aliado y Oculto.
@@ -550,14 +685,14 @@ export class EncountersPanel extends Component {
 			const v = count.value.trim();
 			const n = parseInt(v, 10);
 			if (v && !(/^\d+$/.test(v) && n >= 1)) {
-				new Notice(T("initiativeView.quantityAtLeastOne"));
+				notify(T("initiativeView.quantityAtLeastOne"));
 				count.value = countText;
 				return;
 			}
 			tracker.update(c.id, { count: n > 1 ? Math.min(n, 30) : undefined });
 		});
-		flagCell(row.cell("isPlayer"), c.isPlayer, (v) => tracker.update(c.id, { isPlayer: v }), locked);
-		flagCell(row.cell("hidden"), c.hidden, (v) => tracker.update(c.id, { hidden: v }), locked);
+		flagCell(row.cell("isPlayer"), c.isPlayer, (v) => tracker.update(c.id, { isPlayer: v }));
+		flagCell(row.cell("hidden"), c.hidden, (v) => tracker.update(c.id, { hidden: v }));
 
 		// PG, máximos y temporales: vacíos, los medios del statblock (sin temporales) al cargarlo.
 		const stats = statblockStatsAt(plugin, c.statblock);
@@ -571,7 +706,7 @@ export class EncountersPanel extends Component {
 				const t = el.value.trim();
 				const n = parseInt(t, 10);
 				if (t && (!/^-?\d+$/.test(t) || (key === "tempHp" && n < 0))) {
-					new Notice(T("encounters.invalidNumber"));
+					notify(T("encounters.invalidNumber"));
 					el.value = text;
 					return;
 				}
@@ -593,20 +728,18 @@ export class EncountersPanel extends Component {
 			if (/^[+-]\d+$/.test(typed)) return tracker.update(c.id, { initiative: null, initiativeMod: parseInt(typed, 10) }, true);
 			const r = parseInitiative(typed);
 			if (!r) {
-				new Notice(T("encounters.invalidInitiative"));
+				notify(T("encounters.invalidInitiative"));
 				init.value = initText;
 				return;
 			}
-			if (!/^\d+$/.test(typed)) new Notice(`${c.name}: ${r.detail}`);
+			if (!/^\d+$/.test(typed)) notify(`${c.name}: ${r.detail}`);
 			tracker.update(c.id, { initiative: r.value, initiativeMod: undefined }, true);
 		});
 
 		// Condiciones: como en el tracker (clic, su ficha; clic derecho, quitarla) y «+» para añadir o quitar.
 		const conds = row.cell("conditions").createDiv("strakes-enc-conds");
-		renderConditionChips(conds, c, { interactive: !locked, details: true, plugin, tracker });
-		const addCond = iconButton(conds, "plus", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker));
-		addCond.addClass("strakes-enc-cond-add");
-		(addCond as HTMLButtonElement).disabled = locked;
+		renderConditionChips(conds, c, { interactive: true, details: true, plugin, tracker });
+		iconButton(conds, "plus", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-enc-cond-add");
 
 		// Casillas gastadas (se cambian en su statblock) y retrato (clic: elegirlo o encuadrarlo; sin guardar, el recordado).
 		usedCell(row.cell("used"), plugin, c);
@@ -614,37 +747,158 @@ export class EncountersPanel extends Component {
 		const recalled = c.portrait === undefined;
 		renderPortrait(plugin.app, thumb, recalled ? { ...c, portrait: recalledPortrait(plugin, c) } : c);
 		thumb.toggleClass("is-recalled", recalled);
-		thumb.disabled = locked;
-		if (!locked) {
-			setTooltip(thumb, c.portrait ? T("initiativeView.portraitClickToFrameOr") : T("initiativeView.addAPortraitForCards"));
-			thumb.onclick = () => editPortrait(plugin.app, c.portrait, (p) => tracker.setPortrait(c.id, p), c.name);
-		}
+		setTooltip(thumb, c.portrait ? T("initiativeView.portraitClickToFrameOr") : T("initiativeView.addAPortraitForCards"));
+		thumb.onclick = () => editPortrait(plugin.app, c.portrait, (p) => tracker.setPortrait(c.id, p), c.name);
 
 		// Menú de la fila (turno, statblock, duplicar, mover…) y quitarlo del encuentro.
 		const actions = row.cell("menu").createDiv("strakes-enc-actions");
-		const menu = iconButton(actions, "more-horizontal", T("initiativeView.options"), (evt) => rowMenu(evt, ctx, c));
-		(menu as HTMLButtonElement).disabled = locked;
-		const remove = iconButton(actions, "trash-2", T("encounters.removeCombatant"), () => tracker.remove(c.id));
-		(remove as HTMLButtonElement).disabled = locked;
+		iconButton(actions, "more-horizontal", T("initiativeView.options"), (evt) => rowMenu(evt, ctx, c));
+		iconButton(actions, "trash-2", T("encounters.removeCombatant"), () => tracker.remove(c.id));
 	}
 
-	/** Cambia el nombre (y el archivo). Si ya hay otro con ese nombre, se avisa y se deja el de antes. */
-	private async rename(input: HTMLInputElement): Promise<void> {
-		const o = this.open;
-		if (!o?.path) return;
-		const name = input.value.trim();
-		if (!name || name === o.encounter.name) {
-			input.value = o.encounter.name;
+	/**
+	 * La fila de añadir (2026-11-28): la última de la tabla, con sus columnas en el mismo orden y **Añadir** en el
+	 * sitio del menú. Retrato, statblock (gris: elegirlo; resaltado: verlo, editarlo, cambiarlo o quitarlo), nombre
+	 * (sugiere statblocks), iniciativa, cantidad, PG, PG máx., PG temporales, PJ/Aliado y Oculto. Vacíos: PG = los
+	 * máximos (y los dos vacíos, los medios del statblock al cargarlo); temporales, ninguno.
+	 */
+	private addRow(table: EncounterTable, ctx: RowsContext): void {
+		const plugin = this.plugin;
+		const app = plugin.app;
+		const d = this.addDraft;
+		const stats = statblockStatsAt(plugin, d.statblock);
+		const row = table.footRow();
+		row.tr.addClass("strakes-enc-add");
+		const rerender = () => this.renderEditor();
+		const input = (td: HTMLElement, field: keyof AddDraft["text"], placeholder: string) => {
+			const el = td.createEl("input", { type: "text", cls: "strakes-enc-input", value: d.text[field], attr: { placeholder } });
+			el.dataset.focusKey = `add:${field}`;
+			el.addEventListener("input", () => (d.text[field] = el.value));
+			el.addEventListener("keydown", (e) => {
+				if (e.key === "Enter") this.submitAdd(ctx);
+			});
+			return el;
+		};
+		const base = () => splitName(d.text.name.trim() || stats?.name || "").base;
+
+		// Retrato: el elegido o, si no, el recordado (atenuado).
+		const thumb = row.cell("portrait").createEl("button", { cls: "strakes-enc-thumb" });
+		const recalled = d.portrait === undefined && base() ? recalledPortrait(plugin, { name: base(), statblock: d.statblock }) : null;
+		const shown = d.portrait ?? recalled;
+		if (shown) renderPortrait(app, thumb, { name: base(), isPlayer: d.isPlayer, portrait: shown } as Combatant);
+		else setIcon(thumb, "image-plus");
+		thumb.toggleClass("is-recalled", !d.portrait && !!recalled);
+		setTooltip(thumb, T("initiativeView.portraitForCardsMode"));
+		thumb.onclick = () =>
+			editPortrait(app, shown, (p) => {
+				d.portrait = p;
+				rerender();
+			}, base());
+
+		// Statblock.
+		const openPicker = () =>
+			new StatblockPickerModal(app, plugin, (c) => {
+				d.statblock = c.file.path;
+				if (!d.text.name.trim()) d.text.name = statblockStatsAt(plugin, c.file.path)?.name ?? c.name;
+				rerender();
+			}).open();
+		const file = d.statblock ? app.vault.getAbstractFileByPath(d.statblock) : null;
+		const sb = iconButton(row.cell("statblock"), "scroll-text", file instanceof TFile ? T("initiativeView.linkedStatblock", { name: file.basename }) : T("initiativeView.chooseStatblock"), (evt) => {
+			if (!(file instanceof TFile)) return openPicker();
+			linkedStatblockMenu(plugin, evt, sb, file, openPicker, () => {
+				delete d.statblock;
+				rerender();
+			});
+		});
+		sb.addClass("strakes-enc-sb");
+		sb.toggleClass("is-linked", file instanceof TFile);
+
+		// Nombre (sugiere los statblocks), iniciativa, cantidad y PG.
+		const name = input(row.cell("name"), "name", T("initiativeView.namePlaceholder"));
+		new StatblockSuggest(app, name, plugin, (c) => {
+			d.statblock = c.file.path;
+			d.text.name = statblockStatsAt(plugin, c.file.path)?.name ?? c.name;
+			rerender();
+		});
+		input(row.cell("initiative"), "init", stats?.initiative !== undefined ? signedMod(stats.initiative) : "Init");
+		input(row.cell("count"), "count", T("initiativeView.qtyShort")).inputMode = "numeric";
+		const avg = stats?.hp !== undefined ? String(stats.hp) : "";
+		input(row.cell("hp"), "hp", avg || T("encounters.colHp")).inputMode = "numeric";
+		input(row.cell("maxHp"), "maxHp", avg || T("encounters.colMaxHp")).inputMode = "numeric";
+		input(row.cell("tempHp"), "tempHp", "0").inputMode = "numeric";
+
+		// PJ/Aliado y Oculto, con su icono (como en el formulario de alta del tracker).
+		const pj = iconButton(row.cell("isPlayer"), "user", T("initiativeView.pcAlly"), () => {
+			d.isPlayer = !d.isPlayer;
+			rerender();
+		});
+		pj.addClass("strakes-enc-pj");
+		pj.toggleClass("is-active", d.isPlayer);
+		const hid = iconButton(row.cell("hidden"), d.hidden ? "eye-off" : "eye", d.hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"), () => {
+			d.hidden = !d.hidden;
+			rerender();
+		});
+		hid.toggleClass("is-off", d.hidden);
+
+		const add = row.cell("menu").createEl("button", { cls: "mod-cta strakes-enc-add-btn", text: T("initiativeView.add") });
+		add.onclick = () => this.submitAdd(ctx);
+	}
+
+	/** Añade lo de la fila de añadir al encuentro (se deshace con ↶, como un alta). */
+	private submitAdd(ctx: RowsContext): void {
+		const d = this.addDraft;
+		const t = d.text;
+		const stats = statblockStatsAt(this.plugin, d.statblock);
+		const name = t.name.trim() || stats?.name || "";
+		if (!name) {
+			notify(T("initiativeView.enterAName"));
 			return;
 		}
-		if (await encounterExists(this.plugin, name, o.path)) {
-			new Notice(T("encounters.nameTaken", { name }));
-			input.value = o.encounter.name;
+		const rawCount = t.count.trim();
+		const count = rawCount === "" ? 1 : /^\d+$/.test(rawCount) ? parseInt(rawCount, 10) : NaN;
+		if (!(count >= 1)) {
+			notify(T("initiativeView.quantityAtLeastOne"));
 			return;
 		}
-		await this.flush();
-		const path = await renameEncounter(this.plugin, o.path, o.encounter, name);
-		if (path) o.path = path;
+		const num = (v: string) => (v.trim() === "" ? null : /^-?\d+$/.test(v.trim()) ? parseInt(v, 10) : NaN);
+		const hp = num(t.hp);
+		const maxHp = num(t.maxHp);
+		const tempHp = num(t.tempHp);
+		if ([hp, maxHp, tempHp].some((x) => x !== null && isNaN(x)) || (tempHp ?? 0) < 0) {
+			notify(T("encounters.invalidNumber"));
+			return;
+		}
+		// Iniciativa: un número, fija; «+3» / «-1», modificador (se tira al cargarlo); un dado, se tira ya; vacía, al cargarlo.
+		const typed = t.init.trim().replace("−", "-");
+		let initiative: number | null = null;
+		let initiativeMod: number | undefined;
+		if (/^[+-]\d+$/.test(typed)) initiativeMod = parseInt(typed, 10);
+		else if (typed) {
+			const r = parseInitiative(typed);
+			if (!r) {
+				notify(T("encounters.invalidInitiative"));
+				return;
+			}
+			if (!/^\d+$/.test(typed)) notify(`${name}: ${r.detail}`);
+			initiative = r.value;
+		}
+		const c = ctx.tracker.add({
+			name,
+			initiative,
+			...(initiativeMod !== undefined ? { initiativeMod } : {}),
+			hp: hp ?? maxHp,
+			maxHp,
+			tempHp: tempHp && tempHp > 0 ? tempHp : null,
+			isPlayer: d.isPlayer,
+			hidden: d.hidden,
+			...(count > 1 ? { count: Math.min(count, 30) } : {}),
+			...(d.statblock ? { statblock: d.statblock } : {}),
+			...(d.portrait !== undefined ? { portrait: d.portrait } : {}),
+		});
+		ctx.tracker.recordAdded([c]);
+		// Oculto se queda (como en el formulario del tracker); lo demás se vacía.
+		this.addDraft = emptyDraft(d.hidden);
+		this.focusAdd = true;
 		this.renderEditor();
 	}
 }

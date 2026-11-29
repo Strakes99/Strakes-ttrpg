@@ -1,5 +1,5 @@
 /**
- * Ventanitas que se mueven (pedido del desarrollador, 2026-11-28): la de los enlaces y los statblocks
+ * Fichas flotantes que se mueven (pedido del desarrollador, 2026-11-28): la de los enlaces y los statblocks
  * (`links/linkPopover.ts`) y la ficha de las condiciones del tracker (`initiative/conditionUi.ts`). Se
  * arrastran desde su cabecera. **No recuerdan dónde se dejaron** (decisión del desarrollador): cada vez que
  * se abren, salen junto a lo que las abrió.
@@ -16,7 +16,7 @@ function clamp(el: HTMLElement, left: number, top: number): { left: number; top:
 
 /**
  * Hace que `el` (con `position: fixed`) se arrastre desde `handle`, salvo desde sus botones y campos.
- * `onStart` y `onEnd`: al empezar y al terminar de arrastrar (la ventanita de los enlaces no se cierra
+ * `onStart` y `onEnd`: al empezar y al terminar de arrastrar (la ficha flotante de los enlaces no se cierra
  * mientras se arrastra y, con el ajuste, se fija).
  */
 export function makeDraggable(el: HTMLElement, handle: HTMLElement, opts: { onStart?: () => void; onEnd?: () => void } = {}): void {
@@ -45,7 +45,7 @@ export function makeDraggable(el: HTMLElement, handle: HTMLElement, opts: { onSt
 
 /**
  * Cambiar la altura de `el` arrastrando `handle` (su borde inferior). Cambia su altura **máxima**: si el
- * contenido es más corto, la ventanita se queda a su medida, sin hueco (pedido del desarrollador,
+ * contenido es más corto, la ficha flotante se queda a su medida, sin hueco (pedido del desarrollador,
  * 2026-11-28). `onEnd` recibe la altura elegida.
  */
 export function makeResizableHeight(el: HTMLElement, handle: HTMLElement, opts: { onStart?: () => void; onEnd: (height: number) => void }): void {

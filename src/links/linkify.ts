@@ -10,7 +10,7 @@ import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
  * `{@spell …}` de un elemento en enlaces. Lo usan el posprocesador de Markdown (modo lectura, notas
  * incrustadas, vistas previas, y todo lo que dibuja `MarkdownRenderer`), el statblock dibujado, las fichas
  * de condición y Live Preview (con `createLinkEl`).
- *  - Condición y criatura: con Ctrl/Cmd y el ratón encima, su ventanita (`linkPopover.ts`). Clic: la ficha
+ *  - Condición y criatura: con Ctrl/Cmd y el ratón encima, su ficha flotante (`linkPopover.ts`). Clic: la ficha
  *    de la condición (fijada) o la nota de la criatura (Ctrl/Cmd+clic, en otra pestaña, como en Obsidian).
  *  - Si no se encuentra, se ve atenuada y no hace nada.
  *  - Conjuro: hasta la 1.6 (hechizos), solo su nombre en cursiva.
@@ -39,7 +39,7 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 		el.setAttr("aria-label", T("links.notFound", { name: tag.name }));
 		return el;
 	}
-	// Ctrl/Cmd con el ratón encima (o al pulsarlo con el ratón ya encima): la ventanita.
+	// Ctrl/Cmd con el ratón encima (o al pulsarlo con el ratón ya encima): la ficha flotante.
 	let over = false;
 	const onKey = (e: KeyboardEvent) => {
 		if (over && (e.key === "Control" || e.key === "Meta")) showLinkPopover(plugin, el, tag, false);

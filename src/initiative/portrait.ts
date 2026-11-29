@@ -1,4 +1,5 @@
-import { App, Modal, Notice, Setting, TFile } from "obsidian";
+import { App, Modal, Setting, TFile } from "obsidian";
+import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant, Portrait } from "../types";
@@ -104,7 +105,7 @@ function pickPortraitImage(app: App, onPicked: (p: Portrait) => void, name = "")
 		(file) => {
 			void loadImageSize(app.vault.getResourcePath(file))
 				.then(({ width, height }) => onPicked(coverCrop(file.path, width, height)))
-				.catch(() => new Notice(T("portrait.couldntLoadTheImage")));
+				.catch(() => notify(T("portrait.couldntLoadTheImage")));
 		},
 		T("portrait.chooseThePortraitImage"),
 		splitName(name).base,

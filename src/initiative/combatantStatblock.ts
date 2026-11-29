@@ -11,8 +11,8 @@ import type { InitiativeTracker } from "./tracker";
 
 /**
  * El statblock de un combatiente del tracker (1.5), con **sus** casillas (`Combatant.used`): lo usan la
- * ventanita del pergamino de cada fila (`links/linkPopover.ts`) y el statblock del turno
- * (`turnStatblock.ts`: panel en la ventana aparte o ventanita flotante).
+ * ficha flotante del pergamino de cada fila (`links/linkPopover.ts`) y el statblock del turno
+ * (`turnStatblock.ts`: panel en la ventana aparte o ficha flotante flotante).
  */
 
 /** La nota de su statblock y sus propiedades, o null si no tiene, ya no existe o no es un statblock. */

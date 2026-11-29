@@ -1,4 +1,5 @@
-import { App, Component, MarkdownRenderer, Modal, Notice, Setting, setIcon, setTooltip } from "obsidian";
+import { App, Component, MarkdownRenderer, Modal, Setting, setIcon, setTooltip } from "obsidian";
+import { notify } from "../ui/notify";
 import { currentLanguage, T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { renderPinIconInto } from "../map/render";
@@ -78,13 +79,13 @@ export function renderConditionChips(container: HTMLElement, c: Combatant, opts:
 			closeConditionCard();
 			// Automáticas: solo se avisa (se quitan solas).
 			if (a.auto) {
-				new Notice(
+				notify(
 					T("conditionUi.isAutomaticItGoesAway", { name: a.info.name, reason: a.reason, endsWhen: a.endsWhen }),
 				);
 				return;
 			}
 			if (!a.explicit) {
-				new Notice(
+				notify(
 					T("conditionUi.isAppliedByRemoveThat", { name: a.info.name, impliedBy: a.impliedBy.join(", ") }),
 				);
 				return;
@@ -475,7 +476,7 @@ export class ConditionModal extends Modal {
 				.setCta()
 				.onClick(() => {
 					if (!d.name.trim()) {
-						new Notice(T("conditionUi.giveTheConditionAName"));
+						notify(T("conditionUi.giveTheConditionAName"));
 						return;
 					}
 					void (builtin ? this.saveBuiltin(false) : this.saveCustom());

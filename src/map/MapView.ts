@@ -1,5 +1,6 @@
 import * as L from "leaflet";
-import { Keymap, Menu, Notice, PaneType, Scope, setIcon, setTooltip, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
+import { notify } from "../ui/notify";
+import { Keymap, Menu, PaneType, Scope, setIcon, setTooltip, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
 import { numberLocale, T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { LabelState, MapRegion, uid, VIEW_TYPE_MAP } from "../types";
@@ -411,7 +412,7 @@ export class MapView extends TextFileView {
 		});
 		this.errorEl.createEl("p", { cls: "strakes-map-error-detail", text: problem });
 		this.errorEl.show();
-		new Notice(T("mapView.theMapFileIsntValid"));
+		notify(T("mapView.theMapFileIsntValid"));
 		console.error(`Strakes TTRPG: invalid map file "${this.file?.path ?? ""}": ${problem}`);
 	}
 
@@ -593,7 +594,7 @@ export class MapView extends TextFileView {
 						this.lastSnapshot = JSON.stringify(this.mapData);
 						this.requestSave();
 					} catch {
-						new Notice(T("mapView.couldntReadTheImageSize"));
+						notify(T("mapView.couldntReadTheImageSize"));
 						return;
 					}
 				}
@@ -1349,7 +1350,7 @@ export class MapView extends TextFileView {
 		this.draftZone = [];
 		this.setMode("navigate");
 		if (pts.length < 3) {
-			if (pts.length) new Notice(T("mapView.aZoneNeedsAtLeast"));
+			if (pts.length) notify(T("mapView.aZoneNeedsAtLeast"));
 			return;
 		}
 		const zone: MapZone = {
@@ -1446,7 +1447,7 @@ export class MapView extends TextFileView {
 			m.on("dragend", () => finish(j));
 			const remove = () => {
 				if (zone.points.length <= 3) {
-					new Notice(T("mapView.aZoneNeedsAtLeast"));
+					notify(T("mapView.aZoneNeedsAtLeast"));
 					return;
 				}
 				zone.points.splice(j, 1);
@@ -1634,7 +1635,7 @@ export class MapView extends TextFileView {
 		const other = this.mapData?.pins.find((p) => p.nodeId === nodeId && p !== except);
 		if (!other) return false;
 		const name = other.name.trim() || T("mapView.anotherMarker");
-		new Notice(
+		notify(
 			T("mapView.thatNodeAlreadyHasAnchored", { name }),
 		);
 		return true;
@@ -2675,7 +2676,7 @@ export class MapView extends TextFileView {
 					portal.target = undefined;
 					this.pickTargetPin = null;
 					if (this.mapData) applyAutoNames(this.mapData.pins);
-					new Notice(T("mapView.portalStairsLinkedTo", { name: pin.name }));
+					notify(T("mapView.portalStairsLinkedTo", { name: pin.name }));
 					this.persist();
 					this.setMode("navigate");
 					this.askNameIfMissing(portal);
@@ -2712,7 +2713,7 @@ export class MapView extends TextFileView {
 			zoom = pin.target.zoom;
 		}
 		if (!dest) {
-			new Notice(T("mapView.thisPortalStairsHasNo"));
+			notify(T("mapView.thisPortalStairsHasNo"));
 			return;
 		}
 		this.map!.flyTo(this.ll(dest), zoom, { duration: 0.9 });
@@ -2733,7 +2734,7 @@ export class MapView extends TextFileView {
 		const { subpath } = parseWikilink(pin.link);
 		const file = resolveWikilink(this.app, pin.link, source);
 		if (!file) {
-			new Notice(T("mapView.noteNotFound", { link: pin.link }));
+			notify(T("mapView.noteNotFound", { link: pin.link }));
 			return;
 		}
 		if (where) {
@@ -2754,7 +2755,7 @@ export class MapView extends TextFileView {
 		if (!pin.link) return;
 		const file = resolveWikilink(this.app, pin.link, this.file?.path ?? "");
 		if (!file) {
-			new Notice(T("mapView.noteNotFound", { link: pin.link }));
+			notify(T("mapView.noteNotFound", { link: pin.link }));
 			return;
 		}
 		const { subpath } = parseWikilink(pin.link);
@@ -2767,7 +2768,7 @@ export class MapView extends TextFileView {
 		pin.target = { x: p.x, y: p.y, zoom: this.map.getZoom() };
 		pin.targetPinId = undefined;
 		this.pickTargetPin = null;
-		new Notice(T("mapView.destinationOfPortalStairsSaved", { name: pin.name }));
+		notify(T("mapView.destinationOfPortalStairsSaved", { name: pin.name }));
 		this.persist();
 		this.setMode("navigate");
 		this.askNameIfMissing(pin);
@@ -2929,7 +2930,7 @@ export class MapView extends TextFileView {
 	private addPendingBend(p: Pt): void {
 		const route = this.activeRoute();
 		if (!route || !route.nodeIds.length) {
-			new Notice(T("mapView.firstPlaceTheRoutesStarting"));
+			notify(T("mapView.firstPlaceTheRoutesStarting"));
 			return;
 		}
 		this.pendingBends.push(p);
@@ -3378,10 +3379,10 @@ export class MapView extends TextFileView {
 				data.unit = parsed.unit;
 			}
 			const per100 = formatDistance(data.scale * 100, data.unit);
-			new Notice(T("mapView.scale100Px", { per100 }));
+			notify(T("mapView.scale100Px", { per100 }));
 			this.persist();
 		} else if (val !== null) {
-			new Notice(T("mapView.invalidDistance"));
+			notify(T("mapView.invalidDistance"));
 		}
 		this.setMode("navigate");
 	}

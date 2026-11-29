@@ -549,20 +549,42 @@ input.strakes-portrait-zoom-num {
 	/* Solo crece si la barra de estado de Obsidian tapa el panel (ver statusBarGap.ts). */
 	padding-bottom: calc(8px + var(--strakes-statusbar-gap, 0px));
 }
+/* La ronda (ocupa las dos líneas) y dos líneas de botones pegadas a la derecha (2026-11-28). */
 .strakes-init-top {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	gap: 8px;
+	margin-top: 6px;
+}
+.strakes-init-top .strakes-init-round {
+	flex: 1;
+	min-width: 0;
+}
+.strakes-init-buttons {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.strakes-init-btnrow {
+	display: flex;
+	justify-content: flex-end;
+	gap: 2px;
+}
+/* Activo (el «+» abierto, el statblock del turno flotante): Obsidian pinta el fondo de acento; el icono, en el texto
+   sobre acento (como la chincheta). */
+.strakes-init-btnrow .clickable-icon.is-active {
+	color: var(--text-on-accent);
+	background-color: var(--interactive-accent);
+}
+.strakes-init-btnrow button:disabled {
+	opacity: 0.35;
+	cursor: default;
 }
 .strakes-init-round {
 	font-weight: 700;
 	font-size: var(--font-ui-large);
 }
-.strakes-init-nav {
-	display: flex;
-	gap: 2px;
-}
-.strakes-init-nav .mod-cta {
+.strakes-init-btnrow .mod-cta {
 	background: var(--interactive-accent);
 	color: var(--text-on-accent);
 }
@@ -570,7 +592,6 @@ input.strakes-portrait-zoom-num {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	margin-top: 6px;
 	font-size: var(--font-ui-small);
 	color: var(--text-muted);
 }
@@ -605,6 +626,7 @@ input.strakes-portrait-zoom-num {
 	padding: 1.5em 0;
 }
 .strakes-init-row {
+	position: relative;
 	border: 1px solid var(--background-modifier-border);
 	border-left: 4px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
@@ -631,13 +653,57 @@ input.strakes-portrait-zoom-num {
 	height: 26px;
 	font-size: var(--font-ui-small);
 }
-.strakes-init-turn {
+/* El turno (2026-11-28): clic en el borde de la izquierda, encima del que va esta franja. */
+.strakes-init-strip {
+	position: absolute;
+	left: -4px;
+	top: -1px;
+	bottom: -1px;
+	width: 4px;
 	cursor: pointer;
-	color: var(--text-faint);
-	display: flex;
+	border-radius: var(--radius-s) 0 0 var(--radius-s);
 }
-.strakes-init-row.is-current .strakes-init-turn { color: var(--interactive-accent); }
-.strakes-init-turn svg { width: 14px; height: 14px; }
+.strakes-init-strip:hover {
+	background: var(--interactive-accent-hover);
+}
+/* El pergamino del statblock: resaltado (el color del texto) si tiene uno; gris si no (clic: elegirlo). */
+.strakes-init-line .strakes-init-sb,
+.strakes-init-line .strakes-init-pick {
+	color: var(--text-faint);
+}
+.strakes-init-line .strakes-init-sb.is-linked,
+.strakes-init-line .strakes-init-pick.is-linked {
+	color: var(--text-normal);
+}
+/* Textos de muestra (Init, Cant, PG, o lo que se toma del statblock), sin negrita. */
+.strakes-init-line input::placeholder {
+	font-weight: normal;
+}
+.strakes-init-amount .strakes-init-flask {
+	padding: 2px;
+	height: 22px;
+}
+/* Formulario de alta: el título en negrita; PJ/Aliado (la persona, en el color de acento) y Oculto (el ojo). */
+.strakes-init-add-label {
+	font-weight: var(--font-bold);
+	color: var(--text-normal);
+}
+.strakes-init-line .strakes-init-pj {
+	color: var(--text-faint);
+}
+/* Activo: Obsidian pinta el fondo del color de acento; el icono, en el texto sobre acento (como la chincheta). */
+.strakes-init-line .strakes-init-pj.is-active,
+.strakes-enc-table .strakes-enc-pj.is-active {
+	color: var(--text-on-accent);
+	background-color: var(--interactive-accent);
+}
+.strakes-enc-table .strakes-enc-pj {
+	color: var(--text-faint);
+}
+.strakes-init-add .strakes-init-add-hp {
+	width: 4.5em;
+	flex-shrink: 0;
+}
 .strakes-init-num {
 	width: 3.2em;
 	text-align: center;
@@ -1051,9 +1117,14 @@ input.strakes-portrait-zoom-num {
 	gap: 6px;
 }
 .strakes-init-stats .is-off { color: var(--text-faint); }
+/* El formulario de alta, arriba (bajo la cabecera) y oculto hasta pulsar «+». */
 .strakes-init-add {
-	border-top: 1px solid var(--background-modifier-border);
-	padding-top: 8px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	padding-bottom: 8px;
+	margin-bottom: 4px;
+}
+.strakes-init-add.is-hidden {
+	display: none;
 }
 .strakes-init-add-title {
 	display: flex;
@@ -1063,35 +1134,19 @@ input.strakes-portrait-zoom-num {
 	color: var(--text-muted);
 	margin-bottom: 4px;
 }
-.strakes-init-add-history {
-	display: flex;
-	gap: 2px;
-}
-.strakes-init-add-history .is-disabled {
-	opacity: 0.35;
-	cursor: default;
-}
 .strakes-init-add input[type="text"] { width: 4em; }
 .strakes-init-add .strakes-init-name { width: auto; }
-/* Alta con statblock (1.5): la iniciativa enseña el modificador («Init (+2)»), la cantidad es corta y el
-   statblock elegido va en su propia línea, debajo del nombre, con una × para quitarlo. */
-.strakes-init-add .strakes-init-num { width: 4.8em; }
+/* Alta con statblock (1.5): la iniciativa enseña el modificador («Init (+2)») y la cantidad es corta. */
+/* Que se lean enteros los textos de muestra (Init, Cant, PG) aunque el panel sea estrecho: no encogen. */
+.strakes-init-add .strakes-init-num { width: 4.3em; flex-shrink: 0; }
 .strakes-init-line input.strakes-init-qty {
 	width: 2.6em;
 	text-align: center;
 }
-.strakes-init-statblock {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	margin-top: 4px;
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
+.strakes-init-add .strakes-init-line input.strakes-init-qty {
+	width: 3.8em;
+	flex-shrink: 0;
 }
-.strakes-init-statblock.is-empty { display: none; }
-.strakes-init-statblock-icon { display: flex; }
-.strakes-init-statblock-icon svg { width: 14px; height: 14px; }
-.strakes-init-statblock-remove { padding: 2px; }
 /* Sugerencias de statblocks: debajo del nombre de la criatura, la nota y su libro. */
 .strakes-suggest-detail {
 	font-size: var(--font-ui-smaller);
@@ -2547,9 +2602,6 @@ input[type="number"].strakes-fog-size-number {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.strakes-enc-head .is-active {
-	color: var(--interactive-accent);
-}
 .strakes-enc-hint {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
@@ -2617,9 +2669,6 @@ input[type="number"].strakes-fog-size-number {
 	flex: 0 0 3.5em;
 	text-align: center;
 }
-.strakes-enc-note-link {
-	cursor: pointer;
-}
 .strakes-enc-tracker {
 	display: flex;
 	flex-direction: column;
@@ -2662,7 +2711,6 @@ input[type="number"].strakes-fog-size-number {
 .strakes-init-row .is-static {
 	cursor: default;
 }
-.strakes-init-row.is-locked .strakes-init-turn,
 .strakes-init-row.is-locked .strakes-init-thumb {
 	cursor: default;
 }
@@ -2781,8 +2829,29 @@ input[type="number"].strakes-fog-size-number {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.strakes-enc-name.is-player {
-	box-shadow: inset 3px 0 0 var(--color-blue);
+/* La línea de la izquierda del nombre, como el borde de las filas del tracker (2026-11-28): gris, azul los PJ y
+   aliados, el color de acento el del turno; en el editor, clic en ella da el turno. */
+.strakes-enc-table td.strakes-enc-name {
+	position: relative;
+	padding-left: 10px;
+	box-shadow: inset 4px 0 0 var(--background-modifier-border);
+}
+.strakes-enc-table td.strakes-enc-name.is-player {
+	box-shadow: inset 4px 0 0 var(--color-blue);
+}
+.strakes-enc-table td.strakes-enc-name.is-current {
+	box-shadow: inset 4px 0 0 var(--interactive-accent);
+}
+.strakes-enc-strip {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 4px;
+	cursor: pointer;
+}
+.strakes-enc-strip:hover {
+	background: var(--interactive-accent-hover);
 }
 .strakes-enc-name.is-hidden .strakes-enc-cell-text {
 	font-style: italic;
@@ -2807,28 +2876,7 @@ input[type="number"].strakes-fog-size-number {
 .strakes-enc-modal .is-hidden {
 	display: none;
 }
-/* Filas del editor: el turno y el statblock junto al nombre, el «+» de las condiciones y el retrato como botón. */
-.strakes-enc-name-line {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	min-width: 0;
-}
-.strakes-enc-name-line input.strakes-enc-input {
-	flex: 1;
-}
-.strakes-enc-turn {
-	display: flex;
-	flex-shrink: 0;
-	color: var(--text-faint);
-	--icon-size: 12px;
-}
-.strakes-enc-turn.is-clickable {
-	cursor: pointer;
-}
-.strakes-enc-table tr.is-current .strakes-enc-turn {
-	color: var(--interactive-accent);
-}
+/* Filas del editor: el del turno, resaltado; el «+» de las condiciones y el retrato como botón. */
 .strakes-enc-table tr.is-current td {
 	background: var(--background-modifier-hover);
 }
@@ -2868,25 +2916,71 @@ button.strakes-enc-thumb {
 	display: inline-block;
 	vertical-align: middle;
 }
+/* El historial de avisos (ficha flotante de la campana): solo la lista, con su barra de desplazamiento. */
+.strakes-notice-history {
+	max-height: 50vh;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 260px;
+}
+.strakes-notice-item + .strakes-notice-item {
+	border-top: 1px solid var(--background-modifier-border);
+	padding-top: 6px;
+}
+.strakes-notice-meta {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+.strakes-notice-text {
+	white-space: pre-wrap;
+	font-size: var(--font-ui-small);
+}
 .strakes-enc-actions {
 	display: flex;
 	gap: 2px;
 }
-/* Con el candado cerrado: los campos se leen igual (sin bordes); las casillas y los botones, en su sitio y atenuados. */
-.strakes-enc-table.is-locked input.strakes-enc-input:disabled {
-	opacity: 1;
-	cursor: default;
-	background: transparent;
-	border-color: transparent;
-	box-shadow: none;
+/* Encabezados con icono (retrato, statblock, PJ/Aliado, Oculto) y las celdas de PJ/Aliado y Oculto. */
+.strakes-enc-table .strakes-enc-sb {
+	color: var(--text-faint);
 }
-.strakes-enc-table.is-locked input[type="checkbox"]:disabled,
-.strakes-enc-table.is-locked button:disabled,
+.strakes-enc-table .strakes-enc-sb.is-linked {
+	color: var(--text-normal);
+}
+/* Encabezados con icono: centrados, con la flecha del orden encima del borde derecho (no empuja el icono). */
+.strakes-enc-table th.is-icon-col .strakes-enc-th {
+	justify-content: center;
+}
+.strakes-enc-table th.is-icon-col .strakes-enc-sort-arrow {
+	position: absolute;
+	right: 8px;
+	top: 50%;
+	transform: translateY(-50%);
+}
+/* La fila de añadir, al pie. */
+.strakes-enc-table tfoot td {
+	border-top: 2px solid var(--background-modifier-border);
+	border-bottom: none;
+}
+.strakes-enc-table .strakes-enc-add-btn {
+	padding: 2px 8px;
+	height: auto;
+	font-size: var(--font-ui-small);
+}
+.strakes-enc-th-label.is-icon {
+	display: flex;
+	color: var(--text-muted);
+	--icon-size: 16px;
+}
+.strakes-enc-table td[data-col="isPlayer"],
+.strakes-enc-table td[data-col="hidden"] {
+	text-align: center;
+}
+
+/* Botones y casillas desactivados (deshacer o rehacer sin nada que hacer…). */
 .strakes-encounters button:disabled,
 .strakes-encounters input[type="checkbox"]:disabled {
 	opacity: 0.4;
 	cursor: default;
-}
-.strakes-enc-table.is-locked button.strakes-enc-thumb:disabled {
-	opacity: 1;
 }

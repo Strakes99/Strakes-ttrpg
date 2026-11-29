@@ -26,19 +26,25 @@ export type EncounterColumn = "select" | "statblock" | "name" | "count" | "isPla
 /** Las columnas de datos (con su casilla en el encabezado). */
 export const DATA_COLUMNS: (keyof EncounterColumns)[] = ["portrait", "hp", "maxHp", "tempHp", "initiative", "conditions", "used"];
 
-/** El orden de las columnas (2026-11-28: el retrato y el statblock, antes del nombre). */
-const ORDER: EncounterColumn[] = ["select", "portrait", "statblock", "name", "count", "isPlayer", "hidden", "hp", "maxHp", "tempHp", "initiative", "conditions", "used", "menu"];
+/**
+ * El orden de las columnas (2026-11-28): como la fila del tracker si se pusieran sus dos líneas una detrás de otra
+ * (retrato, statblock, nombre, iniciativa; PG…), con cantidad, recursos, PJ/Aliado y Oculto donde les toca.
+ */
+const ORDER: EncounterColumn[] = ["select", "portrait", "statblock", "name", "initiative", "count", "hp", "maxHp", "tempHp", "conditions", "used", "isPlayer", "hidden", "menu"];
+
+/** Encabezados con un icono en lugar del nombre (que va en el tooltip). */
+const HEADER_ICON: Partial<Record<EncounterColumn, string>> = { portrait: "square-user", statblock: "scroll-text", isPlayer: "user", hidden: "eye-off" };
 
 /**
  * Anchos por defecto: el encabezado entero (en negrita), con su casilla y la flecha del orden, sin cortarse (2026-11-28:
  * el ancho no cambia al ordenar; la flecha ya cabe).
  */
-const DEFAULT_WIDTH: Record<EncounterColumn, number> = { select: 34, portrait: 60, statblock: 52, name: 170, count: 92, isPlayer: 98, hidden: 80, hp: 76, maxHp: 108, tempHp: 150, initiative: 120, conditions: 150, used: 130, menu: 64 };
+const DEFAULT_WIDTH: Record<EncounterColumn, number> = { select: 34, portrait: 68, statblock: 50, name: 170, count: 92, isPlayer: 50, hidden: 50, hp: 76, maxHp: 108, tempHp: 150, initiative: 120, conditions: 150, used: 130, menu: 80 };
 const MIN_WIDTH = 28;
 
-/** Columnas con el encabezado abreviado («R», «SB», 2026-11-28): su nombre entero va en el tooltip. */
+/** Columnas con un icono en el encabezado (2026-11-28): su nombre va en el tooltip. */
 function fullLabel(key: EncounterColumn): string {
-	return key === "portrait" ? T("encounters.colPortraitFull") : key === "statblock" ? T("encounters.colStatblockFull") : "";
+	return HEADER_ICON[key] ? columnLabel(key) : "";
 }
 
 /** El ancho de una tabla con esas columnas (la ventana Encuentros sale con él, sin desplazamiento horizontal). */
@@ -52,7 +58,7 @@ export function columnLabel(key: EncounterColumn): string {
 		case "menu":
 			return "";
 		case "statblock":
-			return T("encounters.colStatblock");
+			return T("encounters.colStatblockFull");
 		case "name":
 			return T("encounters.colName");
 		case "count":
@@ -74,7 +80,7 @@ export function columnLabel(key: EncounterColumn): string {
 		case "used":
 			return T("encounters.colUsed");
 		case "portrait":
-			return T("encounters.colPortrait");
+			return T("encounters.colPortraitFull");
 	}
 }
 
@@ -93,11 +99,6 @@ export interface TableOptions {
 	tips?: Partial<Record<EncounterColumn, string>>;
 	/** Con la columna del menú y quitar de cada fila (el editor). */
 	menu?: boolean;
-	/**
-	 * Candado cerrado (el editor): las casillas siguen en su sitio, desactivadas (2026-11-28: abrir el candado solo
-	 * las activa, sin mover nada).
-	 */
-	locked?: boolean;
 	/** Ordenar con clic en los encabezados (2026-11-28): el orden actual (para la flecha) y qué hacer al elegir uno. */
 	sort?: { current: TableSort | null; enabled: boolean; onSort: (key: EncounterSortKey) => void };
 }
@@ -111,6 +112,7 @@ export interface TableRow {
 export class EncounterTable {
 	readonly table: HTMLTableElement;
 	private tbody: HTMLTableSectionElement;
+	private tfoot: HTMLTableSectionElement | null = null;
 	private cols = new Map<EncounterColumn, HTMLTableColElement>();
 	private selectAllBox: HTMLInputElement | null = null;
 	private readonly keys: EncounterColumn[];
@@ -123,7 +125,6 @@ export class EncounterTable {
 		this.keys = ORDER.filter((k) => (k === "select" ? !!opts.selectAll : k === "menu" ? !!opts.menu : true));
 		const wrap = parent.createDiv("strakes-enc-table-wrap");
 		this.table = wrap.createEl("table", { cls: "strakes-enc-table" });
-		this.table.toggleClass("is-locked", opts.locked === true);
 		const group = this.table.createEl("colgroup");
 		for (const key of this.keys) this.cols.set(key, group.createEl("col"));
 		const head = this.table.createEl("thead").createEl("tr");
@@ -135,11 +136,17 @@ export class EncounterTable {
 			if (key === "select") {
 				const box = inner.createEl("input", { type: "checkbox" });
 				this.selectAllBox = box;
-				box.disabled = opts.locked === true;
 				setTooltip(box, T("encounters.selectAll"));
 				box.addEventListener("change", () => this.opts.selectAll?.onChange(box.checked));
 			} else if (key !== "menu") {
-				const label = inner.createSpan({ cls: "strakes-enc-th-label", text: columnLabel(key) });
+				const icon = HEADER_ICON[key];
+				const label = inner.createSpan({ cls: "strakes-enc-th-label", text: icon ? "" : columnLabel(key) });
+				if (icon) {
+					// Centrado, y la flecha del orden encima del borde derecho: se ve igual con flecha o sin ella.
+					th.addClass("is-icon-col");
+					label.addClass("is-icon");
+					setIcon(label, icon);
+				}
 				const sort = opts.sort;
 				if (sort) {
 					const k: EncounterSortKey = key;
@@ -154,7 +161,6 @@ export class EncounterTable {
 					const col = key as keyof EncounterColumns;
 					const box = inner.createEl("input", { type: "checkbox" });
 					box.checked = this.opts.toggles.value(col);
-					box.disabled = opts.locked === true;
 					box.addEventListener("change", () => {
 						this.opts.toggles.onChange(col, box.checked);
 						this.syncColumns();
@@ -214,7 +220,17 @@ export class EncounterTable {
 	}
 
 	row(): TableRow {
-		const tr = this.tbody.createEl("tr");
+		return this.makeRow(this.tbody);
+	}
+
+	/** Una fila al pie de la tabla (la de añadir del editor, 2026-11-28). */
+	footRow(): TableRow {
+		this.tfoot ??= this.table.createEl("tfoot");
+		return this.makeRow(this.tfoot);
+	}
+
+	private makeRow(section: HTMLTableSectionElement): TableRow {
+		const tr = section.createEl("tr");
 		const cells = new Map<EncounterColumn, HTMLTableCellElement>();
 		for (const key of this.keys) {
 			const td = tr.createEl("td");
@@ -264,28 +280,35 @@ export function portraitCell(td: HTMLElement, plugin: StrakesTTRPG, c: Combatant
 }
 
 /**
- * Su statblock: el botón del pergamino abre su ventanita (con sus casillas; \`readonly\`: solo se ven). `tracker`: el
+ * Su statblock: el botón del pergamino abre su ficha flotante (con sus casillas; \`readonly\`: solo se ven). `tracker`: el
  * de las filas (el combatiente tiene que estar en él).
  */
 export function statblockCell(td: HTMLElement, plugin: StrakesTTRPG, tracker: InitiativeTracker, c: Combatant, readonly: () => boolean): void {
 	if (!c.statblock) return;
 	const sbName = c.statblock.split("/").pop()?.replace(/\.md$/i, "") ?? c.statblock;
-	const b = td.createEl("button", { cls: "clickable-icon strakes-icon-btn strakes-enc-sb" });
+	const b = td.createEl("button", { cls: "clickable-icon strakes-icon-btn strakes-enc-sb is-linked" });
 	setIcon(b, "scroll-text");
 	setTooltip(b, T("initiativeView.showStatblock", { name: sbName }));
 	b.onclick = () => showCombatantStatblock(plugin, b, c.id, tracker, readonly);
 }
 
-/** El nombre, con la marca de PJ/aliado (azul, a la izquierda) y de oculto (cursiva). */
-export function nameCell(td: HTMLElement, c: Combatant): void {
+/**
+ * El nombre, con la línea de la izquierda como en el tracker (gris; azul los PJ y aliados; el color de acento, el del
+ * turno) y en cursiva si está oculto.
+ */
+export function nameCell(td: HTMLElement, c: Combatant, current = false): void {
 	td.addClass("strakes-enc-name");
 	td.toggleClass("is-player", c.isPlayer);
 	td.toggleClass("is-hidden", c.hidden);
+	td.toggleClass("is-current", current);
 	const span = td.createDiv({ cls: "strakes-enc-cell-text", text: c.name });
 	setTooltip(span, c.name);
 }
 
-/** Una casilla de PJ/Aliado u Oculto: `onChange` para cambiarla; sin él (o con `disabled`), solo se ve. */
+/**
+ * La casilla de PJ/Aliado u Oculto (marcada: lo es; el icono va solo en el encabezado, 2026-11-28). `onChange`
+ * para cambiarla (con `disabled`, en su sitio pero desactivada); sin él, solo se ve.
+ */
 export function flagCell(td: HTMLElement, value: boolean, onChange?: (v: boolean) => void, disabled = false): HTMLInputElement {
 	const box = td.createEl("input", { type: "checkbox" });
 	box.checked = value;

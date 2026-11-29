@@ -11,18 +11,18 @@ import { columnsButton, pinCombatantStatblock, popoverColumns, statblockHeightHa
  * - con el tracker en una **ventana aparte** (clic derecho en su pestaña → «Mover a una ventana nueva»), un
  *   **panel a la izquierda** del tracker (`panel`);
  * - en la **ventana principal**, con el botón de pergamino de su cabecera (`turnStatblockFloat`), una
- *   **ventanita flotante** junto al tracker, que se arrastra desde su cabecera (`float`).
+ *   **ficha flotante flotante** junto al tracker, que se arrastra desde su cabecera (`float`).
  *
  * Muestra el statblock del combatiente del turno, con sus casillas, y cambia al pasar el turno. La
- * **chincheta** lo saca a una ventanita aparte, ya fijada, y el statblock del turno **sigue cambiando**
+ * **chincheta** lo saca a una ficha flotante aparte, ya fijada, y el statblock del turno **sigue cambiando**
  * (pedido del desarrollador, 2026-11-28; primero la chincheta congelaba el del turno). En el turno de un
  * combatiente sin statblock (un PJ), **nada**: el panel se queda vacío y la flotante se oculta. En el panel,
  * con las columnas del statblock o de su preset (dos, si hay sitio).
  *
- * La flotante (pedidos del 2026-11-28): al fijarla, la ventanita fijada sale **en su mismo sitio** y la
+ * La flotante (pedidos del 2026-11-28): al fijarla, la ficha flotante fijada sale **en su mismo sitio** y la
  * flotante se oculta hasta el siguiente turno (parece la misma ventana que se queda); su × también la cierra
  * **solo hasta el siguiente turno** (se apaga con el botón de la cabecera del tracker); y tiene el botón de
- * dos columnas de las ventanitas (por statblock, `popoverColumns`).
+ * dos columnas de las fichas flotantes (por statblock, `popoverColumns`).
  *
  * El panel (2026-11-28) tiene un botón de columnas con tres estados, que se recuerda por statblock
  * (`panelColumns`): **por preset** (sin entrada: las del statblock o su preset), **una** o **dos**.
@@ -137,7 +137,7 @@ export class TurnStatblock {
 		if (this.last) this.update(this.last.mode, this.last.panel, this.last.tracker);
 	}
 
-	/** Enciende o apaga la ventanita flotante (ajuste guardado; el tracker vuelve a dibujar). */
+	/** Enciende o apaga la ficha flotante flotante (ajuste guardado; el tracker vuelve a dibujar). */
 	async setFloat(on: boolean): Promise<void> {
 		this.plugin.settings.turnStatblockFloat = on;
 		await this.plugin.saveSettings();
@@ -151,7 +151,7 @@ export class TurnStatblock {
 		return this.float;
 	}
 
-	/** La altura de la flotante (la de las ventanitas de statblock), con su borde para cambiarla; tras cada `empty()`. */
+	/** La altura de la flotante (la de las fichas flotantes de statblock), con su borde para cambiarla; tras cada `empty()`. */
 	private floatHeight(host: HTMLElement): void {
 		this.floatHeightOff?.();
 		this.floatHeightOff = statblockHeightHandle(this.plugin, host);

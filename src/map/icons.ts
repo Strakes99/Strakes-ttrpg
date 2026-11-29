@@ -1,4 +1,5 @@
-import { App, FileSystemAdapter, normalizePath, Notice } from "obsidian";
+import { App, FileSystemAdapter, normalizePath } from "obsidian";
+import { notify } from "../ui/notify";
 import { T } from "../i18n";
 
 /**
@@ -107,7 +108,7 @@ export class IconLibrary {
 		for (const [i, file] of list.entries()) {
 			const text = await file.text();
 			if (!sanitizeSvg(text)) {
-				new Notice(T("icons.isntAValidSvgSkipped", { name: file.name }));
+				notify(T("icons.isntAValidSvgSkipped", { name: file.name }));
 				continue;
 			}
 			let name = safeIconName(basename(file.name)) || "icono";
@@ -148,7 +149,7 @@ export class IconLibrary {
 			const electron = (window as unknown as { require: (m: string) => { shell: { openPath(p: string): Promise<string> } } }).require("electron");
 			void electron.shell.openPath(full);
 		} catch {
-			new Notice(T("icons.iconsFolder", { full }));
+			notify(T("icons.iconsFolder", { full }));
 		}
 	}
 

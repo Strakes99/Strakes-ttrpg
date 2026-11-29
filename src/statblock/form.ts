@@ -1,4 +1,5 @@
-import { AbstractInputSuggest, App, Menu, Notice, setIcon } from "obsidian";
+import { AbstractInputSuggest, App, Menu, setIcon } from "obsidian";
+import { notify } from "../ui/notify";
 import { contentLanguage, T, TC, TranslationKey } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
@@ -145,7 +146,7 @@ function linkButton(wrap: HTMLElement, el: HTMLTextAreaElement): void {
 			menu.addItem((i) =>
 				i.setTitle(label).onClick(() => {
 					if (!s.selected.trim()) {
-						new Notice(T("sbForm.selectToLink"));
+						notify(T("sbForm.selectToLink"));
 						return;
 					}
 					s.insert(wrapLinkTag(s.selected, kind));
