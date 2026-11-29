@@ -44,10 +44,12 @@ export function noticeMs(requested?: number): number {
 
 /**
  * Muestra un aviso del plugin. `duration` (ms): lo que pide quien lo crea (0 = hasta hacer clic, siempre). `text`:
- * lo que se guarda en el historial, si no es el propio mensaje (p. ej. un aviso con botones).
+ * lo que se guarda en el historial, si no es el propio mensaje (p. ej. un aviso con botones); `false`, nada (un aviso
+ * de progreso, que se va cambiando).
  */
-export function notify(message: string | DocumentFragment, duration?: number, text?: string): Notice {
+export function notify(message: string | DocumentFragment, duration?: number, text?: string | false): Notice {
 	const notice = new Notice(message, noticeMs(duration));
+	if (text === false) return notice;
 	const saved = (text ?? (typeof message === "string" ? message : (message.textContent ?? ""))).trim();
 	if (saved) {
 		const combat = plugin?.settings.combat;

@@ -282,8 +282,6 @@ export interface EncounterLoadOptions extends EncounterLoadSettings {
  */
 export interface Encounter {
 	name: string;
-	/** Nota enlazada (ruta en la bóveda). */
-	note?: string;
 	/** Ronda y turno guardados: `currentId` es el id de uno de sus combatientes; null = sin ronda ni turno. */
 	round: number;
 	currentId: string | null;
@@ -408,7 +406,7 @@ export interface StrakesSettings {
 	statblockFolder: string;
 	/** Tracker (1.5): en una ventana aparte, ancho del tracker (px); el resto, para el statblock del turno. */
 	trackerPopoutWidth: number;
-	/** Tracker (1.5): en la ventana principal, el statblock del turno en una ficha flotante flotante (botón de su cabecera). */
+	/** Tracker (1.5): en la ventana principal, el statblock del turno en una ficha flotante (botón de su cabecera). */
 	turnStatblockFloat: boolean;
 	/**
 	 * Columnas de cada statblock (por la ruta de su nota; 2026-11-28), que se recuerdan con el botón de columnas:

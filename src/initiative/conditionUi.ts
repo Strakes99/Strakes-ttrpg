@@ -32,7 +32,7 @@ export interface ConditionChipsOptions {
 	plugin: StrakesTTRPG;
 	/** El tracker de las filas (el del combate o el de un encuentro guardado, 1.5 paso 7). Sin él, el del combate. */
 	tracker?: InitiativeTracker;
-	/** Sin interacción, pero con los datos de cada condición en su tooltip (un encuentro con el candado cerrado). */
+	/** Sin interacción, pero con los datos de cada condición en su tooltip (las tablas de los encuentros). */
 	details?: boolean;
 }
 
@@ -733,7 +733,10 @@ export async function deleteCustomCondition(plugin: StrakesTTRPG, id: string): P
 	const ok = await confirmDialog(plugin.app, T("settings.deleteCondition"), T("settings.deleteItWillAlsoBe", { name: cond.name }));
 	if (!ok) return false;
 	s.customConditions = s.customConditions.filter((x) => x.id !== id);
-	for (const c of s.combat.combatants) c.conditions = c.conditions.filter((e) => e.id !== id);
+	// En el combate y en sus copias de deshacer (paso 9: si no, deshacer la devolvía).
+	plugin.tracker.rewriteHistory((st) => {
+		for (const c of st.combatants) c.conditions = c.conditions.filter((e) => e.id !== id);
+	});
 	await plugin.saveSettings();
 	plugin.events.trigger("combat");
 	plugin.settingTab.update();

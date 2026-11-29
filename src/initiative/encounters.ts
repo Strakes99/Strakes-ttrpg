@@ -90,16 +90,22 @@ export async function freeEncounterName(plugin: StrakesTTRPG, base: string): Pro
 
 /**
  * Cambia el nombre de un encuentro y su archivo. Devuelve la ruta nueva, o null si ya hay otro con ese nombre.
- * Cambiar solo mayúsculas también renombra el archivo.
+ * Cambiar solo mayúsculas también renombra el archivo: con `rename` (paso 9, 2026-11-28: escribir el nuevo y borrar
+ * el viejo, en un sistema de archivos sin mayúsculas como el de Windows, **borraba el encuentro**).
  */
 export async function renameEncounter(plugin: StrakesTTRPG, path: string, encounter: Encounter, name: string): Promise<string | null> {
 	if (await encounterExists(plugin, name, path)) return null;
 	const next = encounterPath(plugin, name);
 	encounter.name = name;
-	if (next !== path) {
+	const adapter = plugin.app.vault.adapter;
+	if (next === path) await writeEncounter(plugin, encounter, path);
+	else if (next.toLowerCase() === path.toLowerCase()) {
+		await adapter.rename(path, next);
 		await writeEncounter(plugin, encounter, next);
-		await plugin.app.vault.adapter.remove(path);
-	} else await writeEncounter(plugin, encounter, path);
+	} else {
+		await writeEncounter(plugin, encounter, next);
+		await adapter.remove(path);
+	}
 	return next;
 }
 
@@ -108,18 +114,12 @@ export async function deleteEncounter(plugin: StrakesTTRPG, path: string): Promi
 }
 
 /**
- * Al renombrar o mover un archivo de la bóveda: los statblocks, las notas enlazadas y los retratos de los encuentros
- * lo siguen. `renames`: pares [antes, después]. Cambia el encuentro en el sitio; devuelve si cambió algo.
+ * Al renombrar o mover un archivo de la bóveda: los statblocks y los retratos de los encuentros lo siguen. `renames`: pares [antes, después]. Cambia el encuentro en el sitio; devuelve si cambió algo.
  */
 export function applyRenames(encounter: Encounter, renames: [string, string][]): boolean {
 	const map = new Map(renames);
 	let changed = false;
 	const to = (p: string | undefined) => (p !== undefined ? map.get(p) : undefined);
-	const note = to(encounter.note);
-	if (note) {
-		encounter.note = note;
-		changed = true;
-	}
 	for (const c of encounter.combatants) {
 		const sb = to(c.statblock);
 		if (sb) {
@@ -184,7 +184,6 @@ export function normalizeEncounter(raw: unknown, fallbackName: string): Encounte
 	const currentId = typeof r.currentId === "string" && combatants.some((c) => c.id === r.currentId) ? r.currentId : null;
 	return {
 		name: typeof r.name === "string" && r.name.trim() ? r.name.trim() : fallbackName,
-		...(typeof r.note === "string" && r.note ? { note: r.note } : {}),
 		round: currentId ? Math.max(1, Math.round(num(r.round) ?? 1)) : 1,
 		currentId,
 		marks: normalizeMarks(r.marks),
@@ -270,7 +269,7 @@ export function draftFromCombat(state: CombatState, opts: EncounterSaveOptions):
  * - lo ignorado no impide agrupar: el grupo se queda con lo del primero, salvo la **iniciativa ignorada**, que se
  *   **borra** del grupo (se tira al cargarlo; pedido del desarrollador);
  * - el del turno y los que son lanzadores de una condición quedan aparte;
- * - el grupo toma la base del nombre y suma la cantidad (hasta 30).
+ * - el grupo toma la base del nombre y suma la cantidad (hasta 30; los que no caben forman otro grupo).
  * Cambia el encuentro en el sitio; devuelve cuántos se juntaron con otro.
  */
 export function groupAlike(encounter: Encounter, ignore: EncounterGroupIgnore): number {
@@ -303,8 +302,10 @@ export function groupAlike(encounter: Encounter, ignore: EncounterGroupIgnore): 
 		}
 		const key = signature(c);
 		const first = groups.get(key);
-		if (first) {
-			first.count = Math.min((first.count ?? 1) + (c.count ?? 1), 30);
+		// Hasta 30 por grupo (lo máximo que se carga de una vez): si no caben, empieza otro grupo (paso 9: antes se
+		// perdían los que pasaban de 30).
+		if (first && (first.count ?? 1) + (c.count ?? 1) <= 30) {
+			first.count = (first.count ?? 1) + (c.count ?? 1);
 			first.name = splitName(first.name).base;
 			if (ignore.initiative) {
 				first.initiative = null;

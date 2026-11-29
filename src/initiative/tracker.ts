@@ -1,3 +1,4 @@
+import type { Notice } from "obsidian";
 import { T } from "../i18n";
 import { notify } from "../ui/notify";
 import type StrakesTTRPG from "../main";
@@ -56,8 +57,9 @@ function roll(count: number, sides: number, modifier: number): RollResult {
 
 /**
  * De dónde lee y dónde guarda un tracker que no es el del combate (1.5, paso 7): el de un **encuentro guardado**
- * abierto en la ventana Encuentros, con las mismas filas que el tracker. `editing`: sin avisos de daño (tiradas de
- * salvación, resistencias) ni retrato recordado al añadir (en el encuentro solo se guarda el elegido).
+ * abierto en la ventana Encuentros (con su tabla). `editing`: sin avisos de daño (tiradas de salvación,
+ * resistencias), sin retrato recordado al añadir (en el encuentro solo se guarda el elegido) y sin copiar los PG
+ * a los máximos al añadir (en un encuentro, máximos vacíos = los medios del statblock).
  */
 export interface CombatStore {
 	state(): CombatState;
@@ -96,14 +98,30 @@ export class InitiativeTracker {
 	 * (`EncountersPanel`), con las marcas.
 	 */
 	private history: { undo: string[]; redo: string[]; last: string } | null = null;
+	/** Los avisos de salvación (con sus botones) que esperan respuesta. */
+	private saveNotices = new Set<Notice>();
+	/** Hay cambios sin apuntar (se apuntan juntos al terminar la acción en curso: `flushHistory`). */
+	private historyPending = false;
 
 	private snapshot(): string {
 		const s = this.state;
 		return JSON.stringify({ combatants: s.combatants, round: s.round, currentId: s.currentId });
 	}
 
-	/** Apunta el estado anterior si algo cambió desde la última copia. */
+	/**
+	 * Tras un cambio: lo apunta al terminar la acción en curso (una microtarea), para que **una acción sea un solo paso**
+	 * aunque haga varios cambios (añadir «Goblin ×3», superar una salvación que además quita una concentración…;
+	 * arreglado en el paso 9, 2026-11-28: antes era un paso por cambio).
+	 */
 	private commitHistory(): void {
+		if (!this.history || this.historyPending) return;
+		this.historyPending = true;
+		queueMicrotask(() => this.flushHistory());
+	}
+
+	/** Apunta ya los cambios pendientes: el estado anterior, si algo cambió desde la última copia. */
+	flushHistory(): void {
+		this.historyPending = false;
 		const h = this.history;
 		if (!h) return;
 		const now = this.snapshot();
@@ -114,11 +132,40 @@ export class InitiativeTracker {
 		h.last = now;
 	}
 
+	/**
+	 * Cambia el combate **y todas sus copias de deshacer** igual, sin que cuente como un paso (paso 9, 2026-11-28): lo
+	 * que cambia por fuera del tracker (renombrar o mover un statblock o un retrato, eliminar una condición
+	 * personalizada). Si no, deshacer devolvería rutas o condiciones que ya no existen. `needle`: un texto que tiene que
+	 * estar en una copia para que se toque (p. ej. la ruta). Devuelve si cambió el combate.
+	 */
+	rewriteHistory(fn: (s: CombatState) => void, needle?: string): boolean {
+		this.flushHistory();
+		const before = this.snapshot();
+		fn(this.state);
+		const h = this.history;
+		if (h) {
+			// Con `needle`, solo las copias que lo contienen (mover una carpeta con muchos statblocks da un renombrado por
+			// archivo: sin esto, cada uno releía las 100 copias).
+			const each = (json: string) => {
+				if (needle !== undefined && !json.includes(needle)) return json;
+				const s = JSON.parse(json) as CombatState;
+				fn(s);
+				return JSON.stringify(s);
+			};
+			h.undo = h.undo.map(each);
+			h.redo = h.redo.map(each);
+			h.last = this.snapshot();
+		}
+		return this.snapshot() !== before;
+	}
+
 	get canUndo(): boolean {
+		this.flushHistory();
 		return !!this.history?.undo.length;
 	}
 
 	get canRedo(): boolean {
+		this.flushHistory();
 		return !!this.history?.redo.length;
 	}
 
@@ -131,9 +178,13 @@ export class InitiativeTracker {
 	}
 
 	private step(back: boolean): void {
+		this.flushHistory();
 		const h = this.history;
 		const json = h ? (back ? h.undo : h.redo).pop() : undefined;
 		if (!h || json === undefined) return;
+		// Los avisos de salvación que esperan respuesta son del estado de antes: fuera (paso 9).
+		for (const n of this.saveNotices) n.hide();
+		this.saveNotices.clear();
 		(back ? h.redo : h.undo).push(h.last);
 		const snap = JSON.parse(json) as CombatState;
 		const s = this.state;
@@ -156,33 +207,10 @@ export class InitiativeTracker {
 		return this.combatants.find((c) => c.id === this.state.currentId) ?? null;
 	}
 
-	// ---------- Deshacer / rehacer altas (solo en esta sesión) ----------
-
-	/** Grupos de combatientes añadidos de una vez (p. ej. «Goblin x3»), para deshacer/rehacer. */
-	private undoAdds: Combatant[][] = [];
-	private redoAdds: Combatant[][] = [];
-
-	get canUndoAdd(): boolean {
-		return this.undoAdds.length > 0;
-	}
-
-	get canRedoAdd(): boolean {
-		return this.redoAdds.length > 0;
-	}
-
-	/** Registra un grupo recién añadido. Una alta nueva descarta lo que se pudiera rehacer. */
-	recordAdded(group: Combatant[]): void {
-		if (!group.length) return;
-		this.undoAdds.push(group);
-		this.redoAdds = [];
-		this.changed();
-	}
-
 	/**
 	 * Duplica un combatiente como uno nuevo: siguiente número libre del nombre (con Goblin 1…6,
-	 * «Goblin 4» da «Goblin 7»), PG completos, CA, la misma iniciativa (queda a su lado) y si
-	 * es PJ/aliado u oculto. Sin condiciones; el retrato es el recordado para ese nombre. Se
-	 * puede deshacer y rehacer como cualquier alta.
+	 * «Goblin 4» da «Goblin 7»), PG completos, la misma iniciativa (queda a su lado; en un encuentro, también su
+	 * modificador) y si es PJ/aliado u oculto. Sin condiciones; el retrato es el recordado para ese nombre.
 	 */
 	duplicate(id: string): Combatant | null {
 		const c = this.combatants.find((x) => x.id === id);
@@ -191,6 +219,7 @@ export class InitiativeTracker {
 		const copy = this.add({
 			name: nextNumberedName(c.name, this.combatants.map((x) => x.name)),
 			initiative: c.initiative,
+			...(c.initiativeMod !== undefined ? { initiativeMod: c.initiativeMod } : {}),
 			hp,
 			maxHp: c.maxHp,
 			isPlayer: c.isPlayer,
@@ -198,36 +227,7 @@ export class InitiativeTracker {
 			...(c.statblock ? { statblock: c.statblock } : {}),
 			...(c.count ? { count: c.count } : {}),
 		});
-		this.recordAdded([copy]);
 		return copy;
-	}
-
-	/** Quita el último grupo añadido (en su estado actual, para poder rehacerlo tal cual). */
-	undoAdd(): Combatant[] {
-		const group = this.undoAdds.pop();
-		if (!group) return [];
-		const removed: Combatant[] = [];
-		for (const g of group) {
-			const c = this.combatants.find((x) => x.id === g.id);
-			if (!c) continue;
-			removed.push(structuredClone(c));
-			this.removeQuiet(c.id);
-		}
-		if (removed.length) this.redoAdds.push(removed);
-		this.changed();
-		return removed;
-	}
-
-	/** Vuelve a añadir el último grupo deshecho, con los mismos datos. */
-	redoAdd(): Combatant[] {
-		const group = this.redoAdds.pop();
-		if (!group) return [];
-		const restored = group.map((g) => structuredClone(g)).filter((g) => !this.combatants.some((x) => x.id === g.id));
-		this.combatants.push(...restored);
-		this.sortInPlace();
-		if (restored.length) this.undoAdds.push(restored);
-		this.changed();
-		return restored;
 	}
 
 	add(partial: Partial<Combatant> & { name: string; initiative: number | null }): Combatant {
@@ -241,7 +241,7 @@ export class InitiativeTracker {
 			conditions: [],
 			...partial,
 		};
-		if (c.maxHp === null && c.hp !== null) c.maxHp = c.hp;
+		if (c.maxHp === null && c.hp !== null && !this.store?.editing) c.maxHp = c.hp;
 		// Retrato: el elegido (y se recuerda) o el último usado; por statblock si lo tiene, si no por nombre.
 		if (c.portrait) rememberPortrait(this.plugin, c, c.portrait);
 		else if (c.portrait === undefined && !this.store?.editing) c.portrait = recalledPortrait(this.plugin, c);
@@ -591,23 +591,15 @@ export class InitiativeTracker {
 
 	/**
 	 * Mete combatientes ya hechos (un encuentro guardado, 1.5 paso 7): con `replace`, en lugar de los que hay, y con
-	 * la ronda y el turno dados (si no, ronda 1 y sin turno); si no, se añaden y se pueden deshacer como un alta. Se
-	 * ordenan por iniciativa. Sin avisos: entran tal como se guardaron.
+	 * la ronda y el turno dados (si no, ronda 1 y sin turno); si no, se añaden. Se ordenan por iniciativa. Sin avisos:
+	 * entran tal como se guardaron. Se deshace con ↶, como todo.
 	 */
 	insert(list: Combatant[], opts: { replace: boolean; round?: number; currentId?: string | null }): void {
 		if (opts.replace) {
 			this.state.combatants = [...list];
 			this.state.round = opts.round ?? 1;
 			this.state.currentId = opts.currentId ?? null;
-			this.undoAdds = [];
-			this.redoAdds = [];
-		} else {
-			this.combatants.push(...list);
-			if (list.length) {
-				this.undoAdds.push(list);
-				this.redoAdds = [];
-			}
-		}
+		} else this.combatants.push(...list);
 		this.sortInPlace();
 		this.changed();
 	}
@@ -738,11 +730,13 @@ export class InitiativeTracker {
 		frag.createDiv({ text });
 		const buttons = frag.createDiv({ cls: "strakes-notice-buttons" });
 		const notice = notify(frag, 0, text);
+		this.saveNotices.add(notice);
 		const success = buttons.createEl("button", { text: T("tracker.successRemove"), cls: "mod-cta" });
 		const fail = buttons.createEl("button", { text: T("tracker.failure") });
 		success.onclick = (ev) => {
 			ev.stopPropagation();
 			notice.hide();
+			this.saveNotices.delete(notice);
 			if (!c.conditions.includes(e)) return;
 			const caster = e.duration?.kind === "concentration" ? this.casterId(e) : null;
 			// En una acumulable, superarla quita un nivel (como el clic derecho), no todos.
@@ -752,6 +746,7 @@ export class InitiativeTracker {
 		fail.onclick = (ev) => {
 			ev.stopPropagation();
 			notice.hide();
+			this.saveNotices.delete(notice);
 		};
 	}
 

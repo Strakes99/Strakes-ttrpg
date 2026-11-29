@@ -13,6 +13,7 @@ import { LinkTag } from "./linkTags";
 import { makeDraggable, makeResizableHeight } from "../ui/draggable";
 import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/combatantStatblock";
 import type { InitiativeTracker } from "../initiative/tracker";
+import type { Combatant } from "../types";
 import { noticeHistory } from "../ui/notify";
 
 /**
@@ -28,16 +29,27 @@ import { noticeHistory } from "../ui/notify";
  * cambian (al marcarlas o al vaciarse las de por ronda).
  */
 
-/** Qué muestra: lo de un enlace, o el statblock de un combatiente (por su id). */
 /**
- * `combatant`: `tracker`, el de sus filas (el del combate o el de un encuentro guardado, 1.5 paso 7); `readonly`, las
- * casillas solo se ven (un encuentro con el candado cerrado).
+ * Qué muestra: lo de un enlace, el statblock de un combatiente (por su id) o el historial de avisos. `combatant`:
+ * `tracker`, el de sus filas (el del combate o el de un encuentro guardado, 1.5 paso 7); `readonly`, las casillas
+ * solo se ven (la ventana de cargar un encuentro).
  */
 type PopoverContent = { kind: "tag"; tag: LinkTag } | { kind: "combatant"; id: string; tracker?: InitiativeTracker; readonly?: () => boolean } | { kind: "notices" };
 
 const HIDE_DELAY_MS = 300;
 
 let hovering: LinkPopover | null = null;
+/** Las abiertas (para cerrar las de un encuentro al dejarlo: `closePopoversFor`). */
+const openPopovers = new Set<LinkPopover>();
+
+/**
+ * Cierra las fichas flotantes con el statblock de un combatiente de `tracker` (paso 9, 2026-11-28): al dejar un
+ * encuentro en la ventana Encuentros (abrir otro, volver a la lista, cerrarla). Si no, marcar una casilla en una
+ * fijada cambiaba el encuentro de antes.
+ */
+export function closePopoversFor(tracker: InitiativeTracker): void {
+	for (const p of [...openPopovers]) if (p.content.kind === "combatant" && p.content.tracker === tracker) p.close();
+}
 
 /** Ancho de una ficha flotante: condición; statblock en una columna; statblock en dos. */
 const WIDTH = { small: 320, statblock: 420, twoColumns: 820 };
@@ -60,7 +72,7 @@ export function statblockHeightHandle(plugin: StrakesTTRPG, el: HTMLElement, onS
 		onStart,
 		onEnd: (height) => {
 			onEnd?.();
-			if (plugin.settings.statblockPopoverHeight === height) return;
+			if (height === null || plugin.settings.statblockPopoverHeight === height) return;
 			plugin.settings.statblockPopoverHeight = height;
 			void plugin.saveSettings();
 			plugin.events.trigger("settings");
@@ -125,6 +137,7 @@ class LinkPopover {
 		at?: { left: number; top: number },
 	) {
 		const doc = anchor.doc;
+		openPopovers.add(this);
 		this.component.load();
 		this.el = doc.body.createDiv("strakes-link-popover");
 		const head = (this.head = this.el.createDiv("strakes-link-popover-head"));
@@ -182,7 +195,7 @@ class LinkPopover {
 	}
 
 	/** Botón de dos columnas (solo en las de statblock), y redibujar con su ajuste. */
-	private statblockColumns(draw: () => void, path: string): void {
+	private statblockColumns(draw: () => void, path: string, cleanup = this.cleanup): void {
 		this.statblockPath = path;
 		const button = () => columnsButton(this.plugin, this.head, this.pinBtn.nextElementSibling as HTMLElement | null, path);
 		let b = button();
@@ -194,7 +207,10 @@ class LinkPopover {
 			b = button();
 			draw();
 		});
-		this.cleanup.push(() => this.plugin.events.offref(ref));
+		cleanup.push(() => {
+			this.plugin.events.offref(ref);
+			b.remove();
+		});
 	}
 
 	/**
@@ -273,11 +289,12 @@ class LinkPopover {
 	}
 
 	/** Botón para abrir la nota, antes de la × (cabecera: chincheta, columnas, nota, ×). */
-	private addOpenButton(_title: HTMLElement, file: TFile): void {
+	private addOpenButton(_title: HTMLElement, file: TFile): HTMLElement {
 		const open = createEl("button", { cls: "clickable-icon strakes-open-note", attr: { "aria-label": T("links.openNote") } });
 		this.head.insertBefore(open, this.closeBtn);
 		setIcon(open, "file-text");
 		open.addEventListener("click", () => void this.plugin.app.workspace.getLeaf("tab").openFile(file));
+		return open;
 	}
 
 	/**
@@ -288,13 +305,37 @@ class LinkPopover {
 	private renderCombatant(title: HTMLElement, body: HTMLElement, id: string, tracker: InitiativeTracker, readonly?: () => boolean): void {
 		const find = () => tracker.combatants.find((x) => x.id === id);
 		const c = find();
+		// Lo de este dibujo (botones de la cabecera, escuchas): se quita al rehacerlo con otro statblock y al cerrar.
+		const local: (() => void)[] = [];
+		this.cleanup.push(() => local.splice(0).forEach((f) => f()));
+		/** Con otro statblock (p. ej. «Cambiar el statblock…» con la ficha fijada; paso 9): se rehace entera. */
+		const rebuild = () => {
+			local.splice(0).forEach((f) => f());
+			title.empty();
+			body.empty();
+			this.statblockPath = null;
+			this.renderCombatant(title, body, id, tracker, readonly);
+			this.place();
+		};
+		const listen = (onChange: () => void) => {
+			const ref = this.plugin.events.on("combat", onChange);
+			local.push(() => this.plugin.events.offref(ref));
+		};
+		// El statblock con el que se dibuja: `changeStatblock` lo cambia en el mismo objeto, así que se compara con este.
+		const drawnPath = c?.statblock;
 		const src = c ? combatantStatblockSource(this.plugin, c) : null;
 		title.setText(c?.name ?? "");
 		if (!c || !src) {
 			body.createDiv({ cls: "strakes-link-popover-empty", text: T("links.notFound", { name: c?.statblock ?? "" }) });
+			listen(() => {
+				const current = find();
+				if (!current) return this.close();
+				if (current.statblock !== drawnPath) rebuild();
+			});
 			return;
 		}
-		this.addOpenButton(title, src.file);
+		const open = this.addOpenButton(title, src.file);
+		local.push(() => open.remove());
 		let drawn: Component | null = null;
 		const draw = () => {
 			const current = find();
@@ -302,20 +343,24 @@ class LinkPopover {
 			if (drawn) this.component.removeChild(drawn);
 			drawn = this.component.addChild(new Component());
 			body.empty();
-			void drawCombatantStatblock(this.plugin, body, current, src, drawn, popoverColumns(this.plugin, src.file.path), readonly?.() ? null : tracker).then(() => this.place());
+			// La nota se vuelve a leer: si se editó, se ve lo nuevo.
+			const now = combatantStatblockSource(this.plugin, current) ?? src;
+			void drawCombatantStatblock(this.plugin, body, current, now, drawn, popoverColumns(this.plugin, now.file.path), readonly?.() ? null : tracker).then(() => this.place());
 		};
 		draw();
-		this.statblockColumns(draw, src.file.path);
-		let last = JSON.stringify(c.used ?? {});
-		const ref = this.plugin.events.on("combat", () => {
+		this.statblockColumns(draw, src.file.path, local);
+		// Se redibuja si cambian sus casillas o su nota; si cambia de statblock, se rehace entera.
+		const keyOf = (x: Combatant) => JSON.stringify([x.used ?? {}, src.file.stat.mtime]);
+		let last = keyOf(c);
+		listen(() => {
 			const current = find();
 			if (!current) return this.close();
-			const now = JSON.stringify(current.used ?? {});
+			if (current.statblock !== drawnPath) return rebuild();
+			const now = keyOf(current);
 			if (now === last) return;
 			last = now;
 			draw();
 		});
-		this.cleanup.push(() => this.plugin.events.offref(ref));
 	}
 
 	/** Debajo del enlace (o encima, si no cabe), sin salirse de la ventana. */
@@ -357,6 +402,7 @@ class LinkPopover {
 	}
 
 	close(): void {
+		openPopovers.delete(this);
 		this.cancelHide();
 		for (const c of this.cleanup) c();
 		this.component.unload();

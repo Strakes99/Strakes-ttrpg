@@ -9,11 +9,17 @@ import { fakePlugin, t } from "./helpers";
 	const plugin = fakePlugin();
 	const tr = new InitiativeTracker(plugin);
 	t("al empezar, nada que deshacer", [tr.canUndo, tr.canRedo], [false, false]);
-	const ana = tr.add({ name: "Ana", initiative: 20, hp: 30, maxHp: 30, isPlayer: true });
-	const orco = tr.add({ name: "Orco", initiative: 12, hp: 15, maxHp: 15 });
-	tr.damage(orco.id, 6);
-	tr.addCondition(ana.id, "prone");
-	tr.next();
+	// Cada acción, como un clic aparte: se apunta al terminarla (flushHistory hace aquí lo que la microtarea).
+	const click = <R>(fn: () => R): R => {
+		const r = fn();
+		tr.flushHistory();
+		return r;
+	};
+	const ana = click(() => tr.add({ name: "Ana", initiative: 20, hp: 30, maxHp: 30, isPlayer: true }));
+	const orco = click(() => tr.add({ name: "Orco", initiative: 12, hp: 15, maxHp: 15 }));
+	click(() => tr.damage(orco.id, 6));
+	click(() => tr.addCondition(ana.id, "prone"));
+	click(() => tr.next());
 	t("después de varios cambios", [tr.combatants.find((c) => c.id === orco.id)!.hp, tr.combatants[0].conditions.length, tr.state.currentId], [9, 1, ana.id]);
 	tr.undo();
 	t("deshacer el turno", tr.state.currentId, null);
@@ -23,7 +29,7 @@ import { fakePlugin, t } from "./helpers";
 	t("deshacer el daño", tr.combatants.find((c) => c.id === orco.id)!.hp, 15);
 	tr.redo();
 	t("rehacer el daño", tr.combatants.find((c) => c.id === orco.id)!.hp, 9);
-	tr.clearMonsters();
+	click(() => tr.clearMonsters());
 	t("quitar enemigos", tr.combatants.map((c) => c.name), ["Ana"]);
 	t("un cambio nuevo descarta lo que se podía rehacer", tr.canRedo, false);
 	tr.undo();
@@ -33,6 +39,27 @@ import { fakePlugin, t } from "./helpers";
 	tr.undo();
 	t("deshacer hasta el principio: vacío", [tr.combatants.length, tr.canUndo], [0, false]);
 	t("lo guarda en el combate", plugin.settings.combat.combatants.length, 0);
+}
+{
+	// Lo que cambia por fuera (renombrar un statblock): también en las copias de deshacer (paso 9).
+	const tr = new InitiativeTracker(fakePlugin());
+	const g = tr.add({ name: "Goblin", initiative: 10, hp: 7, statblock: "S/Goblin.md" });
+	tr.flushHistory();
+	tr.damage(g.id, 1);
+	tr.flushHistory();
+	const changed = tr.rewriteHistory((s) => {
+		for (const c of s.combatants) if (c.statblock === "S/Goblin.md") c.statblock = "M/Goblin.md";
+	});
+	t("cambiar por fuera no es un paso", [changed, tr.combatants[0].statblock], [true, "M/Goblin.md"]);
+	tr.undo();
+	t("deshacer después conserva la ruta nueva", tr.combatants[0].statblock, "M/Goblin.md");
+}
+{
+	const tr = new InitiativeTracker(fakePlugin());
+	// Una acción que hace varios cambios (el formulario con cantidad 3): un solo paso.
+	for (const name of ["Goblin 1", "Goblin 2", "Goblin 3"]) tr.add({ name, initiative: 10 });
+	tr.undo();
+	t("varios cambios de una misma acción se deshacen de una vez", [tr.combatants.length, tr.canUndo], [0, false]);
 }
 {
 	const state: CombatState = { combatants: [], currentId: null, round: 1 };

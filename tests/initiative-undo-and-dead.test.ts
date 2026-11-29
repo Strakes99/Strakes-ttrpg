@@ -3,18 +3,21 @@ import { CombatantState, activeConditions, combatantConditions } from "../src/in
 import { fakePlugin, t } from "./helpers";
 const plugin = fakePlugin();
 const tr = new InitiativeTracker(plugin);
-// Deshacer / rehacer altas
+// Deshacer y rehacer (todo, desde el paso 8; antes solo las altas): un alta de varios a la vez es un solo paso.
 const group = [tr.add({ name: "Goblin 1", initiative: 10, isPlayer: true }), tr.add({ name: "Goblin 2", initiative: 9, isPlayer: true }), tr.add({ name: "Goblin 3", initiative: 8, isPlayer: true })];
-tr.recordAdded(group);
-const solo = tr.add({ name: "Ana", initiative: 20, isPlayer: true }); tr.recordAdded([solo]);
-t("se puede deshacer", tr.canUndoAdd, true);
-t("deshacer quita solo el último grupo", tr.undoAdd().map((c) => c.name), ["Ana"]);
-t("deshacer el grupo de 3 a la vez", tr.undoAdd().map((c) => c.name), ["Goblin 1", "Goblin 2", "Goblin 3"]);
-t("quedan 0", plugin.settings.combat.combatants.length, 0);
-t("rehacer devuelve el grupo con los mismos datos", tr.redoAdd().map((c) => [c.name, c.initiative, c.isPlayer]), [["Goblin 1", 10, true], ["Goblin 2", 9, true], ["Goblin 3", 8, true]]);
-t("todavía se puede rehacer Ana", tr.canRedoAdd, true);
-tr.recordAdded([tr.add({ name: "Orco", initiative: 5 })]);
-t("una alta nueva descarta el rehacer", tr.canRedoAdd, false);
+tr.flushHistory();
+tr.add({ name: "Ana", initiative: 20, isPlayer: true });
+tr.flushHistory();
+t("se puede deshacer", tr.canUndo, true);
+tr.undo();
+t("deshacer quita solo el último alta", plugin.settings.combat.combatants.map((c) => c.name), ["Goblin 1", "Goblin 2", "Goblin 3"]);
+tr.undo();
+t("deshacer el grupo de 3 a la vez", plugin.settings.combat.combatants.length, 0);
+tr.redo();
+t("rehacer devuelve el grupo con los mismos datos", plugin.settings.combat.combatants.map((c) => [c.name, c.initiative, c.isPlayer, c.id]), group.map((c) => [c.name, c.initiative, c.isPlayer, c.id]));
+t("todavía se puede rehacer Ana", tr.canRedo, true);
+tr.add({ name: "Orco", initiative: 5 });
+t("un alta nueva descarta el rehacer", tr.canRedo, false);
 // Muerto automático
 const isDead = (s: CombatantState) => combatantConditions({ ...s, conditions: [] }, plugin.settings).some((a) => a.info.id === "dead");
 t("enemigo a 0 → muerto", isDead({ isPlayer: false, hp: 0, maxHp: 10 }), true);

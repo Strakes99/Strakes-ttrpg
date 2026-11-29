@@ -90,7 +90,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 	}
 
 	getSettingDefinitions(): SettingDefinitionItem<string>[] {
-		/** Número entero en píxeles dentro de un rango; fuera de él, Obsidian muestra el error y no lo guarda. */
+		/** Número entero dentro de un rango (píxeles; o segundos, la duración de los avisos); fuera de él, Obsidian muestra el error y no lo guarda. */
 		const px = (min: number, max: number) => ({
 			type: "number" as const,
 			min,

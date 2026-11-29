@@ -189,7 +189,7 @@ class ImportModal extends Modal {
 		}
 		this.busy = true;
 		this.updateCount();
-		const progress = notify(T("sbImport.progress", { done: 0, total: list.length }), 0);
+		const progress = notify(T("sbImport.progress", { done: 0, total: list.length }), 0, false);
 		const ctx = { groups: this.groups, headings: { regionalEffects: TC("statblock.regionalEffects") } };
 		const folder = await ensureFolder(this.plugin, this.plugin.settings.statblockFolder);
 		let done = 0;

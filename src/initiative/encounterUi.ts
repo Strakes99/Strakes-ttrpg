@@ -58,7 +58,7 @@ function columnTips(): Partial<Record<keyof EncounterColumns | "select" | "name"
 	return {
 		select: T("encounters.tipSelectLoad"),
 		hp: T("encounters.tipHp"),
-		maxHp: T("encounters.tipHp"),
+		maxHp: T("encounters.tipMaxHp"),
 		initiative: T("encounters.tipInitiative"),
 		conditions: T("encounters.tipUnchecked"),
 		used: T("encounters.tipUnchecked"),
@@ -144,6 +144,7 @@ export async function loadEncounterFrom(plugin: StrakesTTRPG, path: string): Pro
 class LoadEncounterModal extends Modal {
 	private opts: EncounterLoadOptions;
 	private include = new Set<string>();
+	private loading = false;
 	/** El orden elegido con los encabezados (solo en esta ventana). */
 	private sort: TableSort | null = null;
 
@@ -245,7 +246,8 @@ class LoadEncounterModal extends Modal {
 		draw();
 		contentEl.createDiv({ cls: "strakes-enc-hint", text: T("encounters.loadHint") });
 
-		// Datos del combate: la ronda y el turno (si los tiene; solo al reemplazar).
+		// «Omitir los que ya estén» (solo al añadir) y, en «Del combate», restaurar la ronda y el turno (si los tiene;
+		// solo al reemplazar).
 		const skipBox = contentEl.createDiv("strakes-enc-what");
 		checkbox(skipBox, T("encounters.skipExisting"), this.opts.skipExisting, (v) => {
 			this.opts.skipExisting = v;
@@ -271,10 +273,13 @@ class LoadEncounterModal extends Modal {
 					.setButtonText(T("encounters.load"))
 					.setCta()
 					.onClick(async () => {
+						// Un doble clic no lo carga dos veces (paso 9).
+						if (this.loading) return;
 						if (!this.include.size) {
 							notify(T("encounters.chooseSomeone"));
 							return;
 						}
+						this.loading = true;
 						this.plugin.settings.encounterLoad = { replace: this.opts.replace, skipExisting: this.opts.skipExisting };
 						await this.plugin.saveSettings();
 						loadIntoTracker(this.plugin, enc, this.opts, this.include);

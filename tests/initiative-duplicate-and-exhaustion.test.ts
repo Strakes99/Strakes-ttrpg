@@ -21,14 +21,15 @@ const names = () => tr.state.combatants.map((c) => c.name).sort();
 const g1 = tr.add({ name: "Goblin 1", initiative: 12, hp: 7, maxHp: 7 });
 tr.add({ name: "Goblin 2", initiative: 10, hp: 7, maxHp: 7 });
 tr.addCondition(g1.id, "poisoned");
+tr.flushHistory();
 const copy = tr.duplicate(g1.id);
 t("la copia se llama Goblin 3", copy?.name, "Goblin 3");
 t("copia PG e iniciativa, pero no las condiciones", copy && [copy.hp, copy.maxHp, copy.initiative, copy.conditions.map((e) => e.id)], [7, 7, 12, []]);
 t("la copia tiene otro id", copy !== null && copy.id !== g1.id, true);
-t("se puede deshacer", tr.canUndoAdd, true);
-tr.undoAdd();
+t("se puede deshacer", tr.canUndo, true);
+tr.undo();
 t("deshacer quita la copia", names(), ["Goblin 1", "Goblin 2"]);
-tr.redoAdd();
+tr.redo();
 t("rehacer la vuelve a poner", names(), ["Goblin 1", "Goblin 2", "Goblin 3"]);
 t("duplicar un id que no existe", tr.duplicate("nada"), null);
 

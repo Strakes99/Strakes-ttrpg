@@ -14,19 +14,14 @@ import { StatblockChoice, StatblockPickerModal, StatblockSuggest } from "./statb
 import { nameFromNote } from "../statblock/data";
 
 /**
- * Las filas de los combatientes y el formulario para añadir, **compartidos** por el tracker (`InitiativeView`) y
- * por un encuentro guardado abierto en la ventana Encuentros (1.5, paso 7: «las mismas filas del tracker»).
- *
- * En un encuentro (`tracker.isEncounter`): la iniciativa y los PG pueden quedar vacíos (al cargarlo, se tira la
- * iniciativa y salen los PG medios del statblock, que se ven como texto de ejemplo), hay un campo de cantidad
- * («×4») y el turno se puede quitar (clic otra vez en el del turno). Con el **candado** cerrado (`locked`), todo se
- * ve pero no se cambia.
+ * Las filas de los combatientes y el formulario para añadir del tracker (`InitiativeView`). El menú de la fila
+ * (`rowMenu`) y el del pergamino (`linkedStatblockMenu`) los usa también el editor de la ventana Encuentros, con el
+ * tracker de un encuentro. (Hasta el 2026-11-28, el editor usaba estas filas, con un modo encuentro y un candado; se
+ * quitaron en el paso 9: el editor tiene su tabla.)
  */
 export interface RowsContext {
 	plugin: StrakesTTRPG;
 	tracker: InitiativeTracker;
-	/** Encuentro guardado con el candado cerrado: solo lectura. */
-	locked?: () => boolean;
 }
 
 /** PG medios, modificador de iniciativa y nombre del statblock de una nota (null si no existe). */
@@ -36,6 +31,14 @@ export function statblockStatsAt(plugin: StrakesTTRPG, path: string | undefined)
 	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
 	const s = plugin.settings;
 	return statblockStats(fm && typeof fm === "object" ? (fm as Record<string, unknown>) : {}, nameFromNote(file.basename, s.statblockPrefix, s.statblockSuffix));
+}
+
+/**
+ * ¿Este Enter es para elegir una sugerencia (paso 9)? Con la lista abierta, o justo después de elegir una (`pickedAt`),
+ * no debe enviar nada: si no, se añadía o se guardaba con lo escrito a medias.
+ */
+export function enterPicksSuggestion(e: KeyboardEvent, pickedAt: number): boolean {
+	return e.isComposing || Date.now() - pickedAt < 300 || !!(e.target as HTMLElement).doc.querySelector(".suggestion-container");
 }
 
 export function iconButton(parent: HTMLElement, icon: string, tooltip: string, onClick: (evt: MouseEvent) => unknown, cls = ""): HTMLElement {
@@ -49,95 +52,57 @@ export function iconButton(parent: HTMLElement, icon: string, tooltip: string, o
 export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Combatant): void {
 	const { plugin, tracker } = ctx;
 	const app = plugin.app;
-	const encounter = tracker.isEncounter;
-	const locked = ctx.locked?.() === true;
-	const stats = encounter ? statblockStatsAt(plugin, c.statblock) : null;
 	const isCurrent = tracker.state.currentId === c.id;
 	const row = parent.createDiv("strakes-init-row");
 	row.toggleClass("is-current", isCurrent);
 	row.toggleClass("is-player", c.isPlayer);
 	row.toggleClass("is-hidden", c.hidden);
 	row.toggleClass("is-down", isDefeatedEnemy(c, plugin.settings));
-	row.toggleClass("is-locked", locked);
 
-	// El turno: clic en el borde de la izquierda (2026-11-28, sustituye al círculo). En un encuentro, en el del turno lo
-	// quita (el turno es opcional).
-	if (!locked) {
-		const strip = row.createDiv("strakes-init-strip");
-		setTooltip(strip, encounter && isCurrent ? T("encounters.clearTurn") : T("initiativeView.setAsCurrentTurn"));
-		strip.onclick = () => tracker.setCurrent(encounter && isCurrent ? null : c.id);
-	}
+	// El turno: clic en el borde de la izquierda (2026-11-28, sustituye al círculo).
+	const strip = row.createDiv("strakes-init-strip");
+	setTooltip(strip, T("initiativeView.setAsCurrentTurn"));
+	strip.onclick = () => tracker.setCurrent(c.id);
 
 	// Línea 1 (disposición del 2026-11-28, como la del formulario de alta): retrato, statblock, nombre, iniciativa y ⋯.
 	const line1 = row.createDiv("strakes-init-line");
 
-	// Miniatura del retrato: clic para elegirlo o encuadrarlo. En un encuentro sin retrato guardado, se ve el
-	// recordado (el que tendrá al cargarlo), sin guardarlo.
+	// Miniatura del retrato: clic para elegirlo o encuadrarlo.
 	const thumb = line1.createEl("button", { cls: "strakes-init-thumb" });
-	const shown = encounter && c.portrait === undefined ? { ...c, portrait: recalledPortrait(plugin, c) } : c;
-	renderPortrait(app, thumb, shown);
-	if (!locked) {
-		setTooltip(thumb, c.portrait ? T("initiativeView.portraitClickToFrameOr") : T("initiativeView.addAPortraitForCards"));
-		thumb.onclick = () => editPortrait(app, c.portrait, (p) => tracker.setPortrait(c.id, p), c.name);
-	}
+	renderPortrait(app, thumb, c);
+	setTooltip(thumb, c.portrait ? T("initiativeView.portraitClickToFrameOr") : T("initiativeView.addAPortraitForCards"));
+	thumb.onclick = () => editPortrait(app, c.portrait, (p) => tracker.setPortrait(c.id, p), c.name);
 
 	// Su statblock (1.5): con uno, el pergamino resaltado (el color del texto) abre su ficha flotante (con sus propias
-	// casillas; con el candado cerrado, solo se ven); sin él, gris, elegir uno.
+	// casillas); sin él, gris, elegir uno.
 	if (c.statblock) {
 		const sbName = c.statblock.split("/").pop()?.replace(/\.md$/i, "") ?? c.statblock;
-		const sbBtn = iconButton(line1, "scroll-text", T("initiativeView.showStatblock", { name: sbName }), (evt) =>
-			showCombatantStatblock(plugin, evt.currentTarget as HTMLElement, c.id, tracker, ctx.locked),
-		);
+		const sbBtn = iconButton(line1, "scroll-text", T("initiativeView.showStatblock", { name: sbName }), (evt) => showCombatantStatblock(plugin, evt.currentTarget as HTMLElement, c.id, tracker));
 		sbBtn.addClass("strakes-init-sb", "is-linked");
-	} else if (!locked) iconButton(line1, "scroll-text", T("initiativeView.chooseStatblockMenu"), () => chooseStatblock(ctx, c)).addClass("strakes-init-sb");
+	} else iconButton(line1, "scroll-text", T("initiativeView.chooseStatblockMenu"), () => chooseStatblock(ctx, c)).addClass("strakes-init-sb");
 
 	const name = line1.createEl("input", { type: "text", cls: "strakes-init-name", value: c.name });
 	name.onchange = () => tracker.update(c.id, { name: name.value.trim() || c.name });
 
-	const initText = c.initiative !== null ? String(c.initiative) : encounter && c.initiativeMod !== undefined ? signedMod(c.initiativeMod) : "";
-	const init = line1.createEl("input", { type: "text", cls: "strakes-init-num", value: initText });
-	if (encounter) init.placeholder = stats?.initiative !== undefined ? `Init (${signedMod(stats.initiative)})` : "Init";
-	setTooltip(init, encounter ? T("encounters.initiativeTip") : T("initiativeView.initiativeNumberModOrDice"));
+	const init = line1.createEl("input", { type: "text", cls: "strakes-init-num", value: c.initiative !== null ? String(c.initiative) : "" });
+	setTooltip(init, T("initiativeView.initiativeNumberModOrDice"));
 	init.onchange = () => {
-		// En un encuentro: vacía, se tira con el modificador del statblock; «+3» / «-1», con ese modificador (al cargarlo).
-		const typed = init.value.trim().replace("−", "-");
-		if (encounter && !typed) return tracker.update(c.id, { initiative: null, initiativeMod: undefined }, true);
-		if (encounter && /^[+-]\d+$/.test(typed)) return tracker.update(c.id, { initiative: null, initiativeMod: parseInt(typed, 10) }, true);
 		const r = parseInitiative(init.value);
 		if (!r) {
 			notify(T("initiativeView.invalidInitiative"));
 			return;
 		}
 		if (!/^-?\d+$/.test(init.value.trim())) notify(`${c.name}: ${r.detail}`);
-		tracker.update(c.id, { initiative: r.value, ...(encounter ? { initiativeMod: undefined } : {}) }, true);
+		tracker.update(c.id, { initiative: r.value }, true);
 	};
 
-	// Cantidad (solo en un encuentro): «Goblin», 4 → «Goblin 1…4» al cargarlo.
-	let count: HTMLInputElement | null = null;
-	if (encounter) {
-		line1.createSpan({ cls: "strakes-init-times", text: "×" });
-		count = line1.createEl("input", { type: "text", cls: "strakes-init-qty", value: c.count && c.count > 1 ? String(c.count) : "", attr: { placeholder: "1", inputmode: "numeric" } });
-		setTooltip(count, T("initiativeView.quantity"));
-		const el = count;
-		el.onchange = () => {
-			const n = parseInt(el.value, 10);
-			if (el.value.trim() && !(n >= 1)) {
-				notify(T("initiativeView.quantityAtLeastOne"));
-				el.value = c.count && c.count > 1 ? String(c.count) : "";
-				return;
-			}
-			tracker.update(c.id, { count: n > 1 ? Math.min(n, 30) : undefined });
-		};
-	}
-
-	if (!locked) iconButton(line1, "more-horizontal", T("initiativeView.options"), (evt) => rowMenu(evt, ctx, c));
+	iconButton(line1, "more-horizontal", T("initiativeView.options"), (evt) => rowMenu(evt, ctx, c));
 
 	const line2 = row.createDiv("strakes-init-line strakes-init-stats");
 	// PG: actuales (temporales) / máximos
 	const hpWrap = line2.createDiv("strakes-init-hp");
-	const hpHint = stats?.hp !== undefined ? `${T("initiativeView.hp")} (${stats.hp})` : T("initiativeView.hp");
-	const hp = hpWrap.createEl("input", { type: "text", value: c.hp === null ? "" : String(c.hp), attr: { placeholder: hpHint } });
-	setTooltip(hp, encounter ? T("encounters.hpTip") : T("initiativeView.currentHpYouCanAlso"));
+	const hp = hpWrap.createEl("input", { type: "text", value: c.hp === null ? "" : String(c.hp), attr: { placeholder: T("initiativeView.hp") } });
+	setTooltip(hp, T("initiativeView.currentHpYouCanAlso"));
 	hp.onchange = () => {
 		const v = hp.value.trim();
 		if (v === "") return tracker.update(c.id, { hp: null });
@@ -152,70 +117,53 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	if (c.tempHp) {
 		const temp = hpWrap.createSpan({ cls: "strakes-init-temp", text: `(${c.tempHp})` });
 		setTooltip(temp, T("initiativeView.temporaryHpLostBeforeHp"));
-		if (!locked)
-			temp.oncontextmenu = (e) => {
-				e.preventDefault();
-				tracker.setTempHp(c.id, 0);
-			};
+		temp.oncontextmenu = (e) => {
+			e.preventDefault();
+			tracker.setTempHp(c.id, 0);
+		};
 	}
 	hpWrap.createSpan({ text: "/" });
-	const max = hpWrap.createEl("input", {
-		type: "text",
-		value: c.maxHp === null ? "" : String(c.maxHp),
-		attr: { placeholder: encounter && stats?.hp !== undefined ? String(stats.hp) : T("initiativeView.max") },
-	});
+	const max = hpWrap.createEl("input", { type: "text", value: c.maxHp === null ? "" : String(c.maxHp), attr: { placeholder: T("initiativeView.max") } });
 	max.onchange = () => {
 		const n = parseInt(max.value, 10);
 		tracker.update(c.id, { maxHp: isNaN(n) ? null : n });
 	};
 
-	const keyed: Record<string, HTMLInputElement> = { init, name, hp, max };
-	if (count) keyed.count = count;
+	// Cantidad + botones: curar (+ verde), dañar (− rojo), PG temporales (T azul) y las condiciones.
+	const amountWrap = line2.createDiv("strakes-init-amount");
+	const amount = amountWrap.createEl("input", { type: "number", cls: "strakes-init-amount-input", attr: { min: "0", placeholder: "0" } });
+	setTooltip(amount, T("initiativeView.amountToHealDamageOr"));
+	const apply = (fn: (n: number) => void) => {
+		const n = parseInt(amount.value, 10);
+		if (isNaN(n) || n <= 0) {
+			notify(T("initiativeView.enterAnAmountGreaterThan"));
+			amount.focus();
+			return;
+		}
+		amount.value = "";
+		fn(n);
+	};
+	const hpButton = (cls: string, text: string, tip: string, fn: (n: number) => void) => {
+		const b = amountWrap.createEl("button", { cls: `strakes-hp-btn ${cls}`, text });
+		setTooltip(b, tip);
+		b.onclick = () => apply(fn);
+	};
+	hpButton("is-heal", "+", T("initiativeView.heal"), (n) => tracker.heal(c.id, n));
+	hpButton("is-damage", "−", T("initiativeView.damageTemporaryHpIsLost"), (n) => tracker.damage(c.id, n));
+	hpButton("is-temp", "T", T("initiativeView.temporaryHpDoesntStackReplaces"), (n) => tracker.setTempHp(c.id, n));
+	// Condiciones (2026-11-28: un solo icono, junto a la T, en lugar de «+ Condiciones» en su línea).
+	iconButton(amountWrap, "flask-conical", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-init-flask");
 
-	// Cantidad + botones: curar (+ verde), dañar (− rojo), PG temporales (T azul).
-	if (!locked) {
-		const amountWrap = line2.createDiv("strakes-init-amount");
-		const amount = amountWrap.createEl("input", { type: "number", cls: "strakes-init-amount-input", attr: { min: "0", placeholder: "0" } });
-		setTooltip(amount, T("initiativeView.amountToHealDamageOr"));
-		keyed.amount = amount;
-		const apply = (fn: (n: number) => void) => {
-			const n = parseInt(amount.value, 10);
-			if (isNaN(n) || n <= 0) {
-				notify(T("initiativeView.enterAnAmountGreaterThan"));
-				amount.focus();
-				return;
-			}
-			amount.value = "";
-			fn(n);
-		};
-		const hpButton = (cls: string, text: string, tip: string, fn: (n: number) => void) => {
-			const b = amountWrap.createEl("button", { cls: `strakes-hp-btn ${cls}`, text });
-			setTooltip(b, tip);
-			b.onclick = () => apply(fn);
-		};
-		hpButton("is-heal", "+", T("initiativeView.heal"), (n) => tracker.heal(c.id, n));
-		hpButton("is-damage", "−", T("initiativeView.damageTemporaryHpIsLost"), (n) => tracker.damage(c.id, n));
-		hpButton("is-temp", "T", T("initiativeView.temporaryHpDoesntStackReplaces"), (n) => tracker.setTempHp(c.id, n));
-		// Condiciones (2026-11-28: un solo icono, junto a la T, en lugar de «+ Condiciones» en su línea).
-		iconButton(amountWrap, "flask-conical", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-init-flask");
-	}
-
-	for (const [k, el] of Object.entries(keyed)) {
-		el.dataset.focusKey = `${c.id}:${k}`;
-		if (locked) el.disabled = true;
-	}
+	for (const [k, el] of Object.entries({ init, name, hp, max, amount })) el.dataset.focusKey = `${c.id}:${k}`;
 
 	line2.createDiv("strakes-init-spacer");
-	const eye = iconButton(line2, c.hidden ? "eye-off" : "eye", c.hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"), () => {
-		if (!locked) tracker.update(c.id, { hidden: !c.hidden });
-	});
+	const eye = iconButton(line2, c.hidden ? "eye-off" : "eye", c.hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"), () => tracker.update(c.id, { hidden: !c.hidden }));
 	eye.toggleClass("is-off", c.hidden);
-	if (locked) eye.addClass("is-static");
 
-	// Condiciones: iconos (cursor = nombre, clic = descripción, clic derecho = quitar) y «+».
-	// La línea, solo si tiene alguna (2026-11-28; se añaden con el matraz de la línea 2).
+	// Condiciones: iconos (cursor = nombre, clic = descripción, clic derecho = quitar). La línea, solo si tiene alguna
+	// (2026-11-28; se añaden con el matraz de la línea 2).
 	const line3 = row.createDiv("strakes-init-line strakes-init-conds");
-	renderConditionChips(line3, c, { interactive: !locked, details: true, plugin, tracker });
+	renderConditionChips(line3, c, { interactive: true, details: true, plugin, tracker });
 	if (!line3.childElementCount) line3.remove();
 }
 
@@ -291,14 +239,13 @@ export function rowMenu(evt: MouseEvent, ctx: RowsContext, c: Combatant): void {
 }
 
 /**
- * Formulario para añadir combatientes. Devuelve `focus` (el nombre). Deshacer y rehacer van en la cabecera del
- * tracker y deshacen todo (2026-11-28). En un encuentro, la cantidad no crea varios: queda en el combatiente («×4»),
- * y sin iniciativa ni PG escritos se quedan vacíos (se tiran o salen del statblock al cargarlo).
+ * Formulario para añadir combatientes al tracker. Devuelve `focus` (el nombre). Deshacer y rehacer van en la
+ * cabecera del tracker y deshacen todo (2026-11-28). (El modo encuentro se quitó en el paso 9: la ventana Encuentros
+ * tiene su fila de añadir.)
  */
 export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () => void } {
 	const { plugin, tracker } = ctx;
 	const app = plugin.app;
-	const encounter = tracker.isEncounter;
 	form.createDiv({ cls: "strakes-init-add-title strakes-init-add-label", text: T("initiativeView.addCombatant") });
 	const r1 = form.createDiv("strakes-init-line");
 	// Statblock vinculado (1.5, §11): elegido en las sugerencias del nombre o con el pergamino. Da los PG
@@ -364,7 +311,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	pick.addClass("strakes-init-pick");
 	const name = r1.createEl("input", { type: "text", cls: "strakes-init-name", attr: { placeholder: T("initiativeView.namePlaceholder") } });
 	name.addEventListener("change", refreshThumb);
-	const init = r1.createEl("input", { type: "text", cls: "strakes-init-num", attr: { placeholder: "Init" } });
+	const init = r1.createEl("input", { type: "text", cls: "strakes-init-num", attr: { placeholder: T("initiativeView.initPlaceholder") } });
 	setTooltip(init, T("initiativeView.numberModRolls1d20Mod"));
 	const r2 = form.createDiv("strakes-init-line");
 	const qty = r2.createEl("input", { type: "text", cls: "strakes-init-qty", attr: { placeholder: T("initiativeView.qtyShort"), inputmode: "numeric" } });
@@ -398,11 +345,14 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		const st = linked?.stats;
 		// Textos de muestra: «PG» e «Init», o lo que se tomará del statblock (2026-11-28: «52», «+2»).
 		hp.placeholder = st?.hp !== undefined ? String(st.hp) : T("initiativeView.hp");
-		init.placeholder = st?.initiative !== undefined ? signedMod(st.initiative) : "Init";
+		init.placeholder = st?.initiative !== undefined ? signedMod(st.initiative) : T("initiativeView.initPlaceholder");
 		pick.toggleClass("is-linked", !!linked);
 		setTooltip(pick, linked ? T("initiativeView.linkedStatblock", { name: linked.file.basename }) : T("initiativeView.chooseStatblock"));
 	};
+	// Enter al elegir una sugerencia del nombre no envía el formulario (paso 9): ni con la lista abierta ni justo después.
+	let pickedAt = 0;
 	new StatblockSuggest(app, name, plugin, (c) => {
+		pickedAt = Date.now();
 		setLinked(c);
 		name.value = linked?.stats.name ?? c.name;
 		refreshThumb();
@@ -428,70 +378,34 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		const total = Math.min(count, 30);
 		const portrait = formPortrait ? { portrait: { ...formPortrait } } : removedHere() ? { portrait: null } : {};
 		const statblock = linked ? { statblock: linked.file.path } : {};
-		const added: Combatant[] = [];
 		const rolls: string[] = [];
-		if (encounter) {
-			// Un solo combatiente con su cantidad; lo no escrito se queda vacío (se tira o sale del statblock al cargarlo).
-			const hpN = hp.value.trim() ? parseInt(hp.value, 10) : NaN;
-			let initiative: number | null = null;
-			const typed = init.value.trim().replace("−", "-");
-			const mod = /^[+-]\d+$/.test(typed) ? parseInt(typed, 10) : undefined;
-			if (typed && mod === undefined) {
-				const r = parseInitiative(init.value);
-				if (!r) {
-					notify(T("initiativeView.invalidInitiative"));
-					return;
-				}
-				if (!/^-?\d+$/.test(init.value.trim())) rolls.push(`${base}: ${r.detail}`);
-				initiative = r.value;
-			}
-			added.push(
-				tracker.add({
-					name: base,
-					initiative,
-					...(mod !== undefined ? { initiativeMod: mod } : {}),
-					hp: isNaN(hpN) ? null : hpN,
-					maxHp: isNaN(hpN) ? null : hpN,
-					isPlayer,
-					hidden,
-					...(total > 1 ? { count: total } : {}),
-					...statblock,
-					...portrait,
-				}),
-			);
-		} else {
-			// PG e iniciativa: lo escrito o, vacíos, los del statblock (PG medios; 1d20 + su modificador).
-			const hpN = hp.value.trim() ? parseInt(hp.value, 10) : (linked?.stats.hp ?? NaN);
-			const initText = initiativeInput(init.value, linked?.stats.initiative);
-			// Validar antes de añadir nada, para no dejar un grupo a medias.
-			if (!parseInitiative(initText)) {
-				notify(T("initiativeView.invalidInitiative"));
-				return;
-			}
-			for (let k = 1; k <= total; k++) {
-				const r = parseInitiative(initText)!;
-				if (!/^-?\d+$/.test(initText.trim())) rolls.push(`${total > 1 ? `${base} ${k}` : base}: ${r.detail}`);
-				added.push(
-					tracker.add({
-						name: total > 1 ? `${base} ${k}` : base,
-						initiative: r.value,
-						hp: isNaN(hpN) ? null : hpN,
-						maxHp: isNaN(hpN) ? null : hpN,
-						isPlayer,
-						hidden,
-						...statblock,
-						// Sin retrato elegido: el tracker usa el último recordado para ese nombre,
-						// salvo que se haya quitado en el formulario (null = sin retrato).
-						...(formPortrait ? { portrait: { ...formPortrait } } : portrait),
-					}),
-				);
-			}
+		// PG e iniciativa: lo escrito o, vacíos, los del statblock (PG medios; 1d20 + su modificador).
+		const hpN = hp.value.trim() ? parseInt(hp.value, 10) : (linked?.stats.hp ?? NaN);
+		const initText = initiativeInput(init.value, linked?.stats.initiative);
+		// Validar antes de añadir nada, para no dejar un grupo a medias.
+		if (!parseInitiative(initText)) {
+			notify(T("initiativeView.invalidInitiative"));
+			return;
+		}
+		for (let k = 1; k <= total; k++) {
+			const r = parseInitiative(initText)!;
+			if (!/^-?\d+$/.test(initText.trim())) rolls.push(`${total > 1 ? `${base} ${k}` : base}: ${r.detail}`);
+			tracker.add({
+				name: total > 1 ? `${base} ${k}` : base,
+				initiative: r.value,
+				hp: isNaN(hpN) ? null : hpN,
+				maxHp: isNaN(hpN) ? null : hpN,
+				isPlayer,
+				hidden,
+				...statblock,
+				// Sin retrato elegido: el tracker usa el último recordado para ese nombre,
+				// salvo que se haya quitado en el formulario (null = sin retrato).
+				...(formPortrait ? { portrait: { ...formPortrait } } : portrait),
+			});
 		}
 		// Retrato quitado en el formulario: se olvida también el recordado para ese nombre
 		// (como al quitarlo desde una fila).
 		if (removedHere()) delete plugin.settings.portraitMemory[memoryKey(owner())];
-		// Todos los de una misma alta (Cantidad) se deshacen o rehacen de una vez.
-		tracker.recordAdded(added);
 		if (rolls.length) notify(rolls.join("\n"), 6000);
 		name.value = "";
 		init.value = "";
@@ -509,7 +423,8 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	addBtn.onclick = submit;
 	for (const el of [name, init, hp, qty])
 		el.addEventListener("keydown", (e) => {
-			if (e.key === "Enter") submit();
+			if (e.key !== "Enter" || (el === name ? enterPicksSuggestion(e, pickedAt) : e.isComposing)) return;
+			submit();
 		});
 	return { focus: () => name.focus() };
 }

@@ -135,7 +135,14 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerMarkdownPostProcessor((el) => linkifyElement(this, el));
 		this.registerEditorExtension(linkLivePreview(this));
 		const invalidate = () => this.creatures.invalidate();
-		this.registerEvent(this.app.metadataCache.on("changed", invalidate));
+		this.registerEvent(
+			this.app.metadataCache.on("changed", (file) => {
+				invalidate();
+				// La nota del statblock de un combatiente, editada: se ve lo nuevo (statblock del turno, sus fichas;
+				// paso 9: antes, hasta el siguiente turno).
+				if (this.settings.combat.combatants.some((c) => c.statblock === file.path)) this.events.trigger("combat");
+			}),
+		);
 		this.registerEvent(this.app.vault.on("rename", invalidate));
 		this.registerEvent(this.app.vault.on("delete", invalidate));
 		this.registerEvent(this.app.vault.on("create", invalidate));
@@ -507,7 +514,7 @@ export default class StrakesTTRPG extends Plugin {
 	private encounterRenameTimer: number | null = null;
 
 	/**
-	 * Los statblocks, las notas enlazadas y los retratos de los encuentros guardados siguen a sus archivos al
+	 * Los statblocks y los retratos de los encuentros guardados siguen a sus archivos al
 	 * renombrarlos o moverlos: el encuentro abierto en la ventana Encuentros, en memoria; los demás, en su JSON.
 	 */
 	private async updateEncountersAfterRenames(): Promise<void> {
@@ -588,26 +595,29 @@ export default class StrakesTTRPG extends Plugin {
 		// pasan a la nueva (si no, al renombrar o mover un mapa abierto dejarían de verse).
 		this.moveMapState(oldPath, file.path);
 
-		// Retratos de los combatientes y retratos recordados por nombre.
-		let portraitsChanged = false;
-		for (const p of [...this.settings.combat.combatants.map((c) => c.portrait), ...Object.values(this.settings.portraitMemory)]) {
-			if (p && p.path === oldPath) {
+		// Retratos y statblocks (1.5) de los combatientes: en el combate y en sus copias de deshacer (paso 9: si no,
+		// deshacer devolvía la ruta vieja).
+		let portraitsChanged = this.tracker.rewriteHistory((s) => {
+			for (const c of s.combatants) {
+				if (c.portrait && c.portrait.path === oldPath) c.portrait.path = file.path;
+				if (c.statblock === oldPath) c.statblock = file.path;
+			}
+		}, JSON.stringify(oldPath));
+		// Retratos recordados por nombre.
+		for (const p of Object.values(this.settings.portraitMemory)) {
+			if (p.path === oldPath) {
 				p.path = file.path;
 				portraitsChanged = true;
 			}
 		}
-		// Statblocks de los combatientes (1.5) y retratos recordados por statblock: siguen a la nota.
-		for (const c of this.settings.combat.combatants)
-			if (c.statblock === oldPath) {
-				c.statblock = file.path;
-				portraitsChanged = true;
-			}
+		// Columnas de las fichas flotantes y del panel, por statblock: siguen a la nota.
 		for (const map of [this.settings.popoverColumns, this.settings.panelColumns] as Record<string, number>[])
 			if (oldPath in map) {
 				map[file.path] = map[oldPath];
 				delete map[oldPath];
 				portraitsChanged = true;
 			}
+		// Retratos recordados por statblock: siguen a la nota.
 		const oldKey = `${STATBLOCK_PORTRAIT_PREFIX}${oldPath}`;
 		const memory = this.settings.portraitMemory;
 		if (memory[oldKey]) {
@@ -619,7 +629,7 @@ export default class StrakesTTRPG extends Plugin {
 			await this.saveSettings();
 			this.events.trigger("combat");
 		}
-		// Encuentros guardados (1.5, paso 7): sus statblocks, notas y retratos.
+		// Encuentros guardados (1.5, paso 7): sus statblocks y retratos.
 		this.encounterRenames.push([oldPath, file.path]);
 		if (this.encounterRenameTimer !== null) window.clearTimeout(this.encounterRenameTimer);
 		this.encounterRenameTimer = window.setTimeout(() => {

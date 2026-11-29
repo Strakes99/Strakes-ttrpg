@@ -68,6 +68,20 @@ const draftNone = (s: Parameters<typeof draftFromCombat>[0], opts: Partial<Encou
 		],
 	]);
 	t("agrupar otra vez: nada", groupAlike(enc, ignoreDef), 0);
+	const many = draftNone(state);
+	many.combatants = many.combatants.filter((c) => c.name.startsWith("Goblin")).slice(0, 2);
+	many.combatants[0].count = 20;
+	many.combatants[1].count = 20;
+	groupAlike(many, ignoreDef);
+	t("agrupar sin pasar de 30: los que no caben, en otro grupo (paso 9)", many.combatants.map((c) => c.count), [20, 20]);
+}
+{
+	const state: CombatState = { combatants: [], currentId: null, round: 1 };
+	const tr = new InitiativeTracker(fakePlugin(), { state: () => state, save: () => {}, editing: true });
+	const g = tr.add({ name: "Goblin", initiative: null, initiativeMod: 3, hp: 3, statblock: "S/Goblin.md" });
+	t("encuentro: con PG y sin máximos, los máximos siguen vacíos (los medios al cargar; paso 9)", [g.hp, g.maxHp], [3, null]);
+	const copy = tr.duplicate(g.id)!;
+	t("encuentro: duplicar copia el modificador de iniciativa (paso 9)", [copy.initiative, copy.initiativeMod], [null, 3]);
 }
 {
 	const { state } = combat();
@@ -284,8 +298,8 @@ const draftNone = (s: Parameters<typeof draftFromCombat>[0], opts: Partial<Encou
 	const marked = normalizeEncounter({ marks: { hp: false, turn: false, used: "no" }, combatants: [{ name: "A" }] }, "E")!;
 	t("leer el JSON: las marcas (lo que no sea false, marcado)", marked.marks, { ...marksAll, hp: false, turn: false });
 	t("nombre de archivo: sin caracteres prohibidos", encounterFileName('Emboscada: "goblins"/2?'), "Emboscada- -goblins--2-");
-	const ren = normalizeEncounter({ name: "E", note: "N/a.md", combatants: [{ name: "G", statblock: "S/Goblin.md", portrait: { path: "img/g.png", x: 0, y: 0, scale: 1 } }] }, "E")!;
-	t("renombrar archivos: statblock, nota y retrato los siguen", [applyRenames(ren, [["S/Goblin.md", "M/Goblin.md"], ["N/a.md", "N/b.md"], ["img/g.png", "img/h.png"]]), ren.note, ren.combatants[0].statblock, ren.combatants[0].portrait?.path], [true, "N/b.md", "M/Goblin.md", "img/h.png"]);
+	const ren = normalizeEncounter({ name: "E", combatants: [{ name: "G", statblock: "S/Goblin.md", portrait: { path: "img/g.png", x: 0, y: 0, scale: 1 } }] }, "E")!;
+	t("renombrar archivos: statblock y retrato los siguen", [applyRenames(ren, [["S/Goblin.md", "M/Goblin.md"], ["img/g.png", "img/h.png"]]), ren.combatants[0].statblock, ren.combatants[0].portrait?.path], [true, "M/Goblin.md", "img/h.png"]);
 }
 
 // ---------- El tracker de un encuentro ----------
@@ -311,9 +325,10 @@ const draftNone = (s: Parameters<typeof draftFromCombat>[0], opts: Partial<Encou
 	const tr = new InitiativeTracker(fakePlugin());
 	const pj = tr.add({ name: "Ana", initiative: 20, isPlayer: true });
 	tr.setCurrent(pj.id);
+	tr.flushHistory();
 	tr.insert([{ id: "n1", name: "Goblin 1", initiative: 25, hp: 7, maxHp: 7, tempHp: null, isPlayer: false, hidden: false, conditions: [] }], { replace: false });
-	t("cargar añadiendo: se suman, ordenados, y se pueden deshacer", [tr.combatants.map((c) => c.name), tr.state.currentId === pj.id, tr.canUndoAdd], [["Goblin 1", "Ana"], true, true]);
-	tr.undoAdd();
+	t("cargar añadiendo: se suman, ordenados, y se pueden deshacer", [tr.combatants.map((c) => c.name), tr.state.currentId === pj.id, tr.canUndo], [["Goblin 1", "Ana"], true, true]);
+	tr.undo();
 	t("deshacer la carga", tr.combatants.map((c) => c.name), ["Ana"]);
 	tr.insert([{ id: "n2", name: "Orco", initiative: 9, hp: 15, maxHp: 15, tempHp: null, isPlayer: false, hidden: false, conditions: [] }], { replace: true, round: 4, currentId: "n2" });
 	t("cargar reemplazando: solo los del encuentro, con su ronda y turno", [tr.combatants.map((c) => c.name), tr.state.round, tr.state.currentId], [["Orco"], 4, "n2"]);

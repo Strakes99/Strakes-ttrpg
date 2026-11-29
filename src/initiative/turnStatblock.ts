@@ -11,7 +11,7 @@ import { columnsButton, pinCombatantStatblock, popoverColumns, statblockHeightHa
  * - con el tracker en una **ventana aparte** (clic derecho en su pestaña → «Mover a una ventana nueva»), un
  *   **panel a la izquierda** del tracker (`panel`);
  * - en la **ventana principal**, con el botón de pergamino de su cabecera (`turnStatblockFloat`), una
- *   **ficha flotante flotante** junto al tracker, que se arrastra desde su cabecera (`float`).
+ *   **ficha flotante** junto al tracker, que se arrastra desde su cabecera (`float`).
  *
  * Muestra el statblock del combatiente del turno, con sus casillas, y cambia al pasar el turno. La
  * **chincheta** lo saca a una ficha flotante aparte, ya fijada, y el statblock del turno **sigue cambiando**
@@ -61,7 +61,8 @@ export class TurnStatblock {
 		const src = c ? combatantStatblockSource(this.plugin, c) : null;
 		const path = src?.file.path ?? "";
 		const columns = mode === "panel" ? (this.plugin.settings.panelColumns[path] ?? "own") : popoverColumns(this.plugin, path);
-		const key = JSON.stringify([mode, c?.id, c?.name, c?.statblock, c?.used, this.hiddenFor, columns]);
+		// Con la fecha de la nota: si se edita, se redibuja (paso 9).
+		const key = JSON.stringify([mode, c?.id, c?.name, c?.statblock, src?.file.stat.mtime, c?.used, this.hiddenFor, columns]);
 		if (key === this.lastKey) return;
 		this.lastKey = key;
 		if (mode === "off") {
@@ -137,7 +138,7 @@ export class TurnStatblock {
 		if (this.last) this.update(this.last.mode, this.last.panel, this.last.tracker);
 	}
 
-	/** Enciende o apaga la ficha flotante flotante (ajuste guardado; el tracker vuelve a dibujar). */
+	/** Enciende o apaga la ficha flotante (ajuste guardado; el tracker vuelve a dibujar). */
 	async setFloat(on: boolean): Promise<void> {
 		this.plugin.settings.turnStatblockFloat = on;
 		await this.plugin.saveSettings();

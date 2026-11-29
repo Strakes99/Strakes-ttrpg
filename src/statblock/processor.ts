@@ -99,7 +99,7 @@ class StatblockRender extends MarkdownRenderChild {
 		const { workspace } = this.plugin.app;
 		const isNoteLeaf = (l: WorkspaceLeaf) => l.view instanceof FileView && l.view.file?.path === this.ctx.sourcePath;
 		// La pestaña que contiene el botón pulsado. Antes se buscaba con el contenedor de este statblock
-		// (\`this.containerEl\`), y si Obsidian lo había vuelto a dibujar ya no estaba en la pestaña: el formulario
+		// (`this.containerEl`), y si Obsidian lo había vuelto a dibujar ya no estaba en la pestaña: el formulario
 		// se abría en otra y, con «Abrir la nota», se acababa con varias copias de la nota (visto el 2026-11-26).
 		let found: WorkspaceLeaf | null = null;
 		workspace.iterateAllLeaves((l) => {

@@ -12,7 +12,7 @@ import type { InitiativeTracker } from "./tracker";
 /**
  * El statblock de un combatiente del tracker (1.5), con **sus** casillas (`Combatant.used`): lo usan la
  * ficha flotante del pergamino de cada fila (`links/linkPopover.ts`) y el statblock del turno
- * (`turnStatblock.ts`: panel en la ventana aparte o ficha flotante flotante).
+ * (`turnStatblock.ts`: panel en la ventana aparte o ficha flotante).
  */
 
 /** La nota de su statblock y sus propiedades, o null si no tiene, ya no existe o no es un statblock. */
@@ -41,7 +41,7 @@ export function drawCombatantStatblock(
 	const { app, settings } = plugin;
 	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, settings.statblockPrefix, settings.statblockSuffix));
 	applyUsed(sb, new Map(Object.entries(c.used ?? {})));
-	// Sin tracker (un encuentro con el candado cerrado), las casillas se ven pero no se marcan.
+	// Sin tracker (la ventana de cargar un encuentro), las casillas se ven pero no se marcan.
 	const onUse = tracker ? (ref: UseRef, used: number) => tracker.setUsed(c.id, useKey(ref), used, isPerRound(sb, ref)) : undefined;
 	const preset = presetFor(settings, sb.preset);
 	const layout = statblockLayout(sb, { preset, catalog: settings });

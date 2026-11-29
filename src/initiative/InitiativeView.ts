@@ -69,7 +69,7 @@ export class InitiativeView extends ItemView {
 		return this.plugin.tracker;
 	}
 
-	/** Filas y formulario (compartidos con los encuentros guardados, `combatantRows.ts`). */
+	/** Filas y formulario (`combatantRows.ts`; su menú de la fila y el del pergamino, también en la ventana Encuentros). */
 	private get rows(): RowsContext {
 		return { plugin: this.plugin, tracker: this.plugin.tracker };
 	}

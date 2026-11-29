@@ -755,8 +755,6 @@ input.strakes-portrait-zoom-num {
 .strakes-init-amount button.strakes-hp-btn.is-damage { color: var(--color-red); }
 .strakes-init-amount button.strakes-hp-btn.is-temp { color: var(--color-blue); }
 .strakes-init-amount button.strakes-hp-btn:hover { background: var(--background-modifier-hover); }
-.strakes-init-stat-icon { display: flex; color: var(--text-muted); }
-.strakes-init-stat-icon svg { width: 12px; height: 12px; }
 .strakes-init-spacer { flex: 1; }
 
 /* =========================================================
@@ -940,15 +938,6 @@ input.strakes-portrait-zoom-num {
 .strakes-pi-cond .strakes-cond-icon svg {
 	width: 1em;
 	height: 1em;
-}
-.strakes-cond-add {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	color: var(--text-faint);
-}
-.strakes-cond-add-label {
-	font-size: var(--font-ui-smaller);
 }
 
 /* Ficha con la descripción (clic en el icono): bloque de lectura cómoda */
@@ -1151,12 +1140,6 @@ input.strakes-portrait-zoom-num {
 .strakes-suggest-detail {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
-}
-.strakes-init-check {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	font-size: var(--font-ui-smaller);
 }
 
 /* =========================================================
@@ -2593,15 +2576,6 @@ input[type="number"].strakes-fog-size-number {
 	align-items: center;
 	gap: 6px;
 }
-.strakes-enc-title {
-	flex: 1;
-	font-weight: 700;
-	font-size: var(--font-ui-large);
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
 .strakes-enc-hint {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
@@ -2669,13 +2643,6 @@ input[type="number"].strakes-fog-size-number {
 	flex: 0 0 3.5em;
 	text-align: center;
 }
-.strakes-enc-tracker {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	border-top: 1px solid var(--background-modifier-border);
-	padding-top: 8px;
-}
 /* Editor de la ventana Encuentros: títulos, la barra de la tabla (ordenar, agrupar) y la ronda y el turno. */
 .strakes-enc-heading {
 	margin: 0.4em 0 0;
@@ -2695,30 +2662,10 @@ input[type="number"].strakes-fog-size-number {
 	flex-shrink: 0;
 	max-height: none;
 }
-/* Cantidad en la fila de un encuentro («× 4»). */
-.strakes-init-times {
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
-}
-/* Con el candado cerrado: los campos se leen igual, sin aspecto de desactivados. */
-.strakes-init-row.is-locked input:disabled {
-	opacity: 1;
-	cursor: default;
-	background: transparent;
-	border-color: transparent;
-	box-shadow: none;
-}
-.strakes-init-row .is-static {
-	cursor: default;
-}
-.strakes-init-row.is-locked .strakes-init-thumb {
-	cursor: default;
-}
 /* Ventanas de guardar y cargar. */
 .strakes-enc-modal h4 {
 	margin: 0.8em 0 0.3em;
 }
-.strakes-enc-who,
 .strakes-enc-what {
 	display: flex;
 	flex-direction: column;
