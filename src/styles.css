@@ -2820,7 +2820,9 @@ input[type="number"].strakes-fog-size-number {
 .strakes-enc-thumb .strakes-portrait-label {
 	font-size: 10px;
 }
-.strakes-enc-modal .is-hidden {
+/* Solo los bloques de la ventana de cargar («Omitir los que ya estén», «Del combate»), no la celda del nombre de un
+   combatiente oculto, que también lleva `is-hidden` (2026-11-29: desaparecía y la fila se desplazaba una columna). */
+.strakes-enc-modal .modal-content > .is-hidden {
 	display: none;
 }
 /* Filas del editor: el del turno, resaltado; el «+» de las condiciones y el retrato como botón. */

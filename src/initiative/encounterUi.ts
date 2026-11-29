@@ -76,8 +76,8 @@ function faint(td: HTMLElement, text: string): void {
 
 /**
  * «Guardar como encuentro…» (2026-11-28): un encuentro nuevo sin nombre con el combate (sin los PJ, salvo que la
- * última vez se guardaran), abierto en la ventana Encuentros para editarlo; su botón Guardar lo escribe (si se
- * sale sin guardar, pregunta).
+ * última vez se guardaran; allí, la casilla «Incluir los PJ y aliados del combate» los mete o los quita), abierto
+ * en la ventana Encuentros para editarlo; su botón Guardar lo escribe (si se sale sin guardar, pregunta).
  */
 export function saveEncounterDialog(plugin: StrakesTTRPG): void {
 	const state = plugin.settings.combat;
@@ -87,7 +87,7 @@ export function saveEncounterDialog(plugin: StrakesTTRPG): void {
 	}
 	const { encounter, lostCasters } = draftFromCombat(state, plugin.settings.encounterSave);
 	if (lostCasters) notify(T("encounters.lostCasters", { count: lostCasters }), 8000);
-	void plugin.openEncounters(encounter, { hadPlayers: state.combatants.some((c) => c.isPlayer) });
+	void plugin.openEncounters(encounter, { combat: structuredClone(state) });
 }
 
 // ---------------------------------------------------------------- cargar

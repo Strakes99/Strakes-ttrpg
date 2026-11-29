@@ -249,7 +249,8 @@ function casterIds(list: Combatant[]): Set<string> {
 /**
  * Un encuentro nuevo (sin nombre) a partir del combate (2026-11-28: «Guardar como encuentro…» lo abre en la ventana
  * Encuentros para editarlo antes de guardarlo): los combatientes con todos sus datos, la ronda y el turno, y las
- * marcas de la última vez (`opts`). Sin los PJ y aliados, salvo que la última vez se guardaran. Las condiciones
+ * marcas de la última vez (`opts`). Sin los PJ y aliados, salvo que la última vez se guardaran (en el editor, la
+ * casilla «Incluir los PJ y aliados del combate» los mete o los quita: `setDraftPlayers`). Las condiciones
  * cuyo lanzador no viene lo pierden ya (`lostCasters`), para que el editor no las termine.
  */
 export function draftFromCombat(state: CombatState, opts: EncounterSaveOptions): { encounter: Encounter; lostCasters: number } {
@@ -258,6 +259,65 @@ export function draftFromCombat(state: CombatState, opts: EncounterSaveOptions):
 	const lostCasters = relinkConditions(combatants, new Map(combatants.map((c) => [c.id, c.id])));
 	const currentId = state.currentId !== null && combatants.some((c) => c.id === state.currentId) ? state.currentId : null;
 	return { encounter: { name: "", round: currentId ? state.round : 1, currentId, marks, combatants }, lostCasters };
+}
+
+/** ¿Lleva el encuentro nuevo algún PJ o aliado del combate del que salió? (la casilla «Incluir los PJ y aliados») */
+export function draftHasPlayers(encounter: Encounter, combat: CombatState): boolean {
+	const ids = new Set(combat.combatants.filter((c) => c.isPlayer).map((c) => c.id));
+	return encounter.combatants.some((c) => c.isPlayer && ids.has(c.id));
+}
+
+/**
+ * Casilla «Incluir los PJ y aliados del combate» de un encuentro nuevo desde el combate (2026-11-29): mete en el
+ * encuentro los PJ y aliados de `combat` (la copia del combate del que salió) que falten, o los quita. Lo demás del
+ * encuentro no se toca. Cambia el encuentro en el sitio; devuelve cuántas condiciones perdieron a su lanzador.
+ * - Al incluirlos: cada uno entra en su sitio del orden del combate, con sus datos de entonces; las condiciones que
+ *   habían perdido a uno de ellos como lanzador (o como ancla de su duración) lo recuperan, y el turno, si era suyo.
+ * - Al quitarlos: como en `draftFromCombat`, se pierden su turno y las condiciones que lanzaban se quedan sin lanzador.
+ */
+export function setDraftPlayers(encounter: Encounter, combat: CombatState, include: boolean): number {
+	const list = encounter.combatants;
+	const relink = () => relinkConditions(list, new Map(list.map((c) => [c.id, c.id])));
+	if (!include) {
+		const ids = new Set(combat.combatants.filter((c) => c.isPlayer).map((c) => c.id));
+		list.splice(0, list.length, ...list.filter((c) => !(c.isPlayer && ids.has(c.id))));
+		if (encounter.currentId !== null && !list.some((c) => c.id === encounter.currentId)) {
+			encounter.currentId = null;
+			encounter.round = 1;
+		}
+		return relink();
+	}
+	const have = new Set(list.map((c) => c.id));
+	const back = structuredClone(combat.combatants.filter((c) => c.isPlayer && !have.has(c.id)));
+	const backIds = new Set(back.map((c) => c.id));
+	// Las condiciones de los que ya estaban, tal como eran en el combate si su lanzador o su ancla vuelve.
+	for (const c of list) {
+		const before = combat.combatants.find((x) => x.id === c.id);
+		if (!before) continue;
+		c.conditions.forEach((e, i) => {
+			const was = before.conditions.find((x) => x.id === e.id);
+			if (!was) return;
+			if (!e.caster && was.caster && "id" in was.caster && backIds.has(was.caster.id)) c.conditions[i] = structuredClone(was);
+			else {
+				const d = e.duration;
+				const w = was.duration;
+				if (d && w && d.kind === w.kind && (d.kind === "rounds" || d.kind === "concentration") && (w.kind === "rounds" || w.kind === "concentration") && !d.anchorId && w.anchorId && backIds.has(w.anchorId)) d.anchorId = w.anchorId;
+			}
+		});
+	}
+	// Cada uno, delante del primero que iba después de él en el combate (o al final).
+	const order = combat.combatants.map((c) => c.id);
+	for (const p of back) {
+		const after = new Set(order.slice(order.indexOf(p.id) + 1));
+		const at = list.findIndex((c) => after.has(c.id));
+		if (at < 0) list.push(p);
+		else list.splice(at, 0, p);
+	}
+	if (encounter.currentId === null && combat.currentId !== null && backIds.has(combat.currentId)) {
+		encounter.currentId = combat.currentId;
+		encounter.round = combat.round;
+	}
+	return relink();
 }
 
 /**

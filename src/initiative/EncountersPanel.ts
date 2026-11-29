@@ -12,6 +12,8 @@ import { closeConditionCard, refreshConditionCard, renderConditionChips, showCon
 import {
 	applyRenames,
 	deleteEncounter,
+	draftHasPlayers,
+	setDraftPlayers,
 	EncounterFile,
 	encounterExists,
 	encounterPath,
@@ -41,7 +43,7 @@ interface OpenEncounter {
 	history: { undo: string[]; redo: string[]; last: string };
 	/** El encuentro tal como está guardado (JSON entero), para saber si hay cambios sin guardar. */
 	saved: string;
-	/** Uno nuevo desde el combate: al guardarlo se recuerdan sus marcas (y si llevaba PJ, si el combate tenía). */
+	/** Uno nuevo desde el combate (con su copia): al guardarlo se recuerdan sus marcas (y si llevaba PJ, si el combate tenía). */
 	origin?: DraftOrigin;
 	/** El orden elegido con los encabezados (para su flecha) y el orden que dejó (si cambia, la flecha se quita). */
 	sort: TableSort | null;
@@ -65,9 +67,12 @@ interface AddDraft {
 
 const emptyDraft = (hidden = false): AddDraft => ({ text: { name: "", init: "", count: "", hp: "", maxHp: "", tempHp: "" }, isPlayer: false, hidden });
 
-/** De dónde sale un encuentro nuevo: del combate («Guardar como encuentro…»), y si el combate tenía PJ o aliados. */
+/**
+ * De dónde sale un encuentro nuevo: del combate («Guardar como encuentro…»), con una copia de cómo estaba (para la
+ * casilla «Incluir los PJ y aliados del combate», 2026-11-29).
+ */
 export interface DraftOrigin {
-	hadPlayers: boolean;
+	combat: CombatState;
 }
 
 /**
@@ -410,7 +415,8 @@ export class EncountersPanel extends Component {
 		// Desde el combate: sus marcas y si llevaba PJ (si el combate tenía), para el próximo.
 		if (o.origin) {
 			const last = this.plugin.settings.encounterSave;
-			this.plugin.settings.encounterSave = { ...enc.marks, players: o.origin.hadPlayers ? enc.combatants.some((c) => c.isPlayer) : last.players };
+			const combat = o.origin.combat;
+			this.plugin.settings.encounterSave = { ...enc.marks, players: combat.combatants.some((c) => c.isPlayer) ? draftHasPlayers(enc, combat) : last.players };
 			await this.plugin.saveSettings();
 		}
 		const copy = structuredClone(enc);
@@ -557,6 +563,17 @@ export class EncountersPanel extends Component {
 			load.onclick = () => void this.loadOpen();
 		}
 		if (draft) root.createDiv({ cls: "strakes-enc-hint", text: o.origin ? T("encounters.draftHint") : T("encounters.draftHintEmpty") });
+		// Desde un combate con PJ o aliados: incluirlos o no (2026-11-29; se recuerda al guardar, para el próximo).
+		const combat = draft ? o.origin?.combat : undefined;
+		if (combat?.combatants.some((c) => c.isPlayer))
+			checkbox(root.createDiv("strakes-enc-what"), T("encounters.includePlayers"), draftHasPlayers(enc, combat), (v) => {
+				const lost = setDraftPlayers(enc, combat, v);
+				if (lost) notify(T("encounters.lostCasters", { count: lost }), 8000);
+				// Las fichas flotantes con el statblock de un combatiente de este encuentro se rehacen (o se cierran).
+				this.plugin.events.trigger("combat");
+				this.touched();
+				this.renderEditor();
+			});
 
 		// Encuentro: el nombre.
 		root.createEl("h4", { cls: "strakes-enc-heading", text: T("encounters.encounter") });

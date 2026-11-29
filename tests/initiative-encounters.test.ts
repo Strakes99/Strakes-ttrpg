@@ -1,5 +1,5 @@
 // 1.5, paso 7: encuentros guardados (uno nuevo desde el combate, agrupar, cargar, leer el JSON) y el tracker de un encuentro.
-import { applyRenames, draftFromCombat, encounterCombatants, encounterFileName, groupAlike, loadOptionsFor, loadsByDefault, normalizeEncounter, sortCombatantsBy } from "../src/initiative/encounters";
+import { applyRenames, draftFromCombat, draftHasPlayers, encounterCombatants, setDraftPlayers, encounterFileName, groupAlike, loadOptionsFor, loadsByDefault, normalizeEncounter, sortCombatantsBy } from "../src/initiative/encounters";
 import { InitiativeTracker } from "../src/initiative/tracker";
 import { CombatState, DEFAULT_SETTINGS, Encounter, EncounterGroupIgnore, EncounterLoadOptions, EncounterSaveOptions } from "../src/types";
 import { fakePlugin, t } from "./helpers";
@@ -54,6 +54,34 @@ const draftNone = (s: Parameters<typeof draftFromCombat>[0], opts: Partial<Encou
 	tr.setCurrent(ana.id);
 	const r = draftFromCombat(state, none);
 	t("nuevo sin los PJ: pierden el turno y su lanzador (con aviso)", [r.encounter.currentId, r.encounter.round, r.lostCasters, r.encounter.combatants.find((c) => c.name === "Goblin 2")!.conditions[0].caster], [null, 1, 1, undefined]);
+
+	// Casilla «Incluir los PJ y aliados del combate» (2026-11-29).
+	const enc = r.encounter;
+	const snap = structuredClone(state);
+	const goblin2 = () => enc.combatants.find((c) => c.name === "Goblin 2")!;
+	t("incluir los PJ: sin ellos, la casilla sale sin marcar", draftHasPlayers(enc, snap), false);
+	enc.combatants.reverse();
+	goblin2().hp = 1;
+	t("incluir los PJ: entran en su sitio del combate, con el turno y su lanzador, sin tocar lo demás", [setDraftPlayers(enc, snap, true), enc.combatants.map((c) => c.name), enc.currentId, enc.round, goblin2().conditions[0].caster, goblin2().hp, draftHasPlayers(enc, snap)], [
+		0,
+		["Ana", "Mago", "Goblin 3", "Goblin 2", "Goblin 1"],
+		ana.id,
+		3,
+		{ id: ana.id },
+		1,
+		true,
+	]);
+	t("incluir los PJ: una copia, no los del combate", enc.combatants[0] !== snap.combatants[0], true);
+	t("incluir los PJ otra vez: nada", [setDraftPlayers(enc, snap, true), enc.combatants.length], [0, 5]);
+	enc.combatants.push({ ...structuredClone(enc.combatants[1]), id: "otro", name: "Aliado a mano", isPlayer: true });
+	t("quitar los PJ: solo los del combate; pierden el turno y su lanzador", [setDraftPlayers(enc, snap, false), enc.combatants.map((c) => c.name), enc.currentId, enc.round, goblin2().conditions[0].caster, draftHasPlayers(enc, snap)], [
+		1,
+		["Mago", "Goblin 3", "Goblin 2", "Goblin 1", "Aliado a mano"],
+		null,
+		1,
+		undefined,
+		false,
+	]);
 }
 
 // ---------- Agrupar los iguales (botón, 2026-11-28) ----------
