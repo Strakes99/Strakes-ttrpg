@@ -155,15 +155,23 @@ export class InitiativeView extends ItemView {
 		const focusKey = active && this.listEl.contains(active) ? active.dataset.focusKey : undefined;
 		const selStart = active?.selectionStart ?? null;
 		const selEnd = active?.selectionEnd ?? null;
+		// 1.5.1, paso 1: al vaciar la lista se perdía el desplazamiento y el tracker volvía arriba (al aplicar daño o
+		// cambiar una iniciativa con más combatientes de los que caben). Se guarda y se repone; también el de la vista,
+		// por si es ella la que se desplaza.
+		const listScroll = this.listEl.scrollTop;
+		const viewScroll = this.contentEl.scrollTop;
 		this.renderHeader();
 		this.renderList();
+		// Antes de rehacer la ficha de la condición, que se coloca junto a su icono.
+		this.listEl.scrollTop = listScroll;
+		this.contentEl.scrollTop = viewScroll;
 		// La ficha de una condición abierta pasa a su icono nuevo y se rehace (sus datos se editan dentro, 1.5).
 		refreshConditionCard(this.listEl, this.tracker);
 		this.renderTurnStatblock();
 		if (focusKey) {
 			const el = this.listEl.querySelector<HTMLInputElement>(`[data-focus-key="${focusKey}"]`);
 			if (el) {
-				el.focus();
+				el.focus({ preventScroll: true });
 				if (selStart !== null && selEnd !== null) el.setSelectionRange(selStart, selEnd);
 			}
 		}

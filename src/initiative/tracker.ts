@@ -78,6 +78,56 @@ export class InitiativeTracker {
 		if (!store) this.history = { undo: [], redo: [], last: this.snapshot() };
 	}
 
+	/**
+	 * Copia para la ficha de una condición (1.5.1, paso 2, pedido del desarrollador el 2026-11-30: los cambios de la
+	 * ficha no se aplican en tiempo real, sino al cerrarla con un clic fuera; Escape los descarta). Sin guardar ni
+	 * historial propio; `onChange` tras cada cambio. Se pasan al tracker con `applyConditionsFrom`.
+	 */
+	copyForCard(onChange: () => void): InitiativeTracker {
+		const state = JSON.parse(JSON.stringify(this.state)) as CombatState;
+		const copy = new InitiativeTracker(this.plugin, { state: () => state, save: onChange, editing: true });
+		copy.statblockOf = this.statblockOf;
+		copy.heldNotices = [];
+		return copy;
+	}
+
+	/**
+	 * Avisos retenidos (solo en la copia de la ficha: salen al aplicarla, `applyConditionsFrom`, y no salen si se
+	 * descarta; pedido del desarrollador el 2026-11-30). Sin ella, `null`: salen al momento.
+	 */
+	private heldNotices: Parameters<typeof notify>[] | null = null;
+
+	/** Un aviso del tracker (`notify`), o retenido en la copia de la ficha. */
+	private say(...args: Parameters<typeof notify>): void {
+		if (this.heldNotices) this.heldNotices.push(args);
+		else notify(...args);
+	}
+
+	/**
+	 * Pasa las condiciones de `copy` (la de la ficha) a los combatientes que la ficha cambió: los que en la copia
+	 * difieren de `base` (sus condiciones, en JSON por id, al abrirla). Los demás no se tocan (si mientras tanto
+	 * pasó un turno, no se pierde lo que cambió). Un solo paso de deshacer.
+	 */
+	applyConditionsFrom(copy: InitiativeTracker, base: Map<string, string>): void {
+		let any = false;
+		for (const c of this.state.combatants) {
+			const d = copy.state.combatants.find((x) => x.id === c.id);
+			if (!d) continue;
+			const json = JSON.stringify(d.conditions);
+			if (json === base.get(c.id)) continue;
+			c.conditions = JSON.parse(json) as Combatant["conditions"];
+			any = true;
+		}
+		if (!any) return;
+		for (const args of copy.heldNotices ?? []) this.say(...args);
+		this.changed();
+	}
+
+	/** Las condiciones de cada combatiente, en JSON por id (la `base` de `applyConditionsFrom`). */
+	conditionsSnapshot(): Map<string, string> {
+		return new Map(this.state.combatants.map((c) => [c.id, JSON.stringify(c.conditions)]));
+	}
+
 	/** ¿Es el tracker de un encuentro guardado? */
 	get isEncounter(): boolean {
 		return this.store !== null;
@@ -306,7 +356,7 @@ export class InitiativeTracker {
 		// Aviso de lo que recupera (pedido del desarrollador, 2026-11-28): «Goblin recupera: Parada».
 		const sb = this.statblockOf(c);
 		const names = sb ? useNames(sb, c.roundUses.filter((k) => (c.used?.[k] ?? 0) > 0)) : [];
-		if (names.length) notify(T("tracker.usesRecovered", { name: c.name, list: names.join(", ") }), 6000);
+		if (names.length) this.say(T("tracker.usesRecovered", { name: c.name, list: names.join(", ") }), 6000);
 		for (const key of c.roundUses) if (c.used) delete c.used[key];
 		delete c.roundUses;
 		if (c.used && !Object.keys(c.used).length) delete c.used;
@@ -392,7 +442,7 @@ export class InitiativeTracker {
 			t.resistant.length ? T("tracker.resistantTo", { list: t.resistant.join(", ") }) : "",
 			t.immune.length ? T("tracker.immuneTo", { list: t.immune.join(", ") }) : "",
 		].filter(Boolean);
-		if (parts.length) notify(`${c.name}: ${parts.join(" · ")}`, 6000);
+		if (parts.length) this.say(`${c.name}: ${parts.join(" · ")}`, 6000);
 	}
 
 	// ---------- Automatismos de las condiciones (ver ConditionRules) ----------
@@ -412,13 +462,13 @@ export class InitiativeTracker {
 		const after = this.autoConditions(c);
 		for (const [id, a] of after)
 			if (!before.has(id) && a.info.rules.announce)
-				notify(T("tracker.autoConditionChange", { name: c.name, infoName: a.info.name, reason: a.reason ?? "" }), 6000);
+				this.say(T("tracker.autoConditionChange", { name: c.name, infoName: a.info.name, reason: a.reason ?? "" }), 6000);
 		if (!natural) return;
 		for (const [id, a] of before) {
 			if (after.has(id)) continue;
 			const left = this.leave(c, a.info.rules.leaves);
 			if (a.info.rules.announce)
-				notify(
+				this.say(
 					left.length
 						? T("tracker.endsStill", { name: c.name, infoName: a.info.name, left: left.join(", ") })
 						: T("tracker.ends", { name: c.name, infoName: a.info.name }),
@@ -450,7 +500,7 @@ export class InitiativeTracker {
 			if (!save) continue;
 			if (a.info.rules.endsAtZeroHp && c.hp !== null && c.hp <= 0) continue;
 			const dc = concentrationDC(damage);
-			notify(
+			this.say(
 				T("tracker.takesDamageDcSavingThrow", { name: c.name, damage, ability: save.ability, dc, infoName: a.info.name }),
 				8000,
 			);
@@ -474,7 +524,7 @@ export class InitiativeTracker {
 			if (!reason) continue;
 			c.conditions = c.conditions.filter((x) => x.id !== e.id);
 			this.leave(c, info.rules.leaves);
-			notify(T("tracker.loses", { name: c.name, infoName: info.name, reason }), 6000);
+			this.say(T("tracker.loses", { name: c.name, infoName: info.name, reason }), 6000);
 		}
 	}
 
@@ -488,8 +538,8 @@ export class InitiativeTracker {
 		const prev = c.tempHp ?? 0;
 		c.tempHp = amount > 0 ? amount : null;
 		if (prev > 0 && amount > 0)
-			notify(T("tracker.temporaryHpDoesntStack", { name: c.name, prev, amount }), 6000);
-		else if (prev > 0 && amount === 0) notify(T("tracker.temporaryHpRemoved", { name: c.name, prev }));
+			this.say(T("tracker.temporaryHpDoesntStack", { name: c.name, prev, amount }), 6000);
+		else if (prev > 0 && amount === 0) this.say(T("tracker.temporaryHpRemoved", { name: c.name, prev }));
 		this.changed();
 	}
 
@@ -514,7 +564,7 @@ export class InitiativeTracker {
 			const sb = this.statblockOf(c);
 			const info = conditionById(condId, this.plugin.settings, true);
 			if (sb && info && isImmuneToCondition(sb, condId, this.plugin.settings))
-				notify(T("tracker.immuneToCondition", { name: c.name, condition: info.name }), 6000);
+				this.say(T("tracker.immuneToCondition", { name: c.name, condition: info.name }), 6000);
 		}
 		// Subir un nivel puede activar automáticas (Agotamiento 6 → Muerto).
 		this.followAutoChanges(c, before, true);
@@ -779,7 +829,7 @@ export class InitiativeTracker {
 			delete entry.duration;
 			this.followAutoChanges(c, before, true);
 			this.checkEndings(c);
-			notify(
+			this.say(
 				T("tracker.dropsToLevel", { name: c.name, infoName: info.name, level: entry.level, reason }),
 				6000,
 			);
@@ -790,7 +840,7 @@ export class InitiativeTracker {
 		this.followAutoChanges(c, before, true);
 		this.checkEndings(c);
 		const name = info?.name ?? condId;
-		notify(
+		this.say(
 			left.length
 				? T("tracker.endsAndLeaves", { combatant: c.name, condition: name, reason, left: left.join(", ") })
 				: T("tracker.endsReason", { combatant: c.name, condition: name, reason }),
@@ -840,7 +890,7 @@ export class InitiativeTracker {
 		const needsCombatant = d && ((d.kind !== "rounds" && d.kind !== "concentration" && d.of === "caster") || d.kind === "concentration");
 		if (needsCombatant && !this.casterId(e)) {
 			delete e.duration;
-			notify(T("tracker.theDurationDependedOnThe"));
+			this.say(T("tracker.theDurationDependedOnThe"));
 		} else if (d && d.kind === "concentration") {
 			// Si no se puede aplicar la Concentración al lanzador (p. ej. está oculta), se quita
 			// solo la duración, como en setEntryDuration (si no, terminaría la condición entera).
@@ -885,12 +935,12 @@ export class InitiativeTracker {
 		if (!conc) {
 			const info = allConditions(this.plugin.settings).find((x) => x.rules.concentration);
 			if (!info) {
-				notify(T("tracker.theresNoConcentrationConditionAvailable"));
+				this.say(T("tracker.theresNoConcentrationConditionAvailable"));
 				return false;
 			}
 			conc = { id: info.id };
 			caster.conditions.push(conc);
-			notify(T("tracker.didntHaveItHasBeen", { name: caster.name, infoName: info.name }), 6000);
+			this.say(T("tracker.didntHaveItHasBeen", { name: caster.name, infoName: info.name }), 6000);
 		}
 		e.duration.focus = conc.focus;
 		return true;

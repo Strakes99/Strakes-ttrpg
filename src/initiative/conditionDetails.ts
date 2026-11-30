@@ -53,12 +53,31 @@ type DetailSection = "focus" | "duration" | "save";
 /** `firstFocus`: el hechizo no tenía nombre al abrir su editor (escribirlo, aun a medias, no es «cambiar de hechizo»). */
 let editing: { key: string; section: DetailSection; firstFocus?: boolean } | null = null;
 /** Duración a medio elegir (p. ej. «del lanzador» sin lanzador todavía), por condición. `maxRounds`: el máximo de la concentración. */
-let durationDraft: { key: string; kind: DurationChoice; of: "target" | "caster"; rounds: number; maxRounds?: number; spellFirst?: boolean } | null = null;
+let durationDraft: { key: string; kind: DurationChoice; of: "target" | "caster"; rounds: number; maxRounds?: number; spellFirst?: boolean; preCaster?: string } | null = null;
+/**
+ * Lo que el editor de la duración abierto aplicará al cerrarse (él o la ficha: `commitPending`; 1.5.1, paso 2):
+ * - la duración que enseña, si la condición aún no tiene (cerrar con los valores por defecto los toma; pedido del
+ *   desarrollador el 2026-11-30);
+ * - con el lanzador **preseleccionado** (quien tiene el turno), si la duración lo necesita (concentración, turno del
+ *   lanzador) y aún no hay: no se aplica al momento porque, si luego se elegía otro, el primero se quedaba con la
+ *   Concentración. Elegir un lanzador o cambiar a una duración sin lanzador la descarta.
+ */
+let pendingDuration: (() => void) | null = null;
+
+/** Aplica lo pendiente del editor de la duración, si queda algo. */
+function commitPending(): void {
+	const run = pendingDuration;
+	pendingDuration = null;
+	if (durationDraft) delete durationDraft.preCaster;
+	run?.();
+}
 /** Salvación a medio elegir (sin característica todavía), por condición. */
 let saveDraft: { key: string; save: EntrySave } | null = null;
 
-/** Al cerrar la ficha: nada a medias. */
-export function resetEntryDetails(): void {
+/** Al cerrar la ficha: nada a medias. `keep`: aplicar la preselección del lanzador (con Escape, no). */
+export function resetEntryDetails(keep: boolean): void {
+	if (keep) commitPending();
+	else pendingDuration = null;
 	editing = null;
 	durationDraft = null;
 	saveDraft = null;
@@ -73,15 +92,20 @@ const ABILITY_IDS = ["str", "dex", "con", "int", "wis", "cha"] as const;
  * **editados dentro de la ficha**. El lanzador no tiene fila propia (fuera de la duración solo era informativo;
  * quitado a petición del desarrollador el 2026-11-28): se elige dentro de la duración cuando ella lo necesita.
  * Decidido por el desarrollador el 2026-11-28; antes, cada dato tenía su ventana aparte, que se quitaron del
- * todo. Cada cambio **se aplica al momento**: el tracker se
- * redibuja y la ficha se rehace con los datos nuevos (`refreshConditionCard`), con el mismo dato abierto.
+ * todo. Cada cambio se aplica a `tracker`, que es **una copia** del combate (1.5.1, paso 2, pedido del desarrollador
+ * el 2026-11-30): pasa al combate al cerrar la ficha con un clic fuera y se descarta con Escape (`conditionUi.ts`).
+ * La ficha se rehace con los datos nuevos, con el mismo dato abierto.
  * `rerender`: rehacer la ficha sin cambiar el combate (abrir o cerrar un dato, algo a medias).
  */
 export function renderEntryDetails(parent: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, info: ConditionInfo, rerender: () => void): void {
 	const key = `${c.id}|${e.id}`;
-	if (editing && editing.key !== key) editing = null;
+	if (editing && editing.key !== key) {
+		commitPending();
+		editing = null;
+	}
 	const isOpen = (s: DetailSection) => editing?.key === key && editing.section === s;
 	const toggle = (s: DetailSection) => {
+		if (isOpen("duration")) commitPending();
 		editing = isOpen(s) ? null : { key, section: s, ...(s === "focus" ? { firstFocus: !e.focus } : {}) };
 		rerender();
 	};
@@ -108,6 +132,7 @@ export function renderEntryDetails(parent: HTMLElement, tracker: InitiativeTrack
 			setTooltip(x, T("conditionDetails.remove"));
 			x.onclick = () => {
 				if (isOpen(s)) editing = null;
+				if (s === "duration") pendingDuration = null;
 				clear();
 			};
 		}
@@ -145,16 +170,17 @@ function labeledSelect(parent: HTMLElement, label: string, options: [string, str
  * combatientes, quien tiene el turno primero y marcado. Al elegirlo, `then` (aplicar la duración: con
  * concentración, el lanzador recibe la Concentración si no la tenía).
  */
-function casterSelect(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, then: () => void): void {
+function casterSelect(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, preselected: string | undefined, then: () => void): void {
 	const state = tracker.state;
 	const list = [...state.combatants].sort((a, b) => Number(b.id === state.currentId) - Number(a.id === state.currentId));
-	const current = e.caster && "id" in e.caster ? e.caster.id : "";
+	const current = e.caster && "id" in e.caster ? e.caster.id : (preselected ?? "");
 	const options: [string, string][] = [
 		["", "—"],
 		...list.map((x): [string, string] => [x.id, x.id === state.currentId ? `${x.name} (${T("conditionDetails.currentTurn")})` : x.name]),
 	];
 	labeledSelect(el, T("conditionDetails.caster2"), options, current, (v) => {
 		if (!v) return;
+		pendingDuration = null;
 		tracker.setEntryCaster(c.id, e.id, { id: v });
 		then();
 	});
@@ -178,15 +204,48 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 	const draft = durationDraft;
 	const casterIsCombatant = () => !!e.caster && "id" in e.caster;
 	const needsCaster = () => draft.kind === "concentration" || ((draft.kind === "turn-end" || draft.kind === "turn-start") && draft.of === "caster");
+	const value = () =>
+		draft.kind === "rounds"
+			? { kind: "rounds" as const, rounds: draft.rounds }
+			: draft.kind === "concentration"
+				? { kind: "concentration" as const, ...(draft.maxRounds ? { rounds: draft.maxRounds } : {}) }
+				: { kind: draft.kind, of: draft.of };
+	const cid = c.id;
+	const eid = e.id;
+	/**
+	 * Lo pendiente (`pendingDuration`): si la duración necesita lanzador y aún no hay, se preselecciona quien tiene
+	 * el turno; si la condición aún no tiene duración, la que se enseña.
+	 */
+	const preselect = () => {
+		pendingDuration = null;
+		delete draft.preCaster;
+		const current = tracker.state.currentId;
+		if (needsCaster() && !casterIsCombatant()) {
+			if (!current) return;
+			draft.preCaster = current;
+			pendingDuration = () => {
+				tracker.setEntryCaster(cid, eid, { id: current });
+				tracker.setEntryDuration(cid, eid, value());
+			};
+		} else if (!e.duration) pendingDuration = () => tracker.setEntryDuration(cid, eid, value());
+	};
+	// Al abrir el editor (y al rehacer la ficha) ya cuenta lo que enseña.
+	preselect();
 	const apply = () => {
+		preselect();
 		if (needsCaster() && !casterIsCombatant()) return rerender();
-		const value =
-			draft.kind === "rounds"
-				? { kind: "rounds" as const, rounds: draft.rounds }
-				: draft.kind === "concentration"
-					? { kind: "concentration" as const, ...(draft.maxRounds ? { rounds: draft.maxRounds } : {}) }
-					: { kind: draft.kind, of: draft.of };
-		tracker.setEntryDuration(c.id, e.id, value);
+		// Ya aplicada: no queda nada pendiente (si no, al cerrar se volvería a aplicar y reiniciaría su cuenta).
+		pendingDuration = null;
+		tracker.setEntryDuration(c.id, e.id, value());
+	};
+
+	/**
+	 * Pasar a concentración (1.5.1, paso 2, pedido del desarrollador): la duración elegida antes (en rondas: p. ej.
+	 * «1 minuto») pasa a ser su máximo de rondas (el lanzador lo preselecciona `apply`).
+	 */
+	const toConcentration = () => {
+		if (draft.kind === "rounds") draft.maxRounds = draft.rounds;
+		draft.kind = "concentration";
 	};
 
 	const quick = el.createDiv("strakes-cond-editor-quick");
@@ -199,7 +258,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 	};
 	quickButton(T("conditionDetails.quickOneRound"), () => Object.assign(draft, { kind: "rounds", rounds: 1 }));
 	quickButton(T("conditionDetails.quickOneMinute"), () => Object.assign(draft, { kind: "rounds", rounds: 10 }));
-	quickButton(T("conditionDetails.quickConcentration"), () => Object.assign(draft, { kind: "concentration" }));
+	quickButton(T("conditionDetails.quickConcentration"), toConcentration);
 
 	labeledSelect(
 		el,
@@ -212,7 +271,12 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 		],
 		draft.kind,
 		(v) => {
-			draft.kind = v as DurationChoice;
+			if (v === "concentration") toConcentration();
+			else {
+				// Propuesta del agente aceptada (2026-11-30): al volver a «después de N rondas», N es el máximo que tenía la concentración.
+				if (v === "rounds" && draft.kind === "concentration" && draft.maxRounds) draft.rounds = draft.maxRounds;
+				draft.kind = v as DurationChoice;
+			}
 			apply();
 		},
 	);
@@ -261,8 +325,9 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 		el.createDiv({ cls: "strakes-cond-editor-hint", text: T("conditionDetails.maxRoundsHint") });
 	}
 	if (needsCaster()) {
-		if (!casterIsCombatant()) el.createDiv({ cls: "strakes-cond-editor-hint mod-warning", text: T("conditionDetails.thisDurationNeedsACaster") });
-		casterSelect(el, tracker, c, e, apply);
+		const pre = pendingDuration ? draft.preCaster : undefined;
+		if (!pre && !casterIsCombatant()) el.createDiv({ cls: "strakes-cond-editor-hint mod-warning", text: T("conditionDetails.thisDurationNeedsACaster") });
+		casterSelect(el, tracker, c, e, pre, apply);
 	}
 	// Hechizo (opcional; pedido del desarrollador, 2026-11-28): con la concentración ya aplicada, escribe el
 	// hechizo en la Concentración del lanzador, sin ir a su ficha. Escribirlo por primera vez (aunque se corrija

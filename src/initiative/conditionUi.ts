@@ -102,14 +102,34 @@ export function renderConditionChips(container: HTMLElement, c: Combatant, opts:
  * redibuja con cada cambio del combate, y la ficha **se queda abierta y se rehace** con los datos nuevos
  * (`refreshConditionCard`). Hace falta desde que sus datos se editan dentro de ella (1.5, paso 6).
  */
-let openCard: { el: HTMLElement; anchor: HTMLElement; cid: string; condId: string; tracker: InitiativeTracker; cleanup: () => void; fill: () => void } | null = null;
+let openCard: {
+	el: HTMLElement;
+	anchor: HTMLElement;
+	cid: string;
+	condId: string;
+	tracker: InitiativeTracker;
+	/** Copia del combate que edita la ficha (`copyForCard`) y las condiciones al abrirla. */
+	draft: InitiativeTracker;
+	base: Map<string, string>;
+	cleanup: () => void;
+	fill: () => void;
+} | null = null;
 
-export function closeConditionCard(): void {
+/**
+ * Cierra la ficha. Sus cambios (hechos en una copia) pasan al combate, salvo con `keep` en falso (Escape: se
+ * descartan; 1.5.1, pedido del desarrollador el 2026-11-30).
+ */
+export function closeConditionCard(keep = true): void {
 	if (!openCard) return;
-	openCard.cleanup();
-	openCard.el.remove();
+	const card = openCard;
+	// Un campo a medio escribir (hechizo, rondas, CD) se apunta antes de cerrar: si no, al quitar la ficha se perdía.
+	const active = card.el.doc.activeElement;
+	if (keep && active?.instanceOf(HTMLElement) && card.el.contains(active)) active.blur();
+	card.cleanup();
+	card.el.remove();
 	openCard = null;
-	resetEntryDetails();
+	resetEntryDetails(keep);
+	if (keep) card.tracker.applyConditionsFrom(card.draft, card.base);
 }
 
 /**
@@ -137,7 +157,17 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 	const doc = anchor.doc;
 	const win = anchor.win;
 	const card = doc.body.createDiv("strakes-cond-card");
-	const state = { el: card, anchor, cid: c.id, condId: a.info.id, tracker, cleanup: () => {}, fill: () => {} };
+	// Se rehace tras cada cambio en la copia (una vez por tanda).
+	let fillTimer: number | null = null;
+	const scheduleFill = () => {
+		if (fillTimer !== null) return;
+		fillTimer = win.setTimeout(() => {
+			fillTimer = null;
+			if (openCard === state) state.fill();
+		}, 0);
+	};
+	const state = { el: card, anchor, cid: c.id, condId: a.info.id, tracker, draft: tracker.copyForCard(scheduleFill), base: tracker.conditionsSnapshot(), cleanup: () => {}, fill: () => {} };
+	const draft = state.draft;
 	// Se arrastra desde su cabecera (2026-11-28); ya movida, se queda donde está.
 	let moved = false;
 	let markdown: Component | null = null;
@@ -157,7 +187,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 
 	/** Rehace el contenido con el combatiente y la condición actuales. */
 	const fill = () => {
-		const cur = tracker.combatants.find((x) => x.id === state.cid);
+		const cur = draft.combatants.find((x) => x.id === state.cid);
 		const act = cur ? combatantConditions(cur, plugin.settings).find((x) => x.info.id === state.condId) : undefined;
 		if (!cur || !act) return closeConditionCard();
 		markdown?.unload();
@@ -175,7 +205,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		// Las puestas a mano: duración, salvación (y hechizo, si es una concentración), editadas aquí. **Arriba**, bajo
 		// el título, en todas las fichas: la descripción puede ser larga (pedido del desarrollador, 2026-11-28).
 		const entry = act.explicit ? cur.conditions.find((x) => x.id === act.info.id) : undefined;
-		if (entry) renderEntryDetails(card, tracker, cur, entry, act.info, fill);
+		if (entry) renderEntryDetails(card, draft, cur, entry, act.info, fill);
 		// Descripción en Markdown (negrita, cursiva, encabezados…), con el renderizador de Obsidian.
 		const text = card.createDiv("strakes-cond-card-text");
 		const description = act.info.description.trim();
@@ -199,7 +229,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		if (!card.contains(e.target as Node) && !state.anchor.contains(e.target as Node)) closeConditionCard();
 	};
 	const onKey = (e: KeyboardEvent) => {
-		if (e.key === "Escape") closeConditionCard();
+		if (e.key === "Escape") closeConditionCard(false);
 	};
 	const onScroll = (e: Event) => {
 		if (!card.contains(e.target as Node)) closeConditionCard();
