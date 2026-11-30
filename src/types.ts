@@ -218,7 +218,8 @@ export interface EncounterColumns {
 	initiative: boolean;
 	conditions: boolean;
 	used: boolean;
-	portrait: boolean;
+	// Sin `portrait` desde la 1.5.1 (pedido del desarrollador, 2026-11-30): el retrato no tiene casilla; al cargar, siempre
+	// el recordado y, si no hay, el guardado (`encounterCombatants`).
 }
 
 /**
@@ -253,7 +254,6 @@ export interface EncounterGroupIgnore {
 	initiative: boolean;
 	conditions: boolean;
 	used: boolean;
-	portrait: boolean;
 	unmarked: boolean;
 }
 
@@ -462,11 +462,11 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	conditionOverrides: {},
 	travelPace: "normal",
 	combat: { combatants: [], currentId: null, round: 1 },
-	encounterSave: { hp: false, maxHp: false, tempHp: false, initiative: false, conditions: false, used: false, portrait: false, turn: false, players: false },
+	encounterSave: { hp: false, maxHp: false, tempHp: false, initiative: false, conditions: false, used: false, turn: false, players: false },
 	encounterLoad: { replace: false, skipExisting: true },
 	noticeDuration: 5,
 	noticeHistory: true,
-	encounterGroupIgnore: { statblock: false, isPlayer: false, hidden: false, hp: false, maxHp: false, tempHp: false, initiative: true, conditions: false, used: false, portrait: false, unmarked: true },
+	encounterGroupIgnore: { statblock: false, isPlayer: false, hidden: false, hp: false, maxHp: false, tempHp: false, initiative: true, conditions: false, used: false, unmarked: true },
 	encounterColumnWidths: {},
 	statblockPrefix: "ST-",
 	statblockSuffix: "",

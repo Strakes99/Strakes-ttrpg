@@ -476,7 +476,7 @@ export class EncountersPanel extends Component {
 
 	/** Nuevo encuentro (2026-11-28): vacío y sin guardar, con todas las columnas marcadas, hasta pulsar Guardar. */
 	private async createNew(): Promise<void> {
-		const marks = { hp: true, maxHp: true, tempHp: true, initiative: true, conditions: true, used: true, portrait: true, turn: true };
+		const marks = { hp: true, maxHp: true, tempHp: true, initiative: true, conditions: true, used: true, turn: true };
 		await this.openDraft({ name: "", round: 1, currentId: null, marks, combatants: [] });
 	}
 
@@ -654,7 +654,7 @@ export class EncountersPanel extends Component {
 				enabled: true,
 				onSort: (key) => {
 					o.sort = { key, reverse: o.sort?.key === key ? !o.sort.reverse : false };
-					sortCombatantsBy(enc.combatants, key, o.sort.reverse);
+					sortCombatantsBy(enc.combatants, key, o.sort.reverse, (c) => !!recalledPortrait(this.plugin, c));
 					o.sortedOrder = order();
 					this.touched();
 					this.renderEditor();
@@ -667,7 +667,7 @@ export class EncountersPanel extends Component {
 				initiative: T("encounters.tipInitiative"),
 				conditions: T("encounters.tipColumnEdit"),
 				used: T("encounters.tipUsedEdit"),
-				portrait: T("encounters.tipColumnEdit"),
+				portrait: T("encounters.tipPortrait"),
 			},
 			menu: true,
 		});
@@ -815,14 +815,14 @@ export class EncountersPanel extends Component {
 		renderConditionChips(conds, c, { interactive: true, details: true, plugin, tracker });
 		iconButton(conds, "plus", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-enc-cond-add");
 
-		// Casillas gastadas (se cambian en su statblock) y retrato (clic: elegirlo o encuadrarlo; sin guardar, el recordado).
+		// Casillas gastadas (se cambian en su statblock) y retrato: el recordado (los encuentros no guardan retratos, 1.5.1,
+		// paso 3b); elegirlo o encuadrarlo cambia el recordado de su statblock o su nombre.
 		usedCell(row.cell("used"), plugin, c);
 		const thumb = row.cell("portrait").createEl("button", { cls: "strakes-enc-thumb" });
-		const recalled = c.portrait === undefined;
-		renderPortrait(plugin.app, thumb, recalled ? { ...c, portrait: recalledPortrait(plugin, c) } : c);
-		thumb.toggleClass("is-recalled", recalled);
-		setTooltip(thumb, c.portrait ? T("initiativeView.portraitClickToFrameOr") : T("initiativeView.addAPortraitForCards"));
-		thumb.onclick = () => editPortrait(plugin.app, c.portrait, (p) => tracker.setPortrait(c.id, p), c.name);
+		const portrait = recalledPortrait(plugin, c);
+		renderPortrait(plugin.app, thumb, { ...c, portrait });
+		setTooltip(thumb, portrait ? T("initiativeView.portraitClickToFrameOr") : T("initiativeView.addAPortraitForCards"));
+		thumb.onclick = () => editPortrait(plugin.app, portrait, (p) => tracker.setPortrait(c.id, p), c.name);
 
 		// Menú de la fila (turno, statblock, duplicar, mover…) y quitarlo del encuentro.
 		const actions = row.cell("menu").createDiv("strakes-enc-actions");

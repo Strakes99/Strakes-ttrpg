@@ -37,7 +37,7 @@ import { registerStatblockBlock } from "./statblock/processor";
 import { linkifyElement } from "./links/linkify";
 import { CreatureIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
-import { STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
+import { movedPortraitPaths, STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
 import { statblockAt } from "./initiative/statblockPicker";
 import { addLinkAsItems } from "./links/linkMenu";
 import { wrapLinkTag } from "./links/linkTags";
@@ -118,6 +118,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.register(() => setIconLibrary(null));
 		this.app.workspace.onLayoutReady(() => {
 			this.reloadIcons().catch((e) => console.error("Strakes TTRPG: could not load icons", e));
+			this.repairMovedPortraits().catch((e) => console.error("Strakes TTRPG: could not repair portraits", e));
 		});
 
 		this.registerView(VIEW_TYPE_PLAYER, (leaf) => new PlayerScreenView(leaf, this));
@@ -178,7 +179,7 @@ export default class StrakesTTRPG extends Plugin {
 		const save: Partial<EncounterSaveOptions> = loaded.encounterSave ?? {};
 		const def = DEFAULT_SETTINGS.encounterSave;
 		const flag = (k: keyof EncounterSaveOptions) => (typeof save[k] === "boolean" ? save[k] : def[k]);
-		this.settings.encounterSave = { hp: flag("hp"), maxHp: flag("maxHp"), tempHp: flag("tempHp"), initiative: flag("initiative"), conditions: flag("conditions"), used: flag("used"), portrait: flag("portrait"), turn: flag("turn"), players: flag("players") };
+		this.settings.encounterSave = { hp: flag("hp"), maxHp: flag("maxHp"), tempHp: flag("tempHp"), initiative: flag("initiative"), conditions: flag("conditions"), used: flag("used"), turn: flag("turn"), players: flag("players") };
 		const load: Partial<EncounterLoadSettings> = loaded.encounterLoad ?? {};
 		this.settings.encounterLoad = { replace: load.replace === true, skipExisting: load.skipExisting !== false };
 		const secs = loaded.noticeDuration;
@@ -523,6 +524,34 @@ export default class StrakesTTRPG extends Plugin {
 		// El abierto en la ventana, en pantalla (y en su copia guardada); todos los archivos, aquí.
 		this.encountersPanel?.applyVaultRenames(renames);
 		for (const f of await listEncounters(this)) if (applyRenames(f.encounter, renames)) await writeEncounter(this, f.encounter, f.path);
+	}
+
+	/**
+	 * Retratos cuya imagen ya no está en su ruta (1.5.1, paso 3): se buscan con `movedPortraitPaths` y, si aparece,
+	 * la ruta se corrige como en un renombrado: en el combate (y sus copias de deshacer) y en los retratos recordados
+	 * (los encuentros no guardan retratos desde el paso 3b). Al arrancar (con la bóveda ya leída) y al cargar un encuentro (por si las imágenes
+	 * llegaron después, p. ej. al sincronizar), con un aviso si corrige alguno. Devuelve lo corregido.
+	 */
+	async repairMovedPortraits(): Promise<[string, string][]> {
+		const paths: string[] = [];
+		for (const c of this.settings.combat.combatants) if (c.portrait) paths.push(c.portrait.path);
+		for (const p of Object.values(this.settings.portraitMemory)) paths.push(p.path);
+		const images = this.app.vault
+			.getFiles()
+			.filter((f) => IMAGE_EXTENSIONS.includes(f.extension.toLowerCase()))
+			.map((f) => f.path);
+		const moves = movedPortraitPaths(paths, images);
+		if (!moves.length) return moves;
+		for (const [oldPath, newPath] of moves) {
+			this.tracker.rewriteHistory((s) => {
+				for (const c of s.combatants) if (c.portrait?.path === oldPath) c.portrait.path = newPath;
+			}, JSON.stringify(oldPath));
+			for (const p of Object.values(this.settings.portraitMemory)) if (p.path === oldPath) p.path = newPath;
+		}
+		await this.saveSettings();
+		this.events.trigger("combat");
+		notify(T("portrait.movedPortraitsRepaired", { count: moves.length }), 8000);
+		return moves;
 	}
 
 	async openInitiative(): Promise<void> {

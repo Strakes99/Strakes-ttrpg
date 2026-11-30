@@ -18,7 +18,8 @@ export function t(name: string, got: unknown, expected: unknown): void {
  * Plugin falso para el tracker de iniciativa: solo los ajustes que usa, `saveSettings` y
  * `events.trigger`. Cada llamada devuelve uno nuevo, con el combate vacío.
  */
-export function fakePlugin(): StrakesTTRPG {
+/** `names`: el campo `name` de cada nota de statblock (por ruta), para los retratos con nombre propio. */
+export function fakePlugin(names: Record<string, string> = {}): StrakesTTRPG {
 	const settings: Pick<StrakesSettings, "customConditions" | "conditionOverrides" | "portraitMemory" | "combat"> = {
 		customConditions: [],
 		conditionOverrides: {},
@@ -29,6 +30,7 @@ export function fakePlugin(): StrakesTTRPG {
 		settings,
 		saveSettings: (): Promise<void> => Promise.resolve(),
 		events: { trigger: (): void => {} },
+		app: { metadataCache: { getCache: (path: string) => (names[path] ? { frontmatter: { name: names[path] } } : null) } },
 	};
 	return plugin as unknown as StrakesTTRPG;
 }

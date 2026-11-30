@@ -114,7 +114,8 @@ export async function deleteEncounter(plugin: StrakesTTRPG, path: string): Promi
 }
 
 /**
- * Al renombrar o mover un archivo de la bóveda: los statblocks y los retratos de los encuentros lo siguen. `renames`: pares [antes, después]. Cambia el encuentro en el sitio; devuelve si cambió algo.
+ * Al renombrar o mover un archivo de la bóveda: los statblocks de los encuentros lo siguen (los retratos no se guardan
+ * en los encuentros desde la 1.5.1, paso 3b). `renames`: pares [antes, después]. Cambia el encuentro en el sitio; devuelve si cambió algo.
  */
 export function applyRenames(encounter: Encounter, renames: [string, string][]): boolean {
 	const map = new Map(renames);
@@ -126,11 +127,6 @@ export function applyRenames(encounter: Encounter, renames: [string, string][]):
 			c.statblock = sb;
 			changed = true;
 		}
-		const img = to(c.portrait?.path);
-		if (img && c.portrait) {
-			c.portrait.path = img;
-			changed = true;
-		}
 	}
 	return changed;
 }
@@ -139,13 +135,6 @@ export function applyRenames(encounter: Encounter, renames: [string, string][]):
 
 const num = (v: unknown): number | null => (typeof v === "number" && isFinite(v) ? v : null);
 
-function normalizePortrait(v: unknown): Portrait | null | undefined {
-	if (v === null) return null;
-	if (!v || typeof v !== "object") return undefined;
-	const p = v as Record<string, unknown>;
-	if (typeof p.path !== "string") return undefined;
-	return { path: p.path, x: num(p.x) ?? 0, y: num(p.y) ?? 0, scale: num(p.scale) ?? 1 };
-}
 
 /** Un encuentro leído de su JSON: lo que no se pueda leer se descarta (un combatiente sin nombre, condiciones mal formadas…). */
 export function normalizeEncounter(raw: unknown, fallbackName: string): Encounter | null {
@@ -160,7 +149,6 @@ export function normalizeEncounter(raw: unknown, fallbackName: string): Encounte
 		const count = num(c.count);
 		const initiative = num(c.initiative);
 		const mod = initiative === null ? num(c.initiativeMod) : null;
-		const portrait = normalizePortrait(c.portrait);
 		const used = c.used && typeof c.used === "object" ? Object.fromEntries(Object.entries(c.used).filter(([, n]) => typeof n === "number" && n > 0)) : {};
 		const roundUses = Array.isArray(c.roundUses) ? c.roundUses.filter((k): k is string => typeof k === "string" && k in used) : [];
 		combatants.push({
@@ -176,7 +164,6 @@ export function normalizeEncounter(raw: unknown, fallbackName: string): Encounte
 			conditions: Array.isArray(c.conditions) ? (c.conditions as ConditionEntry[]).filter((x) => x && typeof x.id === "string") : [],
 			...(typeof c.statblock === "string" && c.statblock ? { statblock: c.statblock } : {}),
 			...(count !== null && count > 1 ? { count: Math.min(Math.round(count), 30) } : {}),
-			...(portrait !== undefined ? { portrait } : {}),
 			...(Object.keys(used).length ? { used } : {}),
 			...(roundUses.length ? { roundUses } : {}),
 		});
@@ -195,7 +182,7 @@ export function normalizeEncounter(raw: unknown, fallbackName: string): Encounte
 function normalizeMarks(v: unknown): EncounterMarks {
 	const m = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
 	const on = (k: keyof EncounterMarks) => m[k] !== false;
-	return { hp: on("hp"), maxHp: on("maxHp"), tempHp: on("tempHp"), initiative: on("initiative"), conditions: on("conditions"), used: on("used"), portrait: on("portrait"), turn: on("turn") };
+	return { hp: on("hp"), maxHp: on("maxHp"), tempHp: on("tempHp"), initiative: on("initiative"), conditions: on("conditions"), used: on("used"), turn: on("turn") };
 }
 
 /** Las columnas marcadas de un encuentro (sin la ronda y el turno). */
@@ -255,7 +242,10 @@ function casterIds(list: Combatant[]): Set<string> {
  */
 export function draftFromCombat(state: CombatState, opts: EncounterSaveOptions): { encounter: Encounter; lostCasters: number } {
 	const { players, ...marks } = opts;
-	const combatants = structuredClone(state.combatants).filter((c) => players || !c.isPlayer);
+	// Sin retratos: un encuentro no los guarda (1.5.1, paso 3b); salen del recordado al cargarlo.
+	const combatants = structuredClone(state.combatants)
+		.filter((c) => players || !c.isPlayer)
+		.map(({ portrait: _portrait, ...c }) => c);
 	const lostCasters = relinkConditions(combatants, new Map(combatants.map((c) => [c.id, c.id])));
 	const currentId = state.currentId !== null && combatants.some((c) => c.id === state.currentId) ? state.currentId : null;
 	return { encounter: { name: "", round: currentId ? state.round : 1, currentId, marks, combatants }, lostCasters };
@@ -288,7 +278,7 @@ export function setDraftPlayers(encounter: Encounter, combat: CombatState, inclu
 		return relink();
 	}
 	const have = new Set(list.map((c) => c.id));
-	const back = structuredClone(combat.combatants.filter((c) => c.isPlayer && !have.has(c.id)));
+	const back = structuredClone(combat.combatants.filter((c) => c.isPlayer && !have.has(c.id))).map(({ portrait: _portrait, ...c }) => c);
 	const backIds = new Set(back.map((c) => c.id));
 	// Las condiciones de los que ya estaban, tal como eran en el combate si su lanzador o su ancla vuelve.
 	for (const c of list) {
@@ -350,7 +340,6 @@ export function groupAlike(encounter: Encounter, ignore: EncounterGroupIgnore): 
 			counts("initiative", "initiative") ? [c.initiative, c.initiativeMod ?? null] : 0,
 			counts("conditions", "conditions") ? c.conditions : 0,
 			counts("used", "used") ? [c.used ?? {}, c.roundUses ?? []] : 0,
-			counts("portrait", "portrait") ? (c.portrait ?? null) : 0,
 		]);
 	const out: Combatant[] = [];
 	const groups = new Map<string, Combatant>();
@@ -421,12 +410,13 @@ export type EncounterSortKey = "portrait" | "statblock" | "name" | "count" | "is
  * menor (con retrato o statblock, PJ, ocultos… primero). `reverse`, al revés. Los vacíos (PG o iniciativa sin
  * guardar) van siempre al final.
  */
-export function sortCombatantsBy(list: Combatant[], key: EncounterSortKey, reverse = false): void {
+/** `hasPortrait`: si tiene retrato (el recordado: los encuentros no los guardan). */
+export function sortCombatantsBy(list: Combatant[], key: EncounterSortKey, reverse = false, hasPortrait: (c: Combatant) => boolean = (c) => !!c.portrait): void {
 	const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 	const value = (c: Combatant): number | null => {
 		switch (key) {
 			case "portrait":
-				return c.portrait ? 1 : 0;
+				return hasPortrait(c) ? 1 : 0;
 			case "statblock":
 				return c.statblock ? 1 : 0;
 			case "count":
@@ -514,8 +504,9 @@ export function encounterCombatants(encounter: Encounter, existing: readonly Com
 				delete c.used;
 				delete c.roundUses;
 			}
-			if (!use.portrait) delete c.portrait;
-			if (c.portrait === undefined && helpers.portraitOf) c.portrait = helpers.portraitOf(c);
+			// Retrato: el recordado (por statblock o nombre). Los encuentros no guardan retratos (1.5.1, paso 3b).
+			delete c.portrait;
+			if (helpers.portraitOf) c.portrait = helpers.portraitOf(c);
 			if (k === 1) idMap.set(saved.id, c.id);
 			if (count > 1) names.push(name);
 			out.push(c);

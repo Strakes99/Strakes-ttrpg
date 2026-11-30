@@ -261,7 +261,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	let hidden = false;
 	const formBase = () => splitName(name.value.trim() || linked?.stats.name || "").base;
 	const owner = () => ({ name: formBase(), statblock: linked?.file.path });
-	const removedHere = () => removedFor !== null && removedFor === memoryKey(owner());
+	const removedHere = () => removedFor !== null && removedFor === memoryKey(plugin, owner());
 	const thumb = r1.createEl("button", { cls: "strakes-init-thumb" });
 	const refreshThumb = () => {
 		const base = formBase();
@@ -283,7 +283,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 			formPortrait ?? (base && !removedHere() ? recalledPortrait(plugin, owner()) : null),
 			(p) => {
 				formPortrait = p ?? undefined;
-				removedFor = p ? null : memoryKey(owner());
+				removedFor = p ? null : memoryKey(plugin, owner());
 				refreshThumb();
 			},
 			base,
@@ -405,7 +405,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		}
 		// Retrato quitado en el formulario: se olvida también el recordado para ese nombre
 		// (como al quitarlo desde una fila).
-		if (removedHere()) delete plugin.settings.portraitMemory[memoryKey(owner())];
+		if (removedHere()) delete plugin.settings.portraitMemory[memoryKey(plugin, owner())];
 		if (rolls.length) notify(rolls.join("\n"), 6000);
 		name.value = "";
 		init.value = "";

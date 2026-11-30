@@ -54,7 +54,7 @@ export class EncounterNameSuggest extends AbstractInputSuggest<string> {
 }
 
 /** Explicación de las columnas de la ventana de cargar, en el tooltip de su encabezado. */
-function columnTips(): Partial<Record<keyof EncounterColumns | "select" | "name", string>> {
+function columnTips(): Partial<Record<keyof EncounterColumns | "select" | "name" | "portrait", string>> {
 	return {
 		select: T("encounters.tipSelectLoad"),
 		hp: T("encounters.tipHp"),
@@ -230,7 +230,7 @@ class LoadEncounterModal extends Modal {
 					enabled: true,
 					onSort: (key) => {
 						this.sort = { key, reverse: this.sort?.key === key ? !this.sort.reverse : false };
-						sortCombatantsBy(enc.combatants, key, this.sort.reverse);
+						sortCombatantsBy(enc.combatants, key, this.sort.reverse, (c) => !!recalledPortrait(this.plugin, c));
 						draw();
 					},
 				},
@@ -282,7 +282,7 @@ class LoadEncounterModal extends Modal {
 						this.loading = true;
 						this.plugin.settings.encounterLoad = { replace: this.opts.replace, skipExisting: this.opts.skipExisting };
 						await this.plugin.saveSettings();
-						loadIntoTracker(this.plugin, enc, this.opts, this.include);
+						await loadIntoTracker(this.plugin, enc, this.opts, this.include);
 						this.close();
 						void this.plugin.openInitiative();
 					}),
@@ -323,7 +323,8 @@ class LoadEncounterModal extends Modal {
 		else faint(init, rollText((use.initiative ? c.initiativeMod : undefined) ?? stats?.initiative));
 		conditionsCell(row.cell("conditions"), this.plugin, view, c);
 		usedCell(row.cell("used"), this.plugin, c);
-		const portrait = c.portrait !== undefined && use.portrait ? c.portrait : recalledPortrait(this.plugin, c);
+		// Lo que se cargará: el recordado (1.5.1, paso 3b).
+		const portrait = recalledPortrait(this.plugin, c);
 		if (portrait) portraitCell(row.cell("portrait"), this.plugin, { ...c, portrait });
 	}
 
@@ -333,7 +334,10 @@ class LoadEncounterModal extends Modal {
 }
 
 /** Mete el encuentro en el combate, con avisos de lo tirado y de los lanzadores perdidos. */
-export function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts: EncounterLoadOptions, include?: ReadonlySet<string>): void {
+export async function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts: EncounterLoadOptions, include?: ReadonlySet<string>): Promise<void> {
+	// Imágenes de retratos movidas sin que el plugin se enterase (1.5.1, paso 3): también al cargar, por si llegaron
+	// después de abrir la bóveda (los retratos salen del recordado).
+	await plugin.repairMovedPortraits();
 	const tracker = plugin.tracker;
 	const result = encounterCombatants(
 		enc,

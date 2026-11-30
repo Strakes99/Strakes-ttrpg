@@ -27,22 +27,84 @@ export type PortraitOwner = string | { name: string; statblock?: string };
 /** Prefijo de las claves de los retratos recordados por statblock (1.5). */
 export const STATBLOCK_PORTRAIT_PREFIX = "statblock:";
 
+/** Clave por nombre: sin número ni mayúsculas («Goblin 3» → «goblin»). */
+function nameKey(name: string): string {
+	return splitName(name).base.normalize("NFC").toLowerCase();
+}
+
+/** Los nombres de un statblock (el de la nota y su campo `name`), como `nameKey`. */
+function statblockNames(plugin: StrakesTTRPG, path: string): string[] {
+	const file = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+	const name: unknown = plugin.app?.metadataCache?.getCache(path)?.frontmatter?.name;
+	return [file, typeof name === "string" ? name : ""].filter(Boolean).map(nameKey);
+}
+
 /**
- * Clave del retrato recordado. Con statblock (1.5, §11), por su nota: `statblock:<ruta>` (sigue sus
- * renombrados, `main.ts`); sin él (PJ, texto libre), por el nombre sin número ni mayúsculas, como antes.
+ * Claves del retrato recordado, de la más propia a la más general (1.5.1, paso 3b; pedido del desarrollador el
+ * 2026-11-30, como lo entendería cualquiera):
+ * - **sin statblock** (PJ, texto libre): por el nombre;
+ * - **con statblock**, por su nota (`statblock:<ruta>`, sigue sus renombrados, `main.ts`): todos los que lo usan
+ *   comparten el retrato;
+ * - **con statblock y un nombre propio** (Doru con el de *Vampire Spawn*: su nombre sin número no es el del
+ *   statblock), primero por su nombre y, si no tiene, el del statblock.
  */
-export function memoryKey(owner: PortraitOwner): string {
-	if (typeof owner !== "string" && owner.statblock) return `${STATBLOCK_PORTRAIT_PREFIX}${owner.statblock}`;
-	return splitName(typeof owner === "string" ? owner : owner.name).base.toLowerCase();
+export function portraitKeys(plugin: StrakesTTRPG, owner: PortraitOwner): string[] {
+	if (typeof owner === "string") return [nameKey(owner)];
+	const base = nameKey(owner.name);
+	if (!owner.statblock) return [base];
+	const sb = `${STATBLOCK_PORTRAIT_PREFIX}${owner.statblock}`;
+	return !base || statblockNames(plugin, owner.statblock).includes(base) ? [sb] : [base, sb];
+}
+
+/** La clave propia: donde se guarda el retrato elegido y la que se olvida al quitarlo. */
+export function memoryKey(plugin: StrakesTTRPG, owner: PortraitOwner): string {
+	return portraitKeys(plugin, owner)[0];
 }
 
 export function rememberPortrait(plugin: StrakesTTRPG, owner: PortraitOwner, portrait: Portrait): void {
-	plugin.settings.portraitMemory[memoryKey(owner)] = { ...portrait };
+	plugin.settings.portraitMemory[memoryKey(plugin, owner)] = { ...portrait };
 }
 
 export function recalledPortrait(plugin: StrakesTTRPG, owner: PortraitOwner): Portrait | null {
-	const p = plugin.settings.portraitMemory[memoryKey(owner)];
-	return p ? { ...p } : null;
+	for (const key of portraitKeys(plugin, owner)) {
+		const p = plugin.settings.portraitMemory[key];
+		if (p) return { ...p };
+	}
+	return null;
+}
+
+// ---------- Imágenes movidas (1.5.1, paso 3) ----------
+
+/**
+ * Rutas de retrato cuya imagen ya no está y su ruta nueva: `[vieja, nueva]`. Pedido del desarrollador
+ * (2026-11-30): al abrir su bóveda en otro ordenador, los retratos de los PJ no salían porque las imágenes se habían
+ * movido sin que el plugin se enterase (fuera de Obsidian, en otro dispositivo o con el plugin desactivado). Se busca
+ * `files` (las rutas de las imágenes de la bóveda):
+ * 1. la misma ruta con otra forma de las tildes (un zip o un Mac pueden escribir «á» como «a» + tilde: se comparan en NFC);
+ * 2. si no, una imagen con el **mismo nombre de archivo**, si hay **una sola** (con varias no se adivina).
+ */
+export function movedPortraitPaths(paths: Iterable<string>, files: string[]): [string, string][] {
+	const nfc = (x: string) => x.normalize("NFC");
+	const fileName = (x: string) => nfc(x.slice(x.lastIndexOf("/") + 1));
+	const existing = new Set(files);
+	const byPath = new Map<string, string[]>();
+	const byName = new Map<string, string[]>();
+	const push = (map: Map<string, string[]>, key: string, value: string) => {
+		const list = map.get(key);
+		if (list) list.push(value);
+		else map.set(key, [value]);
+	};
+	for (const file of files) {
+		push(byPath, nfc(file), file);
+		push(byName, fileName(file), file);
+	}
+	const out: [string, string][] = [];
+	for (const path of new Set(paths)) {
+		if (!path || existing.has(path)) continue;
+		const found = byPath.get(nfc(path)) ?? byName.get(fileName(path));
+		if (found?.length === 1) out.push([path, found[0]]);
+	}
+	return out;
 }
 
 // ---------- Dibujo ----------

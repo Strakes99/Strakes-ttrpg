@@ -21,10 +21,10 @@ import type { InitiativeTracker } from "./tracker";
  */
 
 /** `count`, `isPlayer`, `hidden` y `statblock` no llevan casilla en el encabezado: siempre se guardan y se cargan. */
-export type EncounterColumn = "select" | "statblock" | "name" | "count" | "isPlayer" | "hidden" | keyof EncounterColumns | "menu";
+export type EncounterColumn = "select" | "portrait" | "statblock" | "name" | "count" | "isPlayer" | "hidden" | keyof EncounterColumns | "menu";
 
 /** Las columnas de datos (con su casilla en el encabezado). */
-export const DATA_COLUMNS: (keyof EncounterColumns)[] = ["portrait", "hp", "maxHp", "tempHp", "initiative", "conditions", "used"];
+export const DATA_COLUMNS: (keyof EncounterColumns)[] = ["hp", "maxHp", "tempHp", "initiative", "conditions", "used"];
 
 /**
  * El orden de las columnas (2026-11-28): como la fila del tracker si se pusieran sus dos líneas una detrás de otra

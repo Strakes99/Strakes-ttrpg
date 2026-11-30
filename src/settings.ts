@@ -15,7 +15,7 @@ import { confirmDialog } from "./ui/modals";
 /** Claves de los controles de un preset: `preset:<id>:<campo>` (`columns`, `metric`, `show:<parte>`). */
 const presetKey = (p: StatblockPreset, field: string) => `preset:${p.id}:${field}`;
 /** Claves de «Ignorar al agrupar los iguales»: `groupIgnore:<campo>` (`encounterGroupIgnore`). */
-const GROUP_IGNORE: (keyof EncounterGroupIgnore)[] = ["statblock", "isPlayer", "hidden", "hp", "maxHp", "tempHp", "initiative", "conditions", "used", "portrait", "unmarked"];
+const GROUP_IGNORE: (keyof EncounterGroupIgnore)[] = ["statblock", "isPlayer", "hidden", "hp", "maxHp", "tempHp", "initiative", "conditions", "used", "unmarked"];
 
 /** Primera línea con texto de una descripción en Markdown, sin marcas de formato (para la lista). */
 function firstLine(markdown: string): string {

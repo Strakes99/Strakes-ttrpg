@@ -4,7 +4,7 @@ import { notify } from "../ui/notify";
 import type StrakesTTRPG from "../main";
 import { ActiveCondition, allConditions, combatantConditions, concentrationDC, conditionById, isDefeatedEnemy } from "./conditions";
 import { CasterRef, Combatant, CombatState, ConditionEntry, EntryDuration, EntrySave, Portrait, uid } from "../types";
-import { memoryKey, recalledPortrait, rememberPortrait, splitName } from "./portrait";
+import { memoryKey, portraitKeys, recalledPortrait, rememberPortrait, splitName } from "./portrait";
 import { damageTraits, isImmuneToCondition, useNames } from "./statblockLink";
 import type { Statblock } from "../statblock/data";
 
@@ -295,6 +295,8 @@ export class InitiativeTracker {
 		// Retrato: el elegido (y se recuerda) o el último usado; por statblock si lo tiene, si no por nombre.
 		if (c.portrait) rememberPortrait(this.plugin, c, c.portrait);
 		else if (c.portrait === undefined && !this.store?.editing) c.portrait = recalledPortrait(this.plugin, c);
+		// En un encuentro guardado, el retrato no se guarda (1.5.1, paso 3b): sale siempre del recordado.
+		if (this.store?.editing) delete c.portrait;
 		// Avisos de las automáticas con las que ya entra (p. ej. un PJ a 0 PG: Inconsciente).
 		this.followAutoChanges(c, new Map(), true);
 		this.combatants.push(c);
@@ -388,9 +390,24 @@ export class InitiativeTracker {
 	setPortrait(id: string, portrait: Portrait | null): void {
 		const c = this.combatants.find((x) => x.id === id);
 		if (!c) return;
-		c.portrait = portrait;
+		const key = memoryKey(this.plugin, c);
+		const memory = this.plugin.settings.portraitMemory;
 		if (portrait) rememberPortrait(this.plugin, c, portrait);
-		else delete this.plugin.settings.portraitMemory[memoryKey(c)];
+		else delete memory[key];
+		// En un encuentro guardado, solo el recordado (1.5.1, paso 3b: los encuentros no guardan retratos).
+		if (!this.store?.editing) {
+			c.portrait = portrait;
+			// Los que ya están en el combate con ese mismo retrato también cambian (1.5.1, paso 3b, pedido del
+			// desarrollador el 2026-11-30): los que lo usan por esa clave y no tienen uno más propio (un nombre propio
+			// con retrato suyo no cambia al cambiar el de su statblock).
+			for (const x of this.combatants) {
+				if (x === c) continue;
+				const keys = portraitKeys(this.plugin, x);
+				const i = keys.indexOf(key);
+				if (i < 0 || keys.slice(0, i).some((k) => memory[k])) continue;
+				x.portrait = recalledPortrait(this.plugin, x);
+			}
+		}
 		this.changed();
 	}
 

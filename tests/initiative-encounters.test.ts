@@ -4,8 +4,8 @@ import { InitiativeTracker } from "../src/initiative/tracker";
 import { CombatState, DEFAULT_SETTINGS, Encounter, EncounterGroupIgnore, EncounterLoadOptions, EncounterSaveOptions } from "../src/types";
 import { fakePlugin, t } from "./helpers";
 
-const none: EncounterSaveOptions = { hp: false, maxHp: false, tempHp: false, initiative: false, conditions: false, used: false, portrait: false, turn: false, players: false };
-const useAll = { hp: true, maxHp: true, tempHp: true, initiative: true, conditions: true, used: true, portrait: true };
+const none: EncounterSaveOptions = { hp: false, maxHp: false, tempHp: false, initiative: false, conditions: false, used: false, turn: false, players: false };
+const useAll = { hp: true, maxHp: true, tempHp: true, initiative: true, conditions: true, used: true };
 const marksAll = { ...useAll, turn: true };
 /** Qué se ignora al agrupar, por defecto (la iniciativa y lo de las columnas sin marcar). */
 const ignoreDef: EncounterGroupIgnore = DEFAULT_SETTINGS.encounterGroupIgnore;
@@ -38,7 +38,7 @@ const draftNone = (s: Parameters<typeof draftFromCombat>[0], opts: Partial<Encou
 			["Goblin 3", 7, 12],
 			["Mago", 9, 10],
 		],
-		{ hp: false, maxHp: false, tempHp: false, initiative: false, conditions: false, used: false, portrait: false, turn: false },
+		{ hp: false, maxHp: false, tempHp: false, initiative: false, conditions: false, used: false, turn: false },
 	]);
 	t("nuevo: con los PJ si la última vez se guardaron", draft(state).combatants.map((c) => c.name), ["Ana", "Goblin 1", "Goblin 2", "Goblin 3", "Mago"]);
 	t("nuevo: una copia, no el combate", enc.combatants[0] !== state.combatants[1], true);
@@ -327,7 +327,8 @@ const draftNone = (s: Parameters<typeof draftFromCombat>[0], opts: Partial<Encou
 	t("leer el JSON: las marcas (lo que no sea false, marcado)", marked.marks, { ...marksAll, hp: false, turn: false });
 	t("nombre de archivo: sin caracteres prohibidos", encounterFileName('Emboscada: "goblins"/2?'), "Emboscada- -goblins--2-");
 	const ren = normalizeEncounter({ name: "E", combatants: [{ name: "G", statblock: "S/Goblin.md", portrait: { path: "img/g.png", x: 0, y: 0, scale: 1 } }] }, "E")!;
-	t("renombrar archivos: statblock y retrato los siguen", [applyRenames(ren, [["S/Goblin.md", "M/Goblin.md"], ["img/g.png", "img/h.png"]]), ren.combatants[0].statblock, ren.combatants[0].portrait?.path], [true, "M/Goblin.md", "img/h.png"]);
+	t("leer el JSON: sin retratos (1.5.1, paso 3b: los encuentros no los guardan)", ren.combatants[0].portrait, undefined);
+	t("renombrar archivos: el statblock lo sigue", [applyRenames(ren, [["S/Goblin.md", "M/Goblin.md"]]), ren.combatants[0].statblock], [true, "M/Goblin.md"]);
 }
 
 // ---------- El tracker de un encuentro ----------
