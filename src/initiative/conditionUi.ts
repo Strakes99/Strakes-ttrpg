@@ -10,7 +10,7 @@ import { linkifyElement } from "../links/linkify";
 import { GridMenuItem, showGridMenu } from "../ui/gridMenu";
 import { ActiveCondition, allConditions, BUILTIN_CONDITIONS, builtinInfo, combatantConditions, ConditionInfo } from "./conditions";
 import { entryTooltipLines, renderEntryDetails, resetEntryDetails } from "./conditionDetails";
-import { makeDraggable } from "../ui/draggable";
+import { fitInWindow, makeDraggable } from "../ui/draggable";
 import type { InitiativeTracker } from "./tracker";
 
 const DEFAULT_CUSTOM_COLOR = "#e03131";
@@ -183,6 +183,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		// Si no cabe debajo, se abre encima.
 		const h = card.offsetHeight;
 		if (r.bottom + 6 + h > win.innerHeight - 8 && r.top - 6 - h > 8) card.setCssStyles({ top: `${r.top - 6 - h}px` });
+		fitInWindow(card);
 	};
 
 	/** Rehace el contenido con el combatiente y la condición actuales. */

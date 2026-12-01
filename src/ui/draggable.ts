@@ -6,6 +6,21 @@
  * se abren, salen junto a lo que las abrió.
  */
 
+/**
+ * Que una ficha flotante quepa en la ventana (1.5.1, paso 9, pantallas pequeñas; pedido del desarrollador el
+ * 2026-11-30): su borde inferior no pasa del de la ventana (sube lo que haga falta) y, si así se saliera por arriba,
+ * se reduce su altura. Si no, en una ventana baja el borde para cambiar la altura quedaba fuera, sin forma de
+ * alcanzarlo. Se llama al colocarla (y al cambiar su contenido).
+ */
+export function fitInWindow(el: HTMLElement, margin = 8): void {
+	const win = el.win;
+	const room = win.innerHeight - 2 * margin;
+	if (el.offsetHeight > room) el.setCssStyles({ maxHeight: `${room}px` });
+	const r = el.getBoundingClientRect();
+	if (r.bottom > win.innerHeight - margin) el.setCssStyles({ top: `${Math.max(margin, win.innerHeight - margin - r.height)}px` });
+	else if (r.top < margin) el.setCssStyles({ top: `${margin}px` });
+}
+
 /** Dentro de la ventana, dejando a la vista al menos un trozo para volver a cogerla. */
 function clamp(el: HTMLElement, left: number, top: number): { left: number; top: number } {
 	const win = el.win;

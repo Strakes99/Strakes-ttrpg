@@ -10,7 +10,7 @@ import { applyUsed, readUsed, setUsed, UseRef } from "../statblock/uses";
 import { linkifyElement } from "./linkify";
 import { findCondition } from "./linkResolve";
 import { LinkTag } from "./linkTags";
-import { makeDraggable, makeResizableHeight } from "../ui/draggable";
+import { fitInWindow, makeDraggable, makeResizableHeight } from "../ui/draggable";
 import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/combatantStatblock";
 import type { InitiativeTracker } from "../initiative/tracker";
 import type { Combatant } from "../types";
@@ -61,7 +61,8 @@ const WIDTH = { small: 320, statblock: 420, twoColumns: 820 };
  */
 export function statblockHeight(plugin: StrakesTTRPG, el: HTMLElement): void {
 	const h = plugin.settings.statblockPopoverHeight;
-	el.setCssStyles({ maxHeight: h > 0 ? `${h}px` : "" });
+	// Sin pasar de la ventana (1.5.1, paso 9): en una pantalla más baja que cuando se eligió, el borde quedaba fuera.
+	el.setCssStyles({ maxHeight: h > 0 ? `${Math.min(h, el.win.innerHeight - 16)}px` : "" });
 }
 
 /** Añade a una ficha flotante de statblock su borde para cambiar la altura y la aplica (también al cambiar el ajuste). */
@@ -377,6 +378,7 @@ class LinkPopover {
 		this.el.setCssStyles({ left: `${left}px`, top: `${r.bottom + 6}px` });
 		const h = this.el.offsetHeight;
 		if (r.bottom + 6 + h > win.innerHeight - 8 && r.top - 6 - h > 8) this.el.setCssStyles({ top: `${r.top - 6 - h}px` });
+		fitInWindow(this.el);
 	}
 
 	private setPinned(on: boolean, pin: HTMLElement): void {

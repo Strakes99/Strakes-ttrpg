@@ -2,7 +2,7 @@ import { setTooltip } from "obsidian";
 import { currentLanguage, T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant } from "../types";
-import { makeDraggable } from "../ui/draggable";
+import { fitInWindow, makeDraggable } from "../ui/draggable";
 import { showGridMenu } from "../ui/gridMenu";
 import { allConditions, ConditionInfo } from "./conditions";
 import { renderEntryDetails, resetEntryDetails } from "./conditionDetails";
@@ -95,11 +95,12 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 	const place = () => {
 		const width = Math.min(320, win.innerWidth - 16);
 		el.setCssStyles({ width: `${width}px` });
-		if (placed) return;
+		if (placed) return fitInWindow(el);
 		placed = true;
 		const r = anchor.getBoundingClientRect();
 		const left = Math.max(8, Math.min(r.left, win.innerWidth - width - 8));
 		el.setCssStyles({ left: `${left}px`, top: `${r.bottom + 6}px` });
+		fitInWindow(el);
 	};
 
 	const fill = () => {

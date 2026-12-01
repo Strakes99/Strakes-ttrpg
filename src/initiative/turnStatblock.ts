@@ -2,7 +2,7 @@ import { Component, setIcon, setTooltip } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant } from "../types";
-import { makeDraggable } from "../ui/draggable";
+import { fitInWindow, makeDraggable } from "../ui/draggable";
 import { combatantStatblockSource, drawCombatantStatblock } from "./combatantStatblock";
 import { columnsButton, pinCombatantStatblock, popoverColumns, statblockHeightHandle, statblockPopoverWidth } from "../links/linkPopover";
 
@@ -170,6 +170,7 @@ export class TurnStatblock {
 		const r = tracker.getBoundingClientRect();
 		const left = r.left - width - 8 >= 8 ? r.left - width - 8 : Math.max(8, Math.min(r.left, win.innerWidth - width - 8));
 		el.setCssStyles({ width: `${width}px`, left: `${left}px`, top: `${Math.max(8, r.top)}px` });
+		fitInWindow(el);
 	}
 
 	private closeFloat(): void {
