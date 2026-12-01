@@ -96,10 +96,90 @@ export type UsesPer = "day" | "short" | "long" | "round";
 /** Recarga: el número mínimo del d6 (5 → «Recarga 5–6») o tras un descanso. */
 export type Recharge = number | "short" | "long" | "short_or_long";
 
+// ---------------------------------------------------------------- ataques y salvaciones (1.5.2)
+
+/** Ataques: cuerpo a cuerpo, a distancia o ambos. */
+export const ATTACK_KINDS = ["melee", "ranged", "both"] as const;
+export type AttackKind = (typeof ATTACK_KINDS)[number];
+/** Formas de las áreas (las de 2024). */
+export const AREA_SHAPES = ["cone", "cube", "cylinder", "emanation", "line", "sphere"] as const;
+export type AreaShape = (typeof AREA_SHAPES)[number];
+
+/**
+ * Una parte del daño («2d6 + 3 slashing»): `dice`, «NdM» o un número fijo («1» para «1 piercing damage»); `mod`,
+ * suma la característica del ataque; `bonus`, un extra; `type`, un tipo de `DAMAGE_TYPES` (su id) o un texto
+ * propio; `average`, el promedio escrito a mano (si no, se calcula de los dados).
+ */
+export interface DamagePart {
+	dice: string;
+	mod?: boolean;
+	bonus?: number;
+	type?: string;
+	average?: number;
+}
+/** Una opción del daño: sus partes (unidas por «plus») y un texto detrás («if wielded with two hands»). Las opciones, unidas por «o». */
+export interface DamageOption {
+	parts: DamagePart[];
+	text?: string;
+}
+/**
+ * A quién afecta o a quién ataca: `count`, un número o `each` («cada»), con `up_to` («hasta N»); `what`,
+ * `creature`, `target` o un texto propio; `area`, forma y tamaño en pies (`width`, el ancho de una línea);
+ * `text`, lo que va detrás.
+ */
+export interface Targets {
+	count?: number | "each";
+	up_to?: boolean;
+	what?: string;
+	area?: { shape: AreaShape; size?: number; width?: number };
+	text?: string;
+}
+/**
+ * Una salvación de una entrada (o la que sigue al impacto de un ataque): característica, CD (escrita; si no,
+ * 8 + competencia + `dc_ability`), a quién afecta, qué pasa si falla y si la supera (`half`, `none` o `text`, con
+ * `success_text`), y el texto narrativo de antes.
+ */
+export interface SaveRoll {
+	ability: Ability;
+	dc?: number;
+	dc_ability?: Ability;
+	targets?: Targets;
+	fail?: { damage: DamageOption[]; text?: string };
+	success?: "half" | "none" | "text";
+	success_text?: string;
+	before?: string;
+}
+/**
+ * Un ataque de una entrada (1.5.2; formato aprobado por el desarrollador el 2026-12-01): tipo; `spell` (con conjuro:
+ * solo lo distingue el formato de 2014); bono (característica, competencia, `magic` —también al daño— y `adjust`, o
+ * `to_hit` escrito a mano) y un bono alternativo con su texto; `range`, la distancia en pies («5», «80/320» o, en
+ * `both`, «5, 20/60»: alcance y rango); objetivos; las opciones de daño; el texto de antes; y una salvación detrás del
+ * impacto. El texto de la entrada va detrás de todo.
+ */
+export interface AttackRoll {
+	kind: AttackKind;
+	spell?: boolean;
+	ability?: Ability;
+	proficient: boolean;
+	magic?: number;
+	adjust?: number;
+	to_hit?: number;
+	to_hit_alt?: { value: number; text: string };
+	range?: string;
+	targets?: Targets;
+	damage: DamageOption[];
+	before?: string;
+	save?: SaveRoll;
+}
+
 export interface StatEntry {
 	name: string;
 	/** Markdown. */
 	text: string;
+	/** Ataque con campos (1.5.2): la frase la escribe el plugin, y `text` va detrás. */
+	attack?: AttackRoll;
+	/** Salvación con campos (1.5.2): la frase la escribe el plugin, y `text` va detrás. */
+	save?: SaveRoll;
 	uses?: number;
 	uses_lair?: number;
 	uses_per?: UsesPer;
@@ -268,13 +348,121 @@ function readUses(x: Raw): Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "
 	return out;
 }
 
+/** Un entero, o undefined. */
+const int = (v: unknown): number | undefined => {
+	const n = num(v);
+	return n === undefined ? undefined : Math.round(n);
+};
+/** Un texto sin espacios alrededor, o undefined si está vacío. */
+const opt = (v: unknown): string | undefined => str(v) || undefined;
+/** Quita las claves sin valor (para que una entrada leída no lleve `undefined` sueltos). */
+function clean<T extends object>(o: T): T {
+	for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined) delete o[k];
+	return o;
+}
+
+/** Los dados de una parte del daño: «NdM» o un número fijo. */
+const DICE = /^\d+(d\d+)?$/i;
+
+function readDamagePart(v: unknown): DamagePart | undefined {
+	if (!isObj(v)) return undefined;
+	const dice = str(v.dice).replace(/\s+/g, "").toLowerCase();
+	if (!DICE.test(dice)) return undefined;
+	const type = str(v.type);
+	const known = (DAMAGE_TYPES as readonly string[]).includes(type.toLowerCase());
+	return clean({ dice, mod: bool(v.mod) || undefined, bonus: int(v.bonus) || undefined, type: type ? (known ? type.toLowerCase() : type) : undefined, average: int(v.average) });
+}
+
+function readDamage(v: unknown): DamageOption[] {
+	const items = Array.isArray(v) ? v : isObj(v) ? [v] : [];
+	const out: DamageOption[] = [];
+	for (const x of items) {
+		if (!isObj(x)) continue;
+		const parts = (Array.isArray(x.parts) ? x.parts : []).map(readDamagePart).filter((p): p is DamagePart => !!p);
+		if (parts.length) out.push(clean({ parts, text: opt(x.text) }));
+	}
+	return out;
+}
+
+function readTargets(v: unknown): Targets | undefined {
+	if (!isObj(v)) return undefined;
+	const countText = str(v.count).toLowerCase();
+	const n = int(v.count);
+	const count: Targets["count"] = countText === "each" ? "each" : n !== undefined && n >= 1 ? n : undefined;
+	const what = str(v.what);
+	let area: Targets["area"];
+	if (isObj(v.area)) {
+		const shape = pick(v.area.shape, AREA_SHAPES);
+		const size = int(v.area.size);
+		const width = int(v.area.width);
+		if (shape) area = clean({ shape, size: size && size > 0 ? size : undefined, width: width && width > 0 ? width : undefined });
+	}
+	const t = clean({
+		count,
+		up_to: (bool(v.up_to) && typeof count === "number") || undefined,
+		what: what ? (["creature", "target"].includes(what.toLowerCase()) ? what.toLowerCase() : what) : undefined,
+		area,
+		text: opt(v.text),
+	});
+	return Object.keys(t).length ? t : undefined;
+}
+
+export function readSaveRoll(v: unknown): SaveRoll | undefined {
+	if (!isObj(v)) return undefined;
+	const ability = pick(v.ability, ABILITIES);
+	if (!ability) return undefined;
+	const dc = int(v.dc);
+	let fail: SaveRoll["fail"];
+	if (isObj(v.fail)) {
+		const damage = readDamage(v.fail.damage);
+		const text = opt(v.fail.text);
+		if (damage.length || text) fail = clean({ damage, text });
+	}
+	return clean({
+		ability,
+		dc: dc !== undefined && dc > 0 ? dc : undefined,
+		dc_ability: pick(v.dc_ability, ABILITIES),
+		targets: readTargets(v.targets),
+		fail,
+		success: pick(v.success, ["half", "none", "text"] as const),
+		success_text: opt(v.success_text),
+		before: opt(v.before),
+	});
+}
+
+export function readAttackRoll(v: unknown): AttackRoll | undefined {
+	if (!isObj(v)) return undefined;
+	const alt = isObj(v.to_hit_alt) ? { value: int(v.to_hit_alt.value), text: str(v.to_hit_alt.text) } : null;
+	// La distancia: números separados por «/» y, en «ambos», una coma entre el alcance y el rango.
+	const range = str(v.range).replace(/\s+/g, "").replace(",", ", ");
+	return clean({
+		kind: pick(v.kind, ATTACK_KINDS) ?? "melee",
+		spell: bool(v.spell) || undefined,
+		ability: pick(v.ability, ABILITIES),
+		proficient: v.proficient !== false && v.proficient !== "false" && v.proficient !== "no",
+		magic: int(v.magic) || undefined,
+		adjust: int(v.adjust) || undefined,
+		to_hit: int(v.to_hit),
+		to_hit_alt: alt && alt.value !== undefined ? { value: alt.value, text: alt.text } : undefined,
+		range: /^\d+(\/\d+)?(, \d+(\/\d+)?)?$/.test(range) ? range : undefined,
+		targets: readTargets(v.targets),
+		damage: readDamage(v.damage),
+		before: opt(v.before),
+		save: readSaveRoll(v.save),
+	});
+}
+
 function readEntries(v: unknown): StatEntry[] {
 	if (!Array.isArray(v)) return [];
 	const out: StatEntry[] = [];
 	for (const [index, x] of v.entries()) {
 		if (!isObj(x)) continue;
 		const e: StatEntry = { name: str(x.name), text: typeof x.text === "string" ? x.text : str(x.text), used: 0, index };
-		if (!e.name && !e.text) continue;
+		const attack = readAttackRoll(x.attack);
+		const saveRoll = attack ? undefined : readSaveRoll(x.save);
+		if (attack) e.attack = attack;
+		else if (saveRoll) e.save = saveRoll;
+		if (!e.name && !e.text && !attack && !saveRoll) continue;
 		out.push({ ...e, ...readUses(x) });
 	}
 	return out;
