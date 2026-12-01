@@ -37,6 +37,8 @@ let open: MassCard | null = null;
 
 /** El botón de la cabecera: la rejilla de condiciones (sin marcas) y, al elegir una, su ficha. */
 export function showMassConditionMenu(evt: MouseEvent, plugin: StrakesTTRPG, tracker: InitiativeTracker, anchor: HTMLElement): void {
+	// Dónde está el botón ahora: al elegir, la cabecera puede haberse rehecho (p. ej. al aplicar otra ficha).
+	const at = anchor.getBoundingClientRect();
 	const collator = new Intl.Collator(currentLanguage());
 	const all = [...allConditions(plugin.settings)].sort((a, b) => collator.compare(a.name, b.name));
 	showGridMenu(
@@ -44,7 +46,7 @@ export function showMassConditionMenu(evt: MouseEvent, plugin: StrakesTTRPG, tra
 		all.map((info) => ({
 			title: info.name,
 			renderIcon: (el: HTMLElement) => renderConditionIcon(el, info),
-			onClick: () => openMassCard(plugin, tracker, info, anchor),
+			onClick: () => openMassCard(plugin, tracker, info, anchor, at),
 		})),
 	);
 }
@@ -67,7 +69,7 @@ export function closeMassConditions(keep = true): void {
 	card.tracker.applyConditionsFrom(draft, card.base);
 }
 
-function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: ConditionInfo, anchor: HTMLElement): void {
+function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: ConditionInfo, anchor: HTMLElement, at: DOMRect): void {
 	closeConditionCard();
 	closeMassConditions();
 	const doc = anchor.doc;
@@ -85,6 +87,7 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 	const draft = tracker.copyForCard(scheduleFill);
 	// La plantilla: un combatiente que solo existe en la copia, con la condición, para editar sus datos.
 	const template = draft.add({ name: T("massConditions.eachTarget"), initiative: null });
+	draft.templateId = template.id;
 	draft.addCondition(template.id, info.id, info.maxLevel);
 	const card: MassCard = { el, tracker, draft, base, info, templateId: template.id, selected: new Set(), cleanup: () => {} };
 
@@ -97,7 +100,7 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 		el.setCssStyles({ width: `${width}px` });
 		if (placed) return fitInWindow(el);
 		placed = true;
-		const r = anchor.getBoundingClientRect();
+		const r = at;
 		const left = Math.max(8, Math.min(r.left, win.innerWidth - width - 8));
 		el.setCssStyles({ left: `${left}px`, top: `${r.bottom + 6}px` });
 		fitInWindow(el);

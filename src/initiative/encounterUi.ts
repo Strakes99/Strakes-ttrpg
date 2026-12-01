@@ -345,7 +345,11 @@ class LoadEncounterModal extends Modal {
 export async function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts: EncounterLoadOptions, include?: ReadonlySet<string>): Promise<void> {
 	// Imágenes de retratos movidas sin que el plugin se enterase (1.5.1, paso 3): también al cargar, por si llegaron
 	// después de abrir la bóveda (los retratos salen del recordado).
-	await plugin.repairMovedPortraits();
+	try {
+		await plugin.repairMovedPortraits();
+	} catch (e) {
+		console.error("Strakes TTRPG: could not repair portraits", e);
+	}
 	const tracker = plugin.tracker;
 	const result = encounterCombatants(
 		enc,

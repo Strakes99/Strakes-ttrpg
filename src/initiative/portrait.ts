@@ -4,6 +4,7 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant, Portrait } from "../types";
 import { ImagePickerModal, loadImageSize } from "../ui/modals";
+import { nameFromNote } from "../statblock/data";
 
 // ---------- Nombres, etiquetas y memoria ----------
 
@@ -34,7 +35,10 @@ function nameKey(name: string): string {
 
 /** Los nombres de un statblock (el de la nota y su campo `name`), como `nameKey`. */
 function statblockNames(plugin: StrakesTTRPG, path: string): string[] {
-	const file = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+	const basename = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+	// Como el nombre que da el plugin a un statblock sin `name` (sin prefijo ni sufijo: «ST-Goblin» → «Goblin»).
+	const s = plugin.settings;
+	const file = s ? nameFromNote(basename, s.statblockPrefix ?? "", s.statblockSuffix ?? "") : basename;
 	const name: unknown = plugin.app?.metadataCache?.getCache(path)?.frontmatter?.name;
 	return [file, typeof name === "string" ? name : ""].filter(Boolean).map(nameKey);
 }

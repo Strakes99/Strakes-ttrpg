@@ -27,7 +27,7 @@ import {
 } from "./encounters";
 import { EncounterTable, flagCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
 import { checkbox, EncounterNameSuggest, encounterSummary, loadEncounterDialog, loadEncounterFrom, saveEncounterDialog } from "./encounterUi";
-import { editPortrait, recalledPortrait, renderPortrait, splitName } from "./portrait";
+import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { signedMod } from "./statblockLink";
 import { InitiativeTracker, parseInitiative } from "./tracker";
 
@@ -991,6 +991,12 @@ export class EncountersPanel extends Component {
 			...(ac !== null ? { ac } : {}),
 			...(d.portrait !== undefined ? { portrait: d.portrait } : {}),
 		});
+		// «Quitar retrato» en la fila de añadir: se olvida el recordado (como en el formulario del tracker; revisión del
+		// paso 10: los encuentros no guardan retratos, así que no hacía nada).
+		if (d.portrait === null) {
+			delete this.plugin.settings.portraitMemory[memoryKey(this.plugin, { name: splitName(name).base, ...(d.statblock ? { statblock: d.statblock } : {}) })];
+			void this.plugin.saveSettings();
+		}
 		// Oculto se queda (como en el formulario del tracker); lo demás se vacía.
 		this.addDraft = emptyDraft(d.hidden);
 		this.focusAdd = true;

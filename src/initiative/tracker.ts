@@ -117,19 +117,30 @@ export class InitiativeTracker {
 	}
 
 	/**
-	 * Pasa las condiciones de `copy` (la de la ficha) a los combatientes que la ficha cambió: los que en la copia
-	 * difieren de `base` (sus condiciones, en JSON por id, al abrirla). Los demás no se tocan (si mientras tanto
-	 * pasó un turno, no se pierde lo que cambió). Un solo paso de deshacer.
+	 * Pasa a este tracker **solo lo que cambió la ficha** en `copy`: por combatiente y por condición, las añadidas,
+	 * cambiadas o quitadas respecto a `base` (sus condiciones, en JSON por id, al abrirla). Lo demás se queda como
+	 * esté ahora: si mientras tanto pasó un turno (un atajo de teclado no cierra la ficha), no se pierde lo que cambió
+	 * (revisión del paso 10: antes se copiaba la lista entera). Un solo paso de deshacer.
 	 */
 	applyConditionsFrom(copy: InitiativeTracker, base: Map<string, string>): void {
 		let any = false;
 		for (const c of this.state.combatants) {
 			const d = copy.state.combatants.find((x) => x.id === c.id);
 			if (!d) continue;
-			const json = JSON.stringify(d.conditions);
-			if (json === base.get(c.id)) continue;
-			c.conditions = JSON.parse(json) as Combatant["conditions"];
-			any = true;
+			const before = JSON.parse(base.get(c.id) ?? "[]") as ConditionEntry[];
+			const json = (e: ConditionEntry | undefined) => (e ? JSON.stringify(e) : "");
+			const ids = new Set([...before.map((e) => e.id), ...d.conditions.map((e) => e.id)]);
+			for (const id of ids) {
+				const was = before.find((e) => e.id === id);
+				const now = d.conditions.find((e) => e.id === id);
+				if (json(was) === json(now)) continue;
+				const i = c.conditions.findIndex((e) => e.id === id);
+				if (!now) {
+					if (i >= 0) c.conditions.splice(i, 1);
+				} else if (i >= 0) c.conditions[i] = JSON.parse(json(now)) as ConditionEntry;
+				else c.conditions.push(JSON.parse(json(now)) as ConditionEntry);
+				any = true;
+			}
 		}
 		if (!any) return;
 		for (const args of copy.heldNotices ?? []) this.say(...args);
@@ -144,15 +155,25 @@ export class InitiativeTracker {
 	 */
 	applyConditionLike(cid: string, info: ConditionInfo, template: ConditionEntry): void {
 		this.addCondition(cid, info.id, info.maxLevel);
-		this.setEntryCaster(cid, info.id, template.caster ?? null);
 		const d = template.duration;
-		this.setEntryDuration(
-			cid,
-			info.id,
-			!d ? null : d.kind === "rounds" ? { kind: "rounds", rounds: d.rounds } : d.kind === "concentration" ? { kind: "concentration", ...(d.rounds ? { rounds: d.rounds } : {}) } : { kind: d.kind, of: d.of },
-		);
+		const duration = () =>
+			this.setEntryDuration(
+				cid,
+				info.id,
+				!d ? null : d.kind === "rounds" ? { kind: "rounds", rounds: d.rounds } : d.kind === "concentration" ? { kind: "concentration", ...(d.rounds ? { rounds: d.rounds } : {}) } : { kind: d.kind, of: d.of },
+			);
+		// Con lanzador, primero él (la duración puede depender de él); sin él, primero la duración (si no, quitar el
+		// lanzador avisaba de que la duración anterior dependía de él).
+		if (template.caster) {
+			this.setEntryCaster(cid, info.id, template.caster);
+			duration();
+		} else {
+			duration();
+			this.setEntryCaster(cid, info.id, null);
+		}
 		this.setEntrySave(cid, info.id, template.save ? { ...template.save } : null);
-		if (info.rules.concentration) this.setFocus(cid, info.id, template.focus ?? null);
+		// Un hechizo vacío no borra el que ya tuviera (borrarlo terminaría lo enlazado a él).
+		if (info.rules.concentration && template.focus) this.setFocus(cid, info.id, template.focus);
 	}
 
 	/** Las condiciones de cada combatiente, en JSON por id (la `base` de `applyConditionsFrom`). */
@@ -426,8 +447,13 @@ export class InitiativeTracker {
 		const memory = this.plugin.settings.portraitMemory;
 		if (portrait) rememberPortrait(this.plugin, c, portrait);
 		else delete memory[key];
-		// En un encuentro guardado, solo el recordado (1.5.1, paso 3b: los encuentros no guardan retratos).
-		if (!this.store?.editing) {
+		// En un encuentro guardado, solo el recordado (1.5.1, paso 3b: los encuentros no guardan retratos): se guarda en los
+		// ajustes (su `changed` no los guarda) y lo siguen los del combate que lo usan (revisión del paso 10).
+		if (this.store?.editing) {
+			void this.plugin.saveSettings();
+			const combat = this.plugin.tracker as InitiativeTracker | undefined;
+			if (combat && combat !== this) combat.followPortrait(key);
+		} else {
 			c.portrait = portrait;
 			// Los que ya están en el combate con ese mismo retrato también cambian (1.5.1, paso 3b, pedido del
 			// desarrollador el 2026-11-30): los que lo usan por esa clave y no tienen uno más propio (un nombre propio
@@ -441,6 +467,20 @@ export class InitiativeTracker {
 			}
 		}
 		this.changed();
+	}
+
+	/** Los del combate que usan el retrato de `key` (sin uno más propio) pasan al recordado (cambiado desde un encuentro). */
+	followPortrait(key: string): void {
+		const memory = this.plugin.settings.portraitMemory;
+		let any = false;
+		for (const x of this.combatants) {
+			const keys = portraitKeys(this.plugin, x);
+			const i = keys.indexOf(key);
+			if (i < 0 || keys.slice(0, i).some((k) => memory[k])) continue;
+			x.portrait = recalledPortrait(this.plugin, x);
+			any = true;
+		}
+		if (any) this.changed();
 	}
 
 	// ---------- Puntos de golpe ----------
@@ -906,8 +946,12 @@ export class InitiativeTracker {
 	 * Las condiciones con duración «concentración del lanzador» terminan si el lanzador ya
 	 * no tiene concentración o se concentra en otro hechizo. Se comprueba en cada cambio.
 	 */
+	/** La plantilla de las condiciones en masa (solo en su copia): sus condiciones no terminan por los enlaces. */
+	templateId: string | null = null;
+
 	private checkConcentrationLinks(): void {
 		for (const c of this.combatants) {
+			if (c.id === this.templateId) continue;
 			for (const e of [...c.conditions]) {
 				const d = e.duration;
 				if (d?.kind !== "concentration" || this.isHiddenCondition(e.id)) continue;
@@ -1083,6 +1127,13 @@ export class InitiativeTracker {
 	}
 
 	private changed(): void {
+		// La copia de una ficha (revisión del paso 10): solo rehace la ficha (`store.save`); sin el evento "combat", que
+		// redibujaba el tracker, los encuentros, la pantalla de jugadores y los statblocks sin que cambiara nada.
+		if (this.heldNotices) {
+			this.checkConcentrationLinks();
+			this.store?.save();
+			return;
+		}
 		this.checkConcentrationLinks();
 		this.commitHistory();
 		if (this.store) this.store.save();

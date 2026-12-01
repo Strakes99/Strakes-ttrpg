@@ -91,3 +91,20 @@ const find = (tr: InitiativeTracker, id: string) => tr.combatants.find((c) => c.
 	discarded.setEntryCaster(orc.id, "paralyzed", null);
 	t("avisos: descartada, ninguno", notices().length, 0);
 }
+
+// Revisión del paso 10: lo que cambió en el combate con la ficha abierta (p. ej. pasar turno con un atajo) en el mismo
+// combatiente no se pierde: solo pasan las condiciones que cambió la ficha.
+{
+	const { tr, mage, orc } = combat();
+	tr.setCurrent(mage.id);
+	tr.addCondition(orc.id, "frightened");
+	tr.addCondition(orc.id, "poisoned");
+	tr.flushHistory();
+	const base = tr.conditionsSnapshot();
+	const copy = tr.copyForCard(() => {});
+	copy.setEntrySave(orc.id, "poisoned", { ability: "Constitución", dc: 12, when: "end" });
+	tr.removeCondition(orc.id, "frightened"); // termina en el combate con la ficha abierta
+	tr.applyConditionsFrom(copy, base);
+	t("mezcla: la salvación nueva pasa", find(tr, orc.id)?.conditions.find((e) => e.id === "poisoned")?.save?.dc, 12);
+	t("mezcla: lo que terminó mientras no vuelve", has(find(tr, orc.id), "frightened"), false);
+}
