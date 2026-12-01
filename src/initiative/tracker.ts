@@ -36,6 +36,19 @@ export interface RollResult {
  *  - "d20+2", "2d6-1" → tirada genérica
  *  - ""          → 1d20
  */
+/**
+ * El campo rápido de PG (1.5.1, paso 5, pedido del desarrollador): «+51» cura, «−36», «-36» o «36» daña (sin signo
+ * daña), «T12» da PG temporales. La cantidad, un entero mayor que 0. Si no se entiende, `null`.
+ */
+export function parseQuickHp(input: string): { kind: "heal" | "damage" | "temp"; amount: number } | null {
+	const m = /^([+\-−]|t)?\s*(\d+)$/i.exec(input.trim());
+	if (!m) return null;
+	const amount = parseInt(m[2], 10);
+	if (!(amount > 0)) return null;
+	const sign = (m[1] ?? "").toLowerCase();
+	return { kind: sign === "+" ? "heal" : sign === "t" ? "temp" : "damage", amount };
+}
+
 export function parseInitiative(input: string): RollResult | null {
 	const s = input.replace(/\s+/g, "").toLowerCase();
 	if (s === "") return roll(1, 20, 0);

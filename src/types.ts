@@ -421,6 +421,8 @@ export interface StrakesSettings {
 	pinPopoverOnDrag: boolean;
 	/** Tracker (1.5): al cambiar el statblock de un combatiente, sus PG pasan a los medios del nuevo. */
 	statblockChangeHp: boolean;
+	/** Tracker (1.5.1): los botones + − T detrás del campo rápido de PG (sin ellos, solo el campo). */
+	hpButtons: boolean;
 	/** Statblocks (paso 8): id del preset general («dnd5e-2024» = «D&D 2024», el que viene hecho). */
 	statblockPreset: string;
 	/** Statblocks: presets del usuario (qué se muestra, orden, columnas y metros). */
@@ -478,6 +480,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	panelColumns: {},
 	pinPopoverOnDrag: false,
 	statblockChangeHp: true,
+	hpButtons: false,
 	statblockPreset: "dnd5e-2024",
 	statblockPresets: [],
 	translateContent: true,

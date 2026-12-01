@@ -6,7 +6,7 @@ import { Combatant, Portrait } from "../types";
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { renderConditionChips, showConditionMenu } from "./conditionUi";
 import { isDefeatedEnemy } from "./conditions";
-import { InitiativeTracker, parseInitiative } from "./tracker";
+import { InitiativeTracker, parseInitiative, parseQuickHp } from "./tracker";
 import { showCombatantStatblock, showStatblockFile } from "../links/linkPopover";
 import { openStatblockEditor } from "../statblock/StatblockEditorView";
 import { initiativeInput, signedMod, StatblockStats, statblockStats } from "./statblockLink";
@@ -39,6 +39,14 @@ export function statblockStatsAt(plugin: StrakesTTRPG, path: string | undefined)
  */
 export function enterPicksSuggestion(e: KeyboardEvent, pickedAt: number): boolean {
 	return e.isComposing || Date.now() - pickedAt < 300 || !!(e.target as HTMLElement).doc.querySelector(".suggestion-container");
+}
+
+/** Icono de un campo (1.5.1: el corazón de los PG, el ± del campo rápido, el escudo de la CA), en gris. */
+export function fieldIcon(parent: HTMLElement, icon: string, tooltip: string): HTMLElement {
+	const el = parent.createSpan("strakes-init-field-icon");
+	setIcon(el, icon);
+	setTooltip(el, tooltip);
+	return el;
 }
 
 export function iconButton(parent: HTMLElement, icon: string, tooltip: string, onClick: (evt: MouseEvent) => unknown, cls = ""): HTMLElement {
@@ -99,8 +107,9 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	iconButton(line1, "more-horizontal", T("initiativeView.options"), (evt) => rowMenu(evt, ctx, c));
 
 	const line2 = row.createDiv("strakes-init-line strakes-init-stats");
-	// PG: actuales (temporales) / máximos
+	// PG: actuales (temporales) / máximos, con el corazón delante (1.5.1, iconos en gris).
 	const hpWrap = line2.createDiv("strakes-init-hp");
+	fieldIcon(hpWrap, "heart", T("initiativeView.hp"));
 	const hp = hpWrap.createEl("input", { type: "text", value: c.hp === null ? "" : String(c.hp), attr: { placeholder: T("initiativeView.hp") } });
 	setTooltip(hp, T("initiativeView.currentHpYouCanAlso"));
 	hp.onchange = () => {
@@ -129,12 +138,28 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 		tracker.update(c.id, { maxHp: isNaN(n) ? null : n });
 	};
 
-	// Cantidad + botones: curar (+ verde), dañar (− rojo), PG temporales (T azul) y las condiciones.
+	// Campo rápido de PG (1.5.1, paso 5): «+51» cura, «36» o «−36» daña, «T12» da temporales, con Intro. Con el
+	// ajuste `hpButtons`, además los botones de antes detrás: curar (+ verde), dañar (− rojo), temporales (T azul).
+	// Luego, las condiciones.
 	const amountWrap = line2.createDiv("strakes-init-amount");
-	const amount = amountWrap.createEl("input", { type: "number", cls: "strakes-init-amount-input", attr: { min: "0", placeholder: "0" } });
-	setTooltip(amount, T("initiativeView.amountToHealDamageOr"));
+	fieldIcon(amountWrap, "diff", T("initiativeView.quickHp"));
+	const amount = amountWrap.createEl("input", { type: "text", cls: "strakes-init-amount-input", attr: { placeholder: "±" } });
+	setTooltip(amount, T("initiativeView.quickHpTip"));
+	amount.addEventListener("keydown", (e) => {
+		if (e.key !== "Enter" || e.isComposing) return;
+		e.preventDefault();
+		const q = parseQuickHp(amount.value);
+		if (!q) {
+			notify(T("initiativeView.quickHpInvalid"));
+			return;
+		}
+		amount.value = "";
+		if (q.kind === "heal") tracker.heal(c.id, q.amount);
+		else if (q.kind === "temp") tracker.setTempHp(c.id, q.amount);
+		else tracker.damage(c.id, q.amount);
+	});
 	const apply = (fn: (n: number) => void) => {
-		const n = parseInt(amount.value, 10);
+		const n = parseQuickHp(amount.value)?.amount ?? NaN;
 		if (isNaN(n) || n <= 0) {
 			notify(T("initiativeView.enterAnAmountGreaterThan"));
 			amount.focus();
@@ -148,9 +173,11 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 		setTooltip(b, tip);
 		b.onclick = () => apply(fn);
 	};
-	hpButton("is-heal", "+", T("initiativeView.heal"), (n) => tracker.heal(c.id, n));
-	hpButton("is-damage", "−", T("initiativeView.damageTemporaryHpIsLost"), (n) => tracker.damage(c.id, n));
-	hpButton("is-temp", "T", T("initiativeView.temporaryHpDoesntStackReplaces"), (n) => tracker.setTempHp(c.id, n));
+	if (plugin.settings.hpButtons) {
+		hpButton("is-heal", "+", T("initiativeView.heal"), (n) => tracker.heal(c.id, n));
+		hpButton("is-damage", "−", T("initiativeView.damageTemporaryHpIsLost"), (n) => tracker.damage(c.id, n));
+		hpButton("is-temp", "T", T("initiativeView.temporaryHpDoesntStackReplaces"), (n) => tracker.setTempHp(c.id, n));
+	}
 	// Condiciones (2026-11-28: un solo icono, junto a la T, en lugar de «+ Condiciones» en su línea).
 	iconButton(amountWrap, "flask-conical", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-init-flask");
 

@@ -164,6 +164,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 						control: { type: "toggle", key: "statblockChangeHp" },
 					},
 					{
+						name: T("settings.hpButtons"),
+						desc: T("settings.hpButtonsDesc"),
+						control: { type: "toggle", key: "hpButtons" },
+					},
+					{
 						name: T("settings.encounters"),
 						desc: T("settings.encountersDesc"),
 						render: (setting: Setting) => {

@@ -730,8 +730,19 @@ input.strakes-portrait-zoom-num {
 	align-items: center;
 	gap: 2px;
 }
+/* Iconos de los campos (1.5.1): el corazón de los PG, el ± del campo rápido, el escudo de la CA; en gris. */
+.strakes-init-field-icon {
+	display: flex;
+	align-items: center;
+	color: var(--text-muted);
+	margin-right: 2px;
+}
+.strakes-init-field-icon svg {
+	width: 14px;
+	height: 14px;
+}
 .strakes-init-line input.strakes-init-amount-input {
-	width: 3.2em;
+	width: 3.6em;
 	text-align: center;
 	-moz-appearance: textfield;
 }
