@@ -97,7 +97,16 @@ const ABILITY_IDS = ["str", "dex", "con", "int", "wis", "cha"] as const;
  * La ficha se rehace con los datos nuevos, con el mismo dato abierto.
  * `rerender`: rehacer la ficha sin cambiar el combate (abrir o cerrar un dato, algo a medias).
  */
-export function renderEntryDetails(parent: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, info: ConditionInfo, rerender: () => void): void {
+export function renderEntryDetails(
+	parent: HTMLElement,
+	tracker: InitiativeTracker,
+	c: Combatant,
+	e: ConditionEntry,
+	info: ConditionInfo,
+	rerender: () => void,
+	/** `selfCaster` en falso: `c` no sale entre los lanzadores (la plantilla de las condiciones en masa). */
+	opts: { selfCaster?: boolean } = {},
+): void {
 	const key = `${c.id}|${e.id}`;
 	if (editing && editing.key !== key) {
 		commitPending();
@@ -147,7 +156,7 @@ export function renderEntryDetails(parent: HTMLElement, tracker: InitiativeTrack
 			window.setTimeout(() => input.focus(), 0);
 		});
 	row("duration", "hourglass", T("conditionDetails.duration"), e.duration ? describeDuration(tracker, c, e) : "", () => tracker.setEntryDuration(c.id, e.id, null), (el) =>
-		durationEditor(el, tracker, c, e, key, rerender),
+		durationEditor(el, tracker, c, e, key, rerender, opts.selfCaster !== false),
 	);
 	row("save", "dices", T("conditionDetails.save2"), e.save ? T("conditionDetails.save", { save: describeSave(e.save) }) : "", () => tracker.setEntrySave(c.id, e.id, null), (el) =>
 		saveEditor(el, tracker, c, e, key, rerender),
@@ -170,9 +179,9 @@ function labeledSelect(parent: HTMLElement, label: string, options: [string, str
  * combatientes, quien tiene el turno primero y marcado. Al elegirlo, `then` (aplicar la duración: con
  * concentración, el lanzador recibe la Concentración si no la tenía).
  */
-function casterSelect(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, preselected: string | undefined, then: () => void): void {
+function casterSelect(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, preselected: string | undefined, then: () => void, selfCaster = true): void {
 	const state = tracker.state;
-	const list = [...state.combatants].sort((a, b) => Number(b.id === state.currentId) - Number(a.id === state.currentId));
+	const list = state.combatants.filter((x) => selfCaster || x.id !== c.id).sort((a, b) => Number(b.id === state.currentId) - Number(a.id === state.currentId));
 	const current = e.caster && "id" in e.caster ? e.caster.id : (preselected ?? "");
 	const options: [string, string][] = [
 		["", "—"],
@@ -191,7 +200,7 @@ function casterSelect(el: HTMLElement, tracker: InitiativeTracker, c: Combatant,
  * es válida; si le falta el lanzador («del lanzador», concentración), se queda a medias (`durationDraft`) con
  * el desplegable del lanzador y un aviso, y se aplica al elegirlo.
  */
-function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, key: string, rerender: () => void): void {
+function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, key: string, rerender: () => void, selfCaster = true): void {
 	const d = e.duration;
 	if (!durationDraft || durationDraft.key !== key)
 		durationDraft = {
@@ -327,7 +336,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 	if (needsCaster()) {
 		const pre = pendingDuration ? draft.preCaster : undefined;
 		if (!pre && !casterIsCombatant()) el.createDiv({ cls: "strakes-cond-editor-hint mod-warning", text: T("conditionDetails.thisDurationNeedsACaster") });
-		casterSelect(el, tracker, c, e, pre, apply);
+		casterSelect(el, tracker, c, e, pre, apply, selfCaster);
 	}
 	// Hechizo (opcional; pedido del desarrollador, 2026-11-28): con la concentración ya aplicada, escribe el
 	// hechizo en la Concentración del lanzador, sin ir a su ficha. Escribirlo por primera vez (aunque se corrija

@@ -640,6 +640,16 @@ input.strakes-portrait-zoom-num {
 	background: var(--background-modifier-hover);
 }
 .strakes-init-row.is-hidden { opacity: 0.6; }
+/* Modo bloqueado (1.5.1): los campos que no se pueden escribir se ven como texto. */
+.strakes-init-row.is-locked input[readonly] {
+	border-color: transparent;
+	background: transparent;
+	box-shadow: none;
+	cursor: default;
+}
+.strakes-init-row.is-locked .strakes-init-thumb {
+	cursor: default;
+}
 .strakes-init-row.is-down .strakes-init-name { text-decoration: line-through; color: var(--text-faint); }
 .strakes-init-line {
 	display: flex;
@@ -700,9 +710,11 @@ input.strakes-portrait-zoom-num {
 .strakes-enc-table .strakes-enc-pj {
 	color: var(--text-faint);
 }
+/* Fila 2 del formulario (1.5.1, pedido del desarrollador el 2026-11-30): cantidad, PG y CA ocupan todo el ancho; como
+   mínimo, el de antes, para que se lean sus textos de muestra. */
 .strakes-init-add .strakes-init-add-hp {
-	width: 4.5em;
-	flex-shrink: 0;
+	flex: 1 1 0;
+	min-width: 4.5em;
 }
 /* CA (1.5.1): el escudo y su campo, en la fila y en el formulario de alta. */
 .strakes-init-ac-wrap {
@@ -714,8 +726,8 @@ input.strakes-portrait-zoom-num {
 	text-align: center;
 }
 .strakes-init-add .strakes-init-add-ac {
-	width: 3.4em;
-	flex-shrink: 0;
+	flex: 1 1 0;
+	min-width: 3.4em;
 	text-align: center;
 }
 .strakes-init-num {
@@ -780,7 +792,6 @@ input.strakes-portrait-zoom-num {
 .strakes-init-amount button.strakes-hp-btn.is-damage { color: var(--color-red); }
 .strakes-init-amount button.strakes-hp-btn.is-temp { color: var(--color-blue); }
 .strakes-init-amount button.strakes-hp-btn:hover { background: var(--background-modifier-hover); }
-.strakes-init-spacer { flex: 1; }
 
 /* =========================================================
    Condiciones
@@ -981,6 +992,54 @@ input.strakes-portrait-zoom-num {
 	white-space: normal;
 	overflow-wrap: break-word;
 }
+/* Condiciones en masa (1.5.1, paso 8): la ficha, con botones rápidos y la lista de combatientes. */
+.strakes-mass-quick {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	margin: 8px 0 4px;
+}
+.strakes-mass-label {
+	color: var(--text-muted);
+	margin-right: 2px;
+}
+.strakes-mass-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-bottom: 6px;
+}
+.strakes-mass-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 4px;
+	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+.strakes-mass-row:hover {
+	background: var(--background-modifier-hover);
+}
+.strakes-mass-row.is-hidden {
+	opacity: 0.6;
+}
+.strakes-mass-thumb {
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+}
+.strakes-mass-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.strakes-mass-note {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
 .strakes-cond-card-head {
 	display: flex;
 	align-items: center;
@@ -1130,7 +1189,7 @@ input.strakes-portrait-zoom-num {
 	align-items: center;
 	gap: 6px;
 }
-.strakes-init-stats .is-off { color: var(--text-faint); }
+.strakes-init-row .is-off { color: var(--text-faint); }
 /* El formulario de alta, arriba (bajo la cabecera) y oculto hasta pulsar «+». */
 .strakes-init-add {
 	border-bottom: 1px solid var(--background-modifier-border);
@@ -1158,8 +1217,8 @@ input.strakes-portrait-zoom-num {
 	text-align: center;
 }
 .strakes-init-add .strakes-init-line input.strakes-init-qty {
-	width: 3.8em;
-	flex-shrink: 0;
+	flex: 1 1 0;
+	min-width: 3.8em;
 }
 /* Sugerencias de statblocks: debajo del nombre de la criatura, la nota y su libro. */
 .strakes-suggest-detail {

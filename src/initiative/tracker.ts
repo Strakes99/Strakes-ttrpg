@@ -2,7 +2,7 @@ import type { Notice } from "obsidian";
 import { T } from "../i18n";
 import { notify } from "../ui/notify";
 import type StrakesTTRPG from "../main";
-import { ActiveCondition, allConditions, combatantConditions, concentrationDC, conditionById, isDefeatedEnemy } from "./conditions";
+import { ActiveCondition, allConditions, combatantConditions, concentrationDC, conditionById, ConditionInfo, isDefeatedEnemy } from "./conditions";
 import { CasterRef, Combatant, CombatState, ConditionEntry, EntryDuration, EntrySave, Portrait, uid } from "../types";
 import { memoryKey, portraitKeys, recalledPortrait, rememberPortrait, splitName } from "./portrait";
 import { damageTraits, isImmuneToCondition, useNames } from "./statblockLink";
@@ -134,6 +134,25 @@ export class InitiativeTracker {
 		if (!any) return;
 		for (const args of copy.heldNotices ?? []) this.say(...args);
 		this.changed();
+	}
+
+	/**
+	 * Condiciones en masa (1.5.1, paso 8): pone la condición a `cid` (o le sube un nivel, si es acumulable y ya la
+	 * tiene) y le copia los datos de `template` (lanzador, duración, salvación y, en una de concentración, el hechizo)
+	 * con la API de siempre: así cada uno calcula lo suyo (si su turno en curso cuenta, la Concentración del lanzador…).
+	 * A quien ya la tenía se le ponen los datos nuevos (decidido por el desarrollador el 2026-11-30).
+	 */
+	applyConditionLike(cid: string, info: ConditionInfo, template: ConditionEntry): void {
+		this.addCondition(cid, info.id, info.maxLevel);
+		this.setEntryCaster(cid, info.id, template.caster ?? null);
+		const d = template.duration;
+		this.setEntryDuration(
+			cid,
+			info.id,
+			!d ? null : d.kind === "rounds" ? { kind: "rounds", rounds: d.rounds } : d.kind === "concentration" ? { kind: "concentration", ...(d.rounds ? { rounds: d.rounds } : {}) } : { kind: d.kind, of: d.of },
+		);
+		this.setEntrySave(cid, info.id, template.save ? { ...template.save } : null);
+		if (info.rules.concentration) this.setFocus(cid, info.id, template.focus ?? null);
 	}
 
 	/** Las condiciones de cada combatiente, en JSON por id (la `base` de `applyConditionsFrom`). */

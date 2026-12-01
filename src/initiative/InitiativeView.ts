@@ -5,6 +5,7 @@ import { confirmDialog } from "../ui/modals";
 import { watchStatusBarGap } from "../ui/statusBarGap";
 import { InitiativeDisplay, VIEW_TYPE_INITIATIVE } from "../types";
 import { closeConditionCard, refreshConditionCard } from "./conditionUi";
+import { closeMassConditions, showMassConditionMenu } from "./massConditions";
 import { TurnStatblock } from "./turnStatblock";
 import { buildAddForm, iconButton, renderCombatantRow, RowsContext } from "./combatantRows";
 import { chooseAndLoadEncounter, saveEncounterDialog } from "./encounterUi";
@@ -71,7 +72,22 @@ export class InitiativeView extends ItemView {
 
 	/** Filas y formulario (`combatantRows.ts`; su menú de la fila y el del pergamino, también en la ventana Encuentros). */
 	private get rows(): RowsContext {
-		return { plugin: this.plugin, tracker: this.plugin.tracker };
+		return { plugin: this.plugin, tracker: this.plugin.tracker, locked: this.locked };
+	}
+
+	/**
+	 * Modo bloqueado (1.5.1, paso 7): el candado junto a ⋮. **Empieza siempre cerrado** y no se recuerda (decidido por
+	 * el desarrollador el 2026-11-29). Cerrado, el formulario de alta se oculta y «+» no lo abre.
+	 */
+	private locked = true;
+
+	private toggleLock(): void {
+		this.locked = !this.locked;
+		if (this.locked && this.formOpen) {
+			this.formOpen = false;
+			this.formEl?.addClass("is-hidden");
+		}
+		this.render();
 	}
 
 	private form: { focus: () => void } | null = null;
@@ -80,6 +96,7 @@ export class InitiativeView extends ItemView {
 	private formOpen = false;
 
 	private toggleForm(): void {
+		if (this.locked) return;
 		this.formOpen = !this.formOpen;
 		this.formEl?.toggleClass("is-hidden", !this.formOpen);
 		this.renderHeader();
@@ -102,6 +119,7 @@ export class InitiativeView extends ItemView {
 
 	async onClose(): Promise<void> {
 		closeConditionCard();
+		closeMassConditions();
 		this.turnStatblock?.destroy();
 	}
 
@@ -216,6 +234,9 @@ export class InitiativeView extends ItemView {
 		iconButton(row1, "chevron-right", T("initiativeView.nextTurn"), () => this.tracker.next(), "mod-cta");
 		const add = iconButton(row1, "plus", this.formOpen ? T("initiativeView.hideAddForm") : T("initiativeView.showAddForm"), () => this.toggleForm());
 		add.toggleClass("is-active", this.formOpen);
+		(add as HTMLButtonElement).disabled = this.locked;
+		// Condiciones en masa (1.5.1, paso 8): junto a «+»; también con el candado cerrado (las condiciones se pueden).
+		const mass = iconButton(row1, "test-tubes", T("initiativeView.massConditions"), (evt) => showMassConditionMenu(evt, this.plugin, this.tracker, mass));
 		const undo = iconButton(row1, "undo-2", T("initiativeView.undo"), () => this.tracker.undo());
 		(undo as HTMLButtonElement).disabled = !this.tracker.canUndo;
 		const redo = iconButton(row1, "redo-2", T("initiativeView.redo"), () => this.tracker.redo());
@@ -239,6 +260,8 @@ export class InitiativeView extends ItemView {
 		if (this.plugin.settings.noticeHistory) {
 			const bell = iconButton(row2, "bell", T("initiativeView.noticeHistory"), () => showNoticeHistory(this.plugin, bell));
 		}
+		const lock = iconButton(row2, this.locked ? "lock" : "lock-open", this.locked ? T("initiativeView.unlockCombat") : T("initiativeView.lockCombat"), () => this.toggleLock());
+		lock.addClass("strakes-init-lock");
 		iconButton(row2, "more-vertical", T("initiativeView.moreOptions"), (evt) => this.moreMenu(evt));
 	}
 

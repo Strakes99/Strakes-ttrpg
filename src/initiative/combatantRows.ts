@@ -22,6 +22,12 @@ import { nameFromNote } from "../statblock/data";
 export interface RowsContext {
 	plugin: StrakesTTRPG;
 	tracker: InitiativeTracker;
+	/**
+	 * Modo bloqueado del combate (1.5.1, paso 7, idea del desarrollador: no tocar nada sin querer, sobre todo en
+	 * pantallas pequeñas). Se puede: el campo rápido de PG, las condiciones, el ojo, el turno y ver el statblock; no:
+	 * nombre, iniciativa, PG y máximos escritos, CA, retrato, elegir statblock ni el menú ⋯.
+	 */
+	locked?: boolean;
 }
 
 /** PG medios, modificador de iniciativa y nombre del statblock de una nota (null si no existe). */
@@ -60,8 +66,10 @@ export function iconButton(parent: HTMLElement, icon: string, tooltip: string, o
 export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Combatant): void {
 	const { plugin, tracker } = ctx;
 	const app = plugin.app;
+	const locked = !!ctx.locked;
 	const isCurrent = tracker.state.currentId === c.id;
 	const row = parent.createDiv("strakes-init-row");
+	row.toggleClass("is-locked", locked);
 	row.toggleClass("is-current", isCurrent);
 	row.toggleClass("is-player", c.isPlayer);
 	row.toggleClass("is-hidden", c.hidden);
@@ -79,7 +87,9 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	const thumb = line1.createEl("button", { cls: "strakes-init-thumb" });
 	renderPortrait(app, thumb, c);
 	setTooltip(thumb, c.portrait ? T("initiativeView.portraitClickToFrameOr") : T("initiativeView.addAPortraitForCards"));
-	thumb.onclick = () => editPortrait(app, c.portrait, (p) => tracker.setPortrait(c.id, p), c.name);
+	thumb.onclick = () => {
+		if (!locked) editPortrait(app, c.portrait, (p) => tracker.setPortrait(c.id, p), c.name);
+	};
 
 	// Su statblock (1.5): con uno, el pergamino resaltado (el color del texto) abre su ficha flotante (con sus propias
 	// casillas); sin él, gris, elegir uno.
@@ -87,7 +97,11 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 		const sbName = c.statblock.split("/").pop()?.replace(/\.md$/i, "") ?? c.statblock;
 		const sbBtn = iconButton(line1, "scroll-text", T("initiativeView.showStatblock", { name: sbName }), (evt) => showCombatantStatblock(plugin, evt.currentTarget as HTMLElement, c.id, tracker));
 		sbBtn.addClass("strakes-init-sb", "is-linked");
-	} else iconButton(line1, "scroll-text", T("initiativeView.chooseStatblockMenu"), () => chooseStatblock(ctx, c)).addClass("strakes-init-sb");
+	} else {
+		const choose = iconButton(line1, "scroll-text", T("initiativeView.chooseStatblockMenu"), () => chooseStatblock(ctx, c)) as HTMLButtonElement;
+		choose.addClass("strakes-init-sb");
+		choose.disabled = locked;
+	}
 
 	const name = line1.createEl("input", { type: "text", cls: "strakes-init-name", value: c.name });
 	name.onchange = () => tracker.update(c.id, { name: name.value.trim() || c.name });
@@ -104,7 +118,11 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 		tracker.update(c.id, { initiative: r.value }, true);
 	};
 
-	iconButton(line1, "more-horizontal", T("initiativeView.options"), (evt) => rowMenu(evt, ctx, c));
+	// Oculto: el ojo entre la iniciativa y ⋯ (1.5.1, pedido del desarrollador el 2026-11-30; antes, al final de la línea 2).
+	const eye = iconButton(line1, c.hidden ? "eye-off" : "eye", c.hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"), () => tracker.update(c.id, { hidden: !c.hidden }));
+	eye.toggleClass("is-off", c.hidden);
+	// ⋯: con el candado cerrado no sale (1.5.1, pedido del desarrollador el 2026-11-30: así el nombre gana sitio).
+	if (!locked) iconButton(line1, "more-horizontal", T("initiativeView.options"), (evt) => rowMenu(evt, ctx, c));
 
 	const line2 = row.createDiv("strakes-init-line strakes-init-stats");
 	// PG: actuales (temporales) / máximos, con el corazón delante (1.5.1, iconos en gris).
@@ -199,10 +217,9 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	iconButton(line2, "flask-conical", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-init-flask");
 
 	for (const [k, el] of Object.entries({ init, name, hp, max, amount, ac })) el.dataset.focusKey = `${c.id}:${k}`;
+	// Bloqueado: se leen, pero no se escriben (el campo rápido, sí).
+	for (const el of [name, init, hp, max, ac]) el.readOnly = locked;
 
-	line2.createDiv("strakes-init-spacer");
-	const eye = iconButton(line2, c.hidden ? "eye-off" : "eye", c.hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"), () => tracker.update(c.id, { hidden: !c.hidden }));
-	eye.toggleClass("is-off", c.hidden);
 
 	// Condiciones: iconos (cursor = nombre, clic = descripción, clic derecho = quitar). La línea, solo si tiene alguna
 	// (2026-11-28; se añaden con el matraz de la línea 2).
@@ -290,7 +307,10 @@ export function rowMenu(evt: MouseEvent, ctx: RowsContext, c: Combatant): void {
 export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () => void } {
 	const { plugin, tracker } = ctx;
 	const app = plugin.app;
-	form.createDiv({ cls: "strakes-init-add-title strakes-init-add-label", text: T("initiativeView.addCombatant") });
+	// Título y, a su lado, Añadir (1.5.1, pedido del desarrollador el 2026-11-30; antes, al final de la línea 2).
+	const title = form.createDiv("strakes-init-add-title");
+	title.createSpan({ cls: "strakes-init-add-label", text: T("initiativeView.addCombatant") });
+	const addBtn = title.createEl("button", { text: T("initiativeView.add"), cls: "mod-cta" });
 	const r1 = form.createDiv("strakes-init-line");
 	// Statblock vinculado (1.5, §11): elegido en las sugerencias del nombre o con el pergamino. Da los PG
 	// medios y el modificador de iniciativa (como textos de ejemplo de sus campos) y el retrato recordado.
@@ -334,7 +354,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		);
 	};
 	// Disposición del 2026-11-28: línea 1, retrato, statblock, nombre e iniciativa (como la fila de un combatiente);
-	// línea 2, cantidad y PG a la izquierda, y PJ/Aliado, Oculto y Añadir a la derecha.
+	// línea 2, cantidad, PG y CA a la izquierda, y PJ/Aliado a la derecha (1.5.1: Oculto pasó a la línea 1 y Añadir, al título).
 	// El pergamino: sin statblock, gris, elegir uno; con uno (resaltado), verlo, editarlo, cambiarlo o quitarlo
 	// (sustituye a la línea con el statblock elegido debajo del nombre).
 	const openPicker = () =>
@@ -357,6 +377,11 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	name.addEventListener("change", refreshThumb);
 	const init = r1.createEl("input", { type: "text", cls: "strakes-init-num", attr: { placeholder: T("initiativeView.initPlaceholder") } });
 	setTooltip(init, T("initiativeView.numberModRolls1d20Mod"));
+	// Oculto, junto a la iniciativa (1.5.1, 2026-11-30: como el ojo de la fila de un combatiente).
+	const hidBtn = iconButton(r1, "eye", T("initiativeView.visibleToPlayers"), () => {
+		hidden = !hidden;
+		refreshFlags();
+	});
 	const r2 = form.createDiv("strakes-init-line");
 	const qty = r2.createEl("input", { type: "text", cls: "strakes-init-qty", attr: { placeholder: T("initiativeView.qtyShort"), inputmode: "numeric" } });
 	setTooltip(qty, T("initiativeView.quantity"));
@@ -366,24 +391,18 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	fieldIcon(r2, "shield", T("initiativeView.ac"));
 	const ac = r2.createEl("input", { type: "text", cls: "strakes-init-add-ac", attr: { placeholder: T("initiativeView.ac"), inputmode: "numeric" } });
 	setTooltip(ac, T("initiativeView.acTip"));
-	r2.createDiv("strakes-init-spacer");
 	const pjBtn = iconButton(r2, "user", T("initiativeView.pcAlly"), () => {
 		isPlayer = !isPlayer;
 		refreshFlags();
 		refreshThumb();
 	});
 	pjBtn.addClass("strakes-init-pj");
-	const hidBtn = iconButton(r2, "eye", T("initiativeView.visibleToPlayers"), () => {
-		hidden = !hidden;
-		refreshFlags();
-	});
 	const refreshFlags = () => {
 		pjBtn.toggleClass("is-active", isPlayer);
 		setIcon(hidBtn, hidden ? "eye-off" : "eye");
 		hidBtn.toggleClass("is-off", hidden);
 		setTooltip(hidBtn, hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"));
 	};
-	const addBtn = r2.createEl("button", { text: T("initiativeView.add"), cls: "mod-cta" });
 	/** Vincula un statblock (o lo quita): campos de ejemplo, el pergamino y el retrato. */
 	const setLinked = (c: StatblockChoice | null) => {
 		linked = null;
