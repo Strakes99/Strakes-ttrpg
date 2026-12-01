@@ -163,6 +163,7 @@ export function normalizeEncounter(raw: unknown, fallbackName: string): Encounte
 			hidden: c.hidden === true,
 			conditions: Array.isArray(c.conditions) ? (c.conditions as ConditionEntry[]).filter((x) => x && typeof x.id === "string") : [],
 			...(typeof c.statblock === "string" && c.statblock ? { statblock: c.statblock } : {}),
+			...(num(c.ac) !== null ? { ac: Math.round(num(c.ac)!) } : {}),
 			...(count !== null && count > 1 ? { count: Math.min(Math.round(count), 30) } : {}),
 			...(Object.keys(used).length ? { used } : {}),
 			...(roundUses.length ? { roundUses } : {}),
@@ -340,6 +341,7 @@ export function groupAlike(encounter: Encounter, ignore: EncounterGroupIgnore): 
 			counts("initiative", "initiative") ? [c.initiative, c.initiativeMod ?? null] : 0,
 			counts("conditions", "conditions") ? c.conditions : 0,
 			counts("used", "used") ? [c.used ?? {}, c.roundUses ?? []] : 0,
+			c.ac ?? null,
 		]);
 	const out: Combatant[] = [];
 	const groups = new Map<string, Combatant>();
@@ -403,20 +405,31 @@ export function loadsByDefault(c: Combatant, existing: readonly Combatant[], rep
 }
 
 /** Columnas por las que se ordena la tabla de un encuentro (clic en su encabezado, 2026-11-28). */
-export type EncounterSortKey = "portrait" | "statblock" | "name" | "count" | "isPlayer" | "hidden" | "hp" | "maxHp" | "tempHp" | "initiative" | "conditions" | "used";
+export type EncounterSortKey = "portrait" | "statblock" | "name" | "count" | "isPlayer" | "hidden" | "hp" | "maxHp" | "tempHp" | "ac" | "initiative" | "conditions" | "used";
 
 /**
  * Ordena los combatientes por una columna (en el sitio; estable): el nombre, de la A a la Z; lo demás, de mayor a
  * menor (con retrato o statblock, PJ, ocultos… primero). `reverse`, al revés. Los vacíos (PG o iniciativa sin
  * guardar) van siempre al final.
  */
-/** `hasPortrait`: si tiene retrato (el recordado: los encuentros no los guardan). */
-export function sortCombatantsBy(list: Combatant[], key: EncounterSortKey, reverse = false, hasPortrait: (c: Combatant) => boolean = (c) => !!c.portrait): void {
+/**
+ * `hasPortrait`: si tiene retrato (el recordado: los encuentros no los guardan). `statblockAc`: la CA de su statblock,
+ * para los que no la tienen escrita.
+ */
+export function sortCombatantsBy(
+	list: Combatant[],
+	key: EncounterSortKey,
+	reverse = false,
+	helpers: { hasPortrait?: (c: Combatant) => boolean; statblockAc?: (c: Combatant) => number | undefined } = {},
+): void {
+	const hasPortrait = helpers.hasPortrait ?? ((c: Combatant) => !!c.portrait);
 	const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 	const value = (c: Combatant): number | null => {
 		switch (key) {
 			case "portrait":
 				return hasPortrait(c) ? 1 : 0;
+			case "ac":
+				return c.ac ?? helpers.statblockAc?.(c) ?? null;
 			case "statblock":
 				return c.statblock ? 1 : 0;
 			case "count":

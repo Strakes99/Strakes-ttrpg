@@ -1376,5 +1376,10 @@
 	"encounters.saveAndLoad": "Guardar y cargar",
 	"encounters.loadWithoutSaving": "Cargar sin guardar",
 	"initiativeView.initPlaceholder": "Init",
-	"encounters.tipMaxHp": "Si está escrito, se usa; si está vacío o sin marcar, el promedio del statblock"
+	"initiativeView.ac": "CA",
+	"initiativeView.acTip": "Clase de armadura. Vacía, la de su statblock (en gris)",
+	"initiativeView.invalidAc": "La CA debe ser un número entero",
+	"encounters.tipMaxHp": "Si está escrito, se usa; si está vacío o sin marcar, el promedio del statblock",
+	"encounters.colAc": "CA",
+	"encounters.tipAc": "Escrita, se queda. Vacía, la de su statblock (en gris)"
 }

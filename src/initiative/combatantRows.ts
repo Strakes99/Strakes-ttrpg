@@ -178,10 +178,27 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 		hpButton("is-damage", "−", T("initiativeView.damageTemporaryHpIsLost"), (n) => tracker.damage(c.id, n));
 		hpButton("is-temp", "T", T("initiativeView.temporaryHpDoesntStackReplaces"), (n) => tracker.setTempHp(c.id, n));
 	}
-	// Condiciones (2026-11-28: un solo icono, junto a la T, en lugar de «+ Condiciones» en su línea).
-	iconButton(amountWrap, "flask-conical", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-init-flask");
+	// CA (1.5.1, paso 6; maqueta A del 2026-11-30): el escudo y un campo. Vacío, la de su statblock (en gris).
+	const acWrap = line2.createDiv("strakes-init-ac-wrap");
+	fieldIcon(acWrap, "shield", T("initiativeView.ac"));
+	const sbAc = statblockStatsAt(plugin, c.statblock)?.ac;
+	const ac = acWrap.createEl("input", { type: "text", cls: "strakes-init-ac", value: c.ac !== undefined ? String(c.ac) : "", attr: { placeholder: sbAc !== undefined ? String(sbAc) : T("initiativeView.ac"), inputmode: "numeric" } });
+	setTooltip(ac, T("initiativeView.acTip"));
+	ac.onchange = () => {
+		const v = ac.value.trim();
+		if (!v) return tracker.update(c.id, { ac: undefined });
+		if (!/^\d+$/.test(v)) {
+			notify(T("initiativeView.invalidAc"));
+			ac.value = c.ac !== undefined ? String(c.ac) : "";
+			return;
+		}
+		tracker.update(c.id, { ac: parseInt(v, 10) });
+	};
 
-	for (const [k, el] of Object.entries({ init, name, hp, max, amount })) el.dataset.focusKey = `${c.id}:${k}`;
+	// Condiciones (2026-11-28: un solo icono; desde la 1.5.1, detrás de la CA).
+	iconButton(line2, "flask-conical", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-init-flask");
+
+	for (const [k, el] of Object.entries({ init, name, hp, max, amount, ac })) el.dataset.focusKey = `${c.id}:${k}`;
 
 	line2.createDiv("strakes-init-spacer");
 	const eye = iconButton(line2, c.hidden ? "eye-off" : "eye", c.hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"), () => tracker.update(c.id, { hidden: !c.hidden }));
@@ -343,7 +360,12 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	const r2 = form.createDiv("strakes-init-line");
 	const qty = r2.createEl("input", { type: "text", cls: "strakes-init-qty", attr: { placeholder: T("initiativeView.qtyShort"), inputmode: "numeric" } });
 	setTooltip(qty, T("initiativeView.quantity"));
+	// PG y CA, con su icono en gris (1.5.1, paso 6).
+	fieldIcon(r2, "heart", T("initiativeView.hp"));
 	const hp = r2.createEl("input", { type: "text", cls: "strakes-init-add-hp", attr: { placeholder: T("initiativeView.hp") } });
+	fieldIcon(r2, "shield", T("initiativeView.ac"));
+	const ac = r2.createEl("input", { type: "text", cls: "strakes-init-add-ac", attr: { placeholder: T("initiativeView.ac"), inputmode: "numeric" } });
+	setTooltip(ac, T("initiativeView.acTip"));
 	r2.createDiv("strakes-init-spacer");
 	const pjBtn = iconButton(r2, "user", T("initiativeView.pcAlly"), () => {
 		isPlayer = !isPlayer;
@@ -372,6 +394,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		const st = linked?.stats;
 		// Textos de muestra: «PG» e «Init», o lo que se tomará del statblock (2026-11-28: «52», «+2»).
 		hp.placeholder = st?.hp !== undefined ? String(st.hp) : T("initiativeView.hp");
+		ac.placeholder = st?.ac !== undefined ? String(st.ac) : T("initiativeView.ac");
 		init.placeholder = st?.initiative !== undefined ? signedMod(st.initiative) : T("initiativeView.initPlaceholder");
 		pick.toggleClass("is-linked", !!linked);
 		setTooltip(pick, linked ? T("initiativeView.linkedStatblock", { name: linked.file.basename }) : T("initiativeView.chooseStatblock"));
@@ -409,6 +432,13 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		// PG e iniciativa: lo escrito o, vacíos, los del statblock (PG medios; 1d20 + su modificador).
 		const hpN = hp.value.trim() ? parseInt(hp.value, 10) : (linked?.stats.hp ?? NaN);
 		const initText = initiativeInput(init.value, linked?.stats.initiative);
+		// CA: escrita, se queda; vacía, la de su statblock.
+		const acText = ac.value.trim();
+		if (acText && !/^\d+$/.test(acText)) {
+			notify(T("initiativeView.invalidAc"));
+			return;
+		}
+		const acValue = acText ? { ac: parseInt(acText, 10) } : {};
 		// Validar antes de añadir nada, para no dejar un grupo a medias.
 		if (!parseInitiative(initText)) {
 			notify(T("initiativeView.invalidInitiative"));
@@ -425,6 +455,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 				isPlayer,
 				hidden,
 				...statblock,
+				...acValue,
 				// Sin retrato elegido: el tracker usa el último recordado para ese nombre,
 				// salvo que se haya quitado en el formulario (null = sin retrato).
 				...(formPortrait ? { portrait: { ...formPortrait } } : portrait),
@@ -437,6 +468,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		name.value = "";
 		init.value = "";
 		hp.value = "";
+		ac.value = "";
 		qty.value = "";
 		setLinked(null);
 		// PJ/Aliado se desmarca solo tras cada alta (Oculto no, para evitar sorpresas).

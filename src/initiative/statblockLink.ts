@@ -17,6 +17,8 @@ export interface StatblockStats {
 	hp?: number;
 	/** Modificador de iniciativa, si es un número. */
 	initiative?: number;
+	/** Clase de armadura (1.5.1): el número del principio de `ac` («15 (armadura natural)» → 15). */
+	ac?: number;
 }
 
 export function statblockStats(fm: Record<string, unknown>, fallbackName: string): StatblockStats {
@@ -26,7 +28,14 @@ export function statblockStats(fm: Record<string, unknown>, fallbackName: string
 		name: sb.name,
 		...(typeof d.hp === "number" ? { hp: d.hp } : {}),
 		...(typeof d.initiative === "number" ? { initiative: d.initiative } : {}),
+		...acOf(sb.ac),
 	};
+}
+
+/** El número del principio de la CA de un statblock, si lo hay. */
+function acOf(v: unknown): { ac?: number } {
+	const n = typeof v === "number" ? v : typeof v === "string" ? parseInt(v.trim(), 10) : NaN;
+	return Number.isFinite(n) ? { ac: Math.round(n) } : {};
 }
 
 /**

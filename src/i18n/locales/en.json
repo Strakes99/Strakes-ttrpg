@@ -1376,5 +1376,10 @@
 	"encounters.saveAndLoad": "Save and load",
 	"encounters.loadWithoutSaving": "Load without saving",
 	"initiativeView.initPlaceholder": "Init",
-	"encounters.tipMaxHp": "If written, it is used; if empty or unchecked, the statblock average"
+	"initiativeView.ac": "AC",
+	"initiativeView.acTip": "Armor Class. Empty: the one from its statblock (grey)",
+	"initiativeView.invalidAc": "The AC must be a whole number",
+	"encounters.tipMaxHp": "If written, it is used; if empty or unchecked, the statblock average",
+	"encounters.colAc": "AC",
+	"encounters.tipAc": "Typed: it stays. Empty: the one from its statblock (grey)"
 }

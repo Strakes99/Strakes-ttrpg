@@ -679,7 +679,7 @@ input.strakes-portrait-zoom-num {
 .strakes-init-line input::placeholder {
 	font-weight: normal;
 }
-.strakes-init-amount .strakes-init-flask {
+.strakes-init-line .strakes-init-flask {
 	padding: 2px;
 	height: 22px;
 }
@@ -703,6 +703,20 @@ input.strakes-portrait-zoom-num {
 .strakes-init-add .strakes-init-add-hp {
 	width: 4.5em;
 	flex-shrink: 0;
+}
+/* CA (1.5.1): el escudo y su campo, en la fila y en el formulario de alta. */
+.strakes-init-ac-wrap {
+	display: flex;
+	align-items: center;
+}
+.strakes-init-line input.strakes-init-ac {
+	width: 2.8em;
+	text-align: center;
+}
+.strakes-init-add .strakes-init-add-ac {
+	width: 3.4em;
+	flex-shrink: 0;
+	text-align: center;
 }
 .strakes-init-num {
 	width: 3.2em;

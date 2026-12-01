@@ -29,6 +29,11 @@ export interface Combatant {
 	tempHp: number | null;
 	/** Retrato para el modo Tarjetas (imagen de la bóveda + encuadre). */
 	portrait?: Portrait | null;
+	/**
+	 * Clase de armadura escrita a mano (1.5.1, paso 6). Sin ella, la de su statblock (también al cambiarlo); escrita,
+	 * se queda hasta que se cambie (decidido por el desarrollador el 2026-11-30). No sale en la pantalla de jugadores.
+	 */
+	ac?: number;
 	isPlayer: boolean;
 	/** Oculto para los jugadores (no aparece en su pantalla). */
 	hidden: boolean;

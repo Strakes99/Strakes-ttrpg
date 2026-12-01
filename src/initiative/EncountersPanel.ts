@@ -58,14 +58,14 @@ const HISTORY_LIMIT = 100;
 
 /** Lo escrito en la fila de añadir (se conserva al redibujar la tabla). */
 interface AddDraft {
-	text: Record<"name" | "init" | "count" | "hp" | "maxHp" | "tempHp", string>;
+	text: Record<"name" | "init" | "count" | "hp" | "maxHp" | "tempHp" | "ac", string>;
 	statblock?: string;
 	portrait?: Portrait | null;
 	isPlayer: boolean;
 	hidden: boolean;
 }
 
-const emptyDraft = (hidden = false): AddDraft => ({ text: { name: "", init: "", count: "", hp: "", maxHp: "", tempHp: "" }, isPlayer: false, hidden });
+const emptyDraft = (hidden = false): AddDraft => ({ text: { name: "", init: "", count: "", hp: "", maxHp: "", tempHp: "", ac: "" }, isPlayer: false, hidden });
 
 /**
  * De dónde sale un encuentro nuevo: del combate («Guardar como encuentro…»), con una copia de cómo estaba (para la
@@ -654,7 +654,10 @@ export class EncountersPanel extends Component {
 				enabled: true,
 				onSort: (key) => {
 					o.sort = { key, reverse: o.sort?.key === key ? !o.sort.reverse : false };
-					sortCombatantsBy(enc.combatants, key, o.sort.reverse, (c) => !!recalledPortrait(this.plugin, c));
+					sortCombatantsBy(enc.combatants, key, o.sort.reverse, {
+						hasPortrait: (c) => !!recalledPortrait(this.plugin, c),
+						statblockAc: (c) => statblockStatsAt(this.plugin, c.statblock)?.ac,
+					});
 					o.sortedOrder = order();
 					this.touched();
 					this.renderEditor();
@@ -664,6 +667,7 @@ export class EncountersPanel extends Component {
 				hp: T("encounters.tipHp"),
 				maxHp: T("encounters.tipMaxHp"),
 				tempHp: T("encounters.tipColumnEdit"),
+				ac: T("encounters.tipAc"),
 				initiative: T("encounters.tipInitiative"),
 				conditions: T("encounters.tipColumnEdit"),
 				used: T("encounters.tipUsedEdit"),
@@ -793,6 +797,20 @@ export class EncountersPanel extends Component {
 		numberField("maxHp", avg);
 		numberField("tempHp", "");
 
+		// CA (1.5.1, paso 6): escrita, se queda; vacía, la de su statblock (en gris).
+		const acText = c.ac !== undefined ? String(c.ac) : "";
+		const acEl = input(row.cell("ac"), "ac", acText, stats?.ac !== undefined ? String(stats.ac) : "");
+		acEl.inputMode = "numeric";
+		acEl.addEventListener("change", () => {
+			const t = acEl.value.trim();
+			if (t && !/^\d+$/.test(t)) {
+				notify(T("encounters.invalidNumber"));
+				acEl.value = acText;
+				return;
+			}
+			tracker.update(c.id, { ac: t ? parseInt(t, 10) : undefined });
+		});
+
 		// Iniciativa: un número, fija; «+3» / «-1», modificador; vacía, la del statblock (se tira al cargarlo).
 		const initText = c.initiative !== null ? String(c.initiative) : c.initiativeMod !== undefined ? signedMod(c.initiativeMod) : "";
 		const init = input(row.cell("initiative"), "init", initText, rollText(stats?.initiative));
@@ -901,6 +919,7 @@ export class EncountersPanel extends Component {
 		input(row.cell("hp"), "hp", avg || T("encounters.colHp")).inputMode = "numeric";
 		input(row.cell("maxHp"), "maxHp", avg || T("encounters.colMaxHp")).inputMode = "numeric";
 		input(row.cell("tempHp"), "tempHp", "0").inputMode = "numeric";
+		input(row.cell("ac"), "ac", stats?.ac !== undefined ? String(stats.ac) : T("encounters.colAc")).inputMode = "numeric";
 
 		// PJ/Aliado y Oculto, con su icono (como en el formulario de alta del tracker).
 		const pj = iconButton(row.cell("isPlayer"), "user", T("initiativeView.pcAlly"), () => {
@@ -939,7 +958,8 @@ export class EncountersPanel extends Component {
 		const hp = num(t.hp);
 		const maxHp = num(t.maxHp);
 		const tempHp = num(t.tempHp);
-		if ([hp, maxHp, tempHp].some((x) => x !== null && isNaN(x)) || (tempHp ?? 0) < 0) {
+		const ac = num(t.ac);
+		if ([hp, maxHp, tempHp, ac].some((x) => x !== null && isNaN(x)) || (tempHp ?? 0) < 0 || (ac ?? 0) < 0) {
 			notify(T("encounters.invalidNumber"));
 			return;
 		}
@@ -968,6 +988,7 @@ export class EncountersPanel extends Component {
 			hidden: d.hidden,
 			...(count > 1 ? { count: Math.min(count, 30) } : {}),
 			...(d.statblock ? { statblock: d.statblock } : {}),
+			...(ac !== null ? { ac } : {}),
 			...(d.portrait !== undefined ? { portrait: d.portrait } : {}),
 		});
 		// Oculto se queda (como en el formulario del tracker); lo demás se vacía.

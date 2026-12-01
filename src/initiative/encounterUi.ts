@@ -54,7 +54,7 @@ export class EncounterNameSuggest extends AbstractInputSuggest<string> {
 }
 
 /** Explicación de las columnas de la ventana de cargar, en el tooltip de su encabezado. */
-function columnTips(): Partial<Record<keyof EncounterColumns | "select" | "name" | "portrait", string>> {
+function columnTips(): Partial<Record<keyof EncounterColumns | "select" | "name" | "portrait" | "ac", string>> {
 	return {
 		select: T("encounters.tipSelectLoad"),
 		hp: T("encounters.tipHp"),
@@ -63,6 +63,7 @@ function columnTips(): Partial<Record<keyof EncounterColumns | "select" | "name"
 		conditions: T("encounters.tipUnchecked"),
 		used: T("encounters.tipUnchecked"),
 		tempHp: T("encounters.tipUnchecked"),
+		ac: T("encounters.tipAc"),
 		portrait: T("encounters.tipPortrait"),
 	};
 }
@@ -230,7 +231,10 @@ class LoadEncounterModal extends Modal {
 					enabled: true,
 					onSort: (key) => {
 						this.sort = { key, reverse: this.sort?.key === key ? !this.sort.reverse : false };
-						sortCombatantsBy(enc.combatants, key, this.sort.reverse, (c) => !!recalledPortrait(this.plugin, c));
+						sortCombatantsBy(enc.combatants, key, this.sort.reverse, {
+							hasPortrait: (c) => !!recalledPortrait(this.plugin, c),
+							statblockAc: (c) => statblockStatsAt(this.plugin, c.statblock)?.ac,
+						});
 						draw();
 					},
 				},
@@ -318,6 +322,10 @@ class LoadEncounterModal extends Modal {
 		value("hp", c.hp, (use.maxHp && c.maxHp !== null ? String(c.maxHp) : "") || avg);
 		value("maxHp", c.maxHp, avg);
 		value("tempHp", c.tempHp, "");
+		// CA: la escrita o, en gris, la de su statblock (1.5.1, paso 6).
+		const acCell = row.cell("ac");
+		if (c.ac !== undefined) acCell.setText(String(c.ac));
+		else faint(acCell, stats?.ac !== undefined ? String(stats.ac) : "");
 		const init = row.cell("initiative");
 		if (use.initiative && c.initiative !== null) init.setText(String(c.initiative));
 		else faint(init, rollText((use.initiative ? c.initiativeMod : undefined) ?? stats?.initiative));

@@ -21,7 +21,7 @@ import type { InitiativeTracker } from "./tracker";
  */
 
 /** `count`, `isPlayer`, `hidden` y `statblock` no llevan casilla en el encabezado: siempre se guardan y se cargan. */
-export type EncounterColumn = "select" | "portrait" | "statblock" | "name" | "count" | "isPlayer" | "hidden" | keyof EncounterColumns | "menu";
+export type EncounterColumn = "select" | "portrait" | "statblock" | "name" | "count" | "isPlayer" | "hidden" | keyof EncounterColumns | "ac" | "menu";
 
 /** Las columnas de datos (con su casilla en el encabezado). */
 export const DATA_COLUMNS: (keyof EncounterColumns)[] = ["hp", "maxHp", "tempHp", "initiative", "conditions", "used"];
@@ -30,7 +30,7 @@ export const DATA_COLUMNS: (keyof EncounterColumns)[] = ["hp", "maxHp", "tempHp"
  * El orden de las columnas (2026-11-28): como la fila del tracker si se pusieran sus dos líneas una detrás de otra
  * (retrato, statblock, nombre, iniciativa; PG…), con cantidad, recursos, PJ/Aliado y Oculto donde les toca.
  */
-const ORDER: EncounterColumn[] = ["select", "portrait", "statblock", "name", "initiative", "count", "hp", "maxHp", "tempHp", "conditions", "used", "isPlayer", "hidden", "menu"];
+const ORDER: EncounterColumn[] = ["select", "portrait", "statblock", "name", "initiative", "count", "hp", "maxHp", "tempHp", "ac", "conditions", "used", "isPlayer", "hidden", "menu"];
 
 /** Encabezados con un icono en lugar del nombre (que va en el tooltip). */
 const HEADER_ICON: Partial<Record<EncounterColumn, string>> = { portrait: "square-user", statblock: "scroll-text", isPlayer: "user", hidden: "eye-off" };
@@ -39,7 +39,7 @@ const HEADER_ICON: Partial<Record<EncounterColumn, string>> = { portrait: "squar
  * Anchos por defecto: el encabezado entero (en negrita), con su casilla y la flecha del orden, sin cortarse (2026-11-28:
  * el ancho no cambia al ordenar; la flecha ya cabe).
  */
-const DEFAULT_WIDTH: Record<EncounterColumn, number> = { select: 34, portrait: 68, statblock: 50, name: 170, count: 92, isPlayer: 50, hidden: 50, hp: 76, maxHp: 108, tempHp: 150, initiative: 120, conditions: 150, used: 130, menu: 80 };
+const DEFAULT_WIDTH: Record<EncounterColumn, number> = { select: 34, portrait: 68, statblock: 50, name: 170, count: 92, isPlayer: 50, hidden: 50, hp: 76, maxHp: 108, tempHp: 150, ac: 70, initiative: 120, conditions: 150, used: 130, menu: 80 };
 const MIN_WIDTH = 28;
 
 /** Columnas con un icono en el encabezado (2026-11-28): su nombre va en el tooltip. */
@@ -73,6 +73,8 @@ export function columnLabel(key: EncounterColumn): string {
 			return T("encounters.colMaxHp");
 		case "tempHp":
 			return T("encounters.colTempHp");
+		case "ac":
+			return T("encounters.colAc");
 		case "initiative":
 			return T("encounters.colInitiative");
 		case "conditions":
