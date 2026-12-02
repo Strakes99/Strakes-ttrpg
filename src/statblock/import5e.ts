@@ -1,3 +1,4 @@
+import { partAverage } from "./attacks";
 import { abilityMod, averageHp, pbForCr, xpForCr } from "./compute";
 import { ABILITIES, SKILLS } from "./data";
 import { findNameRef, insertNameTags } from "./nameTags";
@@ -472,6 +473,8 @@ interface Entry {
 	uses_lair?: number;
 	uses_per?: "short" | "long";
 	recharge?: number | "short" | "long" | "short_or_long";
+	attack?: Obj;
+	save?: Obj;
 }
 
 /** Separa del nombre los usos y la recarga («Bite {@recharge 5}», «Legendary Resistance (3/Day, or 4/Day in Lair)»…). */
@@ -505,10 +508,437 @@ export function parseEntryName(raw: string): Omit<Entry, "text"> {
 	return { name: plainText(name), ...out };
 }
 
-function entryList(v: unknown): Entry[] {
+function entryList(v: unknown, stats: Stats): Entry[] {
 	return arr(v)
 		.filter(isObj)
-		.map((e) => ({ ...parseEntryName(str(e.name)), text: entriesToMarkdown(e.entries ?? e.entry) }));
+		.map((e) => ({ ...parseEntryName(str(e.name)), ...entryBody(e.entries ?? e.entry, stats) }));
+}
+
+/** El cuerpo de una entrada: su ataque o su salvación con campos, si su primer texto tiene la frase habitual, y el texto. */
+function entryBody(entries: unknown, stats: Stats): { attack?: Obj; save?: Obj; text: string } {
+	const list = arr(entries);
+	const fields = typeof list[0] === "string" ? structuredFields(list[0], stats) : null;
+	if (!fields) return { text: entriesToMarkdown(entries) };
+	const { rest, ...roll } = fields;
+	const text = entriesToMarkdown([rest, ...list.slice(1)].filter((x) => x !== ""));
+	// Si la frase era todo el primer párrafo, lo de detrás (otro párrafo, una lista) empieza en un párrafo nuevo.
+	return { ...roll, text: !rest && text ? `\n\n${text}` : text };
+}
+
+// ================================================================ ataques y salvaciones con campos
+
+/*
+ * 1.5.2, paso 6: las entradas con la frase habitual de un ataque o una salvación pasan a sus campos (`attack` /
+ * `save`, ver `data.ts`), y el statblock escribe la frase él mismo (en 2024 y en el idioma del contenido):
+ *  - 2024: las marcas `{@atkr}` + `{@hit}` + `{@h}`, y `{@actSave}` + `{@dc}` + `{@actSaveFail}` / `{@actSaveSuccess}`;
+ *  - 2014: `{@atk}` + `{@hit} to hit` + `{@h}`, y la salvación de los alientos («Each creature in that area must make
+ *    a DC 21 Dexterity saving throw, taking 63 (18d6) fire damage on a failed save, or half as much damage on a
+ *    successful one.») o «… must succeed on a DC 10 Dexterity saving throw or take 4 (1d8) fire damage.».
+ * También la traducción al español de los bestiarios del desarrollador (opción A, 2026-12-02), que escribe esas
+ * frases ya traducidas: «{@i Tirada de ataque cuerpo a cuerpo:} {@hit 7}, alcance 5 pies. {@i Impacto:} …» (ver
+ * `PHRASES`). Lo que no encaja del todo se queda como texto: el plugin debe reproducir el texto, no la forma. La
+ * característica del ataque se deduce del bono (y del bono mágico); si no cuadra, el bono queda escrito a mano. La CD,
+ * escrita.
+ */
+
+interface Stats {
+	scores: Partial<Record<string, number>>;
+	pb?: number;
+}
+
+/** Cómo se escriben las frases en un idioma del JSON (con grupos con nombre donde el orden cambia). */
+interface PhraseLang {
+	/** Es un ataque (aunque luego no encaje). */
+	isAttack: RegExp;
+	/** El ataque entero: `before`, `label` (tipo), `bonus`, `altValue`/`altText` (bono alternativo), `head` (distancia y objetivos) e `hit`. */
+	attack: RegExp;
+	kind(label: string): { kind: string; spell: boolean } | undefined;
+	/** La distancia (y, en 2014, los objetivos) de la cabecera, según el tipo de ataque. */
+	distance(head: string, kind: string): { range: string; targets?: string } | null;
+	/** Una parte del daño (grupos: promedio, dados, tipo) y el tipo escrito → su id. */
+	part: string;
+	types: Record<string, string>;
+	/** Lo que une dos partes o dos opciones; `or`, si es una opción nueva. */
+	join: string;
+	or: RegExp;
+	/** Una salvación de 2024: dónde empieza y entera (`ability`, `dc`, `targets`, `rest` = desde «Si falla»). */
+	saveStart: string;
+	save: RegExp;
+	ability(word: string): string | undefined;
+	/** La siguiente etiqueta tras «Si falla» y «Éxito» con su texto. */
+	mark: RegExp;
+	success: RegExp;
+	half: RegExp;
+	/** A quién: `word` (cuántos), `upTo`, `what`, `rest`; y las áreas al principio de `rest`. */
+	who: RegExp;
+	count: Record<string, number | "each">;
+	what: Record<string, string>;
+	areas: [RegExp, (a: RegExpExecArray) => Obj][];
+	/** Las salvaciones de 2014 (`dc`, `ability`): «…, la mitad si la supera» y «… o recibe el daño». */
+	save2014: { re: RegExp; end: string; half: boolean }[];
+}
+
+const rangeOf = (normal: string, long: string | undefined) => (long ? `${normal}/${long}` : normal);
+const NUMBERS_EN = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const NUMBERS_ES = ["dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"];
+const numberWords = (one: string[], list: string[]): Record<string, number | "each"> => ({
+	...Object.fromEntries(one.map((w) => [w, 1])),
+	...Object.fromEntries(list.map((w, i) => [w, i + 2])),
+});
+const DAMAGE_IDS = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"];
+/** Los tipos de daño de la traducción (como los escribe `sbAttack.dtype.*` en español). */
+const DAMAGE_ES: Record<string, string> = {
+	"de ácido": "acid",
+	contundente: "bludgeoning",
+	"de frío": "cold",
+	"de fuego": "fire",
+	"de fuerza": "force",
+	"de relámpago": "lightning",
+	necrótico: "necrotic",
+	perforante: "piercing",
+	"de veneno": "poison",
+	psíquico: "psychic",
+	radiante: "radiant",
+	cortante: "slashing",
+	"de trueno": "thunder",
+};
+const ABILITY_ES: Record<string, string> = { fuerza: "str", destreza: "dex", constitución: "con", inteligencia: "int", sabiduría: "wis", carisma: "cha" };
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const DICE_PART = `(\\d+)(?: \\(\\{@damage ([^}|]+)\\}\\))?`;
+
+const PHRASES: PhraseLang[] = [
+	{
+		isAttack: /\{@atkr? /,
+		attack: /^(?<before>[^]*?)\{@atkr? (?<label>[^}]*)\} \{@hit (?<bonus>-?\d+)\}(?: to hit)?(?: \(\{@hit (?<altValue>-?\d+)\}(?: to hit)? (?<altText>[^)]*)\))?, (?<head>[^]*?) ?\{@h\}(?<hit>[^]*)$/,
+		kind: (label) => {
+			const code = label.replace(/\s/g, "");
+			const kind = ({ m: "melee", r: "ranged", "m,r": "both", mw: "melee", rw: "ranged", "mw,rw": "both", ms: "melee", rs: "ranged", "ms,rs": "both" } as Record<string, string>)[code];
+			return kind ? { kind, spell: code.includes("s") } : undefined;
+		},
+		// «reach 5 ft., one target.», «range 30/120 ft.», «reach 5 ft. or range 20/60 ft.».
+		distance: (head, kind) => {
+			const m = /^(?:reach (\d+) (?:ft|feet)\.?(?: or range (\d+)(?:\/(\d+))? (?:ft|feet)\.?)?|range (\d+)(?:\/(\d+))? (?:ft|feet)\.?)(?:, ([^]+?))?\.?$/i.exec(head);
+			if (!m) return null;
+			const [reach, bothNormal, bothLong, rangeNormal, rangeLong, targets] = [m[1], m[2], m[3], m[4], m[5], m[6]];
+			if (kind === "melee" && reach && !bothNormal) return { range: reach, targets };
+			if (kind === "ranged" && rangeNormal) return { range: rangeOf(rangeNormal, rangeLong), targets };
+			if (kind === "both" && reach && bothNormal) return { range: `${reach}, ${rangeOf(bothNormal, bothLong)}`, targets };
+			return null;
+		},
+		part: `${DICE_PART} (${DAMAGE_IDS.join("|")}) damage`,
+		types: Object.fromEntries(DAMAGE_IDS.map((id) => [id, id])),
+		join: " plus |,? or ",
+		or: /\bor\b/,
+		saveStart: "{@actSave ",
+		save: /^\{@actSave (?<ability>\w+)\} \{@dc (?<dc>\d+)\}(?:, (?<targets>[^]*?))?\. \{@actSaveFail\} (?<rest>[^]*)$/,
+		ability: (w) => (ABILITY_NAMES[w.toLowerCase()] ? w.toLowerCase() : ABILITY_BY_NAME[w.toLowerCase()]),
+		mark: /\{@actSave/,
+		success: /^\{@actSaveSuccess\} ([^]*?)(?=\{@actSave|$)/,
+		half: /^half damage\.?$/i,
+		who: new RegExp(`^(?<word>each|one|${NUMBERS_EN.join("|")}|up to (?<upTo>${NUMBERS_EN.join("|")})) (?<what>creature|target)s?\\b(?<rest>.*)$`, "i"),
+		count: { each: "each", ...numberWords(["one"], NUMBERS_EN) },
+		what: { creature: "creature", target: "target" },
+		// Solo con «a»: el statblock escribe «a 30-foot…»; «an 80-foot…» se queda en la condición.
+		areas: [
+			[/^in a (\d+)-foot (cone|cube|emanation)\b/i, (a) => ({ shape: a[2].toLowerCase(), size: Number(a[1]) })],
+			[/^in a (\d+)-foot-radius sphere\b/i, (a) => ({ shape: "sphere", size: Number(a[1]) })],
+			[/^in a (\d+)-foot-long, (\d+)-foot-wide line\b/i, (a) => ({ shape: "line", size: Number(a[1]), width: Number(a[2]) })],
+		],
+		save2014: [
+			{ re: / must make a \{@dc (?<dc>\d+)\} (?<ability>\w+) saving throw, taking /, end: " on a failed save, or half as much damage on a successful one.", half: true },
+			{ re: / must succeed on a \{@dc (?<dc>\d+)\} (?<ability>\w+) saving throw or take /, end: ".", half: false },
+		],
+	},
+	{
+		isAttack: /\{@i (?:Tirada de ataque|Ataque)[^}]*:\}/,
+		attack: /^(?<before>[^]*?)\{@i (?<label>(?:Tirada de ataque|Ataque con arma|Ataque de conjuro|Ataque) (?:cuerpo a cuerpo o a distancia|cuerpo a cuerpo|a distancia)):\} \{@hit (?<bonus>-?\d+)\}(?: a impactar)?(?: \(\{@hit (?<altValue>-?\d+)\}(?: a impactar)? (?<altText>[^)]*)\))?, (?<head>[^]*?) ?\{@i Impacto:\} ?(?<hit>[^]*)$/,
+		kind: (label) => ({
+			kind: label.endsWith("cuerpo a cuerpo o a distancia") ? "both" : label.endsWith("cuerpo a cuerpo") ? "melee" : "ranged",
+			spell: label.startsWith("Ataque de conjuro"),
+		}),
+		// «alcance 5 pies, un objetivo.», «alcance 30/120 pies.», «alcance 5 pies o alcance 20/60 pies.»: en español,
+		// «alcance» sirve para los dos; lo decide el tipo de ataque.
+		distance: (head, kind) => {
+			const m = /^alcance (\d+)(?:\/(\d+))? pies(?: o alcance (\d+)(?:\/(\d+))? pies)?(?:, ([^]+?))?\.?$/i.exec(head);
+			if (!m) return null;
+			if (m[3]) return kind === "both" && !m[2] ? { range: `${m[1]}, ${rangeOf(m[3], m[4])}`, targets: m[5] } : null;
+			if (kind === "melee" && !m[2]) return { range: m[1], targets: m[5] };
+			if (kind === "ranged") return { range: rangeOf(m[1], m[2]), targets: m[5] };
+			return null;
+		},
+		part: `${DICE_PART} de daño (${Object.keys(DAMAGE_ES).map(escapeRe).join("|")})`,
+		types: DAMAGE_ES,
+		join: " más |,? o ",
+		or: /(^|[\s,])o\s/,
+		saveStart: "{@i Tirada de salvación de ",
+		save: /^\{@i Tirada de salvación de (?<ability>\p{L}+):\} CD (?<dc>\d+)(?:, (?<targets>[^]*?))?\. \{@i Fallo:\} (?<rest>[^]*)$/u,
+		ability: (w) => ABILITY_ES[w.toLowerCase()],
+		mark: /\{@i [^}]*:\}/,
+		success: /^\{@i Éxito:\} ([^]*?)(?=\{@i [^}]*:\}|$)/,
+		half: /^la mitad del daño\.?$/i,
+		who: new RegExp(`^(?<word>cada|toda|todo|una?|${NUMBERS_ES.join("|")}|hasta (?<upTo>${NUMBERS_ES.join("|")})) (?<what>criatura|objetivo)s?(?![\\p{L}])(?<rest>.*)$`, "iu"),
+		count: { cada: "each", toda: "each", todo: "each", ...numberWords(["un", "una"], NUMBERS_ES) },
+		what: { criatura: "creature", objetivo: "target" },
+		areas: [
+			[/^en un (cono|cubo) de (\d+) pies(?![\p{L}])/iu, (a) => ({ shape: a[1].toLowerCase() === "cono" ? "cone" : "cube", size: Number(a[2]) })],
+			[/^en una emanación de (\d+) pies(?![\p{L}])/iu, (a) => ({ shape: "emanation", size: Number(a[1]) })],
+			[/^en una esfera de (\d+) pies de radio(?![\p{L}])/iu, (a) => ({ shape: "sphere", size: Number(a[1]) })],
+			[/^en una línea de (\d+) pies de largo y (\d+) pies de ancho(?![\p{L}])/iu, (a) => ({ shape: "line", size: Number(a[1]), width: Number(a[2]) })],
+		],
+		save2014: [
+			{ re: / debe realizar una tirada de salvación de (?<ability>\p{L}+) CD (?<dc>\d+); recibe /u, end: " si falla la tirada de salvación, o la mitad del daño si la supera.", half: true },
+			{ re: / debe superar una tirada de salvación de (?<ability>\p{L}+) CD (?<dc>\d+) o recibir /u, end: ".", half: false },
+		],
+	},
+];
+/** Las expresiones del daño de cada idioma, ya compiladas. */
+const DAMAGE_RES = new Map(PHRASES.map((l) => [l, { part: new RegExp(`^${l.part}`, "iu"), join: new RegExp(`(${l.join})(?=${l.part})`, "iu") }]));
+const ABILITY_BY_NAME: Record<string, string> = Object.fromEntries(Object.entries(ABILITY_NAMES).map(([id, n]) => [n.toLowerCase(), id]));
+
+/** Dónde acaba la frase que empieza en `from`: el primer punto seguido de espacio o del final (no el de «ft.»). */
+function sentenceEnd(s: string, from = 0): number {
+	const re = /(?<!\bft)\.(?=\s|$)/g;
+	re.lastIndex = from;
+	const m = re.exec(s);
+	return m ? m.index : s.length;
+}
+
+interface RawPart {
+	avg: number;
+	dice: string;
+	/** Lo que se suma a los dados («1d8 + 3» → 3). */
+	plus: number;
+	type: string;
+	text?: string;
+}
+
+/** «1d8 + 3» → dados y lo que se suma; un número suelto («1») también vale. */
+function parseDice(body: string): { dice: string; plus: number } | null {
+	const m = /^(\d+d\d+|\d+)(?:\s*([+\-−])\s*(\d+))?$/i.exec(body.trim());
+	if (!m) return null;
+	return { dice: m[1].toLowerCase(), plus: m[3] ? (m[2] === "+" ? 1 : -1) * Number(m[3]) : 0 };
+}
+
+/**
+ * Las opciones del daño al principio de `s` (con sus marcas): partes unidas por «plus», opciones por «, or», y el texto
+ * de entre medias, detrás de la parte a la que sigue. `end`: dónde acaba la última parte (su texto lo decide quien llama).
+ */
+function readDamageRaw(s: string, lang: PhraseLang): { options: RawPart[][]; end: number } | null {
+	const re = DAMAGE_RES.get(lang);
+	if (!re) return null;
+	const options: RawPart[][] = [[]];
+	let pos = 0;
+	for (;;) {
+		const m = re.part.exec(s.slice(pos));
+		if (!m) return null;
+		const dice = m[2] !== undefined ? parseDice(m[2]) : { dice: m[1], plus: 0 };
+		const type = lang.types[m[3].toLowerCase()];
+		if (!dice || !type) return null;
+		const current = options[options.length - 1];
+		current.push({ avg: Number(m[1]), ...dice, type });
+		pos += m[0].length;
+		const join = re.join.exec(s.slice(pos));
+		if (!join || pos + join.index > sentenceEnd(s, pos)) return { options, end: pos };
+		const text = s.slice(pos, pos + join.index).trim();
+		if (text) current[current.length - 1].text = text;
+		if (lang.or.test(join[1])) options.push([]);
+		pos += join.index + join[1].length;
+	}
+}
+
+/** Las opciones del daño como campos. `attackMod`: el modificador de la característica del ataque (solo en ataques). */
+function damageFields(options: RawPart[][], attackMod?: number, magic = 0): Obj[] {
+	return options.map((parts) => ({
+		parts: parts.map((p, i) => {
+			const out: Obj = { dice: p.dice };
+			const rolled = /d/.test(p.dice);
+			// La característica suma en la primera parte de cada opción si cuadra; lo demás es un extra.
+			if (rolled && i === 0 && attackMod !== undefined && p.plus === attackMod + magic) out.mod = true;
+			else if (rolled && p.plus) out.bonus = p.plus;
+			out.type = p.type;
+			const calc = partAverage({ dice: p.dice, mod: out.mod === true, bonus: out.bonus as number | undefined }, attackMod ?? 0, magic);
+			if (calc !== p.avg) out.average = p.avg;
+			if (p.text) out.text = convertText(p.text);
+			return out;
+		}),
+	}));
+}
+
+/**
+ * La característica del ataque a partir del bono: la que da característica + competencia (+ un bono mágico de 1 a 3
+ * que también sume al daño). Si ninguna cuadra, el bono va escrito a mano y la característica sale del daño.
+ */
+function attackAbility(bonus: number, firstPlus: number | undefined, kind: string, stats: Stats): { ability?: string; magic?: number; manual: boolean } {
+	const order = kind === "ranged" ? ["dex", "str", "cha", "wis", "int", "con"] : ["str", "dex", "cha", "wis", "int", "con"];
+	const scored = order.filter((a) => typeof stats.scores[a] === "number").map((a) => ({ a, mod: abilityMod(stats.scores[a] as number) }));
+	if (stats.pb !== undefined) {
+		const pb = stats.pb;
+		const fits = (x: { mod: number }, magic: number) => x.mod + pb + magic === bonus && (firstPlus === undefined ? magic === 0 : firstPlus === x.mod + magic);
+		// Sin bono mágico, cualquiera; con él, la habitual del tipo de ataque primero (Fuerza +2 mágico antes que Destreza
+		// +1 mágico en un cuerpo a cuerpo: dan los mismos números).
+		const plain = scored.find((x) => fits(x, 0));
+		if (plain) return { ability: plain.a, manual: false };
+		for (const x of scored)
+			for (const magic of [1, 2, 3]) if (fits(x, magic)) return { ability: x.a, magic, manual: false };
+		const byBonus = scored.find((x) => x.mod + pb === bonus);
+		if (byBonus) return { ability: byBonus.a, manual: false };
+	}
+	const byDamage = firstPlus === undefined ? undefined : scored.find((x) => x.mod === firstPlus);
+	return { ability: byDamage?.a, manual: true };
+}
+
+/**
+ * A quién afecta («each creature in a 30-foot Cone», «one creature the dragon can see within 120 feet», «up to two
+ * targets»), ya en Markdown. Lo que no encaja, entero como «qué» (se escribe tal cual). `strict`: sin eso, null.
+ */
+function targetsFields(text: string, lang: PhraseLang, strict = false): Obj | null {
+	const s = text.trim().replace(/^\p{Lu}/u, (c) => c.toLowerCase());
+	const m = lang.who.exec(s);
+	const g = m?.groups;
+	if (!g) return strict ? null : { what: s };
+	const out: Obj = {};
+	if (g.upTo) {
+		out.count = lang.count[g.upTo.toLowerCase()];
+		out.up_to = true;
+	} else out.count = lang.count[g.word.toLowerCase()];
+	out.what = lang.what[g.what.toLowerCase()];
+	let rest = g.rest.trim();
+	for (const [re, area] of lang.areas) {
+		const a = re.exec(rest);
+		if (!a) continue;
+		out.area = area(a);
+		rest = rest.slice(a[0].length).trim();
+		break;
+	}
+	if (rest) out.text = rest;
+	return out;
+}
+
+/** El daño de «Si falla» (o solo su texto): «27 (6d8) Psychic damage, and the target…». */
+function failFields(raw: string, lang: PhraseLang): Obj {
+	const dmg = readDamageRaw(raw, lang);
+	if (!dmg) return { damage: [], text: convertText(raw.trim()) };
+	const tail = raw.slice(dmg.end).trim().replace(/^\.\s*/, "");
+	return { damage: damageFields(dmg.options), ...(tail ? { text: convertText(tail) } : {}) };
+}
+
+/** Una salvación de 2024 desde su etiqueta; `rest`, lo que queda detrás (otras etiquetas, como «Failure or Success»). */
+function save2024(s: string, lang: PhraseLang): { save: Obj; rest: string } | null {
+	const g = lang.save.exec(s)?.groups;
+	const ability = g ? lang.ability(g.ability) : undefined;
+	if (!g || !ability) return null;
+	if (g.targets !== undefined && sentenceEnd(g.targets) < g.targets.length) return null; // a quién, en una sola frase
+	const save: Obj = { ability, dc: Number(g.dc) };
+	if (g.targets) save.targets = targetsFields(convertText(g.targets), lang);
+	const failEnd = g.rest.search(lang.mark);
+	save.fail = failFields(failEnd < 0 ? g.rest : g.rest.slice(0, failEnd), lang);
+	let rest = failEnd < 0 ? "" : g.rest.slice(failEnd);
+	const success = lang.success.exec(rest);
+	if (success) {
+		const text = success[1].trim();
+		if (lang.half.test(text)) save.success = "half";
+		else {
+			save.success = "text";
+			save.success_text = convertText(text);
+		}
+		rest = rest.slice(success[0].length);
+	}
+	return { save, rest: rest.trim() };
+}
+
+/** Una salvación de 2014 con la frase habitual (ver arriba); las frases de antes, su texto de antes. */
+function save2014(s: string, lang: PhraseLang): { save: Obj; rest: string } | null {
+	for (const form of lang.save2014) {
+		const m = form.re.exec(s);
+		const ability = m?.groups ? lang.ability(m.groups.ability) : undefined;
+		if (!m?.groups || !ability) continue;
+		// A quién: desde el principio de su frase («Each creature in that area»); lo de antes, el texto de antes.
+		const dot = s.lastIndexOf(". ", m.index);
+		const start = dot < 0 ? 0 : dot + 2;
+		const targets = targetsFields(convertText(s.slice(start, m.index)), lang, true);
+		if (!targets) return null;
+		const after = s.slice(m.index + m[0].length);
+		const dmg = readDamageRaw(after, lang);
+		if (!dmg) return null;
+		const tail = after.slice(dmg.end);
+		if (!tail.startsWith(form.end)) return null;
+		const save: Obj = { ability, dc: Number(m.groups.dc), targets, fail: { damage: damageFields(dmg.options) } };
+		if (form.half) save.success = "half";
+		const before = s.slice(0, start).trim();
+		if (before) save.before = convertText(before);
+		return { save, rest: tail.slice(form.end.length).trim() };
+	}
+	return null;
+}
+
+/** Un ataque (2024 o 2014) al principio de un texto; `rest`, lo que queda detrás de su frase (sin convertir). */
+function attackFields(s: string, stats: Stats, lang: PhraseLang): { attack: Obj; rest: string } | null {
+	const g = lang.attack.exec(s)?.groups;
+	const type = g ? lang.kind(g.label) : undefined;
+	if (!g || !type) return null;
+	const where = lang.distance(g.head.trim(), type.kind);
+	if (!where) return null;
+	const dmg = readDamageRaw(g.hit, lang);
+	if (!dmg) return null;
+	// Tras la última parte: su texto hasta el final de la frase («, and the target…», «if…»); el resto, detrás.
+	let tail = g.hit.slice(dmg.end);
+	if (!tail.startsWith(".")) {
+		const stop = sentenceEnd(tail);
+		const text = tail.slice(0, stop).trim();
+		const parts = dmg.options[dmg.options.length - 1];
+		if (text) parts[parts.length - 1].text = text;
+		tail = tail.slice(stop);
+	}
+	let rest = tail.replace(/^\.\s*/, "");
+
+	const bonus = Number(g.bonus);
+	const firstPlus = /d/.test(dmg.options[0][0].dice) ? dmg.options[0][0].plus : undefined;
+	const who = attackAbility(bonus, firstPlus, type.kind, stats);
+	const attack: Obj = { kind: type.kind };
+	if (type.spell) attack.spell = true;
+	if (who.ability) attack.ability = who.ability;
+	if (who.magic) attack.magic = who.magic;
+	if (who.manual) attack.to_hit = bonus;
+	if (g.altValue !== undefined) attack.to_hit_alt = { value: Number(g.altValue), text: convertText(g.altText.trim()) };
+	attack.range = where.range;
+	if (where.targets) attack.targets = targetsFields(convertText(where.targets), lang);
+	const abilityModValue = who.ability ? abilityMod(stats.scores[who.ability] as number) : undefined;
+	attack.damage = damageFields(dmg.options, abilityModValue, who.magic ?? 0);
+	const before = g.before.trim();
+	if (before) attack.before = convertText(before);
+	// Una salvación de 2024 tras el impacto («If the target is a creature, it must make the following saving throw.
+	// {@actSave con} {@dc 21}. {@actSaveFail} …»): lo de antes, su texto de antes.
+	const at = rest.indexOf(lang.saveStart);
+	if (at >= 0) {
+		const sv = save2024(rest.slice(at), lang);
+		if (sv) {
+			const pre = rest.slice(0, at).trim();
+			attack.save = { ...sv.save, ...(pre ? { before: convertText(pre) } : {}) };
+			rest = sv.rest;
+		}
+	}
+	return { attack, rest };
+}
+
+/** El ataque o la salvación del primer texto de una entrada, si tiene la frase habitual; `rest`, el texto que queda. */
+function structuredFields(s: string, stats: Stats): { attack?: Obj; save?: Obj; rest: string } | null {
+	for (const lang of PHRASES) {
+		if (lang.isAttack.test(s)) {
+			const atk = attackFields(s, stats, lang);
+			if (atk) return atk;
+			continue;
+		}
+		const at = s.indexOf(lang.saveStart);
+		if (at >= 0) {
+			const sv = save2024(s.slice(at), lang);
+			if (!sv) continue;
+			const before = s.slice(0, at).trim();
+			return { save: { ...sv.save, ...(before ? { before: convertText(before) } : {}) }, rest: sv.rest };
+		}
+		const sv = save2014(s, lang);
+		if (sv) return sv;
+	}
+	return null;
 }
 
 // ================================================================ conjuros
@@ -713,7 +1143,7 @@ export function legendaryGroupIndex(groups: unknown[]): Map<string, LegendaryGro
  * Acciones de guarida: el texto antes de la lista es la introducción; cada punto, una entrada (sin nombre
  * en 2014). Un texto después de la lista, una entrada sin nombre más.
  */
-function lairActions(list: unknown[]): { header: string; entries: Entry[] } {
+function lairActions(list: unknown[], stats: Stats): { header: string; entries: Entry[] } {
 	const header: string[] = [];
 	const entries: Entry[] = [];
 	for (const e of list) {
@@ -723,9 +1153,9 @@ function lairActions(list: unknown[]): { header: string; entries: Entry[] } {
 		} else if (isObj(e) && str(e.type) === "list")
 			for (const it of arr(e.items)) {
 				if (typeof it === "string") entries.push({ name: "", text: convertText(it) });
-				else if (isObj(it)) entries.push({ name: plainText(str(it.name)), text: it.entry !== undefined ? convertText(str(it.entry)) : entriesToMarkdown(it.entries) });
+				else if (isObj(it)) entries.push({ name: plainText(str(it.name)), ...entryBody(it.entry ?? it.entries, stats) });
 			}
-		else if (isObj(e)) entries.push({ name: plainText(str(e.name)), text: entriesToMarkdown(e.entries) });
+		else if (isObj(e)) entries.push({ name: plainText(str(e.name)), ...entryBody(e.entries, stats) });
 	}
 	return { header: header.join("\n\n"), entries };
 }
@@ -805,12 +1235,13 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 	const langs = languages(m.languages);
 	if (langs.length) data.languages = langs;
 
+	const stats: Stats = { scores: Object.fromEntries(ABILITIES.filter((a) => typeof m[a] === "number").map((a) => [a, m[a] as number])), pb };
 	const sections: Record<string, Entry[]> = {
-		traits: entryList(m.trait),
-		actions: entryList(m.action),
-		bonus_actions: entryList(m.bonus),
-		reactions: entryList(m.reaction),
-		legendary_actions: entryList(m.legendary),
+		traits: entryList(m.trait, stats),
+		actions: entryList(m.action, stats),
+		bonus_actions: entryList(m.bonus, stats),
+		reactions: entryList(m.reaction, stats),
+		legendary_actions: entryList(m.legendary, stats),
 	};
 	const blocks = spellcasting(m, sections, is2024);
 	if (blocks.length) data.spellcasting = blocks;
@@ -825,7 +1256,7 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 	if (isObj(m.legendaryGroup)) {
 		const g = ctx.groups.get(`${str(m.legendaryGroup.name)}|${str(m.legendaryGroup.source)}`.toLowerCase());
 		if (g?.lairActions?.length) {
-			const lair = lairActions(g.lairActions);
+			const lair = lairActions(g.lairActions, stats);
 			if (lair.header) data.lair_actions_header = lair.header;
 			if (lair.entries.length) data.lair_actions = lair.entries;
 		}
@@ -856,8 +1287,12 @@ function nameTags(data: Obj, named: boolean): void {
 		.map((k) => data[k])
 		.filter((v): v is Entry[] => Array.isArray(v));
 	const blocks = Array.isArray(data.spellcasting) ? (data.spellcasting as Block[]) : [];
+	// Los textos de los ataques y salvaciones con campos (texto antes, condición de los objetivos, texto de cada parte…).
+	const fieldRefs: { o: Obj; k: string }[] = [];
+	for (const e of entryLists.flat()) fieldTexts([e.attack, e.save], fieldRefs);
 	const texts = [
 		...entryLists.flat().map((e) => e.text),
+		...fieldRefs.map((r) => r.o[r.k] as string),
 		...blocks.flatMap((b) => [b.text ?? "", b.footer ?? ""]),
 		str(data.legendary_header),
 		str(data.lair_actions_header),
@@ -866,12 +1301,24 @@ function nameTags(data: Obj, named: boolean): void {
 	if (!found) return;
 	const tag = (t: string) => insertNameTags(t, found);
 	for (const list of entryLists) for (const e of list) e.text = tag(e.text);
+	for (const r of fieldRefs) r.o[r.k] = tag(r.o[r.k] as string);
 	for (const b of blocks) {
 		if (b.text) b.text = tag(b.text);
 		if (b.footer) b.footer = tag(b.footer);
 	}
 	for (const k of ["legendary_header", "lair_actions_header"]) if (typeof data[k] === "string") data[k] = tag(data[k]);
 	data.short_name = found.ref;
+}
+
+/** Los textos libres de un ataque o una salvación con campos (no los ids: tipo de daño, forma del área…). */
+const FIELD_TEXT_KEYS = new Set(["before", "text", "what", "success_text"]);
+function fieldTexts(v: unknown, out: { o: Obj; k: string }[]): void {
+	if (Array.isArray(v)) for (const x of v) fieldTexts(x, out);
+	else if (isObj(v))
+		for (const [k, x] of Object.entries(v)) {
+			if (typeof x === "string" && FIELD_TEXT_KEYS.has(k)) out.push({ o: v, k });
+			else fieldTexts(x, out);
+		}
 }
 
 /** ¿Tiene la criatura un grupo legendario que no está en los archivos cargados? */

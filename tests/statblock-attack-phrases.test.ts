@@ -66,6 +66,17 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 		),
 		"In response, *Melee or Ranged Attack Roll:* [+1] ([+4] with shillelagh), reach 5 ft. or range 20/60 ft., one creature that is grappled. *Hit:* [3 (1d6) Bludgeoning damage], or [4 (1d8) Bludgeoning damage] if wielded with two hands.",
 	);
+	t(
+		"inglés: «Si falla» con un texto en mayúscula, otra frase; tras «:», sin punto",
+		[
+			saveMarkdown(sv({ ability: "str", dc: 12, fail: { damage: [{ parts: [{ dice: "3d6", type: "fire" }] }], text: "The target is pushed." } }), c),
+			attackMarkdown(atk({ ability: "str", damage: [{ parts: [{ dice: "1d6", type: "slashing", text: ", and the target suffers one of these effects:" }] }] }), c),
+		],
+		[
+			"*[Strength] Saving Throw:* [DC 12]. *Failure:* [10 (3d6) Fire damage]. The target is pushed.",
+			"*Melee Attack Roll:* [+1]. *Hit:* [3 (1d6) Slashing damage], and the target suffers one of these effects:",
+		],
+	);
 	t("inglés: un objetivo sin más no se escribe; dos o más, sí", [attackMarkdown(atk({ targets: { count: 1 } }), c), attackMarkdown(atk({ targets: { count: 3, what: "target", up_to: true } }), c)], ["*Melee Attack Roll:* [+2].", "*Melee Attack Roll:* [+2], up to three targets."]);
 	t(
 		"inglés: salvación con área, fallo y éxito",

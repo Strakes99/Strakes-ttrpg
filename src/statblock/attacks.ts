@@ -64,9 +64,26 @@ export function partAverage(p: DamagePart, attackMod = 0, magic = 0): number {
 
 // ---------------------------------------------------------------- frases
 
-/** Termina una frase con punto, salvo que ya acabe en uno (p. ej. «5 ft.»), aunque vaya dentro de lo resaltado. */
+/**
+ * Termina una frase con punto, salvo que ya acabe en uno (p. ej. «5 ft.»), aunque vaya dentro de lo resaltado, o en
+ * dos puntos («…one of the following effects:», con una lista detrás).
+ */
 function endSentence(text: string): string {
-	return /[.!?…]$/.test(text) ? text : `${text}.`;
+	return /[.!?…:]$/.test(text) ? text : `${text}.`;
+}
+
+/** Un texto detrás de otro: pegado si empieza por «,», «;», «:» o una raya («…damage, and the target…»); si no, con un espacio. */
+function after(text: string, tail: string): string {
+	return /^[,;:—]/.test(tail) ? `${text}${tail}` : `${text} ${tail}`;
+}
+
+/**
+ * El daño de «Si falla» y su texto: como `after`, pero un texto que empieza en mayúscula es otra frase («…Fire damage.
+ * The target…»: así vienen las salvaciones importadas con varias frases).
+ */
+function joinFail(damage: string, text: string): string {
+	if (!damage || !text) return damage || text;
+	return /^\p{Lu}/u.test(text) ? `${endSentence(damage)} ${text}` : after(damage, text);
 }
 
 /**
@@ -97,7 +114,7 @@ export function damageText(options: DamageOption[], ctx: PhraseContext, attackMo
 			o.parts
 				.map((p) => {
 					const hl = ctx.hl(partText(p, attackMod, magic, ctx));
-					return p.text ? `${hl} ${p.text}` : hl;
+					return p.text ? after(hl, p.text) : hl;
 				})
 				.join(ctx.t(k("sbAttack.plus"))),
 		)
@@ -176,7 +193,7 @@ export function saveMarkdown(s: SaveRoll, ctx: PhraseContext): string {
 	let out = first ? endSentence(`${head} ${first}`) : head;
 	if (s.before) out = `${s.before} ${out}`;
 	if (s.fail) {
-		const fail = [s.fail.damage.length ? damageText(s.fail.damage, ctx) : "", s.fail.text ?? ""].filter(Boolean).join(" ");
+		const fail = joinFail(s.fail.damage.length ? damageText(s.fail.damage, ctx) : "", s.fail.text ?? "");
 		if (fail) out += ` ${ctx.t(k("sbAttack.failure"))} ${endSentence(fail)}`;
 	}
 	if (s.success === "half") out += ` ${ctx.t(k("sbAttack.success"))} ${ctx.t(k("sbAttack.halfDamage"))}`;
