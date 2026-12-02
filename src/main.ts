@@ -320,10 +320,11 @@ export default class StrakesTTRPG extends Plugin {
 				lastFile.set(leaf, file.path);
 				if (!statblockFrontmatter(this, file)) return;
 				// En modo lectura y con las propiedades plegadas (1.5.2, paso 7); el pliegue, después del cambio de modo.
+				// Si mientras cambia de modo la pestaña ya abrió otra nota, esa no se pliega.
 				void (async () => {
 					if (view.getMode() === "source") await view.setState({ ...view.getState(), mode: "preview" }, { history: false });
-					collapseOpenProperties(this, view);
-				})();
+					if (view.file === file) collapseOpenProperties(this, view, file);
+				})().catch((e: unknown) => console.error("Strakes TTRPG: statblock reading view", e));
 			}),
 		);
 	}

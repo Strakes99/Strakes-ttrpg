@@ -364,15 +364,21 @@ function clean<T extends object>(o: T): T {
 }
 
 /** Los dados de una parte del daño: «NdM» o un número fijo. */
-const DICE = /^\d+(d\d+)?$/i;
+/**
+ * Los dados de una parte: «NdM» o un número fijo, y lo que se sume detrás («1d6+3», «1d6 − 1»), que va al extra
+ * (pedido del desarrollador tras la revisión de la 1.5.2: escribirlo así no debe hacer desaparecer la parte).
+ */
+const DICE = /^(\d+(?:d\d+)?)([+-]\d+)?$/;
 
-function readDamagePart(v: unknown): DamagePart | undefined {
+/** Una parte del daño leída de la nota (o del formulario); sin dados válidos, ninguna. */
+export function readDamagePart(v: unknown): DamagePart | undefined {
 	if (!isObj(v)) return undefined;
-	const dice = str(v.dice).replace(/\s+/g, "").toLowerCase();
-	if (!DICE.test(dice)) return undefined;
+	const m = DICE.exec(str(v.dice).replace(/\s+/g, "").replace(/−/g, "-").toLowerCase());
+	if (!m) return undefined;
+	const bonus = (int(v.bonus) ?? 0) + (m[2] ? Number(m[2]) : 0);
 	const type = str(v.type);
 	const known = (DAMAGE_TYPES as readonly string[]).includes(type.toLowerCase());
-	return clean({ dice, mod: bool(v.mod) || undefined, bonus: int(v.bonus) || undefined, type: type ? (known ? type.toLowerCase() : type) : undefined, average: int(v.average), text: opt(v.text) });
+	return clean({ dice: m[1], mod: bool(v.mod) || undefined, bonus: bonus || undefined, type: type ? (known ? type.toLowerCase() : type) : undefined, average: int(v.average), text: opt(v.text) });
 }
 
 function readDamage(v: unknown): DamageOption[] {

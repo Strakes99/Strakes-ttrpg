@@ -25,9 +25,8 @@ const foldManager = (plugin: StrakesTTRPG) =>
  * propiedades de la vista (`metadataEditor.setCollapse`, no público: es lo que hace Obsidian al cambiar de modo).
  * Va después del cambio a modo lectura: al cambiar de modo, Obsidian vuelve a aplicar el pliegue que tenía.
  */
-export function collapseOpenProperties(plugin: StrakesTTRPG, view: MarkdownView): void {
-	const file = view.file;
-	if (!file) return;
+export function collapseOpenProperties(plugin: StrakesTTRPG, view: MarkdownView, file: TFile): void {
+	if (view.file !== file) return;
 	const lines = view.getViewData().split("\n").length;
 	const saved = foldManager(plugin)?.load?.(file);
 	// Los pliegues guardados con otro número de líneas ya no valen (Obsidian tampoco los aplica).

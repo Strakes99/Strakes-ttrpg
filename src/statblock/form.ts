@@ -24,7 +24,7 @@ import { addLinkAsItems } from "../links/linkMenu";
 import { IndexMove, removeMove, swapMove } from "./uses";
 import { allPresets, defaultPreset } from "./presets";
 import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
-import { AREA_SHAPES, ATTACK_KINDS, readAttackRoll, readSaveRoll } from "./data";
+import { AREA_SHAPES, ATTACK_KINDS, readAttackRoll, readDamagePart, readSaveRoll } from "./data";
 
 /**
  * Formulario de un statblock (1.4, §10.2). Cada campo está ligado a una propiedad del borrador (`Draft`,
@@ -37,6 +37,17 @@ import { AREA_SHAPES, ATTACK_KINDS, readAttackRoll, readSaveRoll } from "./data"
 
 type Obj = Record<string, unknown>;
 type Refresher = (sb: Statblock, d: Derived) => void;
+
+/**
+ * Lo que el formulario recuerda mientras la nota siga abierta (ver `FormContext.stashed`): en una entrada, el ataque y
+ * la salvación quitados con el selector; en un ataque, el último alcance y rango (al cambiar de tipo y volver).
+ */
+export interface Stash {
+	attack?: unknown;
+	save?: unknown;
+	reach?: string;
+	range?: string;
+}
 
 export interface FormContext {
 	plugin: StrakesTTRPG;
@@ -58,7 +69,7 @@ export interface FormContext {
 	 * Lo que se quitó de una entrada al pasarla a «Texto» (o de ataque a salvación): vuelve si se elige otra vez.
 	 * Es de la vista, como `openSections`: el formulario se vuelve a construir en cada cambio de selector.
 	 */
-	stashed: WeakMap<object, { attack?: unknown; save?: unknown }>;
+	stashed: WeakMap<object, Stash>;
 }
 
 /**
@@ -742,6 +753,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const r = row(parent, T("sbForm.targets"));
 		boolCheck(r, T("sbForm.upTo"), tg, "up_to");
 		const counts: [string, string][] = [["", "—"], ["each", T("sbForm.targetsEach")], ...Array.from({ length: 10 }, (_, i): [string, string] => [String(i + 1), String(i + 1)])];
+		// Un número mayor escrito a mano en la nota también sale en la lista (si no, se vería vacía).
+		if (typeof tg.count === "number" && tg.count > 10) counts.push([String(tg.count), String(tg.count)]);
 		select(r, counts, () => display(tg.count), (v) => (v === "" ? delete tg.count : (tg.count = v === "each" ? "each" : Number(v))));
 		const known = ["creature", "target"];
 		const whatValue = () => (tg.what === undefined || tg.what === "" ? "" : known.includes(display(tg.what)) ? display(tg.what) : "__other");
@@ -776,7 +789,12 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				const pr = opt.createDiv("strakes-sb-field strakes-sb-damage-part");
 				// El promedio delante, como en la frase («5 (1d6 + 2)»): vacío, muestra el calculado en gris.
 				const manual = intField(pr, p, "average", T("sbForm.averageManual"));
-				input(pr, p, "dice", { placeholder: "1d6", cls: "is-tiny" });
+				// «NdM» o un número, y lo que se sume detrás («1d6+3») cuenta como extra (`readDamagePart`); lo que no se
+				// entiende se marca.
+				const dice = input(pr, p, "dice", { placeholder: "1d6", cls: "is-tiny" });
+				const checkDice = () => dice.toggleClass("is-invalid", !!dice.value.trim() && !readDamagePart({ dice: dice.value }));
+				checkDice();
+				dice.addEventListener("input", checkDice);
 				if (attack) check(pr, `+${T("sbForm.abilityShort")}`, () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod));
 				intField(pr, p, "bonus", T("sbForm.extra"));
 				const types: [string, string][] = [["", "—"], ...DAMAGE_TYPES.map((t): [string, string] => [t, tk(`statblock.damage.${t}`)]), ["__other", T("sbForm.other")]];
@@ -788,8 +806,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					const a = attack ? readAttackRoll(attack) : undefined;
 					const score = a?.ability ? sb.scores[a.ability] : undefined;
 					const m = score === undefined ? 0 : abilityMod(score);
-					const part = { dice: display(p.dice).replace(/\s+/g, "").toLowerCase() || "0", mod: p.mod === true, bonus: typeof p.bonus === "number" ? p.bonus : undefined };
-					const value = /^\d+(d\d+)?$/.test(part.dice) ? partAverage(part, m, a?.magic ?? 0) : undefined;
+					// El calculado, aunque haya uno a mano (es el marcador del campo del promedio).
+					const part = readDamagePart({ ...p, average: undefined });
+					const value = part ? partAverage(part, m, a?.magic ?? 0) : undefined;
 					manual.placeholder = value !== undefined ? String(value) : T("sbForm.averageManual");
 				});
 				iconRemove(pr, () => parts.splice(pi, 1));
@@ -847,7 +866,22 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// objetivos, daño y la salvación tras el impacto.
 		textField(row(parent, T("sbForm.before")), a, "before", T("sbForm.beforePlaceholder"));
 		const r1 = row(parent, T("sbForm.attackKind"));
-		select(r1, ATTACK_KINDS.map((k): [string, string] => [k, T(`sbForm.kind.${k}` as TranslationKey)]), () => display(a.kind), (v) => (a.kind = v)).addEventListener("change", rerender);
+		// Al cambiar el tipo, la distancia se rehace con lo que valga del tipo anterior (el alcance o el rango): si no,
+		// quedaría la del otro tipo, y el formulario y el statblock la leerían distinto (revisión de la 1.5.2).
+		const setKind = (to: string) => {
+			const from = display(a.kind);
+			const old = display(a.range).split(",").map((x) => x.trim()).filter(Boolean);
+			// Lo que no tenga el tipo de ahora, lo último que tuvo (cuerpo a cuerpo → a distancia → ambos recupera los dos).
+			const keep = stashed.get(a) ?? {};
+			const reach = (from === "ranged" ? undefined : old[0]) ?? keep.reach;
+			const rng = (from === "both" ? old[1] : from === "ranged" ? old[old.length - 1] : undefined) ?? keep.range;
+			stashed.set(a, { ...keep, reach, range: rng });
+			const value = to === "melee" ? reach : to === "ranged" ? rng : reach && rng ? `${reach}, ${rng}` : (reach ?? rng);
+			if (value) a.range = value;
+			else delete a.range;
+			a.kind = to;
+		};
+		select(r1, ATTACK_KINDS.map((k): [string, string] => [k, T(`sbForm.kind.${k}` as TranslationKey)]), () => display(a.kind), setKind).addEventListener("change", rerender);
 		keySelect(r1, a, "ability", abilityList("—"));
 		boolCheck(r1, T("sbForm.spellAttack"), a, "spell");
 		// La distancia: alcance y/o rango normal/largo, guardados juntos en `range` («5», «80/320», «5, 20/60»).
@@ -855,7 +889,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const both = a.kind === "both";
 		const ranged = a.kind === "ranged";
 		const dist = { reach: both || !ranged ? (parts[0] ?? "") : "", normal: "", long: "" };
-		const rangePart = both ? parts[1] : ranged ? parts[0] : undefined;
+		const rangePart = both ? parts[1] : ranged ? parts[parts.length - 1] : undefined;
 		if (rangePart) [dist.normal, dist.long = ""] = rangePart.split("/");
 		const save2 = () => {
 			const reach = dist.reach.trim();
@@ -875,7 +909,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		};
 		const r3 = row(parent, T("sbForm.bonus"));
 		const bonus = r3.createSpan("strakes-sb-computed");
-		check(r3, T("sbForm.proficient"), () => a.proficient !== false, (v) => (v ? delete a.proficient : (a.proficient = false)));
+		// Como lo lee el statblock («no» o «false» escritos a mano también quitan la competencia).
+		check(r3, T("sbForm.proficient"), () => readAttackRoll(a)?.proficient !== false, (v) => (v ? delete a.proficient : (a.proficient = false)));
 		intField(r3, a, "magic", T("sbForm.magic"));
 		intField(r3, a, "adjust", T("sbForm.adjust"));
 		const manual = intField(r3, a, "to_hit", T("sbForm.manual"));

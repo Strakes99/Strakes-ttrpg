@@ -61,3 +61,8 @@ const sb = readStatblock(
 t("en las entradas: el ataque y el texto detrás", [sb.entries.actions[0].attack?.range, sb.entries.actions[0].text], ["5", "If the target…"]);
 t("en las entradas: una salvación en las acciones adicionales", sb.entries.bonus_actions[0].save?.dc, 13);
 t("en las entradas: solo con ataque también cuenta", sb.entries.reactions[0].attack?.kind, "ranged");
+t(
+	"daño: lo que se suma detrás de los dados («1d6+3», «1d6 − 1») va al extra, sumado al que hubiera",
+	readAttackRoll({ damage: [{ parts: [{ dice: "1d6+3", type: "slashing" }, { dice: "1d6 \u2212 1", bonus: 2 }, { dice: "2d4 + x" }] }] })?.damage,
+	[{ parts: [{ dice: "1d6", bonus: 3, type: "slashing" }, { dice: "1d6", bonus: 1 }] }],
+);

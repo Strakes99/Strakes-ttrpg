@@ -2,7 +2,7 @@ import { Component, getFrontMatterInfo, ItemView, Keymap, PaneType, parseYaml, S
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { nameFromNote, readStatblock } from "./data";
-import { buildForm } from "./form";
+import { buildForm, Stash } from "./form";
 import { renderStatblock, statblockColumns } from "./render";
 import { presetFor } from "./presets";
 import { linkifyElement } from "../links/linkify";
@@ -43,7 +43,7 @@ export class StatblockEditorView extends ItemView {
 	/** Secciones del formulario abiertas o cerradas a mano (ver `FormContext.openSections`). */
 	private openSections = new Map<string, boolean>();
 	/** Ataques y salvaciones quitados con el selector de una entrada (ver `FormContext.stashed`). */
-	private stashed = new WeakMap<object, { attack?: unknown; save?: unknown }>();
+	private stashed = new WeakMap<object, Stash>();
 
 	constructor(
 		leaf: WorkspaceLeaf,
