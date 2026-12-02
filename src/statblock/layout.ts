@@ -2,6 +2,7 @@ import { contentLanguage, TC, TranslationKey, translationsOf } from "../i18n";
 import en from "../i18n/locales/en.json";
 import { allConditions, ConditionCatalog, conditionById } from "../initiative/conditions";
 import { derive, Derived, signed, signedValue } from "./compute";
+import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
 import { shows, StatblockItem, StatblockPreset } from "./presets";
 import { fillNameTags } from "./nameTags";
@@ -232,6 +233,13 @@ function distance(v: NumOrText, metric: boolean): string {
 	if (typeof v !== "number") return distanceText(v, metric);
 	const feet = tk("statblock.feet", { n: fmt(v) });
 	return metric ? `${feet} (${tk("statblock.meters", { n: fmt(Math.round(v * 3) / 10) })})` : feet;
+}
+
+/** Dos distancias con una sola unidad, como en los libros: «80/320 ft.» (y, con metros, «(24/96 m)»). */
+function distancePair(normal: number, long: number, metric: boolean): string {
+	const feet = tk("statblock.feet", { n: `${fmt(normal)}/${fmt(long)}` });
+	const m = (v: number) => fmt(Math.round(v * 3) / 10);
+	return metric ? `${feet} (${tk("statblock.meters", { n: `${m(normal)}/${m(long)}` })})` : feet;
 }
 
 /** «60 ft., Burrow 40 ft., Fly 80 ft. (hover)»: caminando primero y el resto por orden alfabético. */
@@ -628,9 +636,35 @@ export function legendaryIntro(sb: Statblock): string {
 /** Líneas seguidas con salto de línea forzado (dos espacios al final), aunque esté activo «Saltos de línea estrictos». */
 const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 1 ? `${l}  ` : l)).join("\n");
 
+/**
+ * Ataques y salvaciones con campos (1.5.2, paso 3): el texto de cada entrada que los tenga pasa a ser su frase
+ * (`attacks.ts`) y, detrás, lo que tuviera escrito. Antes de `withNames`, para que `{@name}` también valga en los
+ * textos de los campos. Lo resaltado va en `strakes-stat-hl` (por ahora, el color de acento; en la 1.6, el de la
+ * plantilla).
+ */
+function withPhrases(sb: Statblock, metric: boolean): Statblock {
+	if (!ENTRY_SECTIONS.some((s) => sb.entries[s].some((e) => e.attack || e.save))) return sb;
+	const d = derive(sb, sb.all_skills);
+	const ctx: PhraseContext = {
+		scores: sb.scores,
+		pb: d.pbNum,
+		t: (key, vars) => TC(key, vars),
+		distance: (feet, long) => (long !== undefined ? distancePair(feet, long, metric) : distance(feet, metric)),
+		areaSize: (feet) => (metric ? tk("sbAttack.areaSizeMetric", { n: fmt(feet), m: fmt(Math.round(feet * 3) / 10) }) : tk("sbAttack.areaSize", { n: fmt(feet) })),
+		hl: (text) => `<span class="strakes-stat-hl">${text}</span>`,
+	};
+	const entries = { ...sb.entries };
+	for (const s of ENTRY_SECTIONS)
+		entries[s] = sb.entries[s].map((e) => {
+			const phrase = e.attack ? attackMarkdown(e.attack, ctx) : e.save ? saveMarkdown(e.save, ctx) : "";
+			return phrase ? { ...e, text: `${phrase} ${e.text}`.trim() } : e;
+		});
+	return { ...sb, entries };
+}
+
 /** La maqueta completa de un statblock. */
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
-	const sb = withNames(source);
+	const sb = withNames(withPhrases(source, opts.preset.metric));
 	const d = derive(sb, sb.all_skills);
 	const sections: LayoutSection[] = [];
 	const section = (key: string, entries: LayoutEntry[], intro?: string, boxes?: Boxes) => {

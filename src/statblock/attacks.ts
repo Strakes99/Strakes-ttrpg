@@ -92,8 +92,9 @@ function partText(p: DamagePart, attackMod: number, magic: number, ctx: PhraseCo
 export function damageText(options: DamageOption[], ctx: PhraseContext, attackMod = 0, magic = 0): string {
 	return options
 		.map((o) => {
-			const parts = o.parts.map((p) => partText(p, attackMod, magic, ctx)).join(ctx.t(k("sbAttack.plus")));
-			return o.text ? `${ctx.hl(parts)} ${o.text}` : ctx.hl(parts);
+			// Cada parte, resaltada aparte: «más» / «plus» es solo el conector (pedido del desarrollador el 2026-12-01).
+			const parts = o.parts.map((p) => ctx.hl(partText(p, attackMod, magic, ctx))).join(ctx.t(k("sbAttack.plus")));
+			return o.text ? `${parts} ${o.text}` : parts;
 		})
 		.join(ctx.t(k("sbAttack.or")));
 }

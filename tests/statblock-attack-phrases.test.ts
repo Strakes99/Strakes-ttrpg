@@ -1,7 +1,9 @@
 // 1.5.2, paso 2: los cálculos y la frase de los ataques y las salvaciones con campos (formato de 2024).
 import { setTranslateContent, TC } from "../src/i18n";
 import { attackBonus, attackMarkdown, partAverage, PhraseContext, saveDc, saveMarkdown } from "../src/statblock/attacks";
-import { readAttackRoll, readSaveRoll } from "../src/statblock/data";
+import { readAttackRoll, readSaveRoll, readStatblock } from "../src/statblock/data";
+import { statblockLayout } from "../src/statblock/layout";
+import { BUILTIN_PRESET } from "../src/statblock/presets";
 import { setLocale, t } from "./helpers";
 
 /** Un contexto como el del statblock: Goblin (Fue 8, Des 15), competencia +2; lo resaltado, entre corchetes. */
@@ -46,7 +48,7 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 	t(
 		"inglés: a distancia con rango largo y daño condicional",
 		attackMarkdown(atk({ kind: "ranged", ability: "dex", range: "80/320", damage: [{ parts: [{ dice: "1d6", mod: true, type: "piercing" }, { dice: "1d4", type: "piercing" }], text: "if the attack roll had Advantage" }] }), c),
-		"*Ranged Attack Roll:* [+4], range 80/320 ft. *Hit:* [5 (1d6 + 2) Piercing damage plus 2 (1d4) Piercing damage] if the attack roll had Advantage.",
+		"*Ranged Attack Roll:* [+4], range 80/320 ft. *Hit:* [5 (1d6 + 2) Piercing damage] plus [2 (1d4) Piercing damage] if the attack roll had Advantage.",
 	);
 	t(
 		"inglés: ambos, bono alternativo, opciones con «or», objetivo con condición, texto antes",
@@ -78,7 +80,7 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 	t("inglés: línea con ancho; daño fijo; tipo propio", [
 		saveMarkdown(sv({ ability: "dex", targets: { area: { shape: "line", size: 60, width: 5 } } }), c),
 		attackMarkdown(atk({ damage: [{ parts: [{ dice: "1", type: "piercing" }, { dice: "1d4", type: "holy" }] }] }), c),
-	], ["*[Dexterity] Saving Throw:* each creature in a [60-foot-long, 5-foot-wide Line].", "*Melee Attack Roll:* [+2]. *Hit:* [1 Piercing damage plus 2 (1d4) holy damage]."]);
+	], ["*[Dexterity] Saving Throw:* each creature in a [60-foot-long, 5-foot-wide Line].", "*Melee Attack Roll:* [+2]. *Hit:* [1 Piercing damage] plus [2 (1d4) holy damage]."]);
 }
 
 // ---------- Frases en español (con metros) ----------
@@ -87,7 +89,7 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 	t(
 		"español: cuerpo a cuerpo, con metros",
 		attackMarkdown(atk({ ability: "dex", range: "5", damage: [{ parts: [{ dice: "1d6", mod: true, type: "slashing" }, { dice: "2d6", type: "necrotic" }] }] }), c),
-		"*Tirada de ataque cuerpo a cuerpo:* [+4], alcance 5 pies (1,5 m). *Impacto:* [5 (1d6 + 2) de daño cortante más 7 (2d6) de daño necrótico].",
+		"*Tirada de ataque cuerpo a cuerpo:* [+4], alcance 5 pies (1,5 m). *Impacto:* [5 (1d6 + 2) de daño cortante] más [7 (2d6) de daño necrótico].",
 	);
 	t(
 		"español: salvación con esfera, cada criatura y éxito con texto",
@@ -101,3 +103,29 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 }
 setTranslateContent(false);
 setLocale("en");
+
+// ---------- Paso 3: en la maqueta del statblock ----------
+{
+	setLocale("en");
+	setTranslateContent(false);
+	const fm = {
+		statblock: "dnd5e-2024",
+		name: "Goblin",
+		cr: "1/4",
+		str: 8,
+		dex: 15,
+		actions: [
+			{ name: "Scimitar", attack: { ability: "dex", range: "5", damage: [{ parts: [{ dice: "1d6", mod: true, type: "slashing" }] }] }, text: "{@Name} grins." },
+			{ name: "Shortbow", attack: { kind: "ranged", ability: "dex", range: "80/320", damage: [{ parts: [{ dice: "1d6", mod: true, type: "piercing" }] }] } },
+		],
+		bonus_actions: [{ name: "Spit", save: { ability: "dex", dc: 12, targets: { area: { shape: "line", size: 15, width: 5 } } } }],
+	};
+	const md = (metric: boolean) => {
+		const l = statblockLayout(readStatblock(fm, "Goblin"), { preset: { ...BUILTIN_PRESET, metric }, catalog: { customConditions: [], conditionOverrides: {} } });
+		return l.sections.flatMap((s) => s.entries.map((e) => e.markdown));
+	};
+	const hl = (x: string) => `<span class="strakes-stat-hl">${x}</span>`;
+	t("maqueta: la frase, resaltada, y el texto detrás con {@Name}", md(false)[0], `***Scimitar:*** *Melee Attack Roll:* ${hl("+4")}, reach 5 ft. *Hit:* ${hl("5 (1d6 + 2) Slashing damage")}. The goblin grins.`);
+	t("maqueta: rango largo con metros", md(true)[1], `***Shortbow:*** *Ranged Attack Roll:* ${hl("+4")}, range 80/320 ft. (24/96 m). *Hit:* ${hl("5 (1d6 + 2) Piercing damage")}.`);
+	t("maqueta: salvación en las acciones adicionales", md(false)[2], `***Spit:*** *${hl("Dexterity")} Saving Throw:* ${hl("DC 12")}, each creature in a ${hl("15-foot-long, 5-foot-wide Line")}.`);
+}

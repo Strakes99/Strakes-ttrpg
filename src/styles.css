@@ -2104,6 +2104,11 @@ input[type="number"].strakes-fog-size-number {
 		column-count: 1;
 	}
 }
+/* Lo resaltado de los ataques y salvaciones con campos (1.5.2): bono, daño, CD, característica, área. Por ahora, el
+   color de acento (decidido por el desarrollador el 2026-12-01); en la 1.6, el estilo de la plantilla. */
+.strakes-stat-hl {
+	color: var(--text-accent);
+}
 .strakes-stat-head,
 .strakes-stat-entry,
 .strakes-stat-line,
