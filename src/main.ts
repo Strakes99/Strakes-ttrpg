@@ -42,6 +42,7 @@ import { statblockAt } from "./initiative/statblockPicker";
 import { addLinkAsItems } from "./links/linkMenu";
 import { wrapLinkTag } from "./links/linkTags";
 import { newStatblock, statblockFrontmatter } from "./statblock/actions";
+import { collapseOpenProperties } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
 
@@ -303,9 +304,10 @@ export default class StrakesTTRPG extends Plugin {
 	}
 
 	/**
-	 * Las notas de statblock se abren en modo lectura (pedido del desarrollador: se ven en el bloque
-	 * dibujado). Solo al abrir la nota en una pestaña, no al volver a ella: si se pasa a editar, se respeta
-	 * hasta que se abra otra nota en esa pestaña.
+	 * Las notas de statblock se abren en modo lectura y con las propiedades plegadas (pedido del desarrollador:
+	 * se ven en el bloque dibujado; las propiedades, desde la 1.5.2, también en las notas que no creó el plugin).
+	 * Solo al abrir la nota en una pestaña, no al volver a ella: si se pasa a editar o se despliegan las
+	 * propiedades, se respeta hasta que se abra otra nota en esa pestaña. Las demás notas no se tocan.
 	 */
 	private registerStatblockReadingMode(): void {
 		const lastFile = new WeakMap<WorkspaceLeaf, string>();
@@ -316,7 +318,12 @@ export default class StrakesTTRPG extends Plugin {
 				const leaf = view.leaf;
 				if (lastFile.get(leaf) === file.path) return;
 				lastFile.set(leaf, file.path);
-				if (view.getMode() === "source" && statblockFrontmatter(this, file)) void view.setState({ ...view.getState(), mode: "preview" }, { history: false });
+				if (!statblockFrontmatter(this, file)) return;
+				// En modo lectura y con las propiedades plegadas (1.5.2, paso 7); el pliegue, después del cambio de modo.
+				void (async () => {
+					if (view.getMode() === "source") await view.setState({ ...view.getState(), mode: "preview" }, { history: false });
+					collapseOpenProperties(this, view);
+				})();
 			}),
 		);
 	}

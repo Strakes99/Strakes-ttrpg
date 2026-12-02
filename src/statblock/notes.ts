@@ -1,4 +1,4 @@
-import { normalizePath, TFile, TFolder } from "obsidian";
+import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { STATBLOCK_BLOCK } from "./data";
 
@@ -8,8 +8,32 @@ import { STATBLOCK_BLOCK } from "./data";
  * propiedades plegadas son el pliegue `{ from: 0, to: 0 }`. Si no existe, no se hace nada.
  */
 export function collapseProperties(plugin: StrakesTTRPG, file: TFile, content: string): void {
-	const fm = (plugin.app as unknown as { foldManager?: { save?: (file: TFile, info: { folds: { from: number; to: number }[]; lines: number }) => void } }).foldManager;
-	fm?.save?.(file, { folds: [{ from: 0, to: 0 }], lines: content.split("\n").length });
+	foldManager(plugin)?.save?.(file, { folds: [{ from: 0, to: 0 }], lines: content.split("\n").length });
+}
+
+interface FoldInfo {
+	folds: { from: number; to: number }[];
+	lines: number;
+}
+/** El `foldManager` de Obsidian (no público): guarda por nota lo que está plegado. */
+const foldManager = (plugin: StrakesTTRPG) =>
+	(plugin.app as unknown as { foldManager?: { load?: (file: TFile) => FoldInfo | null; save?: (file: TFile, info: FoldInfo) => void } }).foldManager;
+
+/**
+ * Pliega las propiedades de una nota de statblock abierta en `view` (1.5.2, paso 7: también las que no creó el
+ * plugin). Guarda el pliegue `{ from: 0, to: 0 }` sin tocar los demás pliegues de la nota y pliega el editor de
+ * propiedades de la vista (`metadataEditor.setCollapse`, no público: es lo que hace Obsidian al cambiar de modo).
+ * Va después del cambio a modo lectura: al cambiar de modo, Obsidian vuelve a aplicar el pliegue que tenía.
+ */
+export function collapseOpenProperties(plugin: StrakesTTRPG, view: MarkdownView): void {
+	const file = view.file;
+	if (!file) return;
+	const lines = view.getViewData().split("\n").length;
+	const saved = foldManager(plugin)?.load?.(file);
+	// Los pliegues guardados con otro número de líneas ya no valen (Obsidian tampoco los aplica).
+	const others = saved && saved.lines === lines ? saved.folds.filter((x) => x.from !== 0) : [];
+	foldManager(plugin)?.save?.(file, { folds: [{ from: 0, to: 0 }, ...others], lines });
+	(view as unknown as { metadataEditor?: { setCollapse?: (collapsed: boolean, animate: boolean) => void } }).metadataEditor?.setCollapse?.(true, false);
 }
 
 /** Valor de `statblock` de las notas nuevas. */
