@@ -10,7 +10,7 @@ const claw = readAttackRoll({
 	targets: { count: 1, what: "Creature", text: " that is grappled " },
 	damage: [
 		{ parts: [{ dice: "1D6", mod: true, type: "Slashing" }, { dice: "2d6", type: "necrotic" }] },
-		{ parts: [{ dice: "1d8", mod: true, type: "bludgeoning" }], text: "if wielded with two hands" },
+		{ parts: [{ dice: "1d8", mod: true, type: "bludgeoning", text: "if wielded with two hands" }] },
 	],
 	before: "",
 });
@@ -23,9 +23,10 @@ t("ataque: lo básico, saneado (minúsculas, tipos de daño por id, sin vacíos)
 	targets: { count: 1, what: "creature", text: "that is grappled" },
 	damage: [
 		{ parts: [{ dice: "1d6", mod: true, type: "slashing" }, { dice: "2d6", type: "necrotic" }] },
-		{ parts: [{ dice: "1d8", mod: true, type: "bludgeoning" }], text: "if wielded with two hands" },
+		{ parts: [{ dice: "1d8", mod: true, type: "bludgeoning", text: "if wielded with two hands" }] },
 	],
 });
+t("daño: el texto va en cada parte; el de la opción ya no se lee", readAttackRoll({ damage: [{ parts: [{ dice: "1d6", text: " if Bloodied " }, { dice: "1d4", text: "" }], text: "old" }] })?.damage, [{ parts: [{ dice: "1d6", text: "if Bloodied" }, { dice: "1d4" }] }]);
 t("ataque: sin tipo válido, cuerpo a cuerpo; sin competencia si se dice que no", [readAttackRoll({ kind: "x" })?.kind, readAttackRoll({ proficient: false })?.proficient, readAttackRoll({ proficient: "no" })?.proficient], ["melee", false, false]);
 t("ataque: distancia «5», «80/320» y «5, 20/60»; lo demás se descarta", ["5", "80/320", "5,20/60", "5 , 20/60", "cinco", "5/"].map((r) => readAttackRoll({ range: r })?.range), ["5", "80/320", "5, 20/60", "5, 20/60", undefined, undefined]);
 t("ataque: bono a mano y alternativo", readAttackRoll({ to_hit: "+7", to_hit_alt: { value: 4, text: "with shillelagh" } }), { kind: "melee", proficient: true, to_hit: 7, to_hit_alt: { value: 4, text: "with shillelagh" }, damage: [] });

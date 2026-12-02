@@ -100,6 +100,11 @@ export function cleanValue(v: unknown): unknown {
 	if (typeof v === "object") {
 		const out: Record<string, unknown> = {};
 		for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+			// `proficient: false` (un ataque sin competencia, 1.5.2) sí se guarda: sin él, se suma.
+			if (k === "proficient" && x === false) {
+				out[k] = false;
+				continue;
+			}
 			const c = cleanValue(x);
 			if (c !== undefined) out[k] = c;
 		}

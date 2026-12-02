@@ -54,3 +54,10 @@ t(
 	[alignmentFromInput("Legal Malvado"), alignmentFromInput("caótica buena"), alignmentFromInput("neutral evil"), alignmentFromInput("Sin Alineamiento"), alignmentFromInput("Lo que diga Strahd"), alignmentFromInput("  ")],
 	["Lawful Evil", "Chaotic Good", "Neutral Evil", "Unaligned", "Lo que diga Strahd", ""],
 );
+
+// 1.5.2, paso 5: un ataque sin competencia guarda `proficient: false`; lo vacío de sus campos no se escribe.
+t(
+	"limpiar: proficient false se queda; objetos y textos vacíos de un ataque, no",
+	cleanValue({ name: "Bite", attack: { kind: "melee", proficient: false, to_hit_alt: {}, targets: { what: " " }, damage: [{ parts: [{ dice: "" }] }] } }),
+	{ name: "Bite", attack: { kind: "melee", proficient: false } },
+);

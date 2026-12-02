@@ -42,6 +42,8 @@ export class StatblockEditorView extends ItemView {
 	private redoButton!: HTMLElement;
 	/** Secciones del formulario abiertas o cerradas a mano (ver `FormContext.openSections`). */
 	private openSections = new Map<string, boolean>();
+	/** Ataques y salvaciones quitados con el selector de una entrada (ver `FormContext.stashed`). */
+	private stashed = new WeakMap<object, { attack?: unknown; save?: unknown }>();
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -178,6 +180,7 @@ export class StatblockEditorView extends ItemView {
 			this.historyIndex = 0;
 			// Otra nota (o la misma, abierta de nuevo): las secciones vuelven a salir como por defecto.
 			this.openSections.clear();
+			this.stashed = new WeakMap();
 		} else this.pushHistory();
 		this.renderAll();
 	}
@@ -274,6 +277,7 @@ export class StatblockEditorView extends ItemView {
 				if (file) void remapUsed(this.app, file, list, move).then(() => this.schedulePreview());
 			},
 			openSections: this.openSections,
+			stashed: this.stashed,
 		});
 		restoreScroll();
 		void this.renderPreview();

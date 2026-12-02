@@ -47,7 +47,7 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 	);
 	t(
 		"inglés: a distancia con rango largo y daño condicional",
-		attackMarkdown(atk({ kind: "ranged", ability: "dex", range: "80/320", damage: [{ parts: [{ dice: "1d6", mod: true, type: "piercing" }, { dice: "1d4", type: "piercing" }], text: "if the attack roll had Advantage" }] }), c),
+		attackMarkdown(atk({ kind: "ranged", ability: "dex", range: "80/320", damage: [{ parts: [{ dice: "1d6", mod: true, type: "piercing" }, { dice: "1d4", type: "piercing", text: "if the attack roll had Advantage" }] }] }), c),
 		"*Ranged Attack Roll:* [+4], range 80/320 ft. *Hit:* [5 (1d6 + 2) Piercing damage] plus [2 (1d4) Piercing damage] if the attack roll had Advantage.",
 	);
 	t(
@@ -59,7 +59,7 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 				range: "5, 20/60",
 				to_hit_alt: { value: 4, text: "with shillelagh" },
 				targets: { count: 1, what: "creature", text: "that is grappled" },
-				damage: [{ parts: [{ dice: "1d6", type: "bludgeoning" }] }, { parts: [{ dice: "1d8", type: "bludgeoning" }], text: "if wielded with two hands" }],
+				damage: [{ parts: [{ dice: "1d6", type: "bludgeoning" }] }, { parts: [{ dice: "1d8", type: "bludgeoning", text: "if wielded with two hands" }] }],
 				before: "In response,",
 			}),
 			c,
@@ -100,6 +100,25 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 		"*Tirada de ataque cuerpo a cuerpo:* [+2], hasta dos criaturas.",
 		"*Tirada de ataque cuerpo a cuerpo:* [+2], un objetivo que no esté agarrado.",
 	]);
+	t(
+		"español: texto detrás de cada parte, sin resaltar, entre los «más»",
+		attackMarkdown(
+			atk({
+				ability: "str",
+				damage: [
+					{
+						parts: [
+							{ dice: "1d6", mod: true, type: "slashing" },
+							{ dice: "1d4", type: "slashing", text: "si el objetivo tiene menos de la mitad de PG" },
+							{ dice: "1d6", bonus: 4, type: "poison", text: "si la tirada de ataque tenía ventaja" },
+						],
+					},
+				],
+			}),
+			c,
+		),
+		"*Tirada de ataque cuerpo a cuerpo:* [+1]. *Impacto:* [2 (1d6 − 1) de daño cortante] más [2 (1d4) de daño cortante] si el objetivo tiene menos de la mitad de PG más [7 (1d6 + 4) de daño de veneno] si la tirada de ataque tenía ventaja.",
+	);
 }
 setTranslateContent(false);
 setLocale("en");

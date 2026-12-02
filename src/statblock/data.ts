@@ -108,7 +108,9 @@ export type AreaShape = (typeof AREA_SHAPES)[number];
 /**
  * Una parte del daño («2d6 + 3 slashing»): `dice`, «NdM» o un número fijo («1» para «1 piercing damage»); `mod`,
  * suma la característica del ataque; `bonus`, un extra; `type`, un tipo de `DAMAGE_TYPES` (su id) o un texto
- * propio; `average`, el promedio escrito a mano (si no, se calcula de los dados).
+ * propio; `average`, el promedio escrito a mano (si no, se calcula de los dados); `text`, lo que va detrás de esa
+ * parte («if the target is Bloodied», «if wielded with two hands»). Opción B del desarrollador (2026-12-02): el texto
+ * va en cada parte, no en la opción, porque el de una opción siempre iba pegado a su última parte.
  */
 export interface DamagePart {
 	dice: string;
@@ -116,11 +118,11 @@ export interface DamagePart {
 	bonus?: number;
 	type?: string;
 	average?: number;
+	text?: string;
 }
-/** Una opción del daño: sus partes (unidas por «plus») y un texto detrás («if wielded with two hands»). Las opciones, unidas por «o». */
+/** Una opción del daño: sus partes (unidas por «plus»). Las opciones, unidas por «o». */
 export interface DamageOption {
 	parts: DamagePart[];
-	text?: string;
 }
 /**
  * A quién afecta o a quién ataca: `count`, un número o `each` («cada»), con `up_to` («hasta N»); `what`,
@@ -370,7 +372,7 @@ function readDamagePart(v: unknown): DamagePart | undefined {
 	if (!DICE.test(dice)) return undefined;
 	const type = str(v.type);
 	const known = (DAMAGE_TYPES as readonly string[]).includes(type.toLowerCase());
-	return clean({ dice, mod: bool(v.mod) || undefined, bonus: int(v.bonus) || undefined, type: type ? (known ? type.toLowerCase() : type) : undefined, average: int(v.average) });
+	return clean({ dice, mod: bool(v.mod) || undefined, bonus: int(v.bonus) || undefined, type: type ? (known ? type.toLowerCase() : type) : undefined, average: int(v.average), text: opt(v.text) });
 }
 
 function readDamage(v: unknown): DamageOption[] {
@@ -379,7 +381,7 @@ function readDamage(v: unknown): DamageOption[] {
 	for (const x of items) {
 		if (!isObj(x)) continue;
 		const parts = (Array.isArray(x.parts) ? x.parts : []).map(readDamagePart).filter((p): p is DamagePart => !!p);
-		if (parts.length) out.push(clean({ parts, text: opt(x.text) }));
+		if (parts.length) out.push({ parts });
 	}
 	return out;
 }

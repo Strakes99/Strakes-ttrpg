@@ -3,7 +3,7 @@ import { notify } from "../ui/notify";
 import { contentLanguage, T, TC, TranslationKey } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
-import { averageHp, Derived, derive, signed, signedValue } from "./compute";
+import { abilityMod, averageHp, Derived, derive, signed, signedValue } from "./compute";
 import {
 	ABILITIES,
 	Ability,
@@ -23,6 +23,8 @@ import { LinkKind, wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems } from "../links/linkMenu";
 import { IndexMove, removeMove, swapMove } from "./uses";
 import { allPresets, defaultPreset } from "./presets";
+import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
+import { AREA_SHAPES, ATTACK_KINDS, readAttackRoll, readSaveRoll } from "./data";
 
 /**
  * Formulario de un statblock (1.4, §10.2). Cada campo está ligado a una propiedad del borrador (`Draft`,
@@ -52,6 +54,11 @@ export interface FormContext {
 	 * la vista: se conserva al volver a dibujar el formulario y se vacía al abrir otra nota.
 	 */
 	openSections: Map<string, boolean>;
+	/**
+	 * Lo que se quitó de una entrada al pasarla a «Texto» (o de ataque a salvación): vuelve si se elige otra vez.
+	 * Es de la vista, como `openSections`: el formulario se vuelve a construir en cada cambio de selector.
+	 */
+	stashed: WeakMap<object, { attack?: unknown; save?: unknown }>;
 }
 
 /**
@@ -712,6 +719,228 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		});
 	};
 
+	// ------------------------------------------------------------ ataques y salvaciones (1.5.2, paso 5)
+
+	const stashed = ctx.stashed;
+	/** Solo para los cálculos (bono, CD, promedios) que se ven en el formulario. */
+	const calc = (sb: Statblock, d: Derived): PhraseContext => ({ scores: sb.scores, pb: d.pbNum, t: () => "", distance: () => "", areaSize: () => "", hl: (x) => x });
+	/** Un entero de un campo, o se borra la clave. */
+	const intField = (parent: HTMLElement, obj: Obj, key: string, placeholder = "") => input(parent, obj, key, { kind: "int", cls: "is-tiny", placeholder });
+	const textField = (parent: HTMLElement, obj: Obj, key: string, placeholder = "") => input(parent, obj, key, { placeholder, cls: "is-wide" });
+	/** Un desplegable ligado a `obj[key]`; el valor vacío borra la clave. */
+	const keySelect = (parent: HTMLElement, obj: Obj, key: string, options: [string, string][], after?: () => void) => {
+		const el = select(parent, options, () => display(obj[key]), (v) => (v ? (obj[key] = v) : delete obj[key]));
+		if (after) el.addEventListener("change", after);
+		return el;
+	};
+	const abilityList = (empty?: string): [string, string][] => [...(empty !== undefined ? ([["", empty]] as [string, string][]) : []), ...ABILITIES.map((a): [string, string] => [a, tk(`sbAttack.ability.${a}`)])];
+	const rerender = () => ctx.rerender();
+
+	/** Los objetivos (`obj.targets`), en el orden de la frase: «hasta», cuántos, qué, área (con `area`) y la condición. */
+	const targetsEditor = (parent: HTMLElement, obj: Obj, withArea: boolean) => {
+		const tg = objAt(obj, "targets");
+		const r = row(parent, T("sbForm.targets"));
+		boolCheck(r, T("sbForm.upTo"), tg, "up_to");
+		const counts: [string, string][] = [["", "—"], ["each", T("sbForm.targetsEach")], ...Array.from({ length: 10 }, (_, i): [string, string] => [String(i + 1), String(i + 1)])];
+		select(r, counts, () => display(tg.count), (v) => (v === "" ? delete tg.count : (tg.count = v === "each" ? "each" : Number(v))));
+		const known = ["creature", "target"];
+		const whatValue = () => (tg.what === undefined || tg.what === "" ? "" : known.includes(display(tg.what)) ? display(tg.what) : "__other");
+		select(
+			r,
+			[["", "—"], ["creature", T("sbForm.creature")], ["target", T("sbForm.target")], ["__other", T("sbForm.other")]],
+			whatValue,
+			(v) => (v === "" ? delete tg.what : v === "__other" ? (tg.what = known.includes(display(tg.what)) || !tg.what ? " " : tg.what) : (tg.what = v)),
+		).addEventListener("change", rerender);
+		if (whatValue() === "__other") textField(r, tg, "what", T("sbForm.whatPlaceholder"));
+		if (withArea) {
+			const a = objAt(tg, "area");
+			const ar = row(parent, T("sbForm.area"));
+			keySelect(ar, a, "shape", [["", "—"], ...AREA_SHAPES.map((sh): [string, string] => [sh, T(`sbForm.shape.${sh}` as TranslationKey)])], rerender);
+			intField(ar, a, "size", T("sbForm.feet"));
+			if (a.shape === "line") intField(ar, a, "width", T("sbForm.width"));
+		}
+		textField(row(parent, T("sbForm.targetsText")), tg, "text", T("sbForm.targetsTextPlaceholder"));
+	};
+
+	/** Las opciones del daño (`obj[key]`): cada una con sus partes, y cada parte con su texto de detrás; `attack`, para los promedios. */
+	const damageEditor = (parent: HTMLElement, obj: Obj, key: string, attack?: Obj) => {
+		const options = listAt(obj, key);
+		if (!options.length) options.push({ parts: [] });
+		const box = parent.createDiv("strakes-sb-damage");
+		box.createDiv({ cls: "strakes-sb-label", text: T("sbForm.damage") });
+		options.forEach((o, oi) => {
+			const opt = box.createDiv("strakes-sb-damage-option");
+			if (oi > 0) opt.createDiv({ cls: "strakes-sb-hint", text: T("sbForm.orOption") });
+			const parts = listAt(o, "parts");
+			parts.forEach((p, pi) => {
+				const pr = opt.createDiv("strakes-sb-field strakes-sb-damage-part");
+				// El promedio delante, como en la frase («5 (1d6 + 2)»): vacío, muestra el calculado en gris.
+				const manual = intField(pr, p, "average", T("sbForm.averageManual"));
+				input(pr, p, "dice", { placeholder: "1d6", cls: "is-tiny" });
+				if (attack) check(pr, `+${T("sbForm.abilityShort")}`, () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod));
+				intField(pr, p, "bonus", T("sbForm.extra"));
+				const types: [string, string][] = [["", "—"], ...DAMAGE_TYPES.map((t): [string, string] => [t, tk(`statblock.damage.${t}`)]), ["__other", T("sbForm.other")]];
+				const typeValue = () => (!p.type ? "" : (DAMAGE_TYPES as readonly string[]).includes(display(p.type)) ? display(p.type) : "__other");
+				select(pr, types, typeValue, (v) => (v === "" ? delete p.type : v === "__other" ? (p.type = typeValue() === "__other" ? p.type : " ") : (p.type = v))).addEventListener("change", rerender);
+				if (typeValue() === "__other") input(pr, p, "type", { placeholder: T("sbForm.damageTypePlaceholder"), cls: "is-short" });
+				input(pr, p, "text", { placeholder: T("sbForm.partTextPlaceholder"), cls: "is-wide" });
+				refreshers.push((sb) => {
+					const a = attack ? readAttackRoll(attack) : undefined;
+					const score = a?.ability ? sb.scores[a.ability] : undefined;
+					const m = score === undefined ? 0 : abilityMod(score);
+					const part = { dice: display(p.dice).replace(/\s+/g, "").toLowerCase() || "0", mod: p.mod === true, bonus: typeof p.bonus === "number" ? p.bonus : undefined };
+					const value = /^\d+(d\d+)?$/.test(part.dice) ? partAverage(part, m, a?.magic ?? 0) : undefined;
+					manual.placeholder = value !== undefined ? String(value) : T("sbForm.averageManual");
+				});
+				iconRemove(pr, () => parts.splice(pi, 1));
+			});
+			const tail = opt.createDiv("strakes-sb-field");
+			addButton(tail, T("sbForm.addPart"), () => parts.push({ dice: "" }));
+			if (options.length > 1) iconRemove(tail, () => options.splice(oi, 1));
+		});
+		addButton(box, T("sbForm.addOption"), () => options.push({ parts: [{ dice: "" }] }));
+	};
+	/** Botón de quitar (una parte, una opción). */
+	const iconRemove = (parent: HTMLElement, run: () => void) => {
+		const b = parent.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.remove") } });
+		setIcon(b, "x");
+		b.addEventListener("click", (e) => {
+			e.preventDefault();
+			run();
+			changed();
+			rerender();
+		});
+	};
+
+	/** Una salvación (`obj[key]`), en el orden de la frase: texto de antes, característica, CD, a quién (con área), si falla y si la supera. */
+	const saveEditor = (parent: HTMLElement, obj: Obj, key: string, withBefore = true) => {
+		const sv = objAt(obj, key);
+		if (!sv.ability) sv.ability = "dex";
+		if (withBefore) textField(row(parent, T("sbForm.before")), sv, "before", T("sbForm.beforePlaceholder"));
+		const r1 = row(parent, T("sbForm.saveAbility"));
+		select(r1, abilityList(), () => display(sv.ability), (v) => (sv.ability = v));
+		const dc = intField(r1, sv, "dc", T("sbForm.dc"));
+		r1.createSpan({ cls: "strakes-sb-hint", text: T("sbForm.dcOrComputed") });
+		keySelect(r1, sv, "dc_ability", abilityList("—"));
+		const dcValue = r1.createSpan("strakes-sb-hint");
+		refreshers.push((sb, d) => {
+			const s2 = readSaveRoll(sv);
+			const value = s2 ? saveDc({ ...s2, dc: undefined }, calc(sb, d)) : undefined;
+			dcValue.setText(value !== undefined ? `= ${value}` : "");
+			dc.placeholder = value !== undefined ? String(value) : T("sbForm.dc");
+		});
+		targetsEditor(parent, sv, true);
+		const fail = objAt(sv, "fail");
+		parent.createDiv({ cls: "strakes-sb-label", text: T("sbForm.onFail") });
+		damageEditor(parent, fail, "damage");
+		textField(row(parent, T("sbForm.failText")), fail, "text", T("sbForm.failTextPlaceholder"));
+		const r4 = row(parent, T("sbForm.onSuccess"));
+		keySelect(r4, sv, "success", [["", "—"], ["half", T("sbForm.successHalf")], ["none", T("sbForm.successNone")], ["text", T("sbForm.successText")]], rerender);
+		if (sv.success === "text") textField(r4, sv, "success_text");
+	};
+
+	/** Un ataque (`e.attack`), con todos sus campos a la vista (opción A del desarrollador, 2026-12-01). */
+	const attackEditor = (parent: HTMLElement, e: Obj) => {
+		const a = objAt(e, "attack");
+		if (!a.kind) a.kind = "melee";
+		// En el orden de la frase (pedido del desarrollador el 2026-12-01): texto de antes, tipo, bono, distancia,
+		// objetivos, daño y la salvación tras el impacto.
+		textField(row(parent, T("sbForm.before")), a, "before", T("sbForm.beforePlaceholder"));
+		const r1 = row(parent, T("sbForm.attackKind"));
+		select(r1, ATTACK_KINDS.map((k): [string, string] => [k, T(`sbForm.kind.${k}` as TranslationKey)]), () => display(a.kind), (v) => (a.kind = v)).addEventListener("change", rerender);
+		keySelect(r1, a, "ability", abilityList("—"));
+		boolCheck(r1, T("sbForm.spellAttack"), a, "spell");
+		// La distancia: alcance y/o rango normal/largo, guardados juntos en `range` («5», «80/320», «5, 20/60»).
+		const parts = display(a.range).split(",").map((x) => x.trim());
+		const both = a.kind === "both";
+		const ranged = a.kind === "ranged";
+		const dist = { reach: both || !ranged ? (parts[0] ?? "") : "", normal: "", long: "" };
+		const rangePart = both ? parts[1] : ranged ? parts[0] : undefined;
+		if (rangePart) [dist.normal, dist.long = ""] = rangePart.split("/");
+		const save2 = () => {
+			const reach = dist.reach.trim();
+			const rng = dist.normal.trim() ? `${dist.normal.trim()}${dist.long.trim() ? `/${dist.long.trim()}` : ""}` : "";
+			const value = both ? (reach && rng ? `${reach}, ${rng}` : reach || rng) : ranged ? rng : reach;
+			if (value) a.range = value;
+			else delete a.range;
+			changed();
+		};
+		const distInput = (parentEl: HTMLElement, field: keyof typeof dist, placeholder: string) => {
+			const el = parentEl.createEl("input", { type: "text", cls: "strakes-sb-input is-tiny", attr: { placeholder, inputmode: "numeric" } });
+			el.value = dist[field];
+			el.addEventListener("input", () => {
+				dist[field] = el.value;
+				save2();
+			});
+		};
+		const r3 = row(parent, T("sbForm.bonus"));
+		const bonus = r3.createSpan("strakes-sb-computed");
+		check(r3, T("sbForm.proficient"), () => a.proficient !== false, (v) => (v ? delete a.proficient : (a.proficient = false)));
+		intField(r3, a, "magic", T("sbForm.magic"));
+		intField(r3, a, "adjust", T("sbForm.adjust"));
+		const manual = intField(r3, a, "to_hit", T("sbForm.manual"));
+		refreshers.push((sb, d) => {
+			const at = readAttackRoll({ ...a, to_hit: undefined });
+			const value = at ? attackBonus(at, calc(sb, d)) : undefined;
+			bonus.setText(value !== undefined ? signed(value) : "");
+			manual.placeholder = value !== undefined ? signed(value) : T("sbForm.manual");
+		});
+		const alt = objAt(a, "to_hit_alt");
+		const r4 = row(parent, T("sbForm.altBonus"));
+		intField(r4, alt, "value");
+		textField(r4, alt, "text", T("sbForm.altBonusPlaceholder"));
+		const r2 = row(parent, T("sbForm.distance"));
+		if (!ranged) {
+			r2.createSpan({ cls: "strakes-sb-hint", text: T("sbForm.reach") });
+			distInput(r2, "reach", "5");
+		}
+		if (ranged || both) {
+			r2.createSpan({ cls: "strakes-sb-hint", text: T("sbForm.range") });
+			distInput(r2, "normal", "80");
+			r2.appendText("/");
+			distInput(r2, "long", "320");
+		}
+		r2.createSpan({ cls: "strakes-sb-hint", text: T("sbForm.feet") });
+		targetsEditor(parent, a, false);
+		damageEditor(parent, a, "damage", a);
+		const r5 = row(parent);
+		check(r5, T("sbForm.saveAfterHit"), () => isObj(a.save), (v) => (v ? (a.save = { ability: "con" }) : delete a.save), rerender);
+		if (isObj(a.save)) {
+			const sub = parent.createDiv("strakes-sb-subcard");
+			saveEditor(sub, a, "save", false);
+		}
+	};
+
+	/** El selector Texto | Ataque | Salvación de una entrada (debajo de los usos) y sus campos. */
+	const entryKind = (card: HTMLElement, e: Obj) => {
+		const kind = isObj(e.attack) ? "attack" : isObj(e.save) ? "save" : "text";
+		const seg = card.createDiv("strakes-segmented strakes-sb-kind");
+		const set = (to: "text" | "attack" | "save") => {
+			if (to === kind) return;
+			const keep = stashed.get(e) ?? {};
+			if (e.attack !== undefined) keep.attack = e.attack;
+			if (e.save !== undefined) keep.save = e.save;
+			stashed.set(e, keep);
+			delete e.attack;
+			delete e.save;
+			if (to === "attack") e.attack = isObj(keep.attack) ? keep.attack : { kind: "melee", damage: [{ parts: [{ dice: "" }] }] };
+			if (to === "save") e.save = isObj(keep.save) ? keep.save : { ability: "dex" };
+			changed();
+			rerender();
+		};
+		for (const [k, label] of [["text", T("sbForm.kindText")], ["attack", T("sbForm.kindAttack")], ["save", T("sbForm.kindSave")]] as const) {
+			const b = seg.createEl("button", { text: label });
+			b.toggleClass("is-active", kind === k);
+			b.addEventListener("click", (ev) => {
+				ev.preventDefault();
+				set(k);
+			});
+		}
+		if (kind === "attack") attackEditor(card.createDiv("strakes-sb-subcard"), e);
+		if (kind === "save") saveEditor(card.createDiv("strakes-sb-subcard"), e, "save");
+		return kind;
+	};
+
 	/** Una sección de entradas. `filled`: si tiene algo aparte de las entradas (usos legendarios, introducción). */
 	const entries = (key: EntrySection, extra?: (body: HTMLElement) => void, filled = false) => {
 		const list = listAt(draft, key);
@@ -727,7 +956,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			input(row(uses, T("sbForm.usesLair")), e, "uses_lair", { kind: "int", cls: "is-short" });
 			select(row(uses, T("sbForm.usesPer")), USES_PER, () => (typeof e.uses_per === "string" ? e.uses_per : "day"), (v) => (v === "day" ? delete e.uses_per : (e.uses_per = v)));
 			select(row(uses, T("sbForm.recharge")), RECHARGE, () => display(e.recharge), (v) => (v ? (e.recharge = /^\d$/.test(v) ? Number(v) : v) : delete e.recharge));
-			textarea(card, e, "text").placeholder = T("sbForm.entryText");
+			const kind = entryKind(card, e);
+			textarea(card, e, "text").placeholder = kind === "text" ? T("sbForm.entryText") : T("sbForm.textAfter");
 		});
 		addButton(body, T("sbForm.addEntry"), () => list.push({ name: "", text: "" }));
 	};

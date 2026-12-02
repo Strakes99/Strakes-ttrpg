@@ -91,11 +91,16 @@ function partText(p: DamagePart, attackMod: number, magic: number, ctx: PhraseCo
 /** Las opciones del daño: partes unidas por «plus», con su texto detrás, y las opciones por «, or». Resaltadas. */
 export function damageText(options: DamageOption[], ctx: PhraseContext, attackMod = 0, magic = 0): string {
 	return options
-		.map((o) => {
+		.map((o) =>
 			// Cada parte, resaltada aparte: «más» / «plus» es solo el conector (pedido del desarrollador el 2026-12-01).
-			const parts = o.parts.map((p) => ctx.hl(partText(p, attackMod, magic, ctx))).join(ctx.t(k("sbAttack.plus")));
-			return o.text ? `${parts} ${o.text}` : parts;
-		})
+			// Su texto de detrás, sin resaltar («… Slashing damage if the target is Bloodied plus …»).
+			o.parts
+				.map((p) => {
+					const hl = ctx.hl(partText(p, attackMod, magic, ctx));
+					return p.text ? `${hl} ${p.text}` : hl;
+				})
+				.join(ctx.t(k("sbAttack.plus"))),
+		)
 		.join(ctx.t(k("sbAttack.or")));
 }
 
