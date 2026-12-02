@@ -3,15 +3,15 @@ import { abilityMod, averageHp, derive, lairXpForCr, pbForCr, xpForCr } from "..
 import { nameFromNote, readStatblock } from "../src/statblock/data";
 import { alignmentName, creatureRef, hasBoxes, headerLine, speedLine, StatblockLayout, statblockLayout } from "../src/statblock/layout";
 import { applyUsed, findStatblockBlock, parseUsed, remapListKeys, removeMove, serializeUsed, swapMove, useKey, withBlockBody } from "../src/statblock/uses";
-import { BUILTIN_PRESET, StatblockPreset } from "../src/statblock/presets";
+import { BUILTIN_TEMPLATE, FieldId } from "../src/statblock/template";
 import { setTranslateContent, T } from "../src/i18n";
 import { conditionById } from "../src/initiative/conditions";
 import { setLocale, t } from "./helpers";
 
 const catalog = { customConditions: [], conditionOverrides: {} };
-const opts = { preset: BUILTIN_PRESET as StatblockPreset, catalog };
+const opts = { template: BUILTIN_TEMPLATE, catalog };
 const sb = (fm: Record<string, unknown>, name = "Criatura") => readStatblock({ statblock: "dnd5e-2024", ...fm }, name);
-const lay = (fm: Record<string, unknown>, metric = false) => statblockLayout(sb(fm), { ...opts, preset: { ...BUILTIN_PRESET, metric } });
+const lay = (fm: Record<string, unknown>, metric = false) => statblockLayout(sb(fm), { ...opts, template: { ...BUILTIN_TEMPLATE, metric } });
 /** Con lo gastado escrito en el bloque de la nota («clave: n» por línea). */
 const layUsed = (fm: Record<string, unknown>, used: string) => {
 	const r = sb(fm);
@@ -19,7 +19,19 @@ const layUsed = (fm: Record<string, unknown>, used: string) => {
 	return statblockLayout(r, opts);
 };
 /** El valor de una línea («Habilidades», «Sentidos»…), o undefined si no está. */
-const line = (l: StatblockLayout, label: string) => l.lines.find((x) => x.label === label)?.value;
+const line = (l: StatblockLayout, label: string) => Object.values(l.values).find((x) => x?.label === label)?.value;
+/** Las líneas de «D&D 2024» (Habilidades… Desafío) que tienen valor, en su orden. */
+const LINES: FieldId[] = ["skills", "vulnerabilities", "resistances", "immunities", "gear", "senses", "languages", "challenge"];
+const lines = (l: StatblockLayout) => LINES.flatMap((f) => (l.values[f] ? [l.values[f]] : []));
+/** La rejilla de «D&D 2024»: [CA, Iniciativa] y [PG, BC]; una fila sin nada no está, una casilla vacía es null. */
+const top = (l: StatblockLayout) =>
+	[
+		["ac", "initiative"],
+		["hp", "pb"],
+	]
+		.map((r) => r.map((f) => l.values[f as FieldId] ?? null))
+		.filter((r) => r.some(Boolean));
+const speed = (l: StatblockLayout) => l.values.speed?.value ?? "";
 /** Todas las entradas (Markdown) de las secciones, juntas. */
 const entries = (l: StatblockLayout) => l.sections.flatMap((x) => (x.intro ? [x.intro, ...x.entries.map((e) => e.markdown)] : x.entries.map((e) => e.markdown))).join("\n");
 const has = (text: string, part: string) => text.includes(part);
@@ -118,21 +130,21 @@ t("es: sentido en texto con frase conocida", line(lay({ senses: { blindsight: "6
 	t("es: nombre y línea de tipo", [l.name, l.subtitle], ["Aboleth", "Aberración Grande, Legal Malvada"]);
 	t(
 		"es: bloque superior: CA | Iniciativa; PG | BC (el BC bajo la iniciativa)",
-		l.top,
+		top(l),
 		[
 			[{ label: "CA", value: "17", field: "ac" }, { label: "Iniciativa", value: "+3 (13)", field: "initiative" }],
 			[{ label: "PG", value: "150 (20d10 + 40)", field: "hp" }, { label: "BC", value: "+4", field: "pb" }],
 		],
 	);
-	t("es: velocidad aparte, a lo ancho", l.speed, "10 pies, Nadar 40 pies");
+	t("es: velocidad aparte, a lo ancho", speed(l), "10 pies, Nadar 40 pies");
 	t("es: características (abreviaturas, puntuación, mod. con signo menos tipográfico y salvación)", l.abilities?.[1], { ability: "dex", label: "Des", score: "9", mod: "\u22121", save: "+3" });
 	t("es: salvaciones", l.abilities?.map((a) => a.save), ["+5", "+3", "+6", "+8", "+6", "+4"]);
 	t("es: habilidades en orden alfabético", line(l, "Habilidades"), "Historia +12, Percepción +10");
 	t("es: sentidos con la Percepción pasiva", line(l, "Sentidos"), "Visión en la oscuridad 120 pies; Percepción pasiva 20");
 	t("es: idiomas", line(l, "Idiomas"), "Deep Speech, telepathy 120 ft.");
-	t("es: VD con los PX y la guarida, al final y sin el BC", l.lines[l.lines.length - 1], { item: "challenge", label: "VD", value: "10 (PX 5900, o 7200 en su guarida)", field: "cr" });
+	t("es: VD con los PX y la guarida, al final y sin el BC", lines(l).at(-1), { label: "VD", value: "10 (PX 5900, o 7200 en su guarida)", field: "cr" });
 	t("es: sin líneas vacías de vulnerabilidades, resistencias, inmunidades ni equipo", ["Vulnerabilidades", "Resistencias", "Inmunidades", "Equipo"].some((w) => line(l, w) !== undefined), false);
-	t("es: orden de las líneas", l.lines.map((x) => x.label), ["Habilidades", "Sentidos", "Idiomas", "VD"]);
+	t("es: orden de las líneas", lines(l).map((x) => x.label), ["Habilidades", "Sentidos", "Idiomas", "VD"]);
 	const text = entries(l);
 	t("es: entrada en negrita y cursiva con dos puntos, usos en la guarida", has(text, "***Legendary Resistance (3/día, o 4/día en su guarida):*** If the aboleth"), true);
 	t("es: recarga", has(text, "***Consume Memories (Recarga 5–6):*** Wisdom Saving Throw."), true);
@@ -146,15 +158,15 @@ t("es: sentido en texto con frase conocida", line(lay({ senses: { blindsight: "6
 t("es: sin idiomas, «Idiomas —»", line(lay({ str: 10 }), "Idiomas"), "—");
 {
 	const l = lay({});
-	t("es: sin nada, solo el nombre y los idiomas", [l.name, l.subtitle, l.top, l.speed, l.abilities, l.lines, l.sections], ["Criatura", "", [], "", null, [{ item: "languages", label: "Idiomas", value: "—", field: "languages" }], []]);
+	t("es: sin nada, solo el nombre y los idiomas", [l.name, l.subtitle, top(l), speed(l), l.abilities, lines(l), l.sections], ["Criatura", "", [], "", null, [{ label: "Idiomas", value: "—", field: "languages" }], []]);
 }
-t("es: sin CA, la iniciativa sigue en su columna", lay({ dex: 14 }).top, [[null, { label: "Iniciativa", value: "+2 (12)", field: "initiative" }]]);
-t("es: sin VD, solo los PX escritos", lay({ xp: 50 }).lines.at(-1), { item: "challenge", label: "PX", value: "50", field: "xp" });
-t("es: VD sin PX (texto)", lay({ cr: "especial" }).lines.at(-1), { item: "challenge", label: "VD", value: "especial", field: "cr" });
+t("es: sin CA, la iniciativa sigue en su columna", top(lay({ dex: 14 })), [[null, { label: "Iniciativa", value: "+2 (12)", field: "initiative" }]]);
+t("es: sin VD, solo los PX escritos", lines(lay({ xp: 50 })).at(-1), { label: "PX", value: "50", field: "xp" });
+t("es: VD sin PX (texto)", lines(lay({ cr: "especial" })).at(-1), { label: "VD", value: "especial", field: "cr" });
 t("es: sentidos en metros", line(lay({ senses: { blindsight: 60 }, wis: 10 }, true), "Sentidos"), "Vista ciega 60 pies (18 m); Percepción pasiva 10");
-t("es: CA con nota conocida, traducida", lay({ ac: 13, ac_note: "chain shirt" }).top[0][0], { label: "CA", value: "13 (camisote de mallas)", field: "ac" });
-t("es: nota de CA con varias partes, sin distinguir mayúsculas", lay({ ac: 20, ac_note: "Plate Armor, shield" }).top[0][0]?.value, "20 (armadura de placas, escudo)");
-t("es: nota de CA desconocida, tal cual", lay({ ac: 15, ac_note: "15 with Mage Armor" }).top[0][0]?.value, "15 (15 with Mage Armor)");
+t("es: CA con nota conocida, traducida", lay({ ac: 13, ac_note: "chain shirt" }).values.ac, { label: "CA", value: "13 (camisote de mallas)", field: "ac" });
+t("es: nota de CA con varias partes, sin distinguir mayúsculas", lay({ ac: 20, ac_note: "Plate Armor, shield" }).values.ac?.value, "20 (armadura de placas, escudo)");
+t("es: nota de CA desconocida, tal cual", lay({ ac: 15, ac_note: "15 with Mage Armor" }).values.ac?.value, "15 (15 with Mage Armor)");
 t("es: sentidos de texto conocidos, traducidos", line(lay({ senses: { blindsight: 30 }, senses_other: ["echolocation", "smells fear"] }), "Sentidos"), "Vista ciega 30 pies, ecolocalización, smells fear");
 t("es: inmunidades de daño y condiciones juntas, con «;»", line(lay({ immunities: ["fire", "poison"], condition_immunities: ["charmed", "Mi condición"] }), "Inmunidades"), "Fuego, Veneno; {@condition charmed|Hechizado}, Mi condición");
 t("es: resistencias en texto (2014), tal cual", line(lay({ resistances: ["cold", "bludgeoning from nonmagical attacks"] }), "Resistencias"), "Frío, bludgeoning from nonmagical attacks");
@@ -286,7 +298,7 @@ t("es: columnas del statblock (1, 2 o las de los ajustes)", [sb({ columns: 2 }).
 setLocale("en");
 {
 	const l = lay(aboleth);
-	t("en: CR line with XP and lair, number format", l.lines.at(-1), { item: "challenge", label: "CR", value: "10 (XP 5900, or 7200 in Lair)", field: "cr" });
+	t("en: CR line with XP and lair, number format", lines(l).at(-1), { label: "CR", value: "10 (XP 5900, or 7200 in Lair)", field: "cr" });
 	t("en: generated legendary intro", has(l.sections[2].intro ?? "", "Legendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the aboleth can expend a use"), true);
 	t("en: uses", has(entries(l), "***Legendary Resistance (3/Day, or 4/Day in Lair):***"), true);
 	t("en: ability abbreviations", l.abilities?.map((a) => a.label), ["Str", "Dex", "Con", "Int", "Wis", "Cha"]);
@@ -298,7 +310,7 @@ setLocale("es");
 	setLocale("es");
 	setTranslateContent(false);
 	const l = lay(aboleth);
-	t("sin traducir el contenido: cabecera, etiquetas y líneas en inglés", [l.subtitle, l.top[0][0]?.label, line(l, "Senses"), l.lines.at(-1)?.value], [
+	t("sin traducir el contenido: cabecera, etiquetas y líneas en inglés", [l.subtitle, l.values.ac?.label, line(l, "Senses"), lines(l).at(-1)?.value], [
 		"Large Aberration, Lawful Evil",
 		"AC",
 		"Darkvision 120 ft.; Passive Perception 20",
@@ -310,7 +322,7 @@ setLocale("es");
 	setTranslateContent(true);
 	t("traduciendo el contenido: otra vez en español", [lay(aboleth).subtitle, conditionById("charmed", catalog)?.name], ["Aberración Grande, Legal Malvada", "Hechizado"]);
 }
-t("números del contenido sin separador de miles (también en español)", lay({ cr: "24", lair: true }).lines.at(-1)?.value, "24 (PX 62000, o 75000 en su guarida)");
+t("números del contenido sin separador de miles (también en español)", lines(lay({ cr: "24", lair: true })).at(-1)?.value, "24 (PX 62000, o 75000 en su guarida)");
 
 // ---------- Acciones de guarida (2026-11-24; sustituyen a las míticas, que se quitaron) ----------
 {

@@ -6,7 +6,7 @@ import { isStatblock, nameFromNote, readStatblock, STATBLOCK_BLOCK } from "./dat
 import { hasBoxes, statblockLayout } from "./layout";
 import { applyUsed, parseUsed, resetUses, setUsed, UseRef } from "./uses";
 import { renderStatblock, statblockColumns } from "./render";
-import { presetFor } from "./presets";
+import { templateFor } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { openStatblockEditor } from "./StatblockEditorView";
 
@@ -63,9 +63,9 @@ class StatblockRender extends MarkdownRenderChild {
 		// el archivo: así el statblock se dibuja de una vez y la nota no salta al marcar una casilla.
 		if (sb) applyUsed(sb, parseUsed(this.source));
 		const supported = !!sb && /^dnd5e(-|$)/i.test(sb.system);
-		const preset = presetFor(settings, sb?.preset);
-		const layout = sb && supported ? statblockLayout(sb, { preset, catalog: settings }) : null;
-		const columns = sb ? statblockColumns(sb, preset.columns) : 1;
+		const template = templateFor(settings, sb?.layout);
+		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings }) : null;
+		const columns = sb ? statblockColumns(sb, template.columns) : 1;
 		const key = JSON.stringify({ system: sb?.system ?? null, layout, columns });
 		if (key === this.lastKey) return;
 		this.lastKey = key;

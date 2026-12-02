@@ -2,11 +2,12 @@ import { App, Component, MarkdownRenderer } from "obsidian";
 import { T, TC } from "../i18n";
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutEntry, LayoutSection, StatblockLayout } from "./layout";
+import { Block } from "./template";
 import { UseRef } from "./uses";
 
-/** Columnas de un statblock: las suyas (`columns`) o las de su preset. */
-export function statblockColumns(sb: Statblock, presetColumns: 1 | 2): 1 | 2 {
-	return sb.columns ?? presetColumns;
+/** Columnas de un statblock: las suyas (`columns`) o las de su plantilla. */
+export function statblockColumns(sb: Statblock, templateColumns: 1 | 2): 1 | 2 {
+	return sb.columns ?? templateColumns;
 }
 
 /**
@@ -20,9 +21,10 @@ export function statblockColumns(sb: Statblock, presetColumns: 1 | 2): 1 | 2 {
  * en dos columnas. Si el sitio es estrecho (móvil, barra lateral), una sola a todo el ancho (consulta de
  * contenedor en `.strakes-stat-wrap`).
  *
- * Las partes van en el orden del preset (`layout.order`, paso 8). Las de la cabecera seguidas forman un
- * bloque que no se parte entre columnas, y las líneas seguidas, otro con su margen; con el orden de
- * «D&D 2024» queda como antes de los presets.
+ * Las partes van como dicen los bloques de la plantilla (`layout.blocks`, `template.ts`; 1.6, paso 1). Un grupo
+ * que no se parte entre columnas (`keepTogether`) es la cabecera (`strakes-stat-head`); uno que sí, las líneas
+ * (`strakes-stat-lines`, con su margen). Una rejilla es `strakes-stat-top`. Es el mismo HTML que antes de las
+ * plantillas: con «D&D 2024», el statblock se ve igual.
  *
  * Los textos de rasgos y acciones (Markdown) se dibujan con `MarkdownRenderer`, con `component` como dueño.
  */
@@ -56,19 +58,9 @@ export async function renderStatblock(
 		el.appendText(` ${lv.value}`);
 	};
 
-	// Grupo en el que van las partes seguidas del mismo tipo (cabecera o líneas).
-	let group: { kind: "head" | "lines"; el: HTMLElement } | null = null;
-	const inGroup = (kind: "head" | "lines") => {
-		if (group?.kind !== kind) group = { kind, el: sb.createDiv(kind === "head" ? "strakes-stat-head" : "strakes-stat-lines") };
-		return group.el;
-	};
-	const alone = (cls: string) => {
-		group = null;
-		return sb.createDiv(cls);
-	};
 	const renders: Promise<void>[] = [];
-	const section = (s: LayoutSection) => {
-		const sec = alone("strakes-stat-section");
+	const section = (parentEl: HTMLElement, s: LayoutSection) => {
+		const sec = parentEl.createDiv("strakes-stat-section");
 		const title = mark(sec.createDiv({ cls: "strakes-stat-section-title", text: s.title }), `section:${s.key}`);
 		if (s.boxes) title.appendChild(renderBoxes(s.boxes, onUse));
 		const introTarget = s.key === "legendary_actions" ? "legendary_header" : s.key === "lair_actions" ? "lair_actions_header" : `section:${s.key}`;
@@ -76,33 +68,86 @@ export async function renderStatblock(
 		for (const e of s.entries) renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark));
 	};
 
-	for (const item of layout.order) {
-		if (item === "header") {
-			const head = inGroup("head");
-			mark(head.createDiv({ cls: "strakes-stat-name", text: layout.name }), "name");
-			if (layout.subtitle) mark(head.createDiv({ cls: "strakes-stat-subtitle", text: layout.subtitle }), "subtitle");
-		} else if (item === "defense") {
-			if (!layout.top.length) continue;
-			const top = inGroup("head").createDiv("strakes-stat-top");
-			for (const row of layout.top)
-				for (const c of row) {
-					const cell = top.createDiv("strakes-stat-top-cell");
-					if (c) pair(cell, c);
-				}
-		} else if (item === "speed") {
-			if (!layout.speed) continue;
-			const top = inGroup("head").createDiv("strakes-stat-top");
-			pair(top.createDiv("strakes-stat-top-cell is-wide"), { label: TC("statblock.speed"), value: layout.speed, field: "speed" });
-		} else if (item === "abilities") {
-			if (layout.abilities) renderAbilities(inGroup("head"), layout.abilities, layout.saves, mark);
-		} else if (item === "skills" && layout.allSkills?.length) {
-			renderAllSkills(mark(alone("strakes-stat-all-skills"), "skills"), layout.allSkills);
-		} else {
-			const line = layout.lines.find((l) => l.item === item);
-			if (line) pair(inGroup("lines").createDiv("strakes-stat-line"), line);
-			const sec = layout.sections.find((s) => s.key === item);
-			if (sec) section(sec);
+	/**
+	 * Una rejilla: sus casillas por filas de `columns`; una fila sin nada no se dibuja, y una casilla vacía de una fila
+	 * con algo se queda (para no mover la otra). Con una columna, la casilla ocupa todo el ancho.
+	 */
+	const grid = (host: () => HTMLElement, g: Extract<Block, { type: "grid" }>) => {
+		const columns = Math.max(1, g.columns);
+		const cells = g.blocks.map((b) => (b.type === "property" ? (layout.values[b.field] ?? null) : null));
+		const rows: (LabelValue | null)[][] = [];
+		for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
+		const shown = rows.filter((r) => r.some(Boolean));
+		if (!shown.length) return;
+		const top = host().createDiv("strakes-stat-top");
+		for (const row of shown)
+			for (const c of row) {
+				const cell = top.createDiv(columns === 1 ? "strakes-stat-top-cell is-wide" : "strakes-stat-top-cell");
+				if (c) pair(cell, c);
+			}
+	};
+	/**
+	 * La última capa de grupo abierta: un grupo del mismo tipo que va justo detrás, sin nada dibujado entre medias,
+	 * sigue en ella (como cuando las partes seguidas de la cabecera o de las líneas iban juntas, antes de las plantillas).
+	 */
+	let open: { parent: HTMLElement; together: boolean; el: HTMLElement } | null = null;
+	/**
+	 * Un grupo: su capa se crea con lo primero que se dibuja (un grupo sin nada no deja capa). La tabla de todas las
+	 * habilidades va suelta, fuera de la capa de las líneas, y lo de después sigue en una capa nueva.
+	 */
+	const group = (parentEl: HTMLElement, g: Extract<Block, { type: "group" }>) => {
+		const together = !!g.keepTogether;
+		const host = () => {
+			if (open?.parent !== parentEl || open.together !== together) open = { parent: parentEl, together, el: parentEl.createDiv(together ? "strakes-stat-head" : "strakes-stat-lines") };
+			return open.el;
+		};
+		for (const b of g.blocks) {
+			if (b.type === "property" && b.field === "skills" && layout.allSkills?.length) {
+				open = null;
+				renderAllSkills(mark(parentEl.createDiv("strakes-stat-all-skills"), "skills"), layout.allSkills);
+			} else if (b.type === "section") block(parentEl, b);
+			else block(host, b);
 		}
+	};
+	/** Un bloque, dentro de `parentEl` (o de la capa de su grupo, que se crea al usarla). */
+	const block = (parentEl: HTMLElement | (() => HTMLElement), b: Block) => {
+		const host = typeof parentEl === "function" ? parentEl : () => parentEl;
+		switch (b.type) {
+			case "group":
+				group(host(), b);
+				return;
+			case "grid":
+				grid(host, b);
+				return;
+			case "title":
+				mark(host().createDiv({ cls: "strakes-stat-name", text: layout.name }), "name");
+				return;
+			case "subtitle":
+				if (layout.subtitle) mark(host().createDiv({ cls: "strakes-stat-subtitle", text: layout.subtitle }), "subtitle");
+				return;
+			case "abilities":
+				if (layout.abilities) renderAbilities(host(), layout.abilities, b.saves !== false, mark);
+				return;
+			case "property": {
+				const v = layout.values[b.field];
+				if (v) pair(host().createDiv("strakes-stat-line"), v);
+				return;
+			}
+			case "section": {
+				const sec = layout.sections.find((x) => x.key === b.field);
+				if (!sec) return;
+				open = null;
+				section(host(), sec);
+				return;
+			}
+			case "space":
+				return;
+		}
+	};
+	// Lo que va suelto fuera de un grupo (una plantilla hecha a mano): las propiedades, en su propia capa de líneas.
+	for (const b of layout.blocks) {
+		if (b.type === "group" || b.type === "section") block(sb, b);
+		else group(sb, { type: "group", blocks: [b] });
 	}
 	await Promise.all(renders);
 	linkify?.(sb);

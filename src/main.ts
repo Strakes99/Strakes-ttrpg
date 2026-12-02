@@ -42,7 +42,7 @@ import { statblockAt } from "./initiative/statblockPicker";
 import { addLinkAsItems } from "./links/linkMenu";
 import { wrapLinkTag } from "./links/linkTags";
 import { newStatblock, statblockFrontmatter } from "./statblock/actions";
-import { collapseOpenProperties } from "./statblock/notes";
+import { collapseOpenProperties, migratePresetProperty } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
 
@@ -120,6 +120,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.app.workspace.onLayoutReady(() => {
 			this.reloadIcons().catch((e) => console.error("Strakes TTRPG: could not load icons", e));
 			this.repairMovedPortraits().catch((e) => console.error("Strakes TTRPG: could not repair portraits", e));
+			migratePresetProperty(this).catch((e) => console.error("Strakes TTRPG: could not rename the preset property", e));
 		});
 
 		this.registerView(VIEW_TYPE_PLAYER, (leaf) => new PlayerScreenView(leaf, this));

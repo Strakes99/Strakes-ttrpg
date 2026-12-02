@@ -4,7 +4,7 @@ import { renderConditionIcon } from "../initiative/conditionUi";
 import type StrakesTTRPG from "../main";
 import { isStatblock, nameFromNote, readStatblock } from "../statblock/data";
 import { statblockLayout } from "../statblock/layout";
-import { presetFor } from "../statblock/presets";
+import { templateFor } from "../statblock/template";
 import { renderStatblock } from "../statblock/render";
 import { applyUsed, readUsed, setUsed, UseRef } from "../statblock/uses";
 import { linkifyElement } from "./linkify";
@@ -277,7 +277,7 @@ class LinkPopover {
 			void readUsed(app, file)
 				.then((used) => {
 					applyUsed(sb, used);
-					const layout = statblockLayout(sb, { preset: presetFor(settings, sb.preset), catalog: settings });
+					const layout = statblockLayout(sb, { template: templateFor(settings, sb.layout), catalog: settings });
 					if (drawn) this.component.removeChild(drawn);
 					drawn = this.component.addChild(new Component());
 					body.empty();

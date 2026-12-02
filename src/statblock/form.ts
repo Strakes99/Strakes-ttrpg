@@ -454,16 +454,16 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			() => display(draft.columns),
 			(v) => (v ? (draft.columns = Number(v)) : delete draft.columns),
 		);
-		// Preset de presentación (paso 8), por nombre. Uno que ya no existe (borrado o renombrado) se sigue
-		// ofreciendo, para que se vea qué tiene escrito la nota; mientras, se dibuja con el general.
+		// Plantilla (propiedad `layout`; hasta la 1.6, `preset`), por nombre. Una que ya no existe (borrada o renombrada)
+		// se sigue ofreciendo, para que se vea qué tiene escrito la nota; mientras, se dibuja con la general.
 		const presets = allPresets(ctx.plugin.settings).map((p): [string, string] => [p.name, p.name]);
-		const current = typeof draft.preset === "string" ? draft.preset : "";
+		const current = typeof draft.layout === "string" ? draft.layout : "";
 		if (current && !presets.some(([n]) => n === current)) presets.push([current, current]);
 		select(
 			row(body, T("sbForm.preset")),
 			[["", T("sbForm.presetDefault", { name: defaultPreset(ctx.plugin.settings).name })], ...presets],
-			() => display(draft.preset),
-			(v) => (v ? (draft.preset = v) : delete draft.preset),
+			() => display(draft.layout),
+			(v) => (v ? (draft.layout = v) : delete draft.layout),
 		);
 
 		// Tamaño, tipo, subtipos, enjambre y alineamiento: lo que forma la línea de tipo del statblock. Un clic

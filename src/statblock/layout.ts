@@ -4,7 +4,7 @@ import { allConditions, ConditionCatalog, conditionById } from "../initiative/co
 import { derive, Derived, signed, signedValue } from "./compute";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
-import { shows, StatblockItem, StatblockPreset } from "./presets";
+import { Block, FieldId, propertyBlock, sectionBlock, StatblockTemplate } from "./template";
 import { fillNameTags } from "./nameTags";
 import {
 	ABILITIES,
@@ -33,8 +33,8 @@ import {
  */
 
 export interface StatblockOptions {
-	/** Qué se muestra y en qué orden, y los metros (`presets.ts`). */
-	preset: StatblockPreset;
+	/** Qué se muestra, dónde y con qué opciones, y los metros (`template.ts`). */
+	template: StatblockTemplate;
 	/** Para dar el nombre traducido de las inmunidades a condiciones del SRD. */
 	catalog: ConditionCatalog;
 }
@@ -264,11 +264,6 @@ export interface LabelValue {
 	field?: string;
 }
 
-/** Una línea «**Etiqueta** valor» (Habilidades… Idiomas, Desafío), con la parte del statblock que es. */
-export interface LayoutLine extends LabelValue {
-	item: StatblockItem;
-}
-
 /** Una característica: abreviatura, puntuación, modificador y salvación («—» si falta). */
 export interface AbilityCell {
 	ability: Ability;
@@ -327,32 +322,14 @@ export interface StatblockLayout {
 	name: string;
 	/** «Aberración Grande, Legal Malvada». */
 	subtitle: string;
-	/** Filas de dos casillas: [CA, Iniciativa] y [PG, BC]. Una casilla vacía es null (para no mover la otra). */
-	top: (LabelValue | null)[][];
-	/** «10 pies, Nadar 40 pies», a lo ancho bajo el bloque superior. */
-	speed: string;
+	/** El valor de cada campo con su etiqueta (`fieldValues`); los vacíos no están. */
+	values: Partial<Record<FieldId, LabelValue>>;
 	abilities: AbilityCell[] | null;
-	/** ¿Fila de salvaciones en la tabla de características? (se puede ocultar en el preset). */
-	saves: boolean;
 	/** Con «Mostrar todas las habilidades», la tabla de las 18 (si no, null y van en una línea). */
 	allSkills: LabelValue[] | null;
-	/** Líneas «**Etiqueta** valor»: Habilidades… Idiomas y el Desafío (VD y PX). */
-	lines: LayoutLine[];
 	sections: LayoutSection[];
-	/** Orden de las partes (las ocultas del preset, fuera). Las que no tienen nada no se dibujan. */
-	order: StatblockItem[];
-}
-
-function topBlock(sb: Statblock, d: Derived, preset: StatblockPreset): (LabelValue | null)[][] {
-	const cellOf = (key: string, value: string | undefined): LabelValue | null => (value ? { label: tk(key), value, field: key.replace("statblock.", "") } : null);
-	const ac = sb.ac !== undefined ? `${val(sb.ac)}${sb.ac_note ? ` (${knownPhrases(sb.ac_note, ARMOR, "statblock.armor")})` : ""}` : undefined;
-	const init = d.initiative === undefined || !shows(preset, "initiative") ? undefined : typeof d.initiative === "number" ? `${signed(d.initiative)} (${10 + d.initiative})` : d.initiative;
-	const hp = d.hp !== undefined ? `${val(d.hp)}${sb.hp_formula ? ` (${sb.hp_formula})` : ""}` : sb.hp_formula ? `(${sb.hp_formula})` : undefined;
-	const pb = d.pb !== undefined && shows(preset, "pb") ? signedValue(d.pb) : undefined;
-	return [
-		[cellOf("statblock.ac", ac), cellOf("statblock.initiative", init)],
-		[cellOf("statblock.hp", hp), cellOf("statblock.pb", pb)],
-	].filter((r) => r.some(Boolean));
+	/** Cómo se colocan (los bloques de la plantilla). Lo que no tiene nada no se dibuja. */
+	blocks: readonly Block[];
 }
 
 function abilityCells(sb: Statblock, d: Derived): AbilityCell[] | null {
@@ -393,27 +370,43 @@ function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerceptio
 	return list && passive ? `${list}; ${passive}` : list || passive;
 }
 
-function infoLines(sb: Statblock, d: Derived, opts: StatblockOptions): LayoutLine[] {
-	const p = opts.preset;
-	const lines: LayoutLine[] = [];
-	const add = (item: StatblockItem, key: string, text: string) => {
-		if (text) lines.push({ item, label: tk(key), value: text, field: key.replace("statblock.", "") });
-	};
-	if (!sb.all_skills) add("skills", "statblock.skills", skillNames(d).map((s) => `${s.name} ${s.value}`).join(", "));
-	add("vulnerabilities", "statblock.vulnerabilities", damageList(sb.vulnerabilities).join(", "));
-	add("resistances", "statblock.resistances", damageList(sb.resistances).join(", "));
+/**
+ * El catálogo de campos (1.6, paso 1): el valor de cada uno, con su etiqueta y el campo del formulario al que lleva
+ * un clic en la vista previa. Las opciones salen del primer bloque del campo en la plantilla (`template.ts`): las
+ * que no están escritas valen «sí». Un campo vacío no tiene valor (salvo con `ifMissing`: los Idiomas, «—»).
+ */
+function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial<Record<FieldId, LabelValue>> {
+	const { blocks, metric } = opts.template;
+	const option = (field: FieldId, key: "passive" | "cr" | "xp" | "xpLair") => propertyBlock(blocks, field)?.[key] !== false;
+	const lv = (key: string, value: string | undefined): LabelValue | undefined => (value ? { label: tk(key), value, field: key.replace("statblock.", "") } : undefined);
 	const damage = damageList(sb.immunities).join(", ");
 	const conditions = sb.condition_immunities.map((c) => conditionName(c, opts.catalog)).join(", ");
-	add("immunities", "statblock.immunities", damage && conditions ? `${damage}; ${conditions}` : damage || conditions);
-	add("gear", "statblock.gear", sb.gear.map(keepLinks).join(", "));
-	add("senses", "statblock.senses", sensesLine(sb, d, p.metric, shows(p, "passive_perception")));
-	add("languages", "statblock.languages", sb.languages.map(keepLinks).join(", ") || tk("statblock.none"));
-	const lair = d.xpLair !== undefined && shows(p, "xp_lair");
-	const xp = d.xp === undefined || !shows(p, "xp") ? "" : lair ? tk("statblock.xpLair", { xp: val(d.xp), lair: val(d.xpLair as NumOrText) }) : val(d.xp);
-	// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».
-	if (sb.cr && shows(p, "cr")) add("challenge", "statblock.cr", xp ? `${sb.cr} (${tk("statblock.xp")} ${xp})` : sb.cr);
-	else add("challenge", "statblock.xp", xp);
-	return lines;
+	const lair = d.xpLair !== undefined && option("challenge", "xpLair");
+	const xp = d.xp === undefined || !option("challenge", "xp") ? "" : lair ? tk("statblock.xpLair", { xp: val(d.xp), lair: val(d.xpLair as NumOrText) }) : val(d.xp);
+	const values: Record<FieldId, LabelValue | undefined> = {
+		ac: lv("statblock.ac", sb.ac !== undefined ? `${val(sb.ac)}${sb.ac_note ? ` (${knownPhrases(sb.ac_note, ARMOR, "statblock.armor")})` : ""}` : undefined),
+		initiative: lv("statblock.initiative", d.initiative === undefined ? undefined : typeof d.initiative === "number" ? `${signed(d.initiative)} (${10 + d.initiative})` : d.initiative),
+		hp: lv("statblock.hp", d.hp !== undefined ? `${val(d.hp)}${sb.hp_formula ? ` (${sb.hp_formula})` : ""}` : sb.hp_formula ? `(${sb.hp_formula})` : undefined),
+		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
+		speed: lv("statblock.speed", speedLine(sb, metric)),
+		// Con «Mostrar todas las habilidades» van en su tabla (`allSkills`), no en una línea.
+		skills: sb.all_skills ? undefined : lv("statblock.skills", skillNames(d).map((s) => `${s.name} ${s.value}`).join(", ")),
+		vulnerabilities: lv("statblock.vulnerabilities", damageList(sb.vulnerabilities).join(", ")),
+		resistances: lv("statblock.resistances", damageList(sb.resistances).join(", ")),
+		immunities: lv("statblock.immunities", damage && conditions ? `${damage}; ${conditions}` : damage || conditions),
+		gear: lv("statblock.gear", sb.gear.map(keepLinks).join(", ")),
+		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"))),
+		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
+		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».
+		challenge: sb.cr && option("challenge", "cr") ? lv("statblock.cr", xp ? `${sb.cr} (${tk("statblock.xp")} ${xp})` : sb.cr) : lv("statblock.xp", xp),
+	};
+	const out: Partial<Record<FieldId, LabelValue>> = {};
+	for (const [field, v] of Object.entries(values) as [FieldId, LabelValue | undefined][]) {
+		const missing = propertyBlock(blocks, field)?.ifMissing;
+		if (v) out[field] = v;
+		else if (missing) out[field] = { label: tk(field === "challenge" ? "statblock.cr" : `statblock.${field}`), value: missing, field: field === "challenge" ? "cr" : field };
+	}
+	return out;
 }
 
 // ---------------------------------------------------------------- rasgos y acciones
@@ -664,7 +657,8 @@ function withPhrases(sb: Statblock, metric: boolean): Statblock {
 
 /** La maqueta completa de un statblock. */
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
-	const sb = withNames(withPhrases(source, opts.preset.metric));
+	const { template } = opts;
+	const sb = withNames(withPhrases(source, template.metric));
 	const d = derive(sb, sb.all_skills);
 	const sections: LayoutSection[] = [];
 	const section = (key: string, entries: LayoutEntry[], intro?: string, boxes?: Boxes) => {
@@ -685,20 +679,16 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	section("statblock.section.actions", entries("actions"));
 	section("statblock.section.bonus_actions", entries("bonus_actions"));
 	section("statblock.section.reactions", entries("reactions"));
-	const legendaryText = sb.entries.legendary_actions.length && shows(opts.preset, "legendary_header") ? legendaryIntro(sb) : undefined;
+	const legendaryText = sb.entries.legendary_actions.length && sectionBlock(template.blocks, "legendary_actions")?.intro !== false ? legendaryIntro(sb) : undefined;
 	section("statblock.section.legendary_actions", entries("legendary_actions"), legendaryText, legendaryBoxes);
 	section("statblock.section.lair_actions", entries("lair_actions"), sb.lair_actions_header ? keepLinks(sb.lair_actions_header) : undefined);
 	return {
 		name: sb.name,
 		subtitle: headerLine(sb),
-		top: topBlock(sb, d, opts.preset),
-		speed: speedLine(sb, opts.preset.metric),
+		values: fieldValues(sb, d, opts),
 		abilities: abilityCells(sb, d),
-		saves: shows(opts.preset, "saves"),
 		allSkills: sb.all_skills ? skillNames(d).map((x) => ({ label: x.name, value: x.value })) : null,
-		lines: infoLines(sb, d, opts),
 		sections,
-		// Equipo, Sentidos e Idiomas se pueden ocultar enteros.
-		order: opts.preset.order.filter((item) => !(item === "gear" || item === "senses" || item === "languages") || shows(opts.preset, item)),
+		blocks: template.blocks,
 	};
 }

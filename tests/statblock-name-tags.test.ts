@@ -3,7 +3,7 @@ import { convertMonster, legendaryGroupIndex } from "../src/statblock/import5e";
 import { fillNameTags, findNameRef, insertNameTags } from "../src/statblock/nameTags";
 import { readStatblock } from "../src/statblock/data";
 import { creatureRef, statblockLayout } from "../src/statblock/layout";
-import { BUILTIN_PRESET } from "../src/statblock/presets";
+import { BUILTIN_TEMPLATE } from "../src/statblock/template";
 import { setTranslateContent } from "../src/i18n";
 import { setLocale, t } from "./helpers";
 
@@ -73,7 +73,7 @@ setTranslateContent(true);
 	const fm = { statblock: "dnd5e-2024", name: "Moss Troll", short_name: "the troll", traits: [{ name: "Regrowth", text: "{@Name} regains 10 Hit Points." }] };
 	const sb = readStatblock(fm, "Moss Troll");
 	t("con el contenido en español, «the troll» se deja tal cual (artículo de otro idioma)", creatureRef(sb), "the troll");
-	const l = statblockLayout(sb, { preset: BUILTIN_PRESET, catalog });
+	const l = statblockLayout(sb, { template: BUILTIN_TEMPLATE, catalog });
 	t("la maqueta cambia las marcas de las entradas", l.sections[0].entries[0].markdown.includes("The troll regains 10 Hit Points."), true);
 	t("sin «Nombre en el texto»: el nombre con el artículo del idioma del contenido", creatureRef(readStatblock({ statblock: "dnd5e-2024", name: "Goblin" }, "Goblin")), "el goblin");
 	t("nombre propio: el «Nombre en el texto» si lo tiene", creatureRef(readStatblock({ statblock: "dnd5e-2024", name: "Varka the Bold", named: true, short_name: "Varka" }, "x")), "Varka");

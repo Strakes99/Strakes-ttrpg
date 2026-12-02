@@ -287,10 +287,13 @@ export interface Statblock {
 	lair_actions_header: string;
 	short_name: string;
 	named: boolean;
-	/** Columnas de este statblock; sin valor, las de su preset. */
+	/** Columnas de este statblock; sin valor, las de su plantilla. */
 	columns?: 1 | 2;
-	/** Preset de presentación de este statblock (por nombre); vacío, el general de los ajustes (paso 8). */
-	preset: string;
+	/**
+	 * Plantilla de este statblock (por nombre; propiedad `layout`, antes `preset`: 1.6, paso 1); vacía, la general de
+	 * los ajustes.
+	 */
+	layout: string;
 }
 
 // ---------------------------------------------------------------- lectura
@@ -591,6 +594,6 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		short_name: str(fm.short_name),
 		named: bool(fm.named),
 		columns: num(fm.columns) === 1 ? 1 : num(fm.columns) === 2 ? 2 : undefined,
-		preset: str(fm.preset),
+		layout: str(fm.layout),
 	};
 }

@@ -1,6 +1,6 @@
 import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
-import { STATBLOCK_BLOCK } from "./data";
+import { isStatblock, STATBLOCK_BLOCK } from "./data";
 
 /**
  * Pliega el bloque de propiedades de una nota recién creada (pedido del desarrollador: los statblocks se ven
@@ -45,7 +45,7 @@ export const DEFAULT_SYSTEM = "dnd5e-2024";
  */
 export const STATBLOCK_KEYS = [
 	"statblock",
-	"preset",
+	"layout",
 	"columns",
 	"name",
 	"short_name",
@@ -195,4 +195,32 @@ export async function createStatblockNote(plugin: StrakesTTRPG, name: string, da
 	await writeDraft(plugin, file, { statblock: DEFAULT_SYSTEM, ...data, name });
 	collapseProperties(plugin, file, await plugin.app.vault.read(file));
 	return file;
+}
+
+/**
+ * `preset` → `layout` en las propiedades de una nota, en el mismo sitio; si ya hay un `layout` (o `preset` está vacío),
+ * solo se quita `preset`. Cambia el objeto (es lo que pide `processFrontMatter`).
+ */
+export function renamePresetKey(data: Record<string, unknown>): void {
+	const keep = data.layout !== undefined;
+	const entries = Object.entries(data).flatMap(([k, v]): [string, unknown][] => (k !== "preset" ? [[k, v]] : keep || v === "" || v === null ? [] : [["layout", v]]));
+	for (const k of Object.keys(data)) delete data[k];
+	for (const [k, v] of entries) data[k] = v;
+}
+
+/**
+ * 1.6, paso 1: la propiedad `preset` de las notas de statblock pasa a llamarse `layout` (la plantilla). Es una
+ * excepción a no migrar, pedida por el desarrollador el 2026-11-29. Al cargar el plugin, en cada nota de statblock
+ * con `preset`, su valor pasa a `layout` en el mismo sitio (si la nota no tiene ya un `layout`) y se borra `preset`.
+ * Devuelve cuántas notas cambió.
+ */
+export async function migratePresetProperty(plugin: StrakesTTRPG): Promise<number> {
+	let changed = 0;
+	for (const file of plugin.app.vault.getMarkdownFiles()) {
+		const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+		if (!fm || !isStatblock(fm) || !Object.prototype.hasOwnProperty.call(fm, "preset")) continue;
+		await plugin.app.fileManager.processFrontMatter(file, renamePresetKey);
+		changed++;
+	}
+	return changed;
 }

@@ -1,7 +1,7 @@
 // Conjuros de las listas de Lanzamiento de conjuros (2026-11-26): marca al escribirlos, nota fuera, y en el statblock solo el nombre en cursiva.
 import { readStatblock } from "../src/statblock/data";
 import { splitSpellItem, spellItemFromInput, spellItemLabel, statblockLayout } from "../src/statblock/layout";
-import { BUILTIN_PRESET } from "../src/statblock/presets";
+import { BUILTIN_TEMPLATE } from "../src/statblock/template";
 import { t } from "./helpers";
 
 // ---------- Escribir en el formulario ----------
@@ -36,7 +36,7 @@ t("etiqueta del formulario: sin marcas", spellItemLabel("{@spell Mage Hand} (the
 		},
 		"Test",
 	);
-	const l = statblockLayout(sb, { preset: BUILTIN_PRESET, catalog });
+	const l = statblockLayout(sb, { template: BUILTIN_TEMPLATE, catalog });
 	const lines = l.sections[0].entries[0].spell?.lines ?? [];
 	t("dibujar: nombre y nota aparte (la nota no va en cursiva)", lines[0].spells, [{ name: "Mage Hand", note: " (the hand is invisible)" }, { name: "Light" }]);
 	t("dibujar: en «cada uno», las casillas van por el nombre, sin la nota", lines[1].spells[0].boxes?.ref, { kind: "perDay", block: 0, index: 0, spell: "Invisibility" });

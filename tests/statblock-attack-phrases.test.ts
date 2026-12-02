@@ -3,7 +3,7 @@ import { setTranslateContent, TC } from "../src/i18n";
 import { attackBonus, attackMarkdown, partAverage, PhraseContext, saveDc, saveMarkdown } from "../src/statblock/attacks";
 import { readAttackRoll, readSaveRoll, readStatblock } from "../src/statblock/data";
 import { statblockLayout } from "../src/statblock/layout";
-import { BUILTIN_PRESET } from "../src/statblock/presets";
+import { BUILTIN_TEMPLATE } from "../src/statblock/template";
 import { setLocale, t } from "./helpers";
 
 /** Un contexto como el del statblock: Goblin (Fue 8, Des 15), competencia +2; lo resaltado, entre corchetes. */
@@ -156,7 +156,7 @@ setLocale("en");
 		bonus_actions: [{ name: "Spit", save: { ability: "dex", dc: 12, targets: { area: { shape: "line", size: 15, width: 5 } } } }],
 	};
 	const md = (metric: boolean) => {
-		const l = statblockLayout(readStatblock(fm, "Goblin"), { preset: { ...BUILTIN_PRESET, metric }, catalog: { customConditions: [], conditionOverrides: {} } });
+		const l = statblockLayout(readStatblock(fm, "Goblin"), { template: { ...BUILTIN_TEMPLATE, metric }, catalog: { customConditions: [], conditionOverrides: {} } });
 		return l.sections.flatMap((s) => s.entries.map((e) => e.markdown));
 	};
 	const hl = (x: string) => `<span class="strakes-stat-hl">${x}</span>`;
