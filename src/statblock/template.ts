@@ -14,7 +14,7 @@ import { BUILTIN_PRESET, Hideable, presetFor, PresetSettings, shows, StatblockIt
  */
 
 /** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
-export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "saves", "skills", "vulnerabilities", "resistances", "immunities", "gear", "senses", "languages", "challenge"] as const;
+export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 
 /** Las secciones de entradas (rasgos, acciones…) y la de lanzamiento de conjuros. */
@@ -45,6 +45,8 @@ export interface PropertyBlock {
 	lineAfter?: boolean;
 	style?: "line" | "box" | "corner";
 	align?: "start" | "end";
+	/** Desafío (paso 4c): `2014`, los PX detrás de su número, «10 (5900 PX)», en lugar de «10 (PX 5900)». */
+	xpStyle?: "2024" | "2014";
 }
 
 /**
@@ -61,6 +63,8 @@ export interface SectionBlock {
 	atBottom?: boolean;
 	/** Paso 4b: cada entrada como su propia tarjeta (nombre arriba, con sus casillas e icono, y el texto debajo). */
 	cards?: boolean;
+	/** Paso 4c: sin título (los rasgos de 2014 van detrás de las líneas, sin «Rasgos»). */
+	showTitle?: boolean;
 }
 
 /**
@@ -88,7 +92,8 @@ export interface EntryBlock {
  * - `line`: una línea separadora;
  * - `text`: un texto fijo, en Markdown;
  * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones; `scores`: con la de puntuaciones;
- *   `style`: `table`, la de siempre, o `boxes`, cada característica en su columna con los valores en cuadros, paso 4);
+ *   `style`: `table`, la de siempre; `boxes`, cada característica en su columna con los valores en cuadros, paso 4a;
+ *   `2014`, la abreviatura y debajo «10 (+0)», sin salvaciones, paso 4c);
  * - `section`: una sección de entradas (`SectionBlock`);
  * - `collapsible`: bloques que se pliegan bajo un título (`collapsed`: plegado al abrir la nota; por defecto, no);
  * - `entry`: una sola entrada de una sección (`EntryBlock`, paso 4b).
@@ -103,7 +108,7 @@ export type Block =
 	| { type: "space" }
 	| { type: "line" }
 	| { type: "text"; text: string }
-	| { type: "abilities"; saves?: boolean; scores?: boolean; style?: "table" | "boxes" }
+	| { type: "abilities"; saves?: boolean; scores?: boolean; style?: "table" | "boxes" | "2014" }
 	| SectionBlock
 	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] }
 	| EntryBlock;
@@ -121,6 +126,12 @@ export interface StatblockTemplate {
 	metric: boolean;
 	/** Cómo se escriben los pies (paso 4): la palabra del idioma (por defecto), «ft» o «'». */
 	feet?: FeetStyle;
+	/**
+	 * Paso 4c: las etiquetas largas del plugin, que siguen el idioma («Clase de Armadura», «Puntos de golpe», «Tiradas de
+	 * salvación», «Resistencias al daño», «Desafío»…), en lugar de las cortas («CA», «PG», «Salvaciones», «VD»…). Los
+	 * campos sin forma larga se quedan con la suya.
+	 */
+	longLabels?: boolean;
 	blocks: Block[];
 	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
 	appearance?: TemplateAppearance;
@@ -362,8 +373,72 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
 	],
 };
 
+/**
+ * Plantilla de serie «D&D 2014» (1.6, paso 4c; decidida el 2026-11-29): la disposición de los statblocks de 2014.
+ * Nombre y tipo; CA, PG y Velocidad en líneas; la tabla «FUE 10 (+0)»; Tiradas de salvación… Desafío, con las
+ * inmunidades al daño y a condiciones por separado y los PX detrás del VD; los rasgos y los conjuros sin título; y las
+ * acciones con su título subrayado. Etiquetas largas, en el idioma del plugin. Colores del tema: rojo para el nombre, los
+ * títulos y las líneas, y las barras naranjas (etiquetas y valores, en el color del texto). Las frases de los ataques siguen en el
+ * formato de 2024 (decidido el 2026-12-02).
+ */
+export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
+	id: "dnd5e-2014",
+	name: "D&D 2014",
+	columns: 1,
+	metric: false,
+	longLabels: true,
+	appearance: {
+		title: { color: "red", weight: 700 },
+		heading: { color: "red", lineBelow: true },
+		// Sin etiquetas ni valores en rojo (2026-12-02): en los libros van en un rojo oscuro; con el rojo del tema, más
+		// vivo, la cabecera entera en rojo se veía rara (lo vio el desarrollador). Siguen en rojo el nombre, los títulos y
+		// las líneas.
+		bar: { color: "orange", width: 4 },
+		lines: { color: "red", width: 2 },
+	},
+	blocks: [
+		{
+			type: "group",
+			keepTogether: true,
+			blocks: [
+				{ type: "title", field: "name" },
+				{ type: "subtitle", field: "typeLine" },
+				{ type: "line" },
+				prop("ac"),
+				prop("hp"),
+				prop("speed"),
+				{ type: "line" },
+				{ type: "abilities", style: "2014" },
+				{ type: "line" },
+			],
+		},
+		{
+			type: "group",
+			blocks: [
+				prop("saves"),
+				prop("skills"),
+				prop("vulnerabilities"),
+				prop("resistances"),
+				prop("damageImmunities"),
+				prop("conditionImmunities"),
+				prop("senses"),
+				prop("languages", { ifMissing: "—" }),
+				prop("challenge", { xpStyle: "2014" }),
+				prop("pb", { lineAfter: true }),
+			],
+		},
+		{ type: "section", field: "traits", showTitle: false },
+		{ type: "section", field: "spellcasting", showTitle: false },
+		{ type: "section", field: "actions" },
+		{ type: "section", field: "bonus_actions" },
+		{ type: "section", field: "reactions" },
+		{ type: "section", field: "legendary_actions" },
+		{ type: "section", field: "lair_actions" },
+	],
+};
+
 /** Plantillas que no salen de un preset (hasta el editor del paso 5, donde se elige entre todas): por nombre. */
-export const EXTRA_TEMPLATES: readonly Readonly<StatblockTemplate>[] = [CARD_TEMPLATE, TEST_TEMPLATE];
+export const EXTRA_TEMPLATES: readonly Readonly<StatblockTemplate>[] = [DND2014_TEMPLATE, CARD_TEMPLATE, TEST_TEMPLATE];
 
 /** La plantilla de un statblock: la de su propiedad `layout` (por nombre) o la general. */
 export function templateFor(s: PresetSettings, name: string | undefined): StatblockTemplate {

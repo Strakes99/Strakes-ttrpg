@@ -7,7 +7,7 @@ import { MarkdownRenderer } from "obsidian";
 import { setTranslateContent } from "../src/i18n";
 import { readStatblock } from "../src/statblock/data";
 import { statblockLayout } from "../src/statblock/layout";
-import { Block, BUILTIN_TEMPLATE } from "../src/statblock/template";
+import { Block, BUILTIN_TEMPLATE, FieldId, templateFor } from "../src/statblock/template";
 import { setLocale } from "./helpers";
 
 type JsdomModule = { JSDOM: new (html: string) => { window: Window & typeof globalThis } };
@@ -345,4 +345,40 @@ void test("cuadro con partes: lo principal en el cuadro y lo de detrás debajo",
 void test("círculos: clase del statblock", async () => {
 	const sb = await drawWith({ blocks: [{ type: "section", field: "actions" }], appearance: { counters: "circle" } }, withUses);
 	assert.equal(sb.className, "strakes-statblock is-cols-1 has-circles");
+});
+
+// 1.6, paso 4c: «D&D 2014».
+const dragon = { ...base, immunities: ["fire"], condition_immunities: ["frightened"], cr: "10", saves: { wis: 5 } };
+
+void test("etiquetas largas: las que tienen forma larga; las demás, las de siempre", async () => {
+	const blocks: Block[] = ["ac", "hp", "speed", "saves", "challenge", "pb"].map((f) => ({ type: "property", field: f as FieldId }));
+	const sb = await drawWith({ longLabels: true, blocks }, { ...dragon, speed: { walk: 30 } });
+	assert.deepEqual([...sb.querySelectorAll(".strakes-stat-key")].map(text), ["Clase de Armadura", "Puntos de golpe", "Velocidad", "Tiradas de salvación", "Desafío", "Bonificador por competencia"]);
+});
+
+void test("inmunidades al daño y a condiciones, por separado", async () => {
+	const sb = await draw([{ type: "property", field: "damageImmunities" }, { type: "property", field: "conditionImmunities" }], dragon);
+	assert.deepEqual([...sb.querySelectorAll(".strakes-stat-line")].map(text), ["Inmunidades al daño Fuego", "Inmunidades a condiciones {@condition frightened|Asustado}"]);
+});
+
+void test("PX como en 2014: detrás de su número", async () => {
+	const sb = await draw([{ type: "property", field: "challenge", xpStyle: "2014" }], dragon);
+	assert.equal(text(sb.querySelector(".strakes-stat-line")), "VD 10 (5900 PX)");
+});
+
+void test("tabla de características de 2014: abreviatura y «10 (+0)»", async () => {
+	const sb = await draw([{ type: "abilities", style: "2014" }]);
+	const grid = sb.querySelector(".strakes-stat-abilities") as Element;
+	assert.equal(grid.className, "strakes-stat-abilities is-2014");
+	assert.deepEqual([...grid.children].map(text), ["Fue", "Des", "Con", "Int", "Sab", "Car", "13 (+1)", "12 (+1)", "12 (+1)", "10 (+0)", "11 (+0)", "10 (+0)"]);
+});
+
+void test("sección sin título", async () => {
+	const sb = await draw([{ type: "section", field: "traits", showTitle: false }]);
+	assert.equal(sb.querySelectorAll(".strakes-stat-section-title").length, 0);
+	assert.equal(sb.querySelectorAll(".strakes-stat-entry").length, 1);
+});
+
+void test("plantilla «D&D 2014»: se elige por nombre", () => {
+	assert.equal(templateFor({ statblockPreset: "dnd5e-2024", statblockPresets: [] }, "d&d 2014").id, "dnd5e-2014");
 });

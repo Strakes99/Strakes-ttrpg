@@ -2190,6 +2190,24 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-abilities.is-boxes .strakes-stat-ability-label {
 	font-size: var(--font-smallest);
 }
+/* La tabla de características de 2014 (paso 4c): la abreviatura y debajo «10 (+0)», sin columna de filas. */
+.strakes-stat-abilities.is-2014 {
+	grid-template-columns: repeat(6, 1fr);
+}
+/* Los valores de las propiedades y de las tablas (paso 4c, `appearance.value`), no el texto de las entradas. Sin la
+   variable, lo heredado (el texto). */
+.strakes-stat-line,
+.strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell,
+.strakes-stat-boxed > .strakes-stat-boxed-value,
+.strakes-stat-abilities,
+.strakes-stat-all-skills {
+	font-family: var(--sb-value-font);
+	font-size: var(--sb-value-size);
+	font-weight: var(--sb-value-weight);
+	font-variant: var(--sb-value-variant);
+	font-style: var(--sb-value-style);
+	color: var(--sb-value-color);
+}
 /* Lo de detrás de un valor en cuadro (paso 4b, valores en partes): «armadura natural» bajo «17», pequeño. */
 .strakes-stat-boxed-sub {
 	padding: 0 var(--size-4-2);

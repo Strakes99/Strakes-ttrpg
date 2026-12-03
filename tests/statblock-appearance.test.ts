@@ -55,3 +55,7 @@ t("líneas de borde a borde, altura mínima, fondo de los cuadros e iconos", app
 	props: { "--sb-text-size": "1.5em", "--sb-min-height": "20em", "--sb-box-background": "var(--text-muted)" },
 	classes: ["has-full-lines", "has-icons"],
 });
+t("valores (paso 4c): su color, con la fuente del texto detrás", appearanceCss({ value: { color: "red", font: "Georgia" } }).props, {
+	"--sb-value-font": '"Georgia", var(--font-text)',
+	"--sb-value-color": "var(--color-red)",
+});

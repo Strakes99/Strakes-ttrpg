@@ -405,6 +405,9 @@ function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerceptio
 	return list && passive ? `${list}; ${passive}` : list || passive;
 }
 
+/** Las etiquetas que tienen forma larga (`statblock.long.*`, paso 4c). */
+const LONG_LABELS = new Set(["statblock.ac", "statblock.hp", "statblock.pb", "statblock.saves", "statblock.vulnerabilities", "statblock.resistances", "statblock.cr"]);
+
 /**
  * El catálogo de campos (1.6, paso 1): el valor de cada uno, con su etiqueta y el campo del formulario al que lleva
  * un clic en la vista previa. Las opciones salen del primer bloque del campo en la plantilla (`template.ts`): las
@@ -415,7 +418,9 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 	const { blocks, metric } = opts.template;
 	const feet = opts.template.feet ?? "word";
 	const option = (field: FieldId, key: "passive" | "cr" | "xp" | "xpLair") => propertyBlock(blocks, field)?.[key] !== false;
-	const lv = (key: string, value: string | undefined): LabelValue | undefined => (value ? { label: tk(key), value, field: key.replace("statblock.", "") } : undefined);
+	// Paso 4c: con `longLabels`, la etiqueta larga del campo si la tiene («Clase de Armadura»).
+	const label = (key: string) => (opts.template.longLabels && LONG_LABELS.has(key) ? tk(key.replace("statblock.", "statblock.long.")) : tk(key));
+	const lv = (key: string, value: string | undefined): LabelValue | undefined => (value ? { label: label(key), value, field: key.replace("statblock.", "") } : undefined);
 	/** Un campo con valor principal y, detrás, entre paréntesis, `sub`: «17 (armadura natural)». */
 	const lvParts = (key: string, main: string | undefined, sub: string | undefined): LabelValue | undefined => {
 		const value = main && sub ? `${main} (${sub})` : main || (sub ? `(${sub})` : undefined);
@@ -426,6 +431,10 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 	const conditions = sb.condition_immunities.map((c) => conditionName(c, opts.catalog)).join(", ");
 	const lair = d.xpLair !== undefined && option("challenge", "xpLair");
 	const xp = d.xp === undefined || !option("challenge", "xp") ? "" : lair ? tk("statblock.xpLair", { xp: val(d.xp), lair: val(d.xpLair as NumOrText) }) : val(d.xp);
+	// Los PX como en 2014 (paso 4c), detrás de su número: «5900 PX, o 7200 PX en su guarida».
+	const xp2014 = propertyBlock(blocks, "challenge")?.xpStyle === "2014";
+	const xpAfter =
+		d.xp === undefined || !option("challenge", "xp") ? "" : lair ? tk("statblock.xpLairAfter", { xp: val(d.xp), lair: val(d.xpLair as NumOrText) }) : tk("statblock.xpAfter", { xp: val(d.xp) });
 	const values: Record<FieldId, LabelValue | undefined> = {
 		ac: sb.ac !== undefined ? lvParts("statblock.ac", val(sb.ac), sb.ac_note ? knownPhrases(sb.ac_note, ARMOR, "statblock.armor") : undefined) : undefined,
 		initiative:
@@ -443,11 +452,19 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		vulnerabilities: lv("statblock.vulnerabilities", damageList(sb.vulnerabilities).join(", ")),
 		resistances: lv("statblock.resistances", damageList(sb.resistances).join(", ")),
 		immunities: lv("statblock.immunities", damage && conditions ? `${damage}; ${conditions}` : damage || conditions),
+		// Por separado, como en 2014 (paso 4c). Un clic lleva a las inmunidades del formulario.
+		damageImmunities: damage ? { label: tk("statblock.damageImmunities"), value: damage, field: "immunities" } : undefined,
+		conditionImmunities: conditions ? { label: tk("statblock.conditionImmunities"), value: conditions, field: "immunities" } : undefined,
 		gear: lv("statblock.gear", sb.gear.map(keepLinks).join(", ")),
 		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».
-		challenge: sb.cr && option("challenge", "cr") ? lvParts("statblock.cr", sb.cr, xp ? `${tk("statblock.xp")} ${xp}` : undefined) : lv("statblock.xp", xp),
+		challenge:
+			sb.cr && option("challenge", "cr")
+				? lvParts("statblock.cr", sb.cr, xp2014 ? xpAfter || undefined : xp ? `${tk("statblock.xp")} ${xp}` : undefined)
+				: xp2014
+					? lv("statblock.xp", xpAfter)
+					: lv("statblock.xp", xp),
 	};
 	const out: Partial<Record<FieldId, LabelValue>> = {};
 	for (const [field, v] of Object.entries(values) as [FieldId, LabelValue | undefined][]) {
@@ -456,8 +473,8 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		const missing = block?.ifMissing || (block?.hideEmpty === false ? "—" : undefined);
 		if (v) out[field] = v;
 		else if (missing) {
-			const label = field === "challenge" ? "statblock.cr" : field === "size" ? "statblock.sizeField" : `statblock.${field}`;
-			out[field] = { label: tk(label), value: missing, field: field === "challenge" ? "cr" : field === "size" ? "subtitle" : field };
+			const key = field === "challenge" ? "statblock.cr" : field === "size" ? "statblock.sizeField" : `statblock.${field}`;
+			out[field] = { label: label(key), value: missing, field: field === "challenge" ? "cr" : field === "size" ? "subtitle" : field };
 		}
 	}
 	return out;

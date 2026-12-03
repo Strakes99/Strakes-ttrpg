@@ -100,9 +100,12 @@ export async function renderStatblock(
 			sec.addClass("is-bottom");
 			sb.addClass("has-bottom");
 		}
-		const title = mark(sec.createDiv({ cls: "strakes-stat-section-title", text: b?.label || s.title }), `section:${s.key}`);
-		actionIcon(title, s.key, s.title);
-		if (s.boxes) title.appendChild(renderBoxes(s.boxes, onUse));
+		// Sin título (paso 4c, `showTitle: false`): ni sus casillas ni su icono.
+		if (b?.showTitle !== false) {
+			const title = mark(sec.createDiv({ cls: "strakes-stat-section-title", text: b?.label || s.title }), `section:${s.key}`);
+			actionIcon(title, s.key, s.title);
+			if (s.boxes) title.appendChild(renderBoxes(s.boxes, onUse));
+		}
 		const introTarget = s.key === "legendary_actions" ? "legendary_header" : s.key === "lair_actions" ? "lair_actions_header" : `section:${s.key}`;
 		if (s.intro) renders.push(markdown(mark(sec.createDiv("strakes-stat-entry"), introTarget), s.intro));
 		for (const e of s.entries) {
@@ -204,7 +207,7 @@ export async function renderStatblock(
 				if (layout.subtitle) mark(host().createDiv({ cls: "strakes-stat-subtitle", text: layout.subtitle }), "subtitle");
 				return;
 			case "abilities":
-				if (layout.abilities) renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style === "boxes", mark);
+				if (layout.abilities) renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style ?? "table", mark);
 				return;
 			case "property": {
 				const v = propValue(b);
@@ -279,10 +282,17 @@ function renderAbilities(
 	abilities: NonNullable<StatblockLayout["abilities"]>,
 	saves: boolean,
 	scores: boolean,
-	boxes: boolean,
+	style: "table" | "boxes" | "2014",
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
 ): void {
-	if (boxes) {
+	if (style === "2014") {
+		// Como en 2014 (paso 4c): la abreviatura y debajo «10 (+0)»; sin puntuación, solo el modificador.
+		const grid = parent.createDiv("strakes-stat-abilities is-2014");
+		for (const a of abilities) mark(grid.createDiv({ cls: "strakes-stat-ability-label", text: a.label }), `ability:${a.ability}`);
+		for (const a of abilities) mark(grid.createDiv({ text: scores ? `${a.score} (${a.mod})` : a.mod }), `ability:${a.ability}`);
+		return;
+	}
+	if (style === "boxes") {
 		// En cuadros (paso 4, la tarjeta): cada característica en su columna, con la abreviatura encima y los valores en
 		// cuadros, sin la columna de «Mod» y «Salv.».
 		const grid = parent.createDiv("strakes-stat-abilities is-boxes");

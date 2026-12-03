@@ -34,6 +34,11 @@ export interface TemplateAppearance {
 	label?: TextAppearance;
 	/** Los valores y el texto de las entradas (todo lo demás). */
 	text?: TextAppearance;
+	/**
+	 * Paso 4c: los valores de las propiedades y de las tablas (no el texto de las entradas), para que la cabecera de 2014
+	 * vaya en rojo y las entradas en el color del texto. Sin él, los de `text`.
+	 */
+	value?: TextAppearance;
 	/** Lo resaltado de los ataques y salvaciones (por defecto, el color de acento). */
 	highlight?: TextAppearance;
 	background?: string;
@@ -96,10 +101,11 @@ const FONT_FALLBACK: Record<TextPart, string> = {
 	heading: "var(--h4-font)",
 	label: "var(--font-text)",
 	text: "var(--font-text)",
+	value: "var(--font-text)",
 	highlight: "var(--font-text)",
 };
-type TextPart = "title" | "subtitle" | "heading" | "label" | "text" | "highlight";
-const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "text", "highlight"];
+type TextPart = "title" | "subtitle" | "heading" | "label" | "text" | "value" | "highlight";
+const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "text", "value", "highlight"];
 
 /** Las variables de CSS (`--sb-…`) y las clases del statblock para una apariencia. */
 export function appearanceCss(a: TemplateAppearance | undefined): { props: Record<string, string>; classes: string[] } {
