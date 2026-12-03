@@ -2132,6 +2132,94 @@ input[type="number"].strakes-fog-size-number {
 .strakes-statblock.has-shadow {
 	box-shadow: var(--shadow-s);
 }
+/* Tarjetas (1.6, paso 4): altura mínima (crece si no cabe) y la sección pegada al pie, con una columna. */
+.strakes-statblock {
+	min-height: var(--sb-min-height, 0);
+}
+.strakes-statblock.has-bottom:not(.is-cols-2) {
+	display: flex;
+	flex-direction: column;
+}
+.strakes-statblock.has-bottom:not(.is-cols-2) > .strakes-stat-section.is-bottom {
+	margin-top: auto;
+}
+/* Líneas separadoras de borde a borde (`lines.fullWidth`): por encima del margen interior del marco. */
+.strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
+	margin-inline: calc(-1 * var(--size-4-4));
+}
+/* Valores en cuadros (paso 4): estilo «cuadro» de una propiedad, la esquina y la tabla de características en cuadros. */
+.strakes-stat-boxed {
+	break-inside: avoid;
+}
+.strakes-stat-boxed.is-end {
+	flex: 1;
+	text-align: end;
+}
+/* La etiqueta con el mismo margen lateral que el texto del cuadro, para que los dos empiecen (o acaben, con
+   `is-end`) en el mismo sitio (pedido del desarrollador, 2026-12-02: «CA» quedaba a la izquierda de «12»). */
+.strakes-stat-boxed-label {
+	padding: 0 var(--size-4-2);
+	font-size: var(--font-smallest);
+	font-variant: var(--sb-label-variant, small-caps);
+	font-family: var(--sb-label-font);
+	font-weight: var(--sb-label-weight);
+	font-style: var(--sb-label-style);
+	color: var(--sb-label-color);
+}
+.strakes-stat-boxed-value {
+	background-color: var(--sb-box-background, var(--background-secondary));
+	border-radius: var(--radius-s);
+	padding: 0 var(--size-4-2);
+}
+.strakes-stat-corner {
+	margin-inline-start: auto;
+	align-self: stretch;
+	padding-inline-start: var(--size-4-3);
+	border-inline-start: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+	font-family: var(--sb-title-font, var(--h2-font));
+	font-size: var(--sb-title-size, var(--h2-size));
+	font-weight: var(--sb-title-weight, var(--h2-weight));
+	color: var(--sb-title-color, var(--h2-color));
+	line-height: var(--line-height-tight);
+}
+.strakes-stat-abilities.is-boxes {
+	grid-template-columns: repeat(6, 1fr);
+	gap: var(--size-2-2) var(--size-4-2);
+}
+/* Las abreviaturas, del tamaño de las etiquetas de los cuadros (pedido del desarrollador, 2026-12-02). */
+.strakes-stat-abilities.is-boxes .strakes-stat-ability-label {
+	font-size: var(--font-smallest);
+}
+/* Iconos de acción tras el título de sección (paso 4, `appearance.icons`), rellenos con su color. */
+/* El título con icono, en fila: el icono al final, centrado con el texto (pedido del desarrollador, 2026-12-02). */
+.strakes-stat-section-title.has-icon {
+	display: flex;
+	align-items: center;
+}
+.strakes-stat-icon {
+	display: inline-flex;
+	order: 1;
+	margin-inline-start: auto;
+	--icon-size: var(--icon-s);
+}
+.strakes-stat-icon svg {
+	fill: currentColor;
+}
+.strakes-stat-icon.is-actions {
+	color: var(--color-green);
+}
+.strakes-stat-icon.is-bonus-actions {
+	color: var(--color-orange);
+}
+.strakes-stat-icon.is-reactions {
+	color: var(--color-purple);
+}
+.strakes-stat-icon.is-legendary-actions {
+	color: var(--color-yellow);
+}
+.strakes-stat-icon.is-lair-actions {
+	color: var(--color-red);
+}
 /* Lo resaltado de los ataques y salvaciones con campos (1.5.2): bono, daño, CD, característica, área. Por defecto, el
    color de acento (decidido por el desarrollador el 2026-12-01); la plantilla elige cómo (paso 3). */
 .strakes-stat-hl {
@@ -2280,9 +2368,10 @@ input[type="number"].strakes-fog-size-number {
 	align-items: baseline;
 	gap: 0 var(--size-4-4);
 }
+/* Una línea lisa (un div, no un hr: algunos temas, como ITS, adornan los hr con un símbolo), del color de las líneas
+   del tema, como la raya del VD de la tarjeta (pedido del desarrollador, 2026-12-02). */
 .strakes-stat-rule {
 	margin: var(--size-4-2) 0;
-	border: none;
 	border-top: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
 .strakes-stat-collapsible > summary {

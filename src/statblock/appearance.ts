@@ -41,11 +41,24 @@ export interface TemplateAppearance {
 	border?: { color?: string; width?: number; radius?: number };
 	/** La barra de arriba y de abajo (la de los statblocks de 2014); grosor en píxeles. */
 	bar?: { color?: string; width?: number };
-	/** Las líneas separadoras (y la de bajo los títulos); grosor en píxeles. */
-	lines?: { color?: string; width?: number };
+	/**
+	 * Las líneas separadoras (y la de bajo los títulos); grosor en píxeles. `fullWidth` (paso 4): las separadoras llegan
+	 * hasta el borde aunque haya margen interior (las de una tarjeta).
+	 */
+	lines?: { color?: string; width?: number; fullWidth?: boolean };
 	shadow?: boolean;
 	/** Ancho de cada columna, en veces el tamaño de la letra de la nota. */
 	columnWidth?: number;
+	/** Altura mínima (paso 4), en veces el tamaño de la letra de la nota: una tarjeta que crece si no cabe. */
+	minHeight?: number;
+	/** Los cuadros de los valores (paso 4: estilo «cuadro» y tabla en cuadros): su fondo (por defecto, el gris del tema). */
+	boxes?: { background?: string };
+	/**
+	 * Iconos de acción tras el título de cada sección (paso 4; por plantilla, pedido del desarrollador el 2026-12-02):
+	 * Acción ■ verde, Acción adicional ▲ naranja, Reacción ◆ morado, Acción legendaria ★ amarillo y Acción de guarida
+	 * ⬢ rojo. Rasgos y Conjuros, sin icono.
+	 */
+	icons?: boolean;
 }
 
 const THEME_COLORS: Record<string, string> = {
@@ -132,7 +145,13 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 	const lines = a.lines && { color: cssColor(a.lines.color), width: num(a.lines.width, 0, 50) };
 	if (lines?.color) props["--sb-lines-color"] = lines.color;
 	if (lines?.width !== undefined) props["--sb-lines-width"] = `${css(lines.width)}px`;
+	if (a.lines?.fullWidth) classes.push("has-full-lines");
 	if (a.shadow) classes.push("has-shadow");
+	const minHeight = num(a.minHeight, 1, 500);
+	if (minHeight !== undefined) props["--sb-min-height"] = `${css(minHeight / textSize)}em`;
+	const boxes = cssColor(a.boxes?.background);
+	if (boxes) props["--sb-box-background"] = boxes;
+	if (a.icons) classes.push("has-icons");
 	const column = num(a.columnWidth, 5, 200);
 	if (column !== undefined) {
 		const w = css(column / textSize);

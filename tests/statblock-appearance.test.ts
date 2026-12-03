@@ -49,3 +49,9 @@ t("ancho de columna: una y dos columnas, relativo a la letra de la nota", appear
 	"--sb-width-1": "30em",
 	"--sb-width-2": "calc(30em * 2 + var(--size-4-8))",
 });
+
+// Paso 4a.
+t("líneas de borde a borde, altura mínima, fondo de los cuadros e iconos", appearanceCss({ lines: { fullWidth: true }, minHeight: 30, boxes: { background: "muted" }, icons: true, text: { size: 1.5 } }), {
+	props: { "--sb-text-size": "1.5em", "--sb-min-height": "20em", "--sb-box-background": "var(--text-muted)" },
+	classes: ["has-full-lines", "has-icons"],
+});

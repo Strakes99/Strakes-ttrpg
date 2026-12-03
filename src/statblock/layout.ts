@@ -4,7 +4,7 @@ import { allConditions, ConditionCatalog, conditionById } from "../initiative/co
 import { derive, Derived, signed, signedValue } from "./compute";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
-import { Block, FieldId, propertyBlock, sectionBlock, StatblockTemplate } from "./template";
+import { Block, FeetStyle, FieldId, propertyBlock, sectionBlock, StatblockTemplate } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import {
@@ -223,35 +223,43 @@ export function headerLine(sb: Statblock): string {
  * como las deja el importador): cada «N ft.» pasa a la distancia del idioma (y a metros, si toca), el «or» entre
  * distancias se traduce y las frases conocidas entre paréntesis, también. Lo demás, tal cual.
  */
-function distanceText(text: string, metric: boolean): string {
+function distanceText(text: string, metric: boolean, feet: FeetStyle): string {
 	return text
-		.replace(/(\d+(?:\.\d+)?)\s*ft\.?(?![\p{L}\d])/gu, (_all, n: string) => distance(Number(n), metric))
+		.replace(/(\d+(?:\.\d+)?)\s*ft\.?(?![\p{L}\d])/gu, (_all, n: string) => distance(Number(n), metric, feet))
 		.replace(/\bor\b(?=\s+\d)/g, tk("statblock.distanceOr"))
 		.replace(/\(([^()]*)\)/g, (_all, inner: string) => `(${knownPhrases(inner, SENSE_TEXT, "statblock.senseText")})`);
 }
 
-function distance(v: NumOrText, metric: boolean): string {
-	if (typeof v !== "number") return distanceText(v, metric);
-	const feet = tk("statblock.feet", { n: fmt(v) });
+/**
+ * Los pies con la unidad de la plantilla (1.6, paso 4; las abreviaturas, pedidas el 2026-11-29): `word`, la palabra
+ * del idioma («30 pies», «30 ft.»); `ft`, «30 ft»; `symbol`, «30'».
+ */
+function feetText(n: string, style: FeetStyle): string {
+	return style === "ft" ? `${n} ft` : style === "symbol" ? `${n}'` : tk("statblock.feet", { n });
+}
+
+function distance(v: NumOrText, metric: boolean, style: FeetStyle = "word"): string {
+	if (typeof v !== "number") return distanceText(v, metric, style);
+	const feet = feetText(fmt(v), style);
 	return metric ? `${feet} (${tk("statblock.meters", { n: fmt(Math.round(v * 3) / 10) })})` : feet;
 }
 
 /** Dos distancias con una sola unidad, como en los libros: «80/320 ft.» (y, con metros, «(24/96 m)»). */
-function distancePair(normal: number, long: number, metric: boolean): string {
-	const feet = tk("statblock.feet", { n: `${fmt(normal)}/${fmt(long)}` });
+function distancePair(normal: number, long: number, metric: boolean, style: FeetStyle): string {
+	const feet = feetText(`${fmt(normal)}/${fmt(long)}`, style);
 	const m = (v: number) => fmt(Math.round(v * 3) / 10);
 	return metric ? `${feet} (${tk("statblock.meters", { n: `${m(normal)}/${m(long)}` })})` : feet;
 }
 
 /** «60 ft., Burrow 40 ft., Fly 80 ft. (hover)»: caminando primero y el resto por orden alfabético. */
-export function speedLine(sb: Statblock, metric: boolean): string {
+export function speedLine(sb: Statblock, metric: boolean, feet: FeetStyle = "word"): string {
 	const collator = new Intl.Collator(contentLanguage());
 	const hover = tk("statblock.hover");
 	const others = SPEEDS.filter((s) => s !== "walk" && sb.speed[s] !== undefined)
 		.map((s) => ({ s, label: tk(`statblock.speed.${s}`) }))
 		.sort((a, b) => collator.compare(a.label, b.label))
-		.map(({ s, label }) => `${label} ${distance(sb.speed[s] as NumOrText, metric)}${s === "fly" && sb.hover ? ` ${hover}` : ""}`);
-	const walk = sb.speed.walk !== undefined ? [distance(sb.speed.walk, metric)] : [];
+		.map(({ s, label }) => `${label} ${distance(sb.speed[s] as NumOrText, metric, feet)}${s === "fly" && sb.hover ? ` ${hover}` : ""}`);
+	const walk = sb.speed.walk !== undefined ? [distance(sb.speed.walk, metric, feet)] : [];
 	const parts = [...walk, ...others];
 	if (sb.hover && sb.speed.fly === undefined && parts.length) parts[parts.length - 1] += ` ${hover}`;
 	return parts.join(", ");
@@ -366,8 +374,8 @@ function conditionName(x: string, catalog: ConditionCatalog): string {
 	return info ? `{@condition ${info.custom ? info.name : info.id}|${info.name}}` : keepLinks(x);
 }
 
-function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerception: boolean): string {
-	const senses = SENSES.filter((s) => sb.senses[s] !== undefined).map((s) => `${tk(`statblock.sense.${s}`)} ${distance(sb.senses[s] as NumOrText, metric)}`);
+function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerception: boolean, feet: FeetStyle): string {
+	const senses = SENSES.filter((s) => sb.senses[s] !== undefined).map((s) => `${tk(`statblock.sense.${s}`)} ${distance(sb.senses[s] as NumOrText, metric, feet)}`);
 	const list = [...senses, ...sb.senses_other.map((s) => knownPhrases(s, SENSE_TEXT, "statblock.senseText"))].join(", ");
 	const passive = d.passivePerception !== undefined && passivePerception ? tk("statblock.passivePerception", { n: val(d.passivePerception) }) : "";
 	return list && passive ? `${list}; ${passive}` : list || passive;
@@ -381,6 +389,7 @@ function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerceptio
  */
 function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial<Record<FieldId, LabelValue>> {
 	const { blocks, metric } = opts.template;
+	const feet = opts.template.feet ?? "word";
 	const option = (field: FieldId, key: "passive" | "cr" | "xp" | "xpLair") => propertyBlock(blocks, field)?.[key] !== false;
 	const lv = (key: string, value: string | undefined): LabelValue | undefined => (value ? { label: tk(key), value, field: key.replace("statblock.", "") } : undefined);
 	const damage = damageList(sb.immunities).join(", ");
@@ -392,7 +401,10 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		initiative: lv("statblock.initiative", d.initiative === undefined ? undefined : typeof d.initiative === "number" ? `${signed(d.initiative)} (${10 + d.initiative})` : d.initiative),
 		hp: lv("statblock.hp", d.hp !== undefined ? `${val(d.hp)}${sb.hp_formula ? ` (${sb.hp_formula})` : ""}` : sb.hp_formula ? `(${sb.hp_formula})` : undefined),
 		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
-		speed: lv("statblock.speed", speedLine(sb, metric)),
+		speed: lv("statblock.speed", speedLine(sb, metric, feet)),
+		// «Tamaño Mediano» (1.6, paso 4; la tarjeta): el tamaño de la línea de tipo, en masculino (concuerda con «tamaño»,
+		// no con el tipo). Un clic lleva a la línea de tipo del formulario.
+		size: sb.size.length ? { label: tk("statblock.sizeField"), value: listOr(sb.size.map((x) => sizeName(x, "m"))), field: "subtitle" } : undefined,
 		// «Salvaciones Des +3, Con +6» (1.6, paso 2): las que tienen competencia o un valor escrito, en el orden de la tabla.
 		saves: lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
 		// Con «Mostrar todas las habilidades» van en su tabla (`allSkills`), no en una línea.
@@ -401,7 +413,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		resistances: lv("statblock.resistances", damageList(sb.resistances).join(", ")),
 		immunities: lv("statblock.immunities", damage && conditions ? `${damage}; ${conditions}` : damage || conditions),
 		gear: lv("statblock.gear", sb.gear.map(keepLinks).join(", ")),
-		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"))),
+		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».
 		challenge: sb.cr && option("challenge", "cr") ? lv("statblock.cr", xp ? `${sb.cr} (${tk("statblock.xp")} ${xp})` : sb.cr) : lv("statblock.xp", xp),
@@ -412,7 +424,10 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		// Vacío: el texto de `ifMissing` o, con «Ocultar si está vacío» desactivado, «—».
 		const missing = block?.ifMissing || (block?.hideEmpty === false ? "—" : undefined);
 		if (v) out[field] = v;
-		else if (missing) out[field] = { label: tk(field === "challenge" ? "statblock.cr" : `statblock.${field}`), value: missing, field: field === "challenge" ? "cr" : field };
+		else if (missing) {
+			const label = field === "challenge" ? "statblock.cr" : field === "size" ? "statblock.sizeField" : `statblock.${field}`;
+			out[field] = { label: tk(label), value: missing, field: field === "challenge" ? "cr" : field === "size" ? "subtitle" : field };
+		}
 	}
 	return out;
 }
@@ -643,15 +658,21 @@ const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 
  * textos de los campos. Lo resaltado va en `strakes-stat-hl` (por ahora, el color de acento; en la 1.6, el de la
  * plantilla).
  */
-function withPhrases(sb: Statblock, metric: boolean): Statblock {
+function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle): Statblock {
 	if (!ENTRY_SECTIONS.some((s) => sb.entries[s].some((e) => e.attack || e.save))) return sb;
 	const d = derive(sb, sb.all_skills);
 	const ctx: PhraseContext = {
 		scores: sb.scores,
 		pb: d.pbNum,
 		t: (key, vars) => TC(key, vars),
-		distance: (feet, long) => (long !== undefined ? distancePair(feet, long, metric) : distance(feet, metric)),
-		areaSize: (feet) => (metric ? tk("sbAttack.areaSizeMetric", { n: fmt(feet), m: fmt(Math.round(feet * 3) / 10) }) : tk("sbAttack.areaSize", { n: fmt(feet) })),
+		distance: (n, long) => (long !== undefined ? distancePair(n, long, metric, feet) : distance(n, metric, feet)),
+		// El tamaño de las áreas: con la palabra, la forma de la frase («15-foot», «15 pies»); abreviado, como las demás
+		// distancias de la plantilla («15'», «15 ft»; pedido del desarrollador el 2026-12-02).
+		areaSize: (n) => {
+			const m = fmt(Math.round(n * 3) / 10);
+			if (feet === "word") return metric ? tk("sbAttack.areaSizeMetric", { n: fmt(n), m }) : tk("sbAttack.areaSize", { n: fmt(n) });
+			return metric ? `${feetText(fmt(n), feet)} (${tk("statblock.meters", { n: m })})` : feetText(fmt(n), feet);
+		},
 		hl: (text) => `<span class="strakes-stat-hl">${text}</span>`,
 	};
 	const entries = { ...sb.entries };
@@ -666,7 +687,7 @@ function withPhrases(sb: Statblock, metric: boolean): Statblock {
 /** La maqueta completa de un statblock. */
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
 	const { template } = opts;
-	const sb = withNames(withPhrases(source, template.metric));
+	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word"));
 	const d = derive(sb, sb.all_skills);
 	const sections: LayoutSection[] = [];
 	const section = (key: string, entries: LayoutEntry[], intro?: string, boxes?: Boxes) => {

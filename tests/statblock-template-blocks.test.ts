@@ -102,7 +102,7 @@ void test("fila sin nada: no deja capa", async () => {
 
 void test("línea y texto fijo sueltos, entre secciones", async () => {
 	const sb = await draw([{ type: "section", field: "traits" }, { type: "line" }, { type: "text", text: "*Notas del DM*" }, { type: "section", field: "actions" }]);
-	assert.deepEqual(kids(sb), [".strakes-stat-section", "hr.strakes-stat-rule", ".strakes-stat-text", ".strakes-stat-section"]);
+	assert.deepEqual(kids(sb), [".strakes-stat-section", ".strakes-stat-rule", ".strakes-stat-text", ".strakes-stat-section"]);
 	assert.equal(text(sb.querySelector(".strakes-stat-text")), "*Notas del DM*");
 });
 
@@ -113,7 +113,7 @@ void test("texto fijo vacío: no se dibuja", async () => {
 
 void test("línea dentro de un grupo: en su capa", async () => {
 	const sb = await draw([{ type: "group", blocks: [{ type: "property", field: "ac" }, { type: "line" }, { type: "property", field: "hp" }] }]);
-	assert.deepEqual(kids(sb.children[0]), [".strakes-stat-line", "hr.strakes-stat-rule", ".strakes-stat-line"]);
+	assert.deepEqual(kids(sb.children[0]), [".strakes-stat-line", ".strakes-stat-rule", ".strakes-stat-line"]);
 });
 
 void test("plegable: título, abierto por defecto, y sus bloques dentro", async () => {
@@ -148,7 +148,7 @@ void test("etiqueta propia, sin traducir; también en una rejilla", async () => 
 
 void test("línea detrás de una propiedad (y no si está vacía)", async () => {
 	const sb = await draw([{ type: "group", blocks: [{ type: "property", field: "ac", lineAfter: true }, { type: "property", field: "gear", lineAfter: true }] }]);
-	assert.deepEqual(kids(sb.children[0]), [".strakes-stat-line", "hr.strakes-stat-rule"]);
+	assert.deepEqual(kids(sb.children[0]), [".strakes-stat-line", ".strakes-stat-rule"]);
 });
 
 void test("ocultar si está vacío desactivado: la etiqueta y «—»", async () => {
@@ -163,7 +163,7 @@ void test("texto si falta: gana a ocultar si está vacío", async () => {
 
 void test("sección con título propio y línea detrás", async () => {
 	const sb = await draw([{ type: "section", field: "actions", label: "Lo que hace", lineAfter: true }]);
-	assert.deepEqual(kids(sb), [".strakes-stat-section", "hr.strakes-stat-rule"]);
+	assert.deepEqual(kids(sb), [".strakes-stat-section", ".strakes-stat-rule"]);
 	assert.equal(text(sb.querySelector(".strakes-stat-section-title")), "Lo que hace");
 });
 
@@ -220,4 +220,75 @@ void test("sin apariencia: sin estilo ni clases de más", async () => {
 	const sb = await draw([{ type: "title", field: "name" }]);
 	assert.equal(sb.className, "strakes-statblock is-cols-1");
 	assert.equal(sb.getAttribute("style"), null);
+});
+
+// 1.6, paso 4a: estilos de tarjeta.
+void test("propiedad en cuadro: etiqueta encima y valor en su cuadro; alineada al final", async () => {
+	const sb = await draw([{ type: "inline", blocks: [{ type: "property", field: "ac", style: "box" }, { type: "property", field: "size", style: "box", align: "end" }] }]);
+	const boxes = [...sb.querySelectorAll(".strakes-stat-boxed")];
+	assert.deepEqual(boxes.map((b) => b.className), ["strakes-stat-boxed", "strakes-stat-boxed is-end"]);
+	assert.deepEqual(boxes.map((b) => kids(b)), [
+		[".strakes-stat-boxed-label", ".strakes-stat-boxed-value"],
+		[".strakes-stat-boxed-label", ".strakes-stat-boxed-value"],
+	]);
+	assert.deepEqual(boxes.map((b) => [text(b.children[0]), text(b.children[1])]), [
+		["CA", "16"],
+		["Tamaño", "Mediano"],
+	]);
+});
+
+void test("propiedad en la esquina: solo el valor (el VD sin PX)", async () => {
+	const sb = await draw([{ type: "inline", blocks: [{ type: "title", field: "name" }, { type: "property", field: "challenge", style: "corner", xp: false, xpLair: false }] }]);
+	assert.deepEqual(kids(sb.querySelector(".strakes-stat-inline") as Element), [".strakes-stat-name", ".strakes-stat-corner"]);
+	assert.equal(text(sb.querySelector(".strakes-stat-corner")), "1/8");
+});
+
+void test("tamaño: en masculino aunque el tipo sea femenino, y varios con «o»", async () => {
+	const sb = await draw([{ type: "property", field: "size" }], { ...base, size: ["medium", "small"], type: "aberration" });
+	assert.equal(text(sb.querySelector(".strakes-stat-line")), "Tamaño Mediano o Pequeño");
+});
+
+void test("tabla de características en cuadros: abreviatura, puntuación y modificador, sin columna de filas", async () => {
+	const sb = await draw([{ type: "abilities", style: "boxes", saves: false }]);
+	const grid = sb.querySelector(".strakes-stat-abilities") as Element;
+	assert.equal(grid.className, "strakes-stat-abilities is-boxes");
+	assert.deepEqual([...grid.children].map(text), ["Fue", "Des", "Con", "Int", "Sab", "Car", "13", "12", "12", "10", "11", "10", "+1", "+1", "+1", "+0", "+0", "+0"]);
+	assert.equal(grid.querySelectorAll(".strakes-stat-boxed-value").length, 12);
+});
+
+/** Un statblock con una plantilla entera (columnas, pies, apariencia). */
+async function drawWith(template: Partial<typeof BUILTIN_TEMPLATE>, fm: Record<string, unknown> = base): Promise<HTMLElement> {
+	const layout = statblockLayout(readStatblock(fm, "Guardia"), { template: { ...BUILTIN_TEMPLATE, ...template }, catalog: { customConditions: [], conditionOverrides: {} } });
+	const parent = dom.window.document.createElement("div");
+	await renderStatblock({} as never, parent, layout, "x.md", {} as never, 1);
+	return parent.querySelector(".strakes-statblock") as HTMLElement;
+}
+
+void test("pies como «'» y como «ft»: velocidad y sentidos", async () => {
+	const fm = { ...base, speed: { walk: 5, swim: 30 }, senses: { blindsight: 30 } };
+	const blocks: Block[] = [{ type: "property", field: "speed" }, { type: "property", field: "senses" }];
+	const lines = async (feet: "symbol" | "ft") => [...(await drawWith({ feet, blocks }, fm)).querySelectorAll(".strakes-stat-line")].map(text);
+	assert.deepEqual(await lines("symbol"), ["Velocidad 5', Nadar 30'", "Sentidos Vista ciega 30'; Percepción pasiva 10"]);
+	assert.deepEqual(await lines("ft"), ["Velocidad 5 ft, Nadar 30 ft", "Sentidos Vista ciega 30 ft; Percepción pasiva 10"]);
+});
+
+void test("iconos de acción: solo si la plantilla los muestra, y no en Rasgos", async () => {
+	const blocks: Block[] = [{ type: "section", field: "traits" }, { type: "section", field: "actions" }];
+	const icons = async (on: boolean) => [...(await drawWith({ blocks, appearance: { icons: on } })).querySelectorAll(".strakes-stat-icon")].map((x) => x.className);
+	assert.deepEqual(await icons(true), ["strakes-stat-icon is-actions"]);
+	assert.deepEqual(await icons(false), []);
+});
+
+void test("sección pegada al pie: su clase y la del statblock", async () => {
+	const sb = await draw([{ type: "section", field: "traits" }, { type: "section", field: "actions", atBottom: true }]);
+	assert.equal(sb.className, "strakes-statblock is-cols-1 has-bottom");
+	assert.deepEqual([...sb.querySelectorAll(".strakes-stat-section")].map((x) => x.className), ["strakes-stat-section", "strakes-stat-section is-bottom"]);
+});
+
+void test("pies como «'» y como «ft»: también el tamaño de las áreas", async () => {
+	const fm = { ...base, actions: [{ name: "Aliento", save: { ability: "dex", dc: 13, targets: { count: "each", what: "creature", area: { shape: "cone", size: 30 } }, success: "half" } }] };
+	const area = async (feet: "symbol" | "ft" | "word") => text((await drawWith({ feet, blocks: [{ type: "section", field: "actions" }] }, fm)).querySelector(".strakes-stat-entry p"));
+	assert.ok(((await area("symbol")) ?? "").includes(`cono de 30'</span>`));
+	assert.ok(((await area("ft")) ?? "").includes("cono de 30 ft</span>"));
+	assert.ok(((await area("word")) ?? "").includes("cono de 30 pies</span>"));
 });

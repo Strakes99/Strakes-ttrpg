@@ -14,7 +14,7 @@ import { BUILTIN_PRESET, Hideable, presetFor, PresetSettings, shows, StatblockIt
  */
 
 /** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
-export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "saves", "skills", "vulnerabilities", "resistances", "immunities", "gear", "senses", "languages", "challenge"] as const;
+export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "saves", "skills", "vulnerabilities", "resistances", "immunities", "gear", "senses", "languages", "challenge"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 
 /** Las secciones de entradas (rasgos, acciones…) y la de lanzamiento de conjuros. */
@@ -26,7 +26,10 @@ export type SectionId = EntrySection | "spellcasting";
  *   pasiva), `cr`, `xp` y `xpLair` (Desafío: el VD, los PX y los PX en la guarida), `ifMissing` (lo que se escribe
  *   si el campo está vacío: los Idiomas, «—») y `hideEmpty` (con «no», un campo vacío sin `ifMissing` se escribe
  *   con «—»);
- * - de cada bloque: `label` (una etiqueta propia, que no se traduce) y `lineAfter` (una línea separadora detrás).
+ * - de cada bloque: `label` (una etiqueta propia, que no se traduce) y `lineAfter` (una línea separadora detrás);
+ * - del dibujo (paso 4): `style` (`line`, «**CA** 17», el de siempre; `box`, la etiqueta pequeña encima y el valor en
+ *   un cuadro; `corner`, solo el valor, grande, al final de su fila y con una raya a la izquierda: el VD de una
+ *   tarjeta) y `align` (`end`: un cuadro que ocupa lo que queda de la fila, alineado a la derecha).
  * Las opciones de sí o no que no se escriben valen «sí», salvo `lineAfter` («no»).
  */
 export interface PropertyBlock {
@@ -40,15 +43,22 @@ export interface PropertyBlock {
 	hideEmpty?: boolean;
 	label?: string;
 	lineAfter?: boolean;
+	style?: "line" | "box" | "corner";
+	align?: "start" | "end";
 }
 
-/** Una sección de entradas: `intro` (la introducción de las legendarias), `label` (un título propio) y `lineAfter`. */
+/**
+ * Una sección de entradas: `intro` (la introducción de las legendarias), `label` (un título propio), `lineAfter` y
+ * `atBottom` (paso 4: pegada al pie del statblock; solo se nota si es más alto que lo que lleva, con la altura mínima
+ * de la apariencia, y con una columna).
+ */
 export interface SectionBlock {
 	type: "section";
 	field: SectionId;
 	intro?: boolean;
 	label?: string;
 	lineAfter?: boolean;
+	atBottom?: boolean;
 }
 
 /**
@@ -63,7 +73,8 @@ export interface SectionBlock {
  * - `space`: una casilla vacía en una rejilla (para no mover la de al lado);
  * - `line`: una línea separadora;
  * - `text`: un texto fijo, en Markdown;
- * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones; `scores`: con la de puntuaciones);
+ * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones; `scores`: con la de puntuaciones;
+ *   `style`: `table`, la de siempre, o `boxes`, cada característica en su columna con los valores en cuadros, paso 4);
  * - `section`: una sección de entradas (`SectionBlock`);
  * - `collapsible`: bloques que se pliegan bajo un título (`collapsed`: plegado al abrir la nota; por defecto, no).
  */
@@ -77,12 +88,14 @@ export type Block =
 	| { type: "space" }
 	| { type: "line" }
 	| { type: "text"; text: string }
-	| { type: "abilities"; saves?: boolean; scores?: boolean }
+	| { type: "abilities"; saves?: boolean; scores?: boolean; style?: "table" | "boxes" }
 	| SectionBlock
 	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] };
 
 /** Los bloques de dentro de un bloque (grupo, rejilla, fila o plegable). */
 export const innerBlocks = (b: Block): readonly Block[] => ("blocks" in b ? b.blocks : []);
+
+export type FeetStyle = "word" | "ft" | "symbol";
 
 export interface StatblockTemplate {
 	id: string;
@@ -90,6 +103,8 @@ export interface StatblockTemplate {
 	columns: 1 | 2;
 	/** Distancias también en metros, entre paréntesis («60 ft. (18 m)»). */
 	metric: boolean;
+	/** Cómo se escriben los pies (paso 4): la palabra del idioma (por defecto), «ft» o «'». */
+	feet?: FeetStyle;
 	blocks: Block[];
 	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
 	appearance?: TemplateAppearance;
@@ -283,9 +298,54 @@ export const TEST_TEMPLATE: Readonly<StatblockTemplate> = {
 	],
 };
 
+/**
+ * Plantilla de serie «Tarjeta» (1.6, paso 4; decidida el 2026-11-29): la tarjeta de formas salvajes del desarrollador
+ * («Tiburón de arrecife»), sin su fondo de pergamino. Nombre y VD en la esquina; características en cuadros;
+ * CA, Tamaño y Velocidad en cuadros con la etiqueta encima; Habilidades y Sentidos; Rasgos y Acciones con su icono;
+ * rayas de borde a borde, ancho fijo y altura mínima, y los pies como «'».
+ */
+export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
+	id: "card",
+	name: "Tarjeta",
+	columns: 1,
+	metric: false,
+	feet: "symbol",
+	appearance: {
+		title: { size: 1.3, weight: 700 },
+		border: { width: 2, radius: 8 },
+		lines: { width: 2, fullWidth: true },
+		columnWidth: 24,
+		minHeight: 34,
+		icons: true,
+	},
+	blocks: [
+		{
+			type: "group",
+			keepTogether: true,
+			blocks: [
+				{ type: "inline", blocks: [{ type: "title", field: "name" }, prop("challenge", { style: "corner", xp: false, xpLair: false })] },
+				{ type: "line" },
+				{ type: "abilities", style: "boxes", saves: false },
+				{ type: "inline", blocks: [prop("ac", { style: "box" }), prop("size", { style: "box" }), prop("speed", { style: "box", align: "end" })] },
+			],
+		},
+		{ type: "line" },
+		{ type: "group", blocks: [prop("skills"), prop("senses")] },
+		{ type: "line" },
+		{ type: "section", field: "traits", lineAfter: true },
+		{ type: "section", field: "actions" },
+		{ type: "section", field: "bonus_actions" },
+		{ type: "section", field: "reactions" },
+	],
+};
+
+/** Plantillas que no salen de un preset (hasta el editor del paso 5, donde se elige entre todas): por nombre. */
+export const EXTRA_TEMPLATES: readonly Readonly<StatblockTemplate>[] = [CARD_TEMPLATE, TEST_TEMPLATE];
+
 /** La plantilla de un statblock: la de su propiedad `layout` (por nombre) o la general. */
 export function templateFor(s: PresetSettings, name: string | undefined): StatblockTemplate {
-	if (name?.trim().toLowerCase() === TEST_TEMPLATE.name.toLowerCase()) return TEST_TEMPLATE;
+	const extra = EXTRA_TEMPLATES.find((t) => t.name.toLowerCase() === name?.trim().toLowerCase());
+	if (extra) return extra;
 	const preset = presetFor(s, name);
 	return preset.id === BUILTIN_PRESET.id ? BUILTIN_TEMPLATE : templateFromPreset(preset);
 }

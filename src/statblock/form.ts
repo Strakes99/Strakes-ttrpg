@@ -23,7 +23,7 @@ import { LinkKind, wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems } from "../links/linkMenu";
 import { IndexMove, removeMove, swapMove } from "./uses";
 import { allPresets, defaultPreset } from "./presets";
-import { TEST_TEMPLATE } from "./template";
+import { EXTRA_TEMPLATES } from "./template";
 import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
 import { AREA_SHAPES, ATTACK_KINDS, readAttackRoll, readDamagePart, readSaveRoll } from "./data";
 
@@ -458,8 +458,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// Plantilla (propiedad `layout`; hasta la 1.6, `preset`), por nombre. Una que ya no existe (borrada o renombrada)
 		// se sigue ofreciendo, para que se vea qué tiene escrito la nota; mientras, se dibuja con la general.
 		const presets = allPresets(ctx.plugin.settings).map((p): [string, string] => [p.name, p.name]);
-		// Temporal (1.6, paso 2): la plantilla de prueba de los bloques nuevos; se quita en el paso 5.
-		presets.push([TEST_TEMPLATE.name, TEST_TEMPLATE.name]);
+		// Las plantillas que no salen de un preset (1.6: «Tarjeta» y la de prueba, que se quita en el paso 5).
+		for (const t of EXTRA_TEMPLATES) presets.push([t.name, t.name]);
 		const current = typeof draft.layout === "string" ? draft.layout : "";
 		if (current && !presets.some(([n]) => n === current)) presets.push([current, current]);
 		select(

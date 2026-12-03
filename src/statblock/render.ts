@@ -1,8 +1,8 @@
-import { App, Component, MarkdownRenderer } from "obsidian";
+import { App, Component, MarkdownRenderer, setIcon } from "obsidian";
 import { T, TC } from "../i18n";
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutEntry, LayoutSection, StatblockLayout } from "./layout";
-import { Block } from "./template";
+import { Block, PropertyBlock, SectionBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
@@ -26,7 +26,7 @@ export function statblockColumns(sb: Statblock, templateColumns: 1 | 2): 1 | 2 {
  * que no se parte entre columnas (`keepTogether`) es la cabecera (`strakes-stat-head`); uno que sí, las líneas
  * (`strakes-stat-lines`, con su margen). Una rejilla es `strakes-stat-top`. Es el mismo HTML que antes de las
  * plantillas: con «D&D 2024», el statblock se ve igual. Paso 2: filas (`strakes-stat-inline`), líneas separadoras
- * (`hr.strakes-stat-rule`), textos fijos (`strakes-stat-text`), plegables (`details.strakes-stat-collapsible`), tamaño
+ * (`.strakes-stat-rule`, un div con borde), textos fijos (`strakes-stat-text`), plegables (`details.strakes-stat-collapsible`), tamaño
  * del título (`is-h1`…`is-h6`), etiquetas y títulos propios y la tabla de características sin puntuaciones.
  *
  * Los textos de rasgos y acciones (Markdown) se dibujan con `MarkdownRenderer`, con `component` como dueño.
@@ -64,18 +64,49 @@ export async function renderStatblock(
 		el.createSpan({ cls: "strakes-stat-key", text: lv.label });
 		el.appendText(` ${lv.value}`);
 	};
+	/**
+	 * Una propiedad con su estilo (paso 4): `line`, «**CA** 17»; `box`, la etiqueta pequeña encima y el valor en un
+	 * cuadro (`align: "end"`: ocupa lo que queda de la fila, a la derecha); `corner`, solo el valor, grande, al final de
+	 * su fila. Devuelve el elemento.
+	 */
+	const property = (host: HTMLElement, b: PropertyBlock, v: LabelValue): HTMLElement => {
+		if (b.style === "box") {
+			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-boxed is-end" : "strakes-stat-boxed"), v.field);
+			el.createDiv({ cls: "strakes-stat-boxed-label", text: v.label });
+			el.createDiv({ cls: "strakes-stat-boxed-value", text: v.value });
+			return el;
+		}
+		if (b.style === "corner") return mark(host.createDiv({ cls: "strakes-stat-corner", text: v.value }), v.field);
+		const el = host.createDiv("strakes-stat-line");
+		pair(el, v);
+		return el;
+	};
 	/** El valor de un bloque «propiedad», con su etiqueta propia si la tiene. */
 	const propValue = (b: Block): LabelValue | null => {
 		if (b.type !== "property") return null;
 		const v = layout.values[b.field];
 		return v && b.label ? { ...v, label: b.label } : (v ?? null);
 	};
-	const rule = (parentEl: HTMLElement) => parentEl.createEl("hr", { cls: "strakes-stat-rule" });
+	// Un div y no un hr: algunos temas adornan los hr (ITS, con un símbolo en medio). Ver `styles.css`.
+	const rule = (parentEl: HTMLElement) => parentEl.createDiv("strakes-stat-rule");
 
 	const renders: Promise<void>[] = [];
-	const section = (parentEl: HTMLElement, s: LayoutSection, label?: string) => {
+	const section = (parentEl: HTMLElement, s: LayoutSection, b?: SectionBlock) => {
 		const sec = parentEl.createDiv("strakes-stat-section");
-		const title = mark(sec.createDiv({ cls: "strakes-stat-section-title", text: label || s.title }), `section:${s.key}`);
+		// Pegada al pie (paso 4): el statblock pasa a columna flexible y la sección baja hasta el pie.
+		if (b?.atBottom) {
+			sec.addClass("is-bottom");
+			sb.addClass("has-bottom");
+		}
+		const title = mark(sec.createDiv({ cls: "strakes-stat-section-title", text: b?.label || s.title }), `section:${s.key}`);
+		// Icono de acción (paso 4), a la derecha del título, si la plantilla los muestra.
+		const icon = layout.appearance?.icons ? ACTION_ICONS[s.key] : undefined;
+		if (icon) {
+			const span = createSpan({ cls: `strakes-stat-icon is-${s.key.replace(/_/g, "-")}`, attr: { "aria-label": s.title } });
+			setIcon(span, icon);
+			title.addClass("has-icon");
+			title.appendChild(span);
+		}
 		if (s.boxes) title.appendChild(renderBoxes(s.boxes, onUse));
 		const introTarget = s.key === "legendary_actions" ? "legendary_header" : s.key === "lair_actions" ? "lair_actions_header" : `section:${s.key}`;
 		if (s.intro) renders.push(markdown(mark(sec.createDiv("strakes-stat-entry"), introTarget), s.intro));
@@ -153,13 +184,13 @@ export async function renderStatblock(
 				if (layout.subtitle) mark(host().createDiv({ cls: "strakes-stat-subtitle", text: layout.subtitle }), "subtitle");
 				return;
 			case "abilities":
-				if (layout.abilities) renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, mark);
+				if (layout.abilities) renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style === "boxes", mark);
 				return;
 			case "property": {
 				const v = propValue(b);
 				if (!v) return;
 				const el = host();
-				pair(el.createDiv("strakes-stat-line"), v);
+				property(el, b, v);
 				if (b.lineAfter) rule(el);
 				return;
 			}
@@ -174,7 +205,7 @@ export async function renderStatblock(
 				if (!sec) return;
 				open = null;
 				const el = host();
-				section(el, sec, b.label);
+				section(el, sec, b);
 				if (b.lineAfter) rule(el);
 				return;
 			}
@@ -220,8 +251,22 @@ function renderAbilities(
 	abilities: NonNullable<StatblockLayout["abilities"]>,
 	saves: boolean,
 	scores: boolean,
+	boxes: boolean,
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
 ): void {
+	if (boxes) {
+		// En cuadros (paso 4, la tarjeta): cada característica en su columna, con la abreviatura encima y los valores en
+		// cuadros, sin la columna de «Mod» y «Salv.».
+		const grid = parent.createDiv("strakes-stat-abilities is-boxes");
+		const row = (text: (a: (typeof abilities)[number]) => string, cls: string) => {
+			for (const a of abilities) mark(grid.createDiv({ cls, text: text(a) }), `ability:${a.ability}`);
+		};
+		row((a) => a.label, "strakes-stat-ability-label");
+		if (scores) row((a) => a.score, "strakes-stat-boxed-value");
+		row((a) => a.mod, "strakes-stat-boxed-value");
+		if (saves) row((a) => a.save, "strakes-stat-boxed-value");
+		return;
+	}
 	const grid = parent.createDiv("strakes-stat-abilities");
 	const cell = (a: (typeof abilities)[number], o: { cls?: string; text: string }) => mark(grid.createDiv(o), `ability:${a.ability}`);
 	for (const a of abilities) cell(a, { cls: "strakes-stat-ability-label", text: a.label });
@@ -236,6 +281,19 @@ function renderAbilities(
 	for (const a of abilities) cell(a, { text: a.save });
 	grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.save") });
 }
+
+/**
+ * Iconos de acción de cada sección (paso 4; decididos por el desarrollador el 2026-12-02), de los de Lucide que trae
+ * Obsidian, rellenos con su color (`styles.css`): Acción ■ verde, Acción adicional ▲ naranja, Reacción ◆ morado,
+ * Acción legendaria ★ amarillo y Acción de guarida ⬢ rojo.
+ */
+const ACTION_ICONS: Record<string, string> = {
+	actions: "square",
+	bonus_actions: "triangle",
+	reactions: "diamond",
+	legendary_actions: "star",
+	lair_actions: "hexagon",
+};
 
 /** Todas las habilidades: tabla de cuatro columnas, de arriba abajo. */
 function renderAllSkills(grid: HTMLElement, skills: LabelValue[]): void {

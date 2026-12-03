@@ -67,7 +67,7 @@ t("D&D 2024: bloques en el orden de siempre", outline(BUILTIN_TEMPLATE.blocks), 
 ]);
 {
 	const l = lay(BUILTIN_PRESET);
-	t("D&D 2024: campos con valor", Object.keys(l.values), ["ac", "initiative", "hp", "pb", "speed", "saves", "skills", "gear", "senses", "languages", "challenge"]);
+	t("D&D 2024: campos con valor", Object.keys(l.values), ["ac", "initiative", "hp", "pb", "speed", "size", "saves", "skills", "gear", "senses", "languages", "challenge"]);
 	t("D&D 2024: con iniciativa, BC, percepción pasiva, VD y PX", [l.values.initiative?.label, l.values.pb?.label, l.values.senses?.value, l.values.challenge?.value], [
 		"Initiative",
 		"PB",
