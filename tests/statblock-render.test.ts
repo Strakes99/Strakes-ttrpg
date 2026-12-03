@@ -1,7 +1,7 @@
 // 1.4: statblocks. Lectura de las propiedades, cálculos y maqueta (layout.ts) del statblock dibujado.
 import { abilityMod, averageHp, derive, lairXpForCr, pbForCr, xpForCr } from "../src/statblock/compute";
 import { nameFromNote, readStatblock } from "../src/statblock/data";
-import { alignmentName, creatureRef, hasBoxes, headerLine, speedLine, StatblockLayout, statblockLayout } from "../src/statblock/layout";
+import { alignmentName, creatureRef, hasBoxes, headerLine, LabelValue, speedLine, StatblockLayout, statblockLayout } from "../src/statblock/layout";
 import { applyUsed, findStatblockBlock, parseUsed, remapListKeys, removeMove, serializeUsed, swapMove, useKey, withBlockBody } from "../src/statblock/uses";
 import { BUILTIN_TEMPLATE, FieldId } from "../src/statblock/template";
 import { setTranslateContent, T } from "../src/i18n";
@@ -22,14 +22,20 @@ const layUsed = (fm: Record<string, unknown>, used: string) => {
 const line = (l: StatblockLayout, label: string) => Object.values(l.values).find((x) => x?.label === label)?.value;
 /** Las líneas de «D&D 2024» (Habilidades… Desafío) que tienen valor, en su orden. */
 const LINES: FieldId[] = ["skills", "vulnerabilities", "resistances", "immunities", "gear", "senses", "languages", "challenge"];
-const lines = (l: StatblockLayout) => LINES.flatMap((f) => (l.values[f] ? [l.values[f]] : []));
+/** Un valor sin sus partes (1.6, paso 4b; las partes se prueban aparte). */
+const whole = (v: LabelValue | undefined): LabelValue | undefined => {
+	if (!v) return v;
+	const { parts: _parts, ...rest } = v;
+	return rest;
+};
+const lines = (l: StatblockLayout) => LINES.flatMap((f) => (l.values[f] ? [whole(l.values[f]) as LabelValue] : []));
 /** La rejilla de «D&D 2024»: [CA, Iniciativa] y [PG, BC]; una fila sin nada no está, una casilla vacía es null. */
 const top = (l: StatblockLayout) =>
 	[
 		["ac", "initiative"],
 		["hp", "pb"],
 	]
-		.map((r) => r.map((f) => l.values[f as FieldId] ?? null))
+		.map((r) => r.map((f) => whole(l.values[f as FieldId]) ?? null))
 		.filter((r) => r.some(Boolean));
 const speed = (l: StatblockLayout) => l.values.speed?.value ?? "";
 /** Todas las entradas (Markdown) de las secciones, juntas. */
@@ -164,7 +170,7 @@ t("es: sin CA, la iniciativa sigue en su columna", top(lay({ dex: 14 })), [[null
 t("es: sin VD, solo los PX escritos", lines(lay({ xp: 50 })).at(-1), { label: "PX", value: "50", field: "xp" });
 t("es: VD sin PX (texto)", lines(lay({ cr: "especial" })).at(-1), { label: "VD", value: "especial", field: "cr" });
 t("es: sentidos en metros", line(lay({ senses: { blindsight: 60 }, wis: 10 }, true), "Sentidos"), "Vista ciega 60 pies (18 m); Percepción pasiva 10");
-t("es: CA con nota conocida, traducida", lay({ ac: 13, ac_note: "chain shirt" }).values.ac, { label: "CA", value: "13 (camisote de mallas)", field: "ac" });
+t("es: CA con nota conocida, traducida", whole(lay({ ac: 13, ac_note: "chain shirt" }).values.ac), { label: "CA", value: "13 (camisote de mallas)", field: "ac" });
 t("es: nota de CA con varias partes, sin distinguir mayúsculas", lay({ ac: 20, ac_note: "Plate Armor, shield" }).values.ac?.value, "20 (armadura de placas, escudo)");
 t("es: nota de CA desconocida, tal cual", lay({ ac: 15, ac_note: "15 with Mage Armor" }).values.ac?.value, "15 (15 with Mage Armor)");
 t("es: sentidos de texto conocidos, traducidos", line(lay({ senses: { blindsight: 30 }, senses_other: ["echolocation", "smells fear"] }), "Sentidos"), "Vista ciega 30 pies, ecolocalización, smells fear");
@@ -356,3 +362,15 @@ setTranslateContent(true);
 }
 setLocale("en");
 t("en: usos por ronda, «2/Round»", entries(lay({ actions: [{ name: "Quick Strike", text: "Attacks.", uses: 2, uses_per: "round" }] })).includes("***Quick Strike (2/Round):***"), true);
+
+// 1.6, paso 4b: valores en partes (lo principal y lo de detrás, sin paréntesis).
+{
+	const l = lay({ ac: 13, ac_note: "chain shirt", hp: 150, hp_formula: "20d10 + 40", cr: "10", dex: 16 });
+	t("partes: CA, PG, iniciativa y VD", [l.values.ac?.parts, l.values.hp?.parts, l.values.initiative?.parts, l.values.challenge?.parts], [
+		{ main: "13", sub: "chain shirt" },
+		{ main: "150", sub: "20d10 + 40" },
+		{ main: "+3", sub: "13" },
+		{ main: "10", sub: "XP 5900" },
+	]);
+	t("partes: sin nada detrás, solo lo principal; los campos sin partes no las tienen", [lay({ ac: 13 }).values.ac?.parts, lay({ speed: { walk: 30 } }).values.speed?.parts], [{ main: "13" }, undefined]);
+}

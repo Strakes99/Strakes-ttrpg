@@ -4,7 +4,7 @@ import { allConditions, ConditionCatalog, conditionById } from "../initiative/co
 import { derive, Derived, signed, signedValue } from "./compute";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
-import { Block, FeetStyle, FieldId, propertyBlock, sectionBlock, StatblockTemplate } from "./template";
+import { Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import {
@@ -268,6 +268,12 @@ export function speedLine(sb: Statblock, metric: boolean, feet: FeetStyle = "wor
 /** Un par etiqueta + valor del bloque superior (CA, Iniciativa, PG, BC). */
 export interface LabelValue {
 	label: string;
+	/**
+	 * El valor en partes (1.6, paso 4b), en los campos que tienen algo detrás: `main`, lo principal («17», «150», «+3»,
+	 * «10»), y `sub`, lo de detrás sin paréntesis («armadura natural», «20d10 + 40», «13», «PX 5900»). Lo usan los
+	 * cuadros y la esquina; `value` es el texto entero.
+	 */
+	parts?: { main: string; sub?: string };
 	value: string;
 	/** Campo del formulario al que lleva un clic en la vista previa («ac», «senses»…). */
 	field?: string;
@@ -312,6 +318,12 @@ export interface LayoutEntry {
 	/** Campo del formulario al que lleva un clic en la vista previa («entry:actions:2», «spell:0»). */
 	target: string;
 	markdown: string;
+	/**
+	 * Para dibujarla como tarjeta (1.6, paso 4b): el nombre con su paréntesis, sin marcas («Aliento de fuego (Recarga
+	 * 5–6)»; sin él, una entrada sin nombre), y el texto sin el nombre (Markdown).
+	 */
+	name?: string;
+	body: string;
 	boxes?: Boxes;
 	/** Bloques de conjuros: la CD y el ataque, las listas y el texto final (Markdown). */
 	spell?: { stats?: LabelValue[]; lines: SpellLine[]; footer?: string };
@@ -327,6 +339,16 @@ export interface LayoutSection {
 	boxes?: Boxes;
 }
 
+/** Una entrada colocada suelta con un bloque «entrada» (1.6, paso 4b): ya no sale en su sección. */
+export interface PlacedEntry {
+	/** El bloque de la plantilla que la coloca (el mismo objeto). */
+	block: EntryBlock;
+	section: SectionId;
+	/** El título de su sección (para el icono de acción). */
+	sectionTitle: string;
+	entry: LayoutEntry;
+}
+
 export interface StatblockLayout {
 	name: string;
 	/** «Aberración Grande, Legal Malvada». */
@@ -339,6 +361,8 @@ export interface StatblockLayout {
 	sections: LayoutSection[];
 	/** Cómo se colocan (los bloques de la plantilla). Lo que no tiene nada no se dibuja. */
 	blocks: readonly Block[];
+	/** Las entradas de los bloques «entrada» (paso 4b), en el orden de esos bloques; las que no existen no están. */
+	placed: PlacedEntry[];
 	/** Fuentes, colores y marco de la plantilla (1.6, paso 3). */
 	appearance?: TemplateAppearance;
 }
@@ -392,14 +416,21 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 	const feet = opts.template.feet ?? "word";
 	const option = (field: FieldId, key: "passive" | "cr" | "xp" | "xpLair") => propertyBlock(blocks, field)?.[key] !== false;
 	const lv = (key: string, value: string | undefined): LabelValue | undefined => (value ? { label: tk(key), value, field: key.replace("statblock.", "") } : undefined);
+	/** Un campo con valor principal y, detrás, entre paréntesis, `sub`: «17 (armadura natural)». */
+	const lvParts = (key: string, main: string | undefined, sub: string | undefined): LabelValue | undefined => {
+		const value = main && sub ? `${main} (${sub})` : main || (sub ? `(${sub})` : undefined);
+		const v = lv(key, value);
+		return v && main ? { ...v, parts: { main, ...(sub ? { sub } : {}) } } : v;
+	};
 	const damage = damageList(sb.immunities).join(", ");
 	const conditions = sb.condition_immunities.map((c) => conditionName(c, opts.catalog)).join(", ");
 	const lair = d.xpLair !== undefined && option("challenge", "xpLair");
 	const xp = d.xp === undefined || !option("challenge", "xp") ? "" : lair ? tk("statblock.xpLair", { xp: val(d.xp), lair: val(d.xpLair as NumOrText) }) : val(d.xp);
 	const values: Record<FieldId, LabelValue | undefined> = {
-		ac: lv("statblock.ac", sb.ac !== undefined ? `${val(sb.ac)}${sb.ac_note ? ` (${knownPhrases(sb.ac_note, ARMOR, "statblock.armor")})` : ""}` : undefined),
-		initiative: lv("statblock.initiative", d.initiative === undefined ? undefined : typeof d.initiative === "number" ? `${signed(d.initiative)} (${10 + d.initiative})` : d.initiative),
-		hp: lv("statblock.hp", d.hp !== undefined ? `${val(d.hp)}${sb.hp_formula ? ` (${sb.hp_formula})` : ""}` : sb.hp_formula ? `(${sb.hp_formula})` : undefined),
+		ac: sb.ac !== undefined ? lvParts("statblock.ac", val(sb.ac), sb.ac_note ? knownPhrases(sb.ac_note, ARMOR, "statblock.armor") : undefined) : undefined,
+		initiative:
+			d.initiative === undefined ? undefined : typeof d.initiative === "number" ? lvParts("statblock.initiative", signed(d.initiative), String(10 + d.initiative)) : lv("statblock.initiative", d.initiative),
+		hp: lvParts("statblock.hp", d.hp !== undefined ? val(d.hp) : undefined, sb.hp_formula || undefined),
 		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
 		speed: lv("statblock.speed", speedLine(sb, metric, feet)),
 		// «Tamaño Mediano» (1.6, paso 4; la tarjeta): el tamaño de la línea de tipo, en masculino (concuerda con «tamaño»,
@@ -416,7 +447,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».
-		challenge: sb.cr && option("challenge", "cr") ? lv("statblock.cr", xp ? `${sb.cr} (${tk("statblock.xp")} ${xp})` : sb.cr) : lv("statblock.xp", xp),
+		challenge: sb.cr && option("challenge", "cr") ? lvParts("statblock.cr", sb.cr, xp ? `${tk("statblock.xp")} ${xp}` : undefined) : lv("statblock.xp", xp),
 	};
 	const out: Partial<Record<FieldId, LabelValue>> = {};
 	for (const [field, v] of Object.entries(values) as [FieldId, LabelValue | undefined][]) {
@@ -464,9 +495,14 @@ function rechargeText(e: UsesFields): string {
  * desarrollador), con el paréntesis generado y el propio del nombre juntos.
  */
 function entryTitle(name: string, extra: string[]): string {
+	return `***${entryHeading(name, extra)}:***`;
+}
+
+/** El nombre de una entrada con su paréntesis, sin formato: «Aliento de fuego (Recarga 5–6)». */
+function entryHeading(name: string, extra: string[]): string {
 	const { base, own } = splitName(plainTags(name));
 	const paren = [own, ...extra].filter(Boolean).join("; ");
-	return `***${base}${paren ? ` (${paren})` : ""}:***`;
+	return `${base}${paren ? ` (${paren})` : ""}`;
 }
 
 /** El título y el texto: el primer párrafo va en la misma línea que el título. */
@@ -500,8 +536,10 @@ function entryBlock(e: StatEntry, section: EntrySection): LayoutEntry {
 	// acciones de guarida, como en el libro, en viñeta.
 	const plain = !e.name.trim() && !boxes;
 	const text = keepLinks(e.text).trim();
-	const markdown = plain ? (section === "lair_actions" ? `- ${text}` : text) : hardBreaks(entryLines(entryTitle(e.name, [usesText(e), rechargeText(e)]), e.text));
-	return { target: `entry:${section}:${e.index}`, markdown, ...(boxes ? { boxes } : {}) };
+	const extra = [usesText(e), rechargeText(e)];
+	const markdown = plain ? (section === "lair_actions" ? `- ${text}` : text) : hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
+	const name = plain ? undefined : entryHeading(e.name || "", extra);
+	return { target: `entry:${section}:${e.index}`, markdown, ...(name ? { name } : {}), body: hardBreaks(text ? text.split("\n") : []), ...(boxes ? { boxes } : {}) };
 }
 
 /**
@@ -549,7 +587,9 @@ const spellEntry = (s: string): { name: string; note?: string } => {
 
 function spellcastingBlock(b: SpellcastingBlock, d: Derived): LayoutEntry {
 	// Usos y recarga del bloque entero («Protective Magic (3/día)»), con sus casillas tras el nombre.
-	const markdown = hardBreaks(entryLines(entryTitle(b.name || tk("statblock.spellcastingName"), [usesText(b), rechargeText(b)]), b.text));
+	const blockName = b.name || tk("statblock.spellcastingName");
+	const markdown = hardBreaks(entryLines(entryTitle(blockName, [usesText(b), rechargeText(b)]), b.text));
+	const bodyText = keepLinks(b.text).trim();
 	const boxes = usesBoxes(b, { kind: "block", block: b.index });
 	const mod = b.ability ? d.mods[b.ability] : undefined;
 	// «CD de salvación de conjuros 14 | Bonificador de ataque con conjuros +6», como CA e Iniciativa. Se puede
@@ -590,16 +630,14 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived): LayoutEntry {
 		lines.push({ target: `${target}:level:${l.index}`, label, spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
 	}
 	const footer = keepLinks(b.footer).trim();
-	return { target, markdown, ...(boxes ? { boxes } : {}), spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}) } };
+	const name = entryHeading(blockName, [usesText(b), rechargeText(b)]);
+	return { target, markdown, name, body: hardBreaks(bodyText ? bodyText.split("\n") : []), ...(boxes ? { boxes } : {}), spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}) } };
 }
 
 /** ¿Tiene el statblock alguna casilla? (para el botón «Restablecer usos»). */
 export function hasBoxes(layout: StatblockLayout): boolean {
-	return layout.sections.some(
-		(s) =>
-			s.boxes ||
-			s.entries.some((e) => e.boxes || e.spell?.lines.some((l) => l.boxes || l.spells.some((x) => x.boxes))),
-	);
+	const entryBoxes = (e: LayoutEntry) => e.boxes || e.spell?.lines.some((l) => l.boxes || l.spells.some((x) => x.boxes));
+	return layout.sections.some((s) => s.boxes || s.entries.some(entryBoxes)) || layout.placed.some((p) => entryBoxes(p.entry));
 }
 
 /**
@@ -690,6 +728,18 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word"));
 	const d = derive(sb, sb.all_skills);
 	const sections: LayoutSection[] = [];
+	// Paso 4b: las entradas de los bloques «entrada» se apartan de su sección. Cada bloque se queda con la primera entrada
+	// de su sección con ese nombre (entero o sin el paréntesis, sin distinguir mayúsculas).
+	const wanted = entryBlocks(template.blocks);
+	const placed = new Map<number, PlacedEntry>();
+	const pick = (section: SectionId, name: string, entry: LayoutEntry): boolean => {
+		const full = plainTags(name).trim().toLowerCase();
+		const base = splitName(full).base.trim();
+		const i = wanted.findIndex((w, j) => !placed.has(j) && w.section === section && [full, base].includes(w.name.trim().toLowerCase()) && !!w.name.trim());
+		if (i < 0) return false;
+		placed.set(i, { block: wanted[i], section, sectionTitle: tk(`statblock.section.${section}`), entry });
+		return true;
+	};
 	const section = (key: string, entries: LayoutEntry[], intro?: string, boxes?: Boxes) => {
 		if (entries.length) sections.push({ key: key.replace("statblock.section.", ""), title: tk(key), ...(intro ? { intro } : {}), entries, ...(boxes ? { boxes } : {}) });
 	};
@@ -702,9 +752,19 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		...(legendaryTotal > legendaryUses ? { lairFrom: legendaryUses } : {}),
 		ref: { kind: "legendary" },
 	};
-	const entries = (s: EntrySection) => sb.entries[s].map((e) => entryBlock(e, s));
+	const entries = (s: EntrySection) =>
+		sb.entries[s].flatMap((e) => {
+			const le = entryBlock(e, s);
+			return pick(s, e.name, le) ? [] : [le];
+		});
 	section("statblock.section.traits", entries("traits"));
-	section("statblock.section.spellcasting", sb.spellcasting.map((b) => spellcastingBlock(b, d)));
+	section(
+		"statblock.section.spellcasting",
+		sb.spellcasting.flatMap((b) => {
+			const le = spellcastingBlock(b, d);
+			return pick("spellcasting", b.name || tk("statblock.spellcastingName"), le) ? [] : [le];
+		}),
+	);
 	section("statblock.section.actions", entries("actions"));
 	section("statblock.section.bonus_actions", entries("bonus_actions"));
 	section("statblock.section.reactions", entries("reactions"));
@@ -719,6 +779,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		allSkills: sb.all_skills ? skillNames(d).map((x) => ({ label: x.name, value: x.value })) : null,
 		sections,
 		blocks: template.blocks,
+		placed: [...placed.entries()].sort(([a], [b]) => a - b).map(([, p]) => p),
 		...(template.appearance ? { appearance: template.appearance } : {}),
 	};
 }

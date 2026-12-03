@@ -59,6 +59,20 @@ export interface SectionBlock {
 	label?: string;
 	lineAfter?: boolean;
 	atBottom?: boolean;
+	/** Paso 4b: cada entrada como su propia tarjeta (nombre arriba, con sus casillas e icono, y el texto debajo). */
+	cards?: boolean;
+}
+
+/**
+ * Una sola entrada (paso 4b), elegida por su nombre en una sección (sin distinguir mayúsculas; vale el nombre sin su
+ * paréntesis). Ya no sale en su sección (decidido el 2026-12-02). Si no existe (o se renombra), no se dibuja nada.
+ * `card`: como tarjeta.
+ */
+export interface EntryBlock {
+	type: "entry";
+	section: SectionId;
+	name: string;
+	card?: boolean;
 }
 
 /**
@@ -76,7 +90,8 @@ export interface SectionBlock {
  * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones; `scores`: con la de puntuaciones;
  *   `style`: `table`, la de siempre, o `boxes`, cada característica en su columna con los valores en cuadros, paso 4);
  * - `section`: una sección de entradas (`SectionBlock`);
- * - `collapsible`: bloques que se pliegan bajo un título (`collapsed`: plegado al abrir la nota; por defecto, no).
+ * - `collapsible`: bloques que se pliegan bajo un título (`collapsed`: plegado al abrir la nota; por defecto, no);
+ * - `entry`: una sola entrada de una sección (`EntryBlock`, paso 4b).
  */
 export type Block =
 	| { type: "group"; keepTogether?: boolean; blocks: Block[] }
@@ -90,7 +105,8 @@ export type Block =
 	| { type: "text"; text: string }
 	| { type: "abilities"; saves?: boolean; scores?: boolean; style?: "table" | "boxes" }
 	| SectionBlock
-	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] };
+	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] }
+	| EntryBlock;
 
 /** Los bloques de dentro de un bloque (grupo, rejilla, fila o plegable). */
 export const innerBlocks = (b: Block): readonly Block[] => ("blocks" in b ? b.blocks : []);
@@ -253,6 +269,9 @@ export const TEST_TEMPLATE: Readonly<StatblockTemplate> = {
 		lines: { color: "red", width: 2 },
 		shadow: true,
 		columnWidth: 22,
+		// Paso 4b: casillas como círculos e iconos de acción.
+		counters: "circle",
+		icons: true,
 	},
 	blocks: [
 		{
@@ -261,7 +280,8 @@ export const TEST_TEMPLATE: Readonly<StatblockTemplate> = {
 			blocks: [
 				{ type: "title", field: "name", size: 1 },
 				{ type: "subtitle", field: "typeLine" },
-				{ type: "inline", blocks: [prop("ac"), prop("hp", { label: "Vida" }), prop("initiative")] },
+				// Paso 4b: cuadros con valores en partes («17» y «armadura natural» debajo).
+				{ type: "inline", blocks: [prop("ac", { style: "box" }), prop("hp", { label: "Vida", style: "box" }), prop("initiative", { style: "box" })] },
 				{ type: "grid", columns: 2, blocks: [prop("speed"), prop("pb")] },
 				{ type: "abilities", saves: false, scores: false },
 			],
@@ -282,6 +302,8 @@ export const TEST_TEMPLATE: Readonly<StatblockTemplate> = {
 			],
 		},
 		{ type: "text", text: "*Plantilla de prueba del paso 2 de la 1.6: se quita en el paso 5.*" },
+		// Paso 4b: una entrada suelta como tarjeta (la del tiburón; en los demás statblocks, no sale nada).
+		{ type: "entry", section: "traits", name: "Tácticas de manada", card: true },
 		{
 			type: "collapsible",
 			title: "Otras tablas de características",
@@ -290,8 +312,9 @@ export const TEST_TEMPLATE: Readonly<StatblockTemplate> = {
 		},
 		{ type: "section", field: "traits", label: "Rasgos propios", lineAfter: true },
 		{ type: "section", field: "spellcasting" },
-		{ type: "section", field: "actions" },
-		{ type: "section", field: "bonus_actions" },
+		// Paso 4b: cada entrada como tarjeta.
+		{ type: "section", field: "actions", cards: true },
+		{ type: "section", field: "bonus_actions", cards: true },
 		{ type: "section", field: "reactions" },
 		{ type: "section", field: "legendary_actions" },
 		{ type: "section", field: "lair_actions" },
@@ -358,6 +381,11 @@ export function propertyBlock(blocks: readonly Block[], field: FieldId): Propert
 		if (inner) return inner;
 	}
 	return undefined;
+}
+
+/** Los bloques «entrada» de una plantilla, en orden. */
+export function entryBlocks(blocks: readonly Block[]): EntryBlock[] {
+	return blocks.flatMap((b) => (b.type === "entry" ? [b] : entryBlocks(innerBlocks(b))));
 }
 
 /** El bloque de una sección, si la plantilla la tiene. */

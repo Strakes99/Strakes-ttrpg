@@ -292,3 +292,57 @@ void test("pies como «'» y como «ft»: también el tamaño de las áreas", as
 	assert.ok(((await area("ft")) ?? "").includes("cono de 30 ft</span>"));
 	assert.ok(((await area("word")) ?? "").includes("cono de 30 pies</span>"));
 });
+
+// 1.6, paso 4b: entradas sueltas y en tarjetas, valores en partes y círculos.
+const withUses = { ...base, actions: [{ name: "Lanza", text: "Ataque." }, { name: "Grito (Solo de día)", uses: 2, text: "Asusta." }] };
+
+void test("entrada suelta: se coloca donde dice el bloque y sale de su sección", async () => {
+	const sb = await draw([{ type: "entry", section: "actions", name: "lanza" }, { type: "section", field: "actions" }], withUses);
+	const all = [...sb.querySelectorAll(".strakes-stat-entry")].map(text);
+	assert.deepEqual(all, ["***Lanza:*** Ataque.", "***Grito (Solo de día; 2/día):*** Asusta."]);
+	assert.equal(sb.querySelectorAll(".strakes-stat-section .strakes-stat-entry").length, 1);
+});
+
+void test("entrada suelta: vale el nombre sin su paréntesis", async () => {
+	const sb = await draw([{ type: "entry", section: "actions", name: "Grito" }], withUses);
+	assert.equal(text(sb.querySelector(".strakes-stat-entry")), "***Grito (Solo de día; 2/día):*** Asusta.");
+});
+
+void test("entrada suelta que no existe: nada, y la sección sigue entera", async () => {
+	const sb = await draw([{ type: "entry", section: "actions", name: "Mordisco" }, { type: "section", field: "actions" }], withUses);
+	assert.equal(sb.querySelectorAll(".strakes-stat-entry").length, 2);
+});
+
+void test("la única entrada de una sección, suelta: la sección desaparece", async () => {
+	const sb = await draw([{ type: "entry", section: "traits", name: "Alerta" }, { type: "section", field: "traits" }]);
+	assert.equal(sb.querySelectorAll(".strakes-stat-section").length, 0);
+	assert.equal(sb.querySelectorAll(".strakes-stat-entry").length, 1);
+});
+
+void test("tarjetas: nombre arriba con sus casillas e icono, y el texto sin el nombre", async () => {
+	const sb = await drawWith({ blocks: [{ type: "section", field: "actions", cards: true }], appearance: { icons: true } }, withUses);
+	const cards = [...sb.querySelectorAll(".strakes-stat-card")];
+	assert.equal(cards.length, 2);
+	const title = cards[1].querySelector(".strakes-stat-card-title") as Element;
+	assert.equal(title.className, "strakes-stat-card-title has-icon");
+	assert.equal(text(title), "Grito (Solo de día; 2/día)");
+	assert.equal(title.querySelectorAll(".strakes-stat-box").length, 2);
+	assert.equal(title.querySelectorAll(".strakes-stat-icon").length, 1);
+	assert.equal(text(cards[1].querySelector(".strakes-stat-entry")), "Asusta.");
+});
+
+void test("entrada suelta como tarjeta", async () => {
+	const sb = await draw([{ type: "entry", section: "actions", name: "Grito", card: true }], withUses);
+	assert.equal(text(sb.querySelector(".strakes-stat-card-title")), "Grito (Solo de día; 2/día)");
+});
+
+void test("cuadro con partes: lo principal en el cuadro y lo de detrás debajo", async () => {
+	const sb = await draw([{ type: "property", field: "hp", style: "box" }], { ...base, hp: 11, hp_formula: "2d8 + 2" });
+	assert.deepEqual(kids(sb.querySelector(".strakes-stat-boxed") as Element), [".strakes-stat-boxed-label", ".strakes-stat-boxed-value", ".strakes-stat-boxed-sub"]);
+	assert.deepEqual([...(sb.querySelector(".strakes-stat-boxed")?.children ?? [])].map(text), ["PG", "11", "2d8 + 2"]);
+});
+
+void test("círculos: clase del statblock", async () => {
+	const sb = await drawWith({ blocks: [{ type: "section", field: "actions" }], appearance: { counters: "circle" } }, withUses);
+	assert.equal(sb.className, "strakes-statblock is-cols-1 has-circles");
+});

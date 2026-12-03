@@ -73,10 +73,12 @@ export async function renderStatblock(
 		if (b.style === "box") {
 			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-boxed is-end" : "strakes-stat-boxed"), v.field);
 			el.createDiv({ cls: "strakes-stat-boxed-label", text: v.label });
-			el.createDiv({ cls: "strakes-stat-boxed-value", text: v.value });
+			// Con partes (paso 4b), lo principal en el cuadro y lo de detrás debajo, pequeño: «17» y «armadura natural».
+			el.createDiv({ cls: "strakes-stat-boxed-value", text: v.parts?.main ?? v.value });
+			if (v.parts?.sub) el.createDiv({ cls: "strakes-stat-boxed-sub", text: v.parts.sub });
 			return el;
 		}
-		if (b.style === "corner") return mark(host.createDiv({ cls: "strakes-stat-corner", text: v.value }), v.field);
+		if (b.style === "corner") return mark(host.createDiv({ cls: "strakes-stat-corner", text: v.parts?.main ?? v.value }), v.field);
 		const el = host.createDiv("strakes-stat-line");
 		pair(el, v);
 		return el;
@@ -99,18 +101,36 @@ export async function renderStatblock(
 			sb.addClass("has-bottom");
 		}
 		const title = mark(sec.createDiv({ cls: "strakes-stat-section-title", text: b?.label || s.title }), `section:${s.key}`);
-		// Icono de acción (paso 4), a la derecha del título, si la plantilla los muestra.
-		const icon = layout.appearance?.icons ? ACTION_ICONS[s.key] : undefined;
-		if (icon) {
-			const span = createSpan({ cls: `strakes-stat-icon is-${s.key.replace(/_/g, "-")}`, attr: { "aria-label": s.title } });
-			setIcon(span, icon);
-			title.addClass("has-icon");
-			title.appendChild(span);
-		}
+		actionIcon(title, s.key, s.title);
 		if (s.boxes) title.appendChild(renderBoxes(s.boxes, onUse));
 		const introTarget = s.key === "legendary_actions" ? "legendary_header" : s.key === "lair_actions" ? "lair_actions_header" : `section:${s.key}`;
 		if (s.intro) renders.push(markdown(mark(sec.createDiv("strakes-stat-entry"), introTarget), s.intro));
-		for (const e of s.entries) renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark));
+		for (const e of s.entries) {
+			if (b?.cards) card(sec, e, s.key, s.title);
+			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark));
+		}
+	};
+	/** El icono de acción de una sección (paso 4), al final de `title` y centrado con su texto, si la plantilla los muestra. */
+	const actionIcon = (title: HTMLElement, key: string, label: string) => {
+		const icon = layout.appearance?.icons ? ACTION_ICONS[key] : undefined;
+		if (!icon) return;
+		const span = createSpan({ cls: `strakes-stat-icon is-${key.replace(/_/g, "-")}`, attr: { "aria-label": label } });
+		setIcon(span, icon);
+		title.addClass("has-icon");
+		title.appendChild(span);
+	};
+	/**
+	 * Una entrada como tarjeta (paso 4b): su nombre arriba, con sus casillas y el icono de su sección, y el texto debajo
+	 * (con las listas de conjuros, si es un bloque de conjuros).
+	 */
+	const card = (parentEl: HTMLElement, e: LayoutEntry, key: string, sectionTitle: string) => {
+		const el = mark(parentEl.createDiv("strakes-stat-card"), e.target);
+		if (e.name || e.boxes) {
+			const head = el.createDiv({ cls: "strakes-stat-card-title", text: e.name ?? "" });
+			if (e.boxes) head.appendChild(renderBoxes(e.boxes, onUse));
+			actionIcon(head, key, sectionTitle);
+		}
+		if (e.body || e.spell) renders.push(renderEntry(el.createDiv("strakes-stat-entry"), { target: e.target, markdown: e.body, body: e.body, ...(e.spell ? { spell: e.spell } : {}) }, markdown, onUse, mark));
 	};
 
 	/**
@@ -221,6 +241,14 @@ export async function renderStatblock(
 					else group(details, { type: "group", blocks: [x] });
 				}
 				open = null;
+				return;
+			}
+			case "entry": {
+				// La entrada que este bloque apartó de su sección (`layout.placed`); si no existe, nada.
+				const p = layout.placed.find((x) => x.block === b);
+				if (!p) return;
+				if (b.card) card(host(), p.entry, p.section, p.sectionTitle);
+				else renders.push(renderEntry(mark(host().createDiv("strakes-stat-entry"), p.entry.target), p.entry, markdown, onUse, mark));
 				return;
 			}
 			case "space":

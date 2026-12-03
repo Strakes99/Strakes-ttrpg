@@ -2190,6 +2190,40 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-abilities.is-boxes .strakes-stat-ability-label {
 	font-size: var(--font-smallest);
 }
+/* Lo de detrás de un valor en cuadro (paso 4b, valores en partes): «armadura natural» bajo «17», pequeño. */
+.strakes-stat-boxed-sub {
+	padding: 0 var(--size-4-2);
+	font-size: var(--font-smallest);
+	color: var(--text-muted);
+}
+/* Entradas como tarjetas (paso 4b): un recuadro con las líneas del tema (o de la plantilla), el nombre arriba con sus
+   casillas e icono, y el texto debajo. */
+.strakes-stat-card {
+	break-inside: avoid;
+	border: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+	border-radius: var(--radius-s);
+	padding: var(--size-4-1) var(--size-4-2);
+	margin-bottom: var(--size-4-2);
+}
+.strakes-stat-card-title {
+	font-family: var(--sb-heading-font);
+	font-weight: var(--sb-heading-weight, var(--bold-weight));
+	font-variant: var(--sb-heading-variant, small-caps);
+	font-style: var(--sb-heading-style);
+	color: var(--sb-heading-color);
+	margin-bottom: var(--size-2-2);
+}
+.strakes-stat-card-title.has-icon {
+	display: flex;
+	align-items: center;
+}
+/* Casillas como círculos (paso 4b, `appearance.counters: "circle"`): las de Obsidian, redondas y sin la marca. */
+.strakes-statblock.has-circles .strakes-stat-box {
+	border-radius: 50%;
+}
+.strakes-statblock.has-circles .strakes-stat-box:checked::after {
+	display: none;
+}
 /* Iconos de acción tras el título de sección (paso 4, `appearance.icons`), rellenos con su color. */
 /* El título con icono, en fila: el icono al final, centrado con el texto (pedido del desarrollador, 2026-12-02). */
 .strakes-stat-section-title.has-icon {

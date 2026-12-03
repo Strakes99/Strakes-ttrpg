@@ -59,6 +59,8 @@ export interface TemplateAppearance {
 	 * ⬢ rojo. Rasgos y Conjuros, sin icono.
 	 */
 	icons?: boolean;
+	/** Las casillas de usos (paso 4b): casillas (por defecto) o círculos (`circle`), que se marcan igual. */
+	counters?: "checkbox" | "circle";
 }
 
 const THEME_COLORS: Record<string, string> = {
@@ -152,6 +154,7 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 	const boxes = cssColor(a.boxes?.background);
 	if (boxes) props["--sb-box-background"] = boxes;
 	if (a.icons) classes.push("has-icons");
+	if (a.counters === "circle") classes.push("has-circles");
 	const column = num(a.columnWidth, 5, 200);
 	if (column !== undefined) {
 		const w = css(column / textSize);
