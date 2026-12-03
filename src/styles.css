@@ -2109,9 +2109,15 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-hl {
 	color: var(--text-accent);
 }
+/* Lo que no se parte entre las dos columnas. Las secciones enteras, desde la 1.6 (paso 2, opción A1 del desarrollador):
+   una sección más larga que una columna se parte igual, porque no cabe de otra forma. */
 .strakes-stat-head,
+.strakes-stat-section,
+.strakes-stat-collapsible,
 .strakes-stat-entry,
 .strakes-stat-line,
+.strakes-stat-inline,
+.strakes-stat-text,
 .strakes-stat-all-skills {
 	break-inside: avoid;
 }
@@ -2122,6 +2128,37 @@ input[type="number"].strakes-fog-size-number {
 	color: var(--h2-color);
 	font-variant: small-caps;
 	line-height: var(--line-height-tight);
+}
+/* Tamaño del título elegido en la plantilla (1.6, paso 2): el del encabezado del tema de ese nivel. */
+.strakes-stat-name.is-h1 {
+	font-family: var(--h1-font);
+	font-size: var(--h1-size);
+	font-weight: var(--h1-weight);
+	color: var(--h1-color);
+}
+.strakes-stat-name.is-h3 {
+	font-family: var(--h3-font);
+	font-size: var(--h3-size);
+	font-weight: var(--h3-weight);
+	color: var(--h3-color);
+}
+.strakes-stat-name.is-h4 {
+	font-family: var(--h4-font);
+	font-size: var(--h4-size);
+	font-weight: var(--h4-weight);
+	color: var(--h4-color);
+}
+.strakes-stat-name.is-h5 {
+	font-family: var(--h5-font);
+	font-size: var(--h5-size);
+	font-weight: var(--h5-weight);
+	color: var(--h5-color);
+}
+.strakes-stat-name.is-h6 {
+	font-family: var(--h6-font);
+	font-size: var(--h6-size);
+	font-weight: var(--h6-weight);
+	color: var(--h6-color);
 }
 .strakes-stat-subtitle {
 	font-style: italic;
@@ -2175,11 +2212,26 @@ input[type="number"].strakes-fog-size-number {
 	margin: var(--size-4-3) 0 var(--size-4-1);
 	break-after: avoid;
 }
-.strakes-stat-entry > p:first-child {
+.strakes-stat-entry > p:first-child,
+.strakes-stat-text > p:first-child {
 	margin-top: 0;
 }
-.strakes-stat-entry > p:last-child {
+.strakes-stat-entry > p:last-child,
+.strakes-stat-text > p:last-child {
 	margin-bottom: var(--size-4-2);
+}
+/* Bloques de las plantillas (1.6, paso 2): fila de bloques, línea separadora (la del tema) y plegable. */
+.strakes-stat-inline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 var(--size-4-4);
+}
+.strakes-stat-rule {
+	margin: var(--size-4-2) 0;
+}
+.strakes-stat-collapsible > summary {
+	cursor: var(--cursor);
 }
 
 /* Casillas de usos (paso 4): tras el nombre de la entrada, la etiqueta de una lista o un conjuro. Las de

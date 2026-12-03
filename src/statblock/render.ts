@@ -24,7 +24,9 @@ export function statblockColumns(sb: Statblock, templateColumns: 1 | 2): 1 | 2 {
  * Las partes van como dicen los bloques de la plantilla (`layout.blocks`, `template.ts`; 1.6, paso 1). Un grupo
  * que no se parte entre columnas (`keepTogether`) es la cabecera (`strakes-stat-head`); uno que sí, las líneas
  * (`strakes-stat-lines`, con su margen). Una rejilla es `strakes-stat-top`. Es el mismo HTML que antes de las
- * plantillas: con «D&D 2024», el statblock se ve igual.
+ * plantillas: con «D&D 2024», el statblock se ve igual. Paso 2: filas (`strakes-stat-inline`), líneas separadoras
+ * (`hr.strakes-stat-rule`), textos fijos (`strakes-stat-text`), plegables (`details.strakes-stat-collapsible`), tamaño
+ * del título (`is-h1`…`is-h6`), etiquetas y títulos propios y la tabla de características sin puntuaciones.
  *
  * Los textos de rasgos y acciones (Markdown) se dibujan con `MarkdownRenderer`, con `component` como dueño.
  */
@@ -57,11 +59,18 @@ export async function renderStatblock(
 		el.createSpan({ cls: "strakes-stat-key", text: lv.label });
 		el.appendText(` ${lv.value}`);
 	};
+	/** El valor de un bloque «propiedad», con su etiqueta propia si la tiene. */
+	const propValue = (b: Block): LabelValue | null => {
+		if (b.type !== "property") return null;
+		const v = layout.values[b.field];
+		return v && b.label ? { ...v, label: b.label } : (v ?? null);
+	};
+	const rule = (parentEl: HTMLElement) => parentEl.createEl("hr", { cls: "strakes-stat-rule" });
 
 	const renders: Promise<void>[] = [];
-	const section = (parentEl: HTMLElement, s: LayoutSection) => {
+	const section = (parentEl: HTMLElement, s: LayoutSection, label?: string) => {
 		const sec = parentEl.createDiv("strakes-stat-section");
-		const title = mark(sec.createDiv({ cls: "strakes-stat-section-title", text: s.title }), `section:${s.key}`);
+		const title = mark(sec.createDiv({ cls: "strakes-stat-section-title", text: label || s.title }), `section:${s.key}`);
 		if (s.boxes) title.appendChild(renderBoxes(s.boxes, onUse));
 		const introTarget = s.key === "legendary_actions" ? "legendary_header" : s.key === "lair_actions" ? "lair_actions_header" : `section:${s.key}`;
 		if (s.intro) renders.push(markdown(mark(sec.createDiv("strakes-stat-entry"), introTarget), s.intro));
@@ -74,7 +83,7 @@ export async function renderStatblock(
 	 */
 	const grid = (host: () => HTMLElement, g: Extract<Block, { type: "grid" }>) => {
 		const columns = Math.max(1, g.columns);
-		const cells = g.blocks.map((b) => (b.type === "property" ? (layout.values[b.field] ?? null) : null));
+		const cells = g.blocks.map(propValue);
 		const rows: (LabelValue | null)[][] = [];
 		for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
 		const shown = rows.filter((r) => r.some(Boolean));
@@ -105,11 +114,15 @@ export async function renderStatblock(
 			if (b.type === "property" && b.field === "skills" && layout.allSkills?.length) {
 				open = null;
 				renderAllSkills(mark(parentEl.createDiv("strakes-stat-all-skills"), "skills"), layout.allSkills);
-			} else if (b.type === "section") block(parentEl, b);
+				if (b.lineAfter) rule(parentEl);
+			} else if (b.type === "section" || b.type === "collapsible") block(parentEl, b);
 			else block(host, b);
 		}
 	};
-	/** Un bloque, dentro de `parentEl` (o de la capa de su grupo, que se crea al usarla). */
+	/**
+	 * Un bloque, dentro de `parentEl` (o de la capa de su grupo, que se crea al usarla). Las secciones y los plegables
+	 * van siempre sueltos (fuera de la capa) y cierran la capa abierta.
+	 */
 	const block = (parentEl: HTMLElement | (() => HTMLElement), b: Block) => {
 		const host = typeof parentEl === "function" ? parentEl : () => parentEl;
 		switch (b.type) {
@@ -119,54 +132,99 @@ export async function renderStatblock(
 			case "grid":
 				grid(host, b);
 				return;
-			case "title":
-				mark(host().createDiv({ cls: "strakes-stat-name", text: layout.name }), "name");
+			case "inline": {
+				// La fila se crea con lo primero que se dibuja: una fila sin nada no deja capa.
+				let row: HTMLElement | null = null;
+				const rowHost = () => (row ??= host().createDiv("strakes-stat-inline"));
+				for (const x of b.blocks) block(rowHost, x);
 				return;
+			}
+			case "title": {
+				const size = b.size !== undefined && b.size !== 2 && b.size >= 1 && b.size <= 6 ? ` is-h${Math.round(b.size)}` : "";
+				mark(host().createDiv({ cls: `strakes-stat-name${size}`, text: layout.name }), "name");
+				return;
+			}
 			case "subtitle":
 				if (layout.subtitle) mark(host().createDiv({ cls: "strakes-stat-subtitle", text: layout.subtitle }), "subtitle");
 				return;
 			case "abilities":
-				if (layout.abilities) renderAbilities(host(), layout.abilities, b.saves !== false, mark);
+				if (layout.abilities) renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, mark);
 				return;
 			case "property": {
-				const v = layout.values[b.field];
-				if (v) pair(host().createDiv("strakes-stat-line"), v);
+				const v = propValue(b);
+				if (!v) return;
+				const el = host();
+				pair(el.createDiv("strakes-stat-line"), v);
+				if (b.lineAfter) rule(el);
 				return;
 			}
+			case "line":
+				rule(host());
+				return;
+			case "text":
+				if (b.text.trim()) renders.push(markdown(host().createDiv("strakes-stat-text"), b.text));
+				return;
 			case "section": {
 				const sec = layout.sections.find((x) => x.key === b.field);
 				if (!sec) return;
 				open = null;
-				section(host(), sec);
+				const el = host();
+				section(el, sec, b.label);
+				if (b.lineAfter) rule(el);
+				return;
+			}
+			case "collapsible": {
+				open = null;
+				const details = host().createEl("details", { cls: "strakes-stat-collapsible" });
+				details.open = !b.collapsed;
+				const summary = details.createEl("summary", { cls: "strakes-stat-section-title", text: b.title });
+				// En Live Preview, que el clic pliegue sin entrar a editar el bloque (como las casillas).
+				for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (e) => e.stopPropagation());
+				for (const x of b.blocks) {
+					if (x.type === "group" || x.type === "section" || x.type === "collapsible") block(details, x);
+					else group(details, { type: "group", blocks: [x] });
+				}
+				open = null;
 				return;
 			}
 			case "space":
 				return;
 		}
 	};
-	// Lo que va suelto fuera de un grupo (una plantilla hecha a mano): las propiedades, en su propia capa de líneas.
+	// Lo que va suelto fuera de un grupo (una plantilla hecha a mano): las propiedades, en su propia capa de líneas;
+	// las secciones, los plegables, las líneas y los textos, sueltos.
 	for (const b of layout.blocks) {
-		if (b.type === "group" || b.type === "section") block(sb, b);
-		else group(sb, { type: "group", blocks: [b] });
+		if (b.type === "group" || b.type === "section" || b.type === "collapsible") block(sb, b);
+		else if (b.type === "line" || b.type === "text") {
+			open = null;
+			block(sb, b);
+		} else group(sb, { type: "group", blocks: [b] });
 	}
 	await Promise.all(renders);
 	linkify?.(sb);
 	return wrap;
 }
 
-/** Tabla de características: abreviaturas, puntuaciones, modificadores y (si el preset la muestra) salvaciones. */
+/**
+ * Tabla de características: abreviaturas, puntuaciones, modificadores y salvaciones. La plantilla puede quitar las
+ * puntuaciones y las salvaciones (las tres variantes del paso 2 de la 1.6: con salvaciones, sin ellas y solo los
+ * modificadores).
+ */
 function renderAbilities(
 	parent: HTMLElement,
 	abilities: NonNullable<StatblockLayout["abilities"]>,
 	saves: boolean,
+	scores: boolean,
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
 ): void {
 	const grid = parent.createDiv("strakes-stat-abilities");
 	const cell = (a: (typeof abilities)[number], o: { cls?: string; text: string }) => mark(grid.createDiv(o), `ability:${a.ability}`);
 	for (const a of abilities) cell(a, { cls: "strakes-stat-ability-label", text: a.label });
 	grid.createDiv();
-	for (const a of abilities) cell(a, { cls: "strakes-stat-ability-score", text: a.score });
-	grid.createDiv();
+	if (scores) {
+		for (const a of abilities) cell(a, { cls: "strakes-stat-ability-score", text: a.score });
+		grid.createDiv();
+	}
 	for (const a of abilities) cell(a, { text: a.mod });
 	grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.mod") });
 	if (!saves) return;

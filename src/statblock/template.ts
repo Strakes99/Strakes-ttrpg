@@ -13,16 +13,20 @@ import { BUILTIN_PRESET, Hideable, presetFor, PresetSettings, shows, StatblockIt
  */
 
 /** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
-export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "skills", "vulnerabilities", "resistances", "immunities", "gear", "senses", "languages", "challenge"] as const;
+export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "saves", "skills", "vulnerabilities", "resistances", "immunities", "gear", "senses", "languages", "challenge"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 
 /** Las secciones de entradas (rasgos, acciones…) y la de lanzamiento de conjuros. */
 export type SectionId = EntrySection | "spellcasting";
 
 /**
- * Un campo con su etiqueta: «**CA** 17 (armadura natural)». Opciones de algunos campos: `passive` (Sentidos: con
- * la Percepción pasiva), `cr`, `xp` y `xpLair` (Desafío: el VD, los PX y los PX en la guarida), `ifMissing` (lo que
- * se escribe si el campo está vacío: los Idiomas, «—»). Las opciones que no se escriben valen «sí».
+ * Un campo con su etiqueta: «**CA** 17 (armadura natural)». Opciones (1.6, pasos 1 y 2):
+ * - del valor, que salen del **primer** bloque del campo en la plantilla: `passive` (Sentidos: con la Percepción
+ *   pasiva), `cr`, `xp` y `xpLair` (Desafío: el VD, los PX y los PX en la guarida), `ifMissing` (lo que se escribe
+ *   si el campo está vacío: los Idiomas, «—») y `hideEmpty` (con «no», un campo vacío sin `ifMissing` se escribe
+ *   con «—»);
+ * - de cada bloque: `label` (una etiqueta propia, que no se traduce) y `lineAfter` (una línea separadora detrás).
+ * Las opciones de sí o no que no se escriben valen «sí», salvo `lineAfter` («no»).
  */
 export interface PropertyBlock {
 	type: "property";
@@ -32,6 +36,18 @@ export interface PropertyBlock {
 	xp?: boolean;
 	xpLair?: boolean;
 	ifMissing?: string;
+	hideEmpty?: boolean;
+	label?: string;
+	lineAfter?: boolean;
+}
+
+/** Una sección de entradas: `intro` (la introducción de las legendarias), `label` (un título propio) y `lineAfter`. */
+export interface SectionBlock {
+	type: "section";
+	field: SectionId;
+	intro?: boolean;
+	label?: string;
+	lineAfter?: boolean;
 }
 
 /**
@@ -39,21 +55,33 @@ export interface PropertyBlock {
  * - `group`: bloques seguidos; con `keepTogether`, no se parten entre columnas (la cabecera); sin él, cada línea
  *   por separado (las líneas de Habilidades… Desafío);
  * - `grid`: una rejilla de `columns` columnas, por filas (CA e Iniciativa, PG y BC); una fila vacía no se dibuja;
- * - `title` y `subtitle`: el nombre y la línea de tipo;
+ * - `inline`: bloques uno al lado del otro, en fila (pasan a la línea siguiente si no caben);
+ * - `title` y `subtitle`: el nombre (`size`: el tamaño de encabezado del tema, de 1 a 6; por defecto, 2) y la línea
+ *   de tipo;
  * - `property`: un campo con su etiqueta (`PropertyBlock`);
  * - `space`: una casilla vacía en una rejilla (para no mover la de al lado);
- * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones);
- * - `section`: una sección de entradas (`intro`: con la introducción de las legendarias).
+ * - `line`: una línea separadora;
+ * - `text`: un texto fijo, en Markdown;
+ * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones; `scores`: con la de puntuaciones);
+ * - `section`: una sección de entradas (`SectionBlock`);
+ * - `collapsible`: bloques que se pliegan bajo un título (`collapsed`: plegado al abrir la nota; por defecto, no).
  */
 export type Block =
 	| { type: "group"; keepTogether?: boolean; blocks: Block[] }
 	| { type: "grid"; columns: number; blocks: Block[] }
-	| { type: "title"; field: "name" }
+	| { type: "inline"; blocks: Block[] }
+	| { type: "title"; field: "name"; size?: number }
 	| { type: "subtitle"; field: "typeLine" }
 	| PropertyBlock
 	| { type: "space" }
-	| { type: "abilities"; saves?: boolean }
-	| { type: "section"; field: SectionId; intro?: boolean };
+	| { type: "line" }
+	| { type: "text"; text: string }
+	| { type: "abilities"; saves?: boolean; scores?: boolean }
+	| SectionBlock
+	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] };
+
+/** Los bloques de dentro de un bloque (grupo, rejilla, fila o plegable). */
+export const innerBlocks = (b: Block): readonly Block[] => ("blocks" in b ? b.blocks : []);
 
 export interface StatblockTemplate {
 	id: string;
@@ -183,8 +211,63 @@ export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 	],
 };
 
+/**
+ * **Temporal (1.6, paso 2; pedida por el desarrollador el 2026-12-02): se quita en el paso 5**, cuando llegue el
+ * editor. Una plantilla con todos los bloques y opciones del paso 2, para verlos en Obsidian antes del editor: se elige
+ * con `layout: Prueba de bloques` en la nota (o en el selector del formulario). Sus textos no se traducen: es de prueba.
+ */
+export const TEST_TEMPLATE: Readonly<StatblockTemplate> = {
+	id: "test-blocks",
+	name: "Prueba de bloques",
+	columns: 2,
+	metric: false,
+	blocks: [
+		{
+			type: "group",
+			keepTogether: true,
+			blocks: [
+				{ type: "title", field: "name", size: 1 },
+				{ type: "subtitle", field: "typeLine" },
+				{ type: "inline", blocks: [prop("ac"), prop("hp", { label: "Vida" }), prop("initiative")] },
+				{ type: "grid", columns: 2, blocks: [prop("speed"), prop("pb")] },
+				{ type: "abilities", saves: false, scores: false },
+			],
+		},
+		{ type: "line" },
+		{
+			type: "group",
+			blocks: [
+				prop("saves"),
+				prop("skills", { lineAfter: true }),
+				prop("vulnerabilities", { ifMissing: "ninguna" }),
+				prop("resistances"),
+				prop("immunities"),
+				prop("gear", { hideEmpty: false }),
+				prop("senses"),
+				prop("languages", { ifMissing: "—" }),
+				prop("challenge"),
+			],
+		},
+		{ type: "text", text: "*Plantilla de prueba del paso 2 de la 1.6: se quita en el paso 5.*" },
+		{
+			type: "collapsible",
+			title: "Otras tablas de características",
+			collapsed: true,
+			blocks: [{ type: "abilities" }, { type: "abilities", saves: false }],
+		},
+		{ type: "section", field: "traits", label: "Rasgos propios", lineAfter: true },
+		{ type: "section", field: "spellcasting" },
+		{ type: "section", field: "actions" },
+		{ type: "section", field: "bonus_actions" },
+		{ type: "section", field: "reactions" },
+		{ type: "section", field: "legendary_actions" },
+		{ type: "section", field: "lair_actions" },
+	],
+};
+
 /** La plantilla de un statblock: la de su propiedad `layout` (por nombre) o la general. */
 export function templateFor(s: PresetSettings, name: string | undefined): StatblockTemplate {
+	if (name?.trim().toLowerCase() === TEST_TEMPLATE.name.toLowerCase()) return TEST_TEMPLATE;
 	const preset = presetFor(s, name);
 	return preset.id === BUILTIN_PRESET.id ? BUILTIN_TEMPLATE : templateFromPreset(preset);
 }
@@ -193,22 +276,18 @@ export function templateFor(s: PresetSettings, name: string | undefined): Statbl
 export function propertyBlock(blocks: readonly Block[], field: FieldId): PropertyBlock | undefined {
 	for (const b of blocks) {
 		if (b.type === "property" && b.field === field) return b;
-		if (b.type === "group" || b.type === "grid") {
-			const inner = propertyBlock(b.blocks, field);
-			if (inner) return inner;
-		}
+		const inner = propertyBlock(innerBlocks(b), field);
+		if (inner) return inner;
 	}
 	return undefined;
 }
 
 /** El bloque de una sección, si la plantilla la tiene. */
-export function sectionBlock(blocks: readonly Block[], field: SectionId): Extract<Block, { type: "section" }> | undefined {
+export function sectionBlock(blocks: readonly Block[], field: SectionId): SectionBlock | undefined {
 	for (const b of blocks) {
 		if (b.type === "section" && b.field === field) return b;
-		if (b.type === "group" || b.type === "grid") {
-			const inner = sectionBlock(b.blocks, field);
-			if (inner) return inner;
-		}
+		const inner = sectionBlock(innerBlocks(b), field);
+		if (inner) return inner;
 	}
 	return undefined;
 }

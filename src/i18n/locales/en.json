@@ -993,6 +993,7 @@
 	"statblock.none": "—",
 	"statblock.xp": "XP",
 	"statblock.xpLair": "{{xp}}, or {{lair}} in Lair",
+	"statblock.saves": "Saves",
 	"statblock.skills": "Skills",
 	"statblock.skillHeader": "Skill",
 	"statblock.vulnerabilities": "Vulnerabilities",

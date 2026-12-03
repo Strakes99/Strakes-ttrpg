@@ -993,6 +993,7 @@
 	"statblock.none": "—",
 	"statblock.xp": "PX",
 	"statblock.xpLair": "{{xp}}, o {{lair}} en su guarida",
+	"statblock.saves": "Salvaciones",
 	"statblock.skills": "Habilidades",
 	"statblock.skillHeader": "Habilidad",
 	"statblock.vulnerabilities": "Vulnerabilidades",

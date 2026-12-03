@@ -373,7 +373,8 @@ function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerceptio
 /**
  * El catálogo de campos (1.6, paso 1): el valor de cada uno, con su etiqueta y el campo del formulario al que lleva
  * un clic en la vista previa. Las opciones salen del primer bloque del campo en la plantilla (`template.ts`): las
- * que no están escritas valen «sí». Un campo vacío no tiene valor (salvo con `ifMissing`: los Idiomas, «—»).
+ * que no están escritas valen «sí». Un campo vacío no tiene valor (salvo con `ifMissing`, los Idiomas, «—», o con
+ * `hideEmpty: false`). La etiqueta propia de un bloque (`label`) la pone el dibujo.
  */
 function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial<Record<FieldId, LabelValue>> {
 	const { blocks, metric } = opts.template;
@@ -389,6 +390,8 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		hp: lv("statblock.hp", d.hp !== undefined ? `${val(d.hp)}${sb.hp_formula ? ` (${sb.hp_formula})` : ""}` : sb.hp_formula ? `(${sb.hp_formula})` : undefined),
 		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
 		speed: lv("statblock.speed", speedLine(sb, metric)),
+		// «Salvaciones Des +3, Con +6» (1.6, paso 2): las que tienen competencia o un valor escrito, en el orden de la tabla.
+		saves: lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
 		// Con «Mostrar todas las habilidades» van en su tabla (`allSkills`), no en una línea.
 		skills: sb.all_skills ? undefined : lv("statblock.skills", skillNames(d).map((s) => `${s.name} ${s.value}`).join(", ")),
 		vulnerabilities: lv("statblock.vulnerabilities", damageList(sb.vulnerabilities).join(", ")),
@@ -402,7 +405,9 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 	};
 	const out: Partial<Record<FieldId, LabelValue>> = {};
 	for (const [field, v] of Object.entries(values) as [FieldId, LabelValue | undefined][]) {
-		const missing = propertyBlock(blocks, field)?.ifMissing;
+		const block = propertyBlock(blocks, field);
+		// Vacío: el texto de `ifMissing` o, con «Ocultar si está vacío» desactivado, «—».
+		const missing = block?.ifMissing || (block?.hideEmpty === false ? "—" : undefined);
 		if (v) out[field] = v;
 		else if (missing) out[field] = { label: tk(field === "challenge" ? "statblock.cr" : `statblock.${field}`), value: missing, field: field === "challenge" ? "cr" : field };
 	}
