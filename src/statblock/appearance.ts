@@ -1,0 +1,143 @@
+/**
+ * Apariencia de una plantilla (1.6, paso 3; aprobada por el desarrollador el 2026-12-02): fuentes, tamaños, grosor,
+ * versalitas, cursiva y color de cada texto, y el marco (fondo, borde, barra, líneas, sombra y ancho de columna). Lo
+ * que no se escribe es lo del tema. El dibujo (`render.ts`) pone el resultado de `appearanceCss` en el statblock: las
+ * variables de CSS (con `setCssProps`) y unas clases; los estilos («Statblocks» de `styles.css`) usan cada variable y,
+ * si no está, lo de siempre. Sin apariencia no hay variables ni clases: el HTML es el de antes.
+ *
+ * - **Colores:** los del tema (`accent`, `text`, `muted` y la paleta de Obsidian: `red`, `orange`, `yellow`, `green`,
+ *   `cyan`, `blue`, `purple`, `pink`), que cambian con el modo claro u oscuro, o uno propio en hexadecimal
+ *   (`#e69a28`, también con transparencia), igual en los dos modos. Lo demás se ignora.
+ * - **Tamaños:** relativos al texto de la nota (1 = el normal; 1.8 = casi el doble), también el de `text` y el ancho de
+ *   columna (en veces el tamaño de la letra de la nota).
+ * - **Fuentes:** un nombre; si no está instalada, la del tema.
+ */
+
+/** El estilo de un texto del statblock. */
+export interface TextAppearance {
+	font?: string;
+	size?: number;
+	weight?: number;
+	smallCaps?: boolean;
+	italic?: boolean;
+	color?: string;
+}
+
+export interface TemplateAppearance {
+	/** El nombre. */
+	title?: TextAppearance;
+	/** La línea de tipo. */
+	subtitle?: TextAppearance;
+	/** Los títulos de sección y de los plegables; `lineBelow`: una línea debajo, como en los libros. */
+	heading?: TextAppearance & { lineBelow?: boolean };
+	/** Las etiquetas («CA», «Sentidos») y las abreviaturas de la tabla de características. */
+	label?: TextAppearance;
+	/** Los valores y el texto de las entradas (todo lo demás). */
+	text?: TextAppearance;
+	/** Lo resaltado de los ataques y salvaciones (por defecto, el color de acento). */
+	highlight?: TextAppearance;
+	background?: string;
+	/** Grosor y redondeo en píxeles. */
+	border?: { color?: string; width?: number; radius?: number };
+	/** La barra de arriba y de abajo (la de los statblocks de 2014); grosor en píxeles. */
+	bar?: { color?: string; width?: number };
+	/** Las líneas separadoras (y la de bajo los títulos); grosor en píxeles. */
+	lines?: { color?: string; width?: number };
+	shadow?: boolean;
+	/** Ancho de cada columna, en veces el tamaño de la letra de la nota. */
+	columnWidth?: number;
+}
+
+const THEME_COLORS: Record<string, string> = {
+	accent: "var(--text-accent)",
+	text: "var(--text-normal)",
+	muted: "var(--text-muted)",
+	red: "var(--color-red)",
+	orange: "var(--color-orange)",
+	yellow: "var(--color-yellow)",
+	green: "var(--color-green)",
+	cyan: "var(--color-cyan)",
+	blue: "var(--color-blue)",
+	purple: "var(--color-purple)",
+	pink: "var(--color-pink)",
+};
+
+/** Un color de la plantilla en CSS: uno del tema o un hexadecimal; lo demás, nada. */
+export function cssColor(c: unknown): string | undefined {
+	if (typeof c !== "string") return undefined;
+	const v = c.trim().toLowerCase();
+	if (THEME_COLORS[v]) return THEME_COLORS[v];
+	return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(v) ? v : undefined;
+}
+
+const num = (n: unknown, min: number, max: number): number | undefined => (typeof n === "number" && Number.isFinite(n) && n >= min && n <= max ? n : undefined);
+/** Un número para CSS, sin decimales de más («1.8», no «1.8000000000000003»). */
+const css = (n: number) => String(Math.round(n * 10000) / 10000);
+
+/** La fuente de detrás si la elegida no está instalada, para cada texto (la que tendría sin apariencia). */
+const FONT_FALLBACK: Record<TextPart, string> = {
+	title: "var(--h2-font)",
+	subtitle: "var(--font-text)",
+	heading: "var(--h4-font)",
+	label: "var(--font-text)",
+	text: "var(--font-text)",
+	highlight: "var(--font-text)",
+};
+type TextPart = "title" | "subtitle" | "heading" | "label" | "text" | "highlight";
+const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "text", "highlight"];
+
+/** Las variables de CSS (`--sb-…`) y las clases del statblock para una apariencia. */
+export function appearanceCss(a: TemplateAppearance | undefined): { props: Record<string, string>; classes: string[] } {
+	const props: Record<string, string> = {};
+	const classes: string[] = [];
+	if (!a) return { props, classes };
+	// Los tamaños van en «em» del statblock, cuya letra es la del texto (`text.size`): se dividen por ella para que
+	// todos sean relativos a la letra de la nota.
+	const textSize = num(a.text?.size, 0.3, 5) ?? 1;
+	for (const part of TEXT_PARTS) {
+		const t = a[part];
+		if (!t) continue;
+		const font = typeof t.font === "string" ? t.font.replace(/["'\\;{}]/g, "").trim() : "";
+		if (font) props[`--sb-${part}-font`] = `"${font}", ${FONT_FALLBACK[part]}`;
+		const size = num(t.size, 0.3, 5);
+		if (size !== undefined) props[`--sb-${part}-size`] = `${css(part === "text" ? size : size / textSize)}em`;
+		const weight = num(t.weight, 100, 900);
+		if (weight !== undefined) props[`--sb-${part}-weight`] = String(Math.round(weight));
+		if (typeof t.smallCaps === "boolean") props[`--sb-${part}-variant`] = t.smallCaps ? "small-caps" : "normal";
+		if (typeof t.italic === "boolean") props[`--sb-${part}-style`] = t.italic ? "italic" : "normal";
+		const color = cssColor(t.color);
+		if (color) props[`--sb-${part}-color`] = color;
+	}
+	if (a.heading?.lineBelow) classes.push("has-heading-line");
+
+	const background = cssColor(a.background);
+	if (background) props["--sb-background"] = background;
+	const border = a.border && { color: cssColor(a.border.color), width: num(a.border.width, 0, 50), radius: num(a.border.radius, 0, 100) };
+	if (border?.color) props["--sb-border-color"] = border.color;
+	if (border?.width !== undefined) props["--sb-border-width"] = `${css(border.width)}px`;
+	if (border?.radius !== undefined) props["--sb-border-radius"] = `${css(border.radius)}px`;
+	// Con color y sin grosor, de 1 px (lo pone el CSS); con grosor 0, sin borde.
+	const hasBorder = !!border && (border.width ?? (border.color ? 1 : 0)) > 0;
+	if (hasBorder) classes.push("has-border");
+	const bar = a.bar && { color: cssColor(a.bar.color), width: num(a.bar.width, 0, 50) };
+	// Con color y sin grosor, de 4 px (lo pone el CSS); con grosor 0, sin barra.
+	const hasBar = !!bar && (bar.width ?? (bar.color ? 4 : 0)) > 0;
+	if (hasBar) {
+		classes.push("has-bar");
+		if (bar.color) props["--sb-bar-color"] = bar.color;
+		if (bar.width !== undefined) props["--sb-bar-width"] = `${css(bar.width)}px`;
+	}
+	// Con fondo, borde o barra, un margen interior para que el texto no toque el borde.
+	if (background || hasBorder || hasBar) classes.push("has-frame");
+	const lines = a.lines && { color: cssColor(a.lines.color), width: num(a.lines.width, 0, 50) };
+	if (lines?.color) props["--sb-lines-color"] = lines.color;
+	if (lines?.width !== undefined) props["--sb-lines-width"] = `${css(lines.width)}px`;
+	if (a.shadow) classes.push("has-shadow");
+	const column = num(a.columnWidth, 5, 200);
+	if (column !== undefined) {
+		const w = css(column / textSize);
+		props["--sb-width-1"] = `${w}em`;
+		props["--sb-width-2"] = `calc(${w}em * 2 + var(--size-4-8))`;
+	}
+	return { props, classes };
+}

@@ -1,3 +1,4 @@
+import type { TemplateAppearance } from "./appearance";
 import type { EntrySection } from "./data";
 import { BUILTIN_PRESET, Hideable, presetFor, PresetSettings, shows, StatblockItem, StatblockPreset } from "./presets";
 
@@ -90,6 +91,8 @@ export interface StatblockTemplate {
 	/** Distancias también en metros, entre paréntesis («60 ft. (18 m)»). */
 	metric: boolean;
 	blocks: Block[];
+	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
+	appearance?: TemplateAppearance;
 }
 
 const prop = (field: FieldId, opts: Omit<PropertyBlock, "type" | "field"> = {}): PropertyBlock => ({ type: "property", field, ...opts });
@@ -221,6 +224,21 @@ export const TEST_TEMPLATE: Readonly<StatblockTemplate> = {
 	name: "Prueba de bloques",
 	columns: 2,
 	metric: false,
+	// Paso 3: una apariencia con casi todo, para verla en Obsidian.
+	appearance: {
+		title: { font: "Georgia", size: 1.9, weight: 700, color: "red" },
+		subtitle: { color: "muted" },
+		heading: { font: "Georgia", color: "red", smallCaps: true, lineBelow: true },
+		label: { color: "red" },
+		text: { size: 0.95 },
+		highlight: { color: "green", weight: 700 },
+		background: "#e69a2814",
+		border: { color: "#e69a28", width: 1, radius: 4 },
+		bar: { color: "#e69a28", width: 5 },
+		lines: { color: "red", width: 2 },
+		shadow: true,
+		columnWidth: 22,
+	},
 	blocks: [
 		{
 			type: "group",

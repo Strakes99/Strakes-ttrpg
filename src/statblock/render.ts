@@ -3,6 +3,7 @@ import { T, TC } from "../i18n";
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutEntry, LayoutSection, StatblockLayout } from "./layout";
 import { Block } from "./template";
+import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
 /** Columnas de un statblock: las suyas (`columns`) o las de su plantilla. */
@@ -49,6 +50,10 @@ export async function renderStatblock(
 ): Promise<HTMLElement> {
 	const wrap = parent.createDiv("strakes-stat-wrap");
 	const sb = wrap.createDiv({ cls: `strakes-statblock is-cols-${columns}` });
+	// La apariencia de la plantilla (1.6, paso 3): variables de CSS y clases; sin ella, nada (el HTML de antes).
+	const look = appearanceCss(layout.appearance);
+	for (const c of look.classes) sb.addClass(c);
+	if (Object.keys(look.props).length) sb.setCssProps(look.props);
 	const markdown = (el: HTMLElement, text: string) => MarkdownRenderer.render(app, text, el, sourcePath, component);
 	const mark = (el: HTMLElement, target: string | undefined) => {
 		if (targets && target) el.setAttr("data-sb-target", target);

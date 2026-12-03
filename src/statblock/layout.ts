@@ -5,6 +5,7 @@ import { derive, Derived, signed, signedValue } from "./compute";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
 import { Block, FieldId, propertyBlock, sectionBlock, StatblockTemplate } from "./template";
+import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import {
 	ABILITIES,
@@ -330,6 +331,8 @@ export interface StatblockLayout {
 	sections: LayoutSection[];
 	/** Cómo se colocan (los bloques de la plantilla). Lo que no tiene nada no se dibuja. */
 	blocks: readonly Block[];
+	/** Fuentes, colores y marco de la plantilla (1.6, paso 3). */
+	appearance?: TemplateAppearance;
 }
 
 function abilityCells(sb: Statblock, d: Derived): AbilityCell[] | null {
@@ -695,5 +698,6 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		allSkills: sb.all_skills ? skillNames(d).map((x) => ({ label: x.name, value: x.value })) : null,
 		sections,
 		blocks: template.blocks,
+		...(template.appearance ? { appearance: template.appearance } : {}),
 	};
 }

@@ -2083,31 +2083,64 @@ input[type="number"].strakes-fog-size-number {
 
 /* Statblocks (1.4): maqueta propia con la disposición de los de 2024 (render.ts). Sin colores, rayas,
    tamaños ni fuentes propios: los de los encabezados y el texto del tema. Una columna = la mitad del
-   ancho disponible; dos = todo el ancho, en dos columnas. Con poco sitio, una sola a todo el ancho. */
+   ancho disponible; dos = todo el ancho, en dos columnas. Con poco sitio, una sola a todo el ancho.
+   Apariencia de la plantilla (1.6, paso 3; `appearance.ts`): variables `--sb-…` en el statblock. Cada regla usa la
+   suya y, si no está, lo de siempre; en las propiedades que se heredan (fuente, tamaño, color…), una variable sin
+   valor ni alternativa deja lo heredado, como si la regla no estuviera. */
 .strakes-stat-wrap {
 	container-type: inline-size;
 }
 .strakes-statblock {
-	width: 50%;
+	width: var(--sb-width-1, 50%);
+	max-width: 100%;
+	box-sizing: border-box;
 	margin-inline: auto;
 	line-height: var(--line-height-normal);
+	font-family: var(--sb-text-font);
+	font-size: var(--sb-text-size);
+	font-weight: var(--sb-text-weight);
+	font-variant: var(--sb-text-variant);
+	font-style: var(--sb-text-style);
+	color: var(--sb-text-color);
+	background-color: var(--sb-background, transparent);
+	border-radius: var(--sb-border-radius, 0);
 }
 .strakes-statblock.is-cols-2 {
-	width: 100%;
+	width: var(--sb-width-2, 100%);
 	column-count: 2;
 	column-gap: var(--size-4-8);
 }
 @container (max-width: 40em) {
 	.strakes-statblock,
 	.strakes-statblock.is-cols-2 {
-		width: 100%;
+		width: var(--sb-width-1, 100%);
 		column-count: 1;
 	}
 }
-/* Lo resaltado de los ataques y salvaciones con campos (1.5.2): bono, daño, CD, característica, área. Por ahora, el
-   color de acento (decidido por el desarrollador el 2026-12-01); en la 1.6, el estilo de la plantilla. */
+/* Marco de la plantilla (paso 3): con fondo, borde o barra, un margen interior; el borde (1 px si solo tiene color),
+   la barra de arriba y de abajo (4 px si solo tiene color) y la sombra del tema. */
+.strakes-statblock.has-frame {
+	padding: var(--size-4-3) var(--size-4-4);
+}
+.strakes-statblock.has-border {
+	border: var(--sb-border-width, 1px) solid var(--sb-border-color, var(--background-modifier-border));
+}
+.strakes-statblock.has-bar {
+	border-top: var(--sb-bar-width, 4px) solid var(--sb-bar-color, var(--text-accent));
+	border-bottom: var(--sb-bar-width, 4px) solid var(--sb-bar-color, var(--text-accent));
+}
+.strakes-statblock.has-shadow {
+	box-shadow: var(--shadow-s);
+}
+/* Lo resaltado de los ataques y salvaciones con campos (1.5.2): bono, daño, CD, característica, área. Por defecto, el
+   color de acento (decidido por el desarrollador el 2026-12-01); la plantilla elige cómo (paso 3). */
 .strakes-stat-hl {
-	color: var(--text-accent);
+	font-family: var(--sb-highlight-font);
+	font-size: var(--sb-highlight-size);
+	font-weight: var(--sb-highlight-weight);
+	font-variant: var(--sb-highlight-variant);
+	font-style: var(--sb-highlight-style);
+	color: var(--sb-highlight-color, var(--text-accent));
 }
 /* Lo que no se parte entre las dos columnas. Las secciones enteras, desde la 1.6 (paso 2, opción A1 del desarrollador):
    una sección más larga que una columna se parte igual, porque no cabe de otra forma. */
@@ -2122,51 +2155,65 @@ input[type="number"].strakes-fog-size-number {
 	break-inside: avoid;
 }
 .strakes-stat-name {
-	font-family: var(--h2-font);
-	font-size: var(--h2-size);
-	font-weight: var(--h2-weight);
-	color: var(--h2-color);
-	font-variant: small-caps;
+	font-family: var(--sb-title-font, var(--h2-font));
+	font-size: var(--sb-title-size, var(--h2-size));
+	font-weight: var(--sb-title-weight, var(--h2-weight));
+	color: var(--sb-title-color, var(--h2-color));
+	font-variant: var(--sb-title-variant, small-caps);
+	font-style: var(--sb-title-style);
 	line-height: var(--line-height-tight);
 }
-/* Tamaño del título elegido en la plantilla (1.6, paso 2): el del encabezado del tema de ese nivel. */
+/* Tamaño del título elegido en la plantilla (1.6, paso 2): el del encabezado del tema de ese nivel. La apariencia
+   (paso 3) manda sobre él. */
 .strakes-stat-name.is-h1 {
-	font-family: var(--h1-font);
-	font-size: var(--h1-size);
-	font-weight: var(--h1-weight);
-	color: var(--h1-color);
+	font-family: var(--sb-title-font, var(--h1-font));
+	font-size: var(--sb-title-size, var(--h1-size));
+	font-weight: var(--sb-title-weight, var(--h1-weight));
+	color: var(--sb-title-color, var(--h1-color));
 }
 .strakes-stat-name.is-h3 {
-	font-family: var(--h3-font);
-	font-size: var(--h3-size);
-	font-weight: var(--h3-weight);
-	color: var(--h3-color);
+	font-family: var(--sb-title-font, var(--h3-font));
+	font-size: var(--sb-title-size, var(--h3-size));
+	font-weight: var(--sb-title-weight, var(--h3-weight));
+	color: var(--sb-title-color, var(--h3-color));
 }
 .strakes-stat-name.is-h4 {
-	font-family: var(--h4-font);
-	font-size: var(--h4-size);
-	font-weight: var(--h4-weight);
-	color: var(--h4-color);
+	font-family: var(--sb-title-font, var(--h4-font));
+	font-size: var(--sb-title-size, var(--h4-size));
+	font-weight: var(--sb-title-weight, var(--h4-weight));
+	color: var(--sb-title-color, var(--h4-color));
 }
 .strakes-stat-name.is-h5 {
-	font-family: var(--h5-font);
-	font-size: var(--h5-size);
-	font-weight: var(--h5-weight);
-	color: var(--h5-color);
+	font-family: var(--sb-title-font, var(--h5-font));
+	font-size: var(--sb-title-size, var(--h5-size));
+	font-weight: var(--sb-title-weight, var(--h5-weight));
+	color: var(--sb-title-color, var(--h5-color));
 }
 .strakes-stat-name.is-h6 {
-	font-family: var(--h6-font);
-	font-size: var(--h6-size);
-	font-weight: var(--h6-weight);
-	color: var(--h6-color);
+	font-family: var(--sb-title-font, var(--h6-font));
+	font-size: var(--sb-title-size, var(--h6-size));
+	font-weight: var(--sb-title-weight, var(--h6-weight));
+	color: var(--sb-title-color, var(--h6-color));
 }
 .strakes-stat-subtitle {
-	font-style: italic;
+	font-family: var(--sb-subtitle-font);
+	font-size: var(--sb-subtitle-size);
+	font-weight: var(--sb-subtitle-weight);
+	font-variant: var(--sb-subtitle-variant);
+	font-style: var(--sb-subtitle-style, italic);
+	color: var(--sb-subtitle-color);
 	margin-bottom: var(--size-4-2);
 }
 .strakes-stat-key,
 .strakes-stat-ability-label {
-	font-weight: var(--bold-weight);
+	font-family: var(--sb-label-font);
+	font-size: var(--sb-label-size);
+	font-weight: var(--sb-label-weight, var(--bold-weight));
+	font-style: var(--sb-label-style);
+	color: var(--sb-label-color);
+}
+.strakes-stat-key {
+	font-variant: var(--sb-label-variant);
 }
 .strakes-stat-top {
 	display: grid;
@@ -2186,12 +2233,11 @@ input[type="number"].strakes-fog-size-number {
 	text-align: center;
 	margin: var(--size-4-2) 0;
 }
-.strakes-stat-ability-label,
-.strakes-stat-row-label,
-.strakes-stat-section-title {
-	font-variant: small-caps;
+.strakes-stat-ability-label {
+	font-variant: var(--sb-label-variant, small-caps);
 }
 .strakes-stat-row-label {
+	font-variant: small-caps;
 	color: var(--text-muted);
 	text-align: start;
 }
@@ -2205,12 +2251,18 @@ input[type="number"].strakes-fog-size-number {
 	margin-bottom: var(--size-4-2);
 }
 .strakes-stat-section-title {
-	font-family: var(--h4-font);
-	font-size: var(--h4-size);
-	font-weight: var(--h4-weight);
-	color: var(--h4-color);
+	font-family: var(--sb-heading-font, var(--h4-font));
+	font-size: var(--sb-heading-size, var(--h4-size));
+	font-weight: var(--sb-heading-weight, var(--h4-weight));
+	font-variant: var(--sb-heading-variant, small-caps);
+	font-style: var(--sb-heading-style);
+	color: var(--sb-heading-color, var(--h4-color));
 	margin: var(--size-4-3) 0 var(--size-4-1);
 	break-after: avoid;
+}
+/* Línea bajo los títulos de sección (paso 3, `heading.lineBelow`): del color de las líneas o, si no, del título. */
+.strakes-statblock.has-heading-line .strakes-stat-section-title {
+	border-bottom: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, currentColor);
 }
 .strakes-stat-entry > p:first-child,
 .strakes-stat-text > p:first-child {
@@ -2220,7 +2272,8 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-text > p:last-child {
 	margin-bottom: var(--size-4-2);
 }
-/* Bloques de las plantillas (1.6, paso 2): fila de bloques, línea separadora (la del tema) y plegable. */
+/* Bloques de las plantillas (1.6, paso 2): fila de bloques, línea separadora (la del tema, o la de la apariencia de
+   la plantilla) y plegable. */
 .strakes-stat-inline {
 	display: flex;
 	flex-wrap: wrap;
@@ -2229,6 +2282,8 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-stat-rule {
 	margin: var(--size-4-2) 0;
+	border: none;
+	border-top: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
 .strakes-stat-collapsible > summary {
 	cursor: var(--cursor);

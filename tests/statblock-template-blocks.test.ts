@@ -44,6 +44,9 @@ P.setAttr = function (this: HTMLElement, k: string, v: string) {
 P.addClass = function (this: HTMLElement, c: string) {
 	this.classList.add(c);
 };
+P.setCssProps = function (this: HTMLElement, props: Record<string, string>) {
+	for (const [k, v] of Object.entries(props)) this.style.setProperty(k, v);
+};
 (globalThis as Record<string, unknown>).createSpan = (o?: Opts) => withOpts(dom.window.document.createElement("span"), o);
 // El Markdown, como un párrafo con el texto tal cual.
 (MarkdownRenderer as unknown as { render: (app: unknown, text: string, el: HTMLElement) => Promise<void> }).render = (_app, text, el) => {
@@ -198,4 +201,23 @@ void test("salvaciones en una línea: las de competencia y las escritas, en orde
 void test("salvaciones en una línea: sin ninguna, no se dibuja", async () => {
 	const sb = await draw([{ type: "property", field: "saves" }], { ...base, save_proficiencies: [] });
 	assert.equal(sb.children.length, 0);
+});
+
+// 1.6, paso 3: la apariencia de la plantilla, en el statblock.
+void test("apariencia: variables y clases en el statblock", async () => {
+	const layout = statblockLayout(readStatblock(base, "Guardia"), {
+		template: { ...BUILTIN_TEMPLATE, appearance: { title: { color: "red" }, shadow: true } },
+		catalog: { customConditions: [], conditionOverrides: {} },
+	});
+	const parent = dom.window.document.createElement("div");
+	await renderStatblock({} as never, parent, layout, "x.md", {} as never, 1);
+	const sb = parent.querySelector(".strakes-statblock") as HTMLElement;
+	assert.equal(sb.className, "strakes-statblock is-cols-1 has-shadow");
+	assert.equal(sb.style.getPropertyValue("--sb-title-color"), "var(--color-red)");
+});
+
+void test("sin apariencia: sin estilo ni clases de más", async () => {
+	const sb = await draw([{ type: "title", field: "name" }]);
+	assert.equal(sb.className, "strakes-statblock is-cols-1");
+	assert.equal(sb.getAttribute("style"), null);
 });
