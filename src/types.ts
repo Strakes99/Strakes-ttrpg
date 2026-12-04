@@ -428,10 +428,10 @@ export interface StrakesSettings {
 	statblockChangeHp: boolean;
 	/** Tracker (1.5.1): los botones + − T detrás del campo rápido de PG (sin ellos, solo el campo). */
 	hpButtons: boolean;
-	/** Statblocks (paso 8): id del preset general («dnd5e-2024» = «D&D 2024», el que viene hecho). */
-	statblockPreset: string;
-	/** Statblocks: presets del usuario (qué se muestra, orden, columnas y metros). */
-	statblockPresets: StatblockPreset[];
+	/** Statblocks (1.6, paso 5): id de la plantilla general («dnd5e-2024» = «D&D 2024», la de serie). */
+	statblockTemplate: string;
+	/** Statblocks (1.6, paso 5): las plantillas del usuario (`template.ts`), hechas en el editor de plantillas. */
+	statblockTemplates: StatblockTemplate[];
 	/** «Traducir el contenido» (1.4): desactivado, solo se traduce la interfaz; el contenido sale en inglés. */
 	translateContent: boolean;
 }
@@ -486,8 +486,8 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	pinPopoverOnDrag: false,
 	statblockChangeHp: true,
 	hpButtons: false,
-	statblockPreset: "dnd5e-2024",
-	statblockPresets: [],
+	statblockTemplate: "dnd5e-2024",
+	statblockTemplates: [],
 	translateContent: true,
 };
 
@@ -497,5 +497,5 @@ export const MAP_EXTENSION = "smap";
 
 export const VIEW_TYPE_PLAYER = "strakes-player-screen";
 export const VIEW_TYPE_INITIATIVE = "strakes-initiative";
-export const VIEW_TYPE_MAP = "strakes-map";import type { StatblockPreset } from "./statblock/presets";
+export const VIEW_TYPE_MAP = "strakes-map";import type { StatblockTemplate } from "./statblock/template";
 

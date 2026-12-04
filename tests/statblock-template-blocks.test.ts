@@ -380,5 +380,5 @@ void test("sección sin título", async () => {
 });
 
 void test("plantilla «D&D 2014»: se elige por nombre", () => {
-	assert.equal(templateFor({ statblockPreset: "dnd5e-2024", statblockPresets: [] }, "d&d 2014").id, "dnd5e-2014");
+	assert.equal(templateFor({ statblockTemplate: "dnd5e-2024", statblockTemplates: [] }, "d&d 2014").id, "dnd5e-2014");
 });

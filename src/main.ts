@@ -1,7 +1,7 @@
 import { Component, Editor, Events, MarkdownView, Menu, normalizePath, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
 import { initNotify, notify } from "./ui/notify";
 import { setTranslateContent, T } from "./i18n";
-import { normalizePreset, StatblockPreset } from "./statblock/presets";
+import { normalizeUserTemplates } from "./statblock/template";
 import { InitiativeTracker } from "./initiative/tracker";
 import { InitiativeView } from "./initiative/InitiativeView";
 import { IconLibrary, setIconLibrary } from "./map/icons";
@@ -45,6 +45,7 @@ import { newStatblock, statblockFrontmatter } from "./statblock/actions";
 import { collapseOpenProperties, migratePresetProperty } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
+import { openTemplateEditor, TemplateEditorView, VIEW_TYPE_TEMPLATE_EDITOR } from "./statblock/TemplateEditorView";
 
 export default class StrakesTTRPG extends Plugin {
 	settings!: StrakesSettings;
@@ -127,6 +128,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerView(VIEW_TYPE_INITIATIVE, (leaf) => new InitiativeView(leaf, this));
 		this.registerView(VIEW_TYPE_MAP, (leaf) => new MapView(leaf, this));
 		this.registerView(VIEW_TYPE_STATBLOCK, (leaf) => new StatblockEditorView(leaf, this));
+		this.registerView(VIEW_TYPE_TEMPLATE_EDITOR, (leaf) => new TemplateEditorView(leaf, this));
 		// La ventana Encuentros, si está abierta, se cierra con el plugin.
 		// Al cerrar Obsidian o el plugin, los cambios sin guardar de un encuentro se descartan (sin preguntar).
 		this.register(() => void this.encountersPanel?.close(false));
@@ -197,8 +199,13 @@ export default class StrakesTTRPG extends Plugin {
 		// Unidad de los mapas nuevos: lo que no sea una de las opciones (el antiguo «Las de cada mapa»,
 		// leguas…) pasa a km (si no, el desplegable saldría vacío).
 		if (!unitOptions().some((o) => o.value === this.settings.displayUnit)) this.settings.displayUnit = "km";
-		// Presets de los statblocks: lo que no se pueda leer se descarta.
-		this.settings.statblockPresets = (Array.isArray(loaded.statblockPresets) ? loaded.statblockPresets : []).map(normalizePreset).filter((p): p is StatblockPreset => p !== null);
+		// Plantillas de los statblocks (1.6, paso 5): lo que no se pueda leer se descarta. Los presets de la 1.4
+		// (`statblockPreset`, `statblockPresets`) se borran sin convertirlos (decidido el 2026-12-02).
+		this.settings.statblockTemplates = normalizeUserTemplates(loaded.statblockTemplates);
+		if (typeof this.settings.statblockTemplate !== "string") this.settings.statblockTemplate = DEFAULT_SETTINGS.statblockTemplate;
+		const legacy = this.settings as unknown as Record<string, unknown>;
+		delete legacy.statblockPreset;
+		delete legacy.statblockPresets;
 		// Columnas por statblock (1.5): copias propias, solo con valores válidos.
 		const cols = (v: unknown, ok: number[]) =>
 			Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).filter(([, n]) => ok.includes(n as number)));
@@ -291,6 +298,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.addCommand({ id: "create-map", name: T("main.createNewMapFromAn"), callback: () => this.pickImageForMap() });
 		this.addCommand({ id: "create-statblock", name: T("main.createStatblock"), callback: () => void newStatblock(this) });
 		this.addCommand({ id: "import-statblocks", name: T("main.importStatblocks"), callback: () => importStatblocks(this) });
+		this.addCommand({ id: "open-template-editor", name: T("main.openTemplateEditor"), callback: () => void openTemplateEditor(this) });
 		this.addCommand({
 			id: "edit-statblock",
 			name: T("main.editStatblock"),

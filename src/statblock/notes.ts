@@ -224,3 +224,30 @@ export async function migratePresetProperty(plugin: StrakesTTRPG): Promise<numbe
 	}
 	return changed;
 }
+
+/**
+ * 1.6, paso 5: las notas de statblock cuya propiedad `layout` es este nombre de plantilla (sin distinguir mayúsculas,
+ * como `templateFor`). Para avisar al eliminarla y para renombrarla en las notas.
+ */
+export function notesWithLayout(plugin: StrakesTTRPG, name: string): TFile[] {
+	const wanted = name.trim().toLowerCase();
+	return plugin.app.vault.getMarkdownFiles().filter((file) => {
+		const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+		if (!fm || !isStatblock(fm)) return false;
+		const layout = (fm as Record<string, unknown>).layout;
+		return typeof layout === "string" && layout.trim().toLowerCase() === wanted;
+	});
+}
+
+/**
+ * Al renombrar una plantilla (decidido el 2026-12-02): las notas que usaban el nombre anterior pasan a tener el nuevo
+ * en `layout`. Devuelve cuántas cambió.
+ */
+export async function renameLayout(plugin: StrakesTTRPG, oldName: string, newName: string): Promise<number> {
+	const files = notesWithLayout(plugin, oldName);
+	for (const file of files)
+		await plugin.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			fm.layout = newName;
+		});
+	return files.length;
+}

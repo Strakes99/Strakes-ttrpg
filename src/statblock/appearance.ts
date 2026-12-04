@@ -169,3 +169,40 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 	}
 	return { props, classes };
 }
+
+/**
+ * La apariencia leída de un JSON (los ajustes o «Importar»; paso 5): solo lo conocido y de su tipo. Los valores no se
+ * comprueban aquí (un color o un tamaño fuera de rango): `appearanceCss` ya los ignora. Sin nada, undefined.
+ */
+export function normalizeAppearance(raw: unknown): TemplateAppearance | undefined {
+	const obj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
+	const a = obj(raw);
+	if (!a) return undefined;
+	/** Las claves de `keys` que tienen el tipo pedido; sin ninguna, undefined. */
+	const part = (v: unknown, keys: Record<string, "string" | "number" | "boolean">): Record<string, unknown> | undefined => {
+		const o = obj(v);
+		if (!o) return undefined;
+		const out: Record<string, unknown> = {};
+		for (const [k, type] of Object.entries(keys)) if (typeof o[k] === type) out[k] = o[k];
+		return Object.keys(out).length ? out : undefined;
+	};
+	const TEXT = { font: "string", size: "number", weight: "number", smallCaps: "boolean", italic: "boolean", color: "string" } as const;
+	const out: Record<string, unknown> = {};
+	for (const p of TEXT_PARTS) {
+		const t = part(a[p], p === "heading" ? { ...TEXT, lineBelow: "boolean" } : TEXT);
+		if (t) out[p] = t;
+	}
+	const border = part(a.border, { color: "string", width: "number", radius: "number" });
+	const bar = part(a.bar, { color: "string", width: "number" });
+	const lines = part(a.lines, { color: "string", width: "number", fullWidth: "boolean" });
+	const boxes = part(a.boxes, { background: "string" });
+	if (border) out.border = border;
+	if (bar) out.bar = bar;
+	if (lines) out.lines = lines;
+	if (boxes) out.boxes = boxes;
+	if (typeof a.background === "string") out.background = a.background;
+	for (const k of ["shadow", "icons"]) if (typeof a[k] === "boolean") out[k] = a[k];
+	for (const k of ["columnWidth", "minHeight"]) if (typeof a[k] === "number") out[k] = a[k];
+	if (a.counters === "checkbox" || a.counters === "circle") out.counters = a.counters;
+	return Object.keys(out).length ? out : undefined;
+}

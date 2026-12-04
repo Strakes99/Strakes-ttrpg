@@ -1,0 +1,212 @@
+// 1.6: la plantilla de serie «D&D 2024» y la lista de plantillas (paso 5: las de serie, las del usuario, la general,
+// leer, importar y exportar), y la Base de bestiario. Hasta el paso 5 eran los presets de la 1.4 (paso 8).
+import { readStatblock } from "../src/statblock/data";
+import { statblockLayout } from "../src/statblock/layout";
+import { statblockColumns } from "../src/statblock/render";
+import { bestiaryBaseYaml } from "../src/statblock/bestiary";
+import { setTranslateContent } from "../src/i18n";
+import { renamePresetKey } from "../src/statblock/notes";
+import { normalizeAppearance } from "../src/statblock/appearance";
+import {
+	allTemplates,
+	Block,
+	BUILTIN_TEMPLATE,
+	copyTemplate,
+	defaultTemplate,
+	exportTemplate,
+	freeTemplateName,
+	importTemplate,
+	isBuiltinTemplate,
+	newTemplate,
+	normalizeTemplate,
+	normalizeUserTemplates,
+	StatblockTemplate,
+	templateFor,
+	TemplateSettings,
+} from "../src/statblock/template";
+import { setLocale, t } from "./helpers";
+
+setLocale("en");
+setTranslateContent(true);
+const catalog = { customConditions: [], conditionOverrides: {} };
+const mage = {
+	statblock: "dnd5e-2024",
+	name: "Mage",
+	size: "medium",
+	type: "humanoid",
+	ac: 15,
+	hp_formula: "18d8",
+	speed: { walk: 30 },
+	cr: "6",
+	lair: true,
+	dex: 14,
+	int: 17,
+	wis: 12,
+	save_proficiencies: ["int"],
+	skill_proficiencies: { arcana: "expertise" },
+	gear: ["Wand"],
+	senses: { darkvision: 60 },
+	languages: ["Common"],
+	actions: [{ name: "Arcane Burst", text: "Attack." }],
+	legendary_actions: [{ name: "Blink", text: "Teleports." }],
+};
+const lay = (template: StatblockTemplate, fm: Record<string, unknown> = mage) => statblockLayout(readStatblock(fm, "Mage"), { template, catalog });
+const settings = (templates: StatblockTemplate[], general = "dnd5e-2024"): TemplateSettings => ({ statblockTemplate: general, statblockTemplates: templates });
+const own = (over: Partial<StatblockTemplate>): StatblockTemplate => ({ ...BUILTIN_TEMPLATE, id: "c", name: "Compacta", ...over });
+/** JSON con las claves ordenadas: lo mismo aunque cambie el orden de las opciones. */
+const canon = (v: unknown) => JSON.stringify(v, (_k, x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
+/** Los bloques de primer nivel, resumidos: «group:title,subtitle,grid,grid,abilities», «section:actions»… */
+const outline = (blocks: readonly Block[]): string[] =>
+	blocks.map((b) => (b.type === "group" ? `group:${b.blocks.map((x) => (x.type === "property" ? x.field : x.type)).join(",")}` : b.type === "section" ? `section:${b.field}` : b.type));
+
+// ---------- «D&D 2024» ----------
+t("D&D 2024: bloques en el orden de siempre", outline(BUILTIN_TEMPLATE.blocks), [
+	"group:title,subtitle,grid,grid,abilities",
+	"group:skills,vulnerabilities,resistances,immunities,gear,senses,languages,challenge",
+	"section:traits",
+	"section:spellcasting",
+	"section:actions",
+	"section:bonus_actions",
+	"section:reactions",
+	"section:legendary_actions",
+	"section:lair_actions",
+]);
+{
+	const l = lay(BUILTIN_TEMPLATE);
+	t("D&D 2024: campos con valor", Object.keys(l.values), ["ac", "initiative", "hp", "pb", "speed", "size", "saves", "skills", "gear", "senses", "languages", "challenge"]);
+	t("D&D 2024: con iniciativa, BC, percepción pasiva, VD y PX", [l.values.initiative?.label, l.values.pb?.label, l.values.senses?.value, l.values.challenge?.value], [
+		"Initiative",
+		"PB",
+		"Darkvision 60 ft.; Passive Perception 11",
+		"6 (XP 2300, or 2900 in Lair)",
+	]);
+	t("D&D 2024: introducción de las acciones legendarias", !!l.sections.find((s) => s.key === "legendary_actions")?.intro, true);
+}
+t("Idiomas vacíos: «—» (ifMissing)", lay(BUILTIN_TEMPLATE, { ...mage, languages: [] }).values.languages, { label: "Languages", value: "—", field: "languages" });
+t("metros de la plantilla", lay({ ...BUILTIN_TEMPLATE, metric: true }).values.speed?.value, "30 ft. (9 m)");
+t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockColumns(readStatblock({ ...mage, columns: 1 }, "M"), 2), statblockColumns(readStatblock(mage, "M"), 2)], [1, 2]);
+
+// ---------- La lista de plantillas (paso 5) ----------
+{
+	const compact = own({});
+	const s = settings([compact], "c");
+	t("lista: las de serie primero, luego las del usuario", allTemplates(s).map((x) => x.name), ["D&D 2024", "D&D 2014", "Tarjeta", "Compacta"]);
+	t("de serie: solo las tres del plugin", [isBuiltinTemplate("dnd5e-2024"), isBuiltinTemplate("card"), isBuiltinTemplate("c")], [true, true, false]);
+	t("plantilla de la nota por nombre (sin distinguir mayúsculas)", [templateFor(s, "compacta").id, templateFor(s, " tarjeta ").id], ["c", "card"]);
+	t("sin plantilla en la nota, o una que ya no existe: la general", [templateFor(s, "").id, templateFor(s, undefined).id, templateFor(s, "Borrada").id], ["c", "c", "c"]);
+	t("general que ya no existe: «D&D 2024»", defaultTemplate(settings([], "c")).id, "dnd5e-2024");
+	t("nombre libre: con «(n)» si está ocupado (también por una de serie)", [freeTemplateName(s, "Compacta"), freeTemplateName(s, "d&d 2024"), freeTemplateName(s, "Compacta", "c"), freeTemplateName(s, "Nueva")], [
+		"Compacta (2)",
+		"d&d 2024 (2)",
+		"Compacta",
+		"Nueva",
+	]);
+	t("nombre libre: salta los números ocupados", freeTemplateName(settings([compact, own({ id: "d", name: "Compacta (2)" })]), "Compacta"), "Compacta (3)");
+	const copy = copyTemplate(s, BUILTIN_TEMPLATE, "D&D 2024");
+	t("copia: otro id y nombre libre, mismos bloques (no compartidos)", [copy.id !== BUILTIN_TEMPLATE.id && !isBuiltinTemplate(copy.id), copy.name, copy.blocks !== BUILTIN_TEMPLATE.blocks, JSON.stringify(copy.blocks) === JSON.stringify(BUILTIN_TEMPLATE.blocks)], [
+		true,
+		"D&D 2024 (2)",
+		true,
+		true,
+	]);
+	const fresh = newTemplate(s, "Compacta");
+	t("nueva: nombre libre, una columna, solo el nombre y la línea de tipo", [fresh.name, fresh.columns, outline(fresh.blocks)], ["Compacta (2)", 1, ["group:title,subtitle"]]);
+}
+
+// ---------- Leer (ajustes e «Importar») ----------
+{
+	const raw = {
+		id: "x1",
+		name: "  Rara  ",
+		columns: 2,
+		metric: true,
+		feet: "ft",
+		longLabels: true,
+		blocks: [
+			{ type: "group", keepTogether: true, blocks: [{ type: "title", size: 9 }, { type: "nope" }, { type: "subtitle" }] },
+			{ type: "property", field: "ac", style: "box", align: "middle", label: 3, lineAfter: true },
+			{ type: "property", field: "mana" },
+			{ type: "grid", columns: 0, blocks: [{ type: "space" }] },
+			{ type: "section", field: "actions", cards: true, showTitle: "no" },
+			{ type: "section", field: "spells" },
+			{ type: "entry", section: "traits", name: "Pack Tactics", card: true },
+			{ type: "entry", section: "traits" },
+			{ type: "collapsible", blocks: [{ type: "line" }] },
+			{ type: "abilities", style: "2014", saves: false },
+			{ type: "text" },
+			"basura",
+		],
+		appearance: { title: { color: "red", size: "big" }, heading: { lineBelow: true }, border: { width: 2, radius: "x" }, shadow: true, counters: "square", extra: 1 },
+	};
+	const n = normalizeTemplate(raw);
+	t("leer: nombre sin espacios, columnas, metros, pies y etiquetas largas", [n?.id, n?.name, n?.columns, n?.metric, n?.feet, n?.longLabels], ["x1", "Rara", 2, true, "ft", true]);
+	t("leer: los bloques que se entienden, con sus opciones válidas", n?.blocks, [
+		{ type: "group", blocks: [{ type: "title", field: "name" }, { type: "subtitle", field: "typeLine" }], keepTogether: true },
+		{ type: "property", field: "ac", lineAfter: true, style: "box" },
+		{ type: "grid", columns: 1, blocks: [{ type: "space" }] },
+		{ type: "section", field: "actions", cards: true },
+		{ type: "entry", section: "traits", name: "Pack Tactics", card: true },
+		{ type: "collapsible", title: "", blocks: [{ type: "line" }] },
+		{ type: "abilities", saves: false, style: "2014" },
+		{ type: "text", text: "" },
+	]);
+	t("leer: la apariencia, solo lo conocido y de su tipo", n?.appearance, { title: { color: "red" }, heading: { lineBelow: true }, border: { width: 2 }, shadow: true });
+	t("leer: sin nombre o sin bloques, no vale", [normalizeTemplate({ name: " ", blocks: [] }), normalizeTemplate({ name: "A" }), normalizeTemplate("A"), normalizeTemplate(null)], [null, null, null, null]);
+	t("leer: con lo mínimo, una columna y sin metros", normalizeTemplate({ name: "A", blocks: [] }), { id: "", name: "A", columns: 1, metric: false, blocks: [] });
+	t("apariencia vacía o que no es un objeto: nada", [normalizeAppearance({}), normalizeAppearance([]), normalizeAppearance({ title: { size: "x" } })], [undefined, undefined, undefined]);
+	t(
+		"ajustes: sin las que no valen, sin ids repetidos, vacíos ni de una de serie",
+		normalizeUserTemplates([{ id: "a", name: "A", blocks: [] }, { id: "a", name: "B", blocks: [] }, { id: "dnd5e-2014", name: "C", blocks: [] }, { name: "D", blocks: [] }, { id: "e", name: "E" }]).map((x) => x.name),
+		["A"],
+	);
+	t("ajustes: lo que no es una lista, nada", normalizeUserTemplates({ a: 1 }), []);
+	for (const b of allTemplates(settings([])))
+		t(`leer: la plantilla de serie «${b.name}» no pierde nada (todas sus opciones se entienden)`, canon(normalizeTemplate(b)), canon(b));
+}
+
+// ---------- Importar y exportar ----------
+{
+	const s = settings([own({})]);
+	const json = exportTemplate(BUILTIN_TEMPLATE);
+	const parsed = JSON.parse(json) as { id?: string; name?: string };
+	t("exportar: el JSON de la plantilla, sin el id", [parsed.id, parsed.name, json.includes("\n\t")], [undefined, "D&D 2024", true]);
+	const back = importTemplate(s, json);
+	t("importar lo exportado: los mismos bloques, otro id y nombre libre", [back?.name, back && !isBuiltinTemplate(back.id) && back.id !== "c", canon(back?.blocks) === canon(BUILTIN_TEMPLATE.blocks)], ["D&D 2024 (2)", true, true]);
+	t("importar: un nombre repetido lleva «(2)»", importTemplate(s, JSON.stringify({ name: "compacta", blocks: [] }))?.name, "compacta (2)");
+	t("importar: ignora el id que traiga", importTemplate(s, JSON.stringify({ id: "c", name: "Otra", blocks: [] }))?.id !== "c", true);
+	t("importar: lo que no es JSON o no es una plantilla, null", [importTemplate(s, "{nope"), importTemplate(s, "[]"), importTemplate(s, '{"name":"x"}')], [null, null, null]);
+	const card = importTemplate(s, exportTemplate(allTemplates(s).find((x) => x.id === "card") as StatblockTemplate));
+	t("importar la «Tarjeta» exportada: con su apariencia y sus pies", [card?.feet, card?.appearance?.icons, card?.appearance?.minHeight], ["symbol", true, 34]);
+}
+
+// ---------- Base de bestiario ----------
+{
+	const yaml = bestiaryBaseYaml();
+	t("Base: filtra por la propiedad statblock", yaml.includes('    - file.hasProperty("statblock")'), true);
+	t("Base: el VD como número para ordenar", yaml.includes(`  cr_number: 'if(cr, if(cr.toString().contains("/"), number(cr.toString().split("/")[0]) / number(cr.toString().split("/")[1]), number(cr)))'`), true);
+	t("Base: columnas en orden", yaml.split("    order:\n")[1].split("    sort:")[0].trim().split("\n").map((x) => x.trim()), [
+		"- file.name",
+		"- cr",
+		"- formula.cr_number",
+		"- type",
+		"- size",
+		"- alignment",
+		"- habitat",
+		"- source",
+	]);
+	t("Base: nombres de columna en el idioma de la interfaz", yaml.includes('  formula.cr_number:\n    displayName: "CR (number)"'), true);
+}
+
+// ---------- 1.6, paso 1: «preset» pasa a «layout» en las notas ----------
+{
+	const rename = (data: Record<string, unknown>) => {
+		renamePresetKey(data);
+		return Object.entries(data);
+	};
+	t("preset → layout, en el mismo sitio", rename({ statblock: "dnd5e-2024", preset: "Compacto", name: "Mage" }), [
+		["statblock", "dnd5e-2024"],
+		["layout", "Compacto"],
+		["name", "Mage"],
+	]);
+	t("con layout ya escrito, solo se quita preset; vacío, también", [rename({ preset: "A", layout: "B" }), rename({ preset: "", name: "x" })], [[["layout", "B"]], [["name", "x"]]]);
+}

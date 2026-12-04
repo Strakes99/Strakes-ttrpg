@@ -1,6 +1,5 @@
-import type { TemplateAppearance } from "./appearance";
-import type { EntrySection } from "./data";
-import { BUILTIN_PRESET, Hideable, presetFor, PresetSettings, shows, StatblockItem, StatblockPreset } from "./presets";
+import { normalizeAppearance, TemplateAppearance } from "./appearance";
+import { ENTRY_SECTIONS, EntrySection } from "./data";
 
 /**
  * Plantillas de los statblocks (1.6, paso 1; modelo aprobado por el desarrollador el 2026-12-02): cómo se colocan
@@ -8,9 +7,10 @@ import { BUILTIN_PRESET, Hideable, presetFor, PresetSettings, shows, StatblockIt
  * de los campos los calcula `layout.ts` (el catálogo: `FIELD_IDS` y `fieldValues`) y `render.ts` los dibuja
  * recorriendo el árbol.
  *
- * Mientras no hay editor (llega en el paso 5), los presets de los ajustes siguen valiendo: cada uno se traduce al
- * vuelo a una plantilla (`templateFromPreset`) con el mismo dibujo que tenía. «D&D 2024» es la plantilla de serie
- * (`BUILTIN_TEMPLATE`), y su preset traducido da exactamente esa plantilla (lo comprueba un test).
+ * Paso 5 (2026-12-04): las plantillas de serie (`BUILTIN_TEMPLATES`: «D&D 2024», «D&D 2014» y «Tarjeta») vienen con
+ * el plugin y solo se duplican; las del usuario se guardan en los ajustes (`statblockTemplates`) y se hacen en el
+ * editor de plantillas (`TemplateEditorView.ts`). Los presets de la 1.4 se quitaron sin convertirlos (decidido el
+ * 2026-11-29: se rehacen a mano).
  */
 
 /** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
@@ -139,83 +139,7 @@ export interface StatblockTemplate {
 
 const prop = (field: FieldId, opts: Omit<PropertyBlock, "type" | "field"> = {}): PropertyBlock => ({ type: "property", field, ...opts });
 
-/** Las opciones que el preset oculta, a «false» (las demás no se escriben: valen «sí»). */
-function off<K extends string>(p: StatblockPreset, opts: Record<K, Hideable>): Partial<Record<K, false>> {
-	const out: Partial<Record<K, false>> = {};
-	for (const [k, h] of Object.entries(opts) as [K, Hideable][]) if (!shows(p, h)) out[k] = false;
-	return out;
-}
-
-/** Lo que hay que poner de cada parte de un preset (`presets.ts`, `STATBLOCK_ITEMS`). */
-function presetBlocks(item: StatblockItem, p: StatblockPreset): Block[] {
-	switch (item) {
-		case "header":
-			return [
-				{ type: "title", field: "name" },
-				{ type: "subtitle", field: "typeLine" },
-			];
-		case "defense":
-			// Lo oculto deja su casilla vacía, para no mover la otra (como hacían los presets).
-			return [
-				{
-					type: "grid",
-					columns: 2,
-					blocks: [prop("ac"), shows(p, "initiative") ? prop("initiative") : { type: "space" }, prop("hp"), shows(p, "pb") ? prop("pb") : { type: "space" }],
-				},
-			];
-		case "speed":
-			return [{ type: "grid", columns: 1, blocks: [prop("speed")] }];
-		case "abilities":
-			return [shows(p, "saves") ? { type: "abilities" } : { type: "abilities", saves: false }];
-		case "senses":
-			return shows(p, "senses") ? [prop("senses", off(p, { passive: "passive_perception" }))] : [];
-		case "gear":
-		case "languages":
-			if (!shows(p, item)) return [];
-			return [item === "languages" ? prop(item, { ifMissing: "—" }) : prop(item)];
-		case "challenge":
-			return [prop("challenge", off(p, { cr: "cr", xp: "xp", xpLair: "xp_lair" }))];
-		case "skills":
-		case "vulnerabilities":
-		case "resistances":
-		case "immunities":
-			return [prop(item)];
-		case "legendary_actions":
-			return [shows(p, "legendary_header") ? { type: "section", field: item } : { type: "section", field: item, intro: false }];
-		default:
-			return [{ type: "section", field: item }];
-	}
-}
-
-const HEAD_ITEMS: readonly StatblockItem[] = ["header", "defense", "speed", "abilities"];
-const LINE_ITEMS: readonly StatblockItem[] = ["skills", "vulnerabilities", "resistances", "immunities", "gear", "senses", "languages", "challenge"];
-
-/**
- * Un preset como plantilla, con el mismo dibujo: las partes de la cabecera seguidas forman un grupo que no se parte,
- * las líneas seguidas otro, y cada sección va suelta (es lo que hacía el dibujo con el orden del preset).
- */
-export function templateFromPreset(p: StatblockPreset): StatblockTemplate {
-	const blocks: Block[] = [];
-	let group: { head: boolean; blocks: Block[] } | null = null;
-	for (const item of p.order) {
-		const own = presetBlocks(item, p);
-		if (!own.length) continue;
-		const head = HEAD_ITEMS.includes(item);
-		if (head || LINE_ITEMS.includes(item)) {
-			if (!group || group.head !== head) {
-				group = { head, blocks: [] };
-				blocks.push(head ? { type: "group", keepTogether: true, blocks: group.blocks } : { type: "group", blocks: group.blocks });
-			}
-			group.blocks.push(...own);
-		} else {
-			group = null;
-			blocks.push(...own);
-		}
-	}
-	return { id: p.id, name: p.name, columns: p.columns, metric: p.metric, blocks };
-}
-
-/** La plantilla de serie: «D&D 2024», la disposición de siempre. Su preset traducido da esto mismo (test). */
+/** La plantilla de serie: «D&D 2024», la disposición de siempre. */
 export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 	id: "dnd5e-2024",
 	name: "D&D 2024",
@@ -250,82 +174,6 @@ export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 		{ type: "section", field: "spellcasting" },
 		{ type: "section", field: "actions" },
 		{ type: "section", field: "bonus_actions" },
-		{ type: "section", field: "reactions" },
-		{ type: "section", field: "legendary_actions" },
-		{ type: "section", field: "lair_actions" },
-	],
-};
-
-/**
- * **Temporal (1.6, paso 2; pedida por el desarrollador el 2026-12-02): se quita en el paso 5**, cuando llegue el
- * editor. Una plantilla con todos los bloques y opciones del paso 2, para verlos en Obsidian antes del editor: se elige
- * con `layout: Prueba de bloques` en la nota (o en el selector del formulario). Sus textos no se traducen: es de prueba.
- */
-export const TEST_TEMPLATE: Readonly<StatblockTemplate> = {
-	id: "test-blocks",
-	name: "Prueba de bloques",
-	columns: 2,
-	metric: false,
-	// Paso 3: una apariencia con casi todo, para verla en Obsidian.
-	appearance: {
-		title: { font: "Georgia", size: 1.9, weight: 700, color: "red" },
-		subtitle: { color: "muted" },
-		heading: { font: "Georgia", color: "red", smallCaps: true, lineBelow: true },
-		label: { color: "red" },
-		text: { size: 0.95 },
-		highlight: { color: "green", weight: 700 },
-		background: "#e69a2814",
-		border: { color: "#e69a28", width: 1, radius: 4 },
-		bar: { color: "#e69a28", width: 5 },
-		lines: { color: "red", width: 2 },
-		shadow: true,
-		columnWidth: 22,
-		// Paso 4b: casillas como círculos e iconos de acción.
-		counters: "circle",
-		icons: true,
-	},
-	blocks: [
-		{
-			type: "group",
-			keepTogether: true,
-			blocks: [
-				{ type: "title", field: "name", size: 1 },
-				{ type: "subtitle", field: "typeLine" },
-				// Paso 4b: cuadros con valores en partes («17» y «armadura natural» debajo).
-				{ type: "inline", blocks: [prop("ac", { style: "box" }), prop("hp", { label: "Vida", style: "box" }), prop("initiative", { style: "box" })] },
-				{ type: "grid", columns: 2, blocks: [prop("speed"), prop("pb")] },
-				{ type: "abilities", saves: false, scores: false },
-			],
-		},
-		{ type: "line" },
-		{
-			type: "group",
-			blocks: [
-				prop("saves"),
-				prop("skills", { lineAfter: true }),
-				prop("vulnerabilities", { ifMissing: "ninguna" }),
-				prop("resistances"),
-				prop("immunities"),
-				prop("gear", { hideEmpty: false }),
-				prop("senses"),
-				prop("languages", { ifMissing: "—" }),
-				prop("challenge"),
-			],
-		},
-		{ type: "text", text: "*Plantilla de prueba del paso 2 de la 1.6: se quita en el paso 5.*" },
-		// Paso 4b: una entrada suelta como tarjeta (la del tiburón; en los demás statblocks, no sale nada).
-		{ type: "entry", section: "traits", name: "Tácticas de manada", card: true },
-		{
-			type: "collapsible",
-			title: "Otras tablas de características",
-			collapsed: true,
-			blocks: [{ type: "abilities" }, { type: "abilities", saves: false }],
-		},
-		{ type: "section", field: "traits", label: "Rasgos propios", lineAfter: true },
-		{ type: "section", field: "spellcasting" },
-		// Paso 4b: cada entrada como tarjeta.
-		{ type: "section", field: "actions", cards: true },
-		{ type: "section", field: "bonus_actions", cards: true },
 		{ type: "section", field: "reactions" },
 		{ type: "section", field: "legendary_actions" },
 		{ type: "section", field: "lair_actions" },
@@ -437,17 +285,6 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 	],
 };
 
-/** Plantillas que no salen de un preset (hasta el editor del paso 5, donde se elige entre todas): por nombre. */
-export const EXTRA_TEMPLATES: readonly Readonly<StatblockTemplate>[] = [DND2014_TEMPLATE, CARD_TEMPLATE, TEST_TEMPLATE];
-
-/** La plantilla de un statblock: la de su propiedad `layout` (por nombre) o la general. */
-export function templateFor(s: PresetSettings, name: string | undefined): StatblockTemplate {
-	const extra = EXTRA_TEMPLATES.find((t) => t.name.toLowerCase() === name?.trim().toLowerCase());
-	if (extra) return extra;
-	const preset = presetFor(s, name);
-	return preset.id === BUILTIN_PRESET.id ? BUILTIN_TEMPLATE : templateFromPreset(preset);
-}
-
 /** El primer bloque «propiedad» de un campo (sus opciones valen para el valor del campo). */
 export function propertyBlock(blocks: readonly Block[], field: FieldId): PropertyBlock | undefined {
 	for (const b of blocks) {
@@ -471,4 +308,202 @@ export function sectionBlock(blocks: readonly Block[], field: SectionId): Sectio
 		if (inner) return inner;
 	}
 	return undefined;
+}
+
+// ---------------------------------------------------------------- la lista de plantillas (paso 5)
+
+/** Las plantillas de serie, en el orden del selector. No se editan ni se eliminan: se duplican (decidido el 2026-12-02). */
+export const BUILTIN_TEMPLATES: readonly Readonly<StatblockTemplate>[] = [BUILTIN_TEMPLATE, DND2014_TEMPLATE, CARD_TEMPLATE];
+
+/** Lo que los ajustes necesitan tener para las plantillas: la general (por id) y las del usuario. */
+export interface TemplateSettings {
+	statblockTemplate: string;
+	statblockTemplates: StatblockTemplate[];
+}
+
+/** ¿Es una plantilla de serie? */
+export const isBuiltinTemplate = (id: string): boolean => BUILTIN_TEMPLATES.some((t) => t.id === id);
+
+/** Las de serie y las del usuario, por este orden. */
+export function allTemplates(s: TemplateSettings): StatblockTemplate[] {
+	return [...BUILTIN_TEMPLATES, ...s.statblockTemplates];
+}
+
+/** La plantilla general (la de los ajustes; si ya no existe, «D&D 2024»). */
+export function defaultTemplate(s: TemplateSettings): StatblockTemplate {
+	return allTemplates(s).find((t) => t.id === s.statblockTemplate) ?? BUILTIN_TEMPLATE;
+}
+
+/** ¿El mismo nombre? Sin distinguir mayúsculas ni los espacios de los lados. */
+export const sameTemplateName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** La plantilla de un statblock: la de su propiedad `layout` (por nombre) o, si no hay o ya no existe, la general. */
+export function templateFor(s: TemplateSettings, name: string | undefined): StatblockTemplate {
+	return (name?.trim() ? allTemplates(s).find((t) => sameTemplateName(t.name, name)) : undefined) ?? defaultTemplate(s);
+}
+
+/** Un nombre que no tenga ninguna otra plantilla: el mismo o con un número detrás («Compacta (2)»). */
+export function freeTemplateName(s: TemplateSettings, base: string, exceptId?: string): string {
+	const taken = (n: string) => allTemplates(s).some((t) => t.id !== exceptId && sameTemplateName(t.name, n));
+	const clean = base.trim() || "Template";
+	if (!taken(clean)) return clean;
+	let n = 2;
+	while (taken(`${clean} (${n})`)) n++;
+	return `${clean} (${n})`;
+}
+
+/** Un id que no tenga ninguna plantilla. */
+function freeTemplateId(s: TemplateSettings): string {
+	let id: string;
+	do id = `t${Math.random().toString(36).slice(2, 10)}`;
+	while (allTemplates(s).some((t) => t.id === id));
+	return id;
+}
+
+/** Copia de una plantilla con otro id y un nombre libre, sin compartir nada con ella («Duplicar», importar). */
+export function copyTemplate(s: TemplateSettings, from: Readonly<StatblockTemplate>, name: string): StatblockTemplate {
+	const copy = JSON.parse(JSON.stringify(from)) as StatblockTemplate;
+	return { ...copy, id: freeTemplateId(s), name: freeTemplateName(s, name) };
+}
+
+/** Una plantilla nueva: solo el nombre y la línea de tipo, en un grupo que no se parte. */
+export function newTemplate(s: TemplateSettings, name: string): StatblockTemplate {
+	return {
+		id: freeTemplateId(s),
+		name: freeTemplateName(s, name),
+		columns: 1,
+		metric: false,
+		blocks: [{ type: "group", keepTogether: true, blocks: [{ type: "title", field: "name" }, { type: "subtitle", field: "typeLine" }] }],
+	};
+}
+
+/** El JSON de «Exportar»: la plantilla sin su id (al importarla, recibe uno nuevo). */
+export function exportTemplate(t: Readonly<StatblockTemplate>): string {
+	const { id: _id, ...rest } = t;
+	return JSON.stringify(rest, null, "\t");
+}
+
+const SECTION_IDS: readonly SectionId[] = [...ENTRY_SECTIONS, "spellcasting"];
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | undefined => (list as readonly unknown[]).includes(v) ? (v as T) : undefined;
+
+/**
+ * Las opciones de un bloque que se pueden leer: las de sí o no, las de texto y las de una lista. Lo que no sea de su
+ * tipo no se copia.
+ */
+function pick<T extends object>(raw: Record<string, unknown>, out: T, opts: { bools?: string[]; strings?: string[]; enums?: Record<string, readonly string[]> }): T {
+	const o = out as Record<string, unknown>;
+	for (const k of opts.bools ?? []) if (typeof raw[k] === "boolean") o[k] = raw[k];
+	for (const k of opts.strings ?? []) if (typeof raw[k] === "string") o[k] = raw[k];
+	for (const [k, list] of Object.entries(opts.enums ?? {})) {
+		const v = oneOf(raw[k], list);
+		if (v !== undefined) o[k] = v;
+	}
+	return out;
+}
+
+/** Los bloques leídos de un JSON (los ajustes o «Importar»): los que no se entienden se descartan. */
+function normalizeBlocks(raw: unknown): Block[] {
+	return (Array.isArray(raw) ? raw : []).map(normalizeBlock).filter((b): b is Block => b !== null);
+}
+
+function normalizeBlock(raw: unknown): Block | null {
+	if (!isObj(raw)) return null;
+	switch (raw.type) {
+		case "group":
+			return pick<Block>(raw, { type: "group", blocks: normalizeBlocks(raw.blocks) }, { bools: ["keepTogether"] });
+		case "grid": {
+			const columns = typeof raw.columns === "number" && Number.isInteger(raw.columns) && raw.columns >= 1 && raw.columns <= 6 ? raw.columns : 1;
+			return { type: "grid", columns, blocks: normalizeBlocks(raw.blocks) };
+		}
+		case "inline":
+			return { type: "inline", blocks: normalizeBlocks(raw.blocks) };
+		case "title": {
+			const size = typeof raw.size === "number" && raw.size >= 1 && raw.size <= 6 ? Math.round(raw.size) : undefined;
+			return size === undefined ? { type: "title", field: "name" } : { type: "title", field: "name", size };
+		}
+		case "subtitle":
+			return { type: "subtitle", field: "typeLine" };
+		case "property": {
+			const field = oneOf(raw.field, FIELD_IDS);
+			if (!field) return null;
+			return pick<Block>(raw, { type: "property", field }, {
+				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineAfter"],
+				strings: ["ifMissing", "label"],
+				enums: { style: ["line", "box", "corner"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
+			});
+		}
+		case "space":
+			return { type: "space" };
+		case "line":
+			return { type: "line" };
+		case "text":
+			return { type: "text", text: typeof raw.text === "string" ? raw.text : "" };
+		case "abilities":
+			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores"], enums: { style: ["table", "boxes", "2014"] } });
+		case "section": {
+			const field = oneOf(raw.field, SECTION_IDS);
+			if (!field) return null;
+			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineAfter", "atBottom", "cards", "showTitle"], strings: ["label"] });
+		}
+		case "collapsible":
+			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
+		case "entry": {
+			const section = oneOf(raw.section, SECTION_IDS);
+			if (!section || typeof raw.name !== "string") return null;
+			return pick<Block>(raw, { type: "entry", section, name: raw.name }, { bools: ["card"] });
+		}
+		default:
+			return null;
+	}
+}
+
+/**
+ * Una plantilla leída de un JSON (los ajustes o «Importar»), con lo que no se entiende descartado. Sin nombre o sin
+ * bloques, no vale (null). `id`: el suyo (los ajustes) o, si no se da, el que traiga.
+ */
+export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate | null {
+	if (!isObj(raw)) return null;
+	const name = typeof raw.name === "string" ? raw.name.trim() : "";
+	if (!name || !Array.isArray(raw.blocks)) return null;
+	const out: StatblockTemplate = {
+		id: id ?? (typeof raw.id === "string" ? raw.id : ""),
+		name,
+		columns: raw.columns === 2 ? 2 : 1,
+		metric: raw.metric === true,
+		blocks: normalizeBlocks(raw.blocks),
+	};
+	const feet = oneOf(raw.feet, ["word", "ft", "symbol"] as const);
+	if (feet) out.feet = feet;
+	if (raw.longLabels === true) out.longLabels = true;
+	const appearance = normalizeAppearance(raw.appearance);
+	if (appearance) out.appearance = appearance;
+	return out;
+}
+
+/** Las plantillas del usuario leídas de los ajustes: sin las que no valen, ni ids repetidos o de una de serie. */
+export function normalizeUserTemplates(raw: unknown): StatblockTemplate[] {
+	const out: StatblockTemplate[] = [];
+	for (const r of Array.isArray(raw) ? raw : []) {
+		const t = normalizeTemplate(r);
+		if (t && t.id && !isBuiltinTemplate(t.id) && !out.some((x) => x.id === t.id)) out.push(t);
+	}
+	return out;
+}
+
+/**
+ * Una plantilla de «Importar»: el JSON leído, con un id y un nombre libres. Null si no es una plantilla. Los nombres
+ * repetidos llevan un número detrás («Compacta (2)»; decidido el 2026-12-02).
+ */
+export function importTemplate(s: TemplateSettings, json: string): StatblockTemplate | null {
+	let raw: unknown;
+	try {
+		raw = JSON.parse(json);
+	} catch {
+		return null;
+	}
+	const t = normalizeTemplate(raw, freeTemplateId(s));
+	if (!t) return null;
+	t.name = freeTemplateName(s, t.name);
+	return t;
 }
