@@ -463,3 +463,35 @@ void test("entrada colocada fuera de su sección: con el icono de su sección si
 	const plain = await drawWith({ blocks: [{ type: "entry", section: "actions", name: "Lanza" }] });
 	assert.equal(plain.querySelectorAll(".strakes-stat-icon").length, 0);
 });
+
+// 1.6, paso 6: «Entradas sueltas».
+const looseFm = {
+	...base,
+	actions: undefined,
+	traits: undefined,
+	entries: [
+		{ kind: "actions", name: "Lanza", text: "Ataque." },
+		{ kind: "reactions", name: "Parada", text: "Para.", loose: true },
+		{ name: "Nota", text: "Sin tipo." },
+	],
+};
+
+void test("entradas sueltas: su sección se parte entre columnas, con el icono de su tipo tras el nombre", async () => {
+	const sb = await drawWith({ appearance: { icons: true }, blocks: [{ type: "section", field: "actions" }, { type: "section", field: "loose" }] }, looseFm);
+	const loose = sb.querySelector(".strakes-stat-section.is-loose") as Element;
+	assert.deepEqual([...loose.querySelectorAll(".strakes-stat-entry")].map(text), ["***Parada:*** Para.", "***Nota:*** Sin tipo."]);
+	assert.equal(loose.querySelectorAll(".strakes-stat-icon.is-reactions").length, 1);
+	assert.equal(loose.querySelectorAll(".strakes-stat-icon").length, 1);
+});
+
+void test("entradas sueltas en tarjetas: el icono de su tipo en la cabecera", async () => {
+	const sb = await drawWith({ appearance: { icons: true }, blocks: [{ type: "section", field: "loose", cards: true }] }, looseFm);
+	const heads = [...sb.querySelectorAll(".strakes-stat-card-title")];
+	assert.deepEqual(heads.map((h) => h.querySelectorAll(".strakes-stat-icon").length), [1, 1, 0]);
+	assert.equal(heads[0].querySelectorAll(".is-actions").length, 1);
+});
+
+void test("sin «Entradas sueltas» en la plantilla: lo que iría a ella no se dibuja", async () => {
+	const sb = await draw([{ type: "section", field: "actions" }], looseFm);
+	assert.deepEqual([...sb.querySelectorAll(".strakes-stat-entry")].map(text), ["***Lanza:*** Ataque."]);
+});

@@ -1,14 +1,14 @@
 import { Component, getFrontMatterInfo, ItemView, Keymap, PaneType, parseYaml, Scope, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
-import { nameFromNote, readStatblock } from "./data";
+import { ENTRY_SECTIONS, nameFromNote, readStatblock } from "./data";
 import { buildForm, Stash } from "./form";
 import { renderStatblock, statblockColumns } from "./render";
 import { templateFor } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { statblockLayout } from "./layout";
-import { applyUsed, readUsed, remapUsed } from "./uses";
-import { cleanDraft, Draft, draftFromFrontmatter, writeDraft } from "./notes";
+import { applyUsed, readUsed, remapUsed, renameKeys, renameUsedKeys } from "./uses";
+import { cleanDraft, convertEntries, Draft, draftFromFrontmatter, writeDraft } from "./notes";
 
 export const VIEW_TYPE_STATBLOCK = "strakes-statblock-editor";
 
@@ -33,6 +33,11 @@ export class StatblockEditorView extends ItemView {
 	private previewTimer: number | null = null;
 	/** Lo último guardado (o leído) de la nota, limpio: para distinguir los cambios de fuera. */
 	private lastSaved = "";
+	/**
+	 * Una nota de antes de la 1.6 (paso 6): el borrador ya tiene sus entradas en `entries` (`convertEntries`), pero la
+	 * nota y lo gastado aún no. Las claves de lo gastado de antes y las nuevas; se cambian en la nota antes de guardar.
+	 */
+	private pendingKeys: ReadonlyMap<string, string> = new Map();
 	/** Cuándo se escribió la nota por última vez desde el formulario. */
 	private lastWrite = 0;
 	private formEl!: HTMLElement;
@@ -173,6 +178,7 @@ export class StatblockEditorView extends ItemView {
 
 	/** Carga el borrador de la nota. `reset`: empieza el historial de deshacer de cero. */
 	private loadFromNote(reset: boolean, draft: Draft = this.noteDraft()): void {
+		this.pendingKeys = convertEntries(draft);
 		this.draft = draft;
 		this.lastSaved = JSON.stringify(cleanDraft(this.draft));
 		if (reset) {
@@ -189,7 +195,9 @@ export class StatblockEditorView extends ItemView {
 		if (this.saveTimer !== null) return; // hay cambios propios por guardar: mandan ellos
 		if (Date.now() - this.lastWrite < 1500) return; // eco de nuestro propio guardado
 		if (this.formEl?.contains(this.formEl.doc.activeElement)) return; // se está escribiendo aquí
-		const now = JSON.stringify(cleanDraft(this.noteDraft()));
+		const note = this.noteDraft();
+		convertEntries(note);
+		const now = JSON.stringify(cleanDraft(note));
 		if (now === this.lastSaved) return; // es lo que acabamos de guardar
 		this.loadFromNote(false);
 	}
@@ -229,9 +237,21 @@ export class StatblockEditorView extends ItemView {
 		if (!this.file || this.draft.statblock === undefined) return;
 		const clean = JSON.stringify(cleanDraft(this.draft));
 		if (clean === this.lastSaved) return;
+		this.lastWrite = Date.now();
+		await this.flushKeys();
 		this.lastSaved = clean;
 		this.lastWrite = Date.now();
 		await writeDraft(this.plugin, this.file, this.draft);
+	}
+
+	/** Lo gastado de una nota de antes de la 1.6, con las claves de `entries` (ver `pendingKeys`). */
+	private async flushKeys(): Promise<void> {
+		if (!this.file || !this.pendingKeys.size) return;
+		const keys = this.pendingKeys;
+		this.pendingKeys = new Map();
+		// Ya cambiadas, la nota tiene que pasar a `entries` aunque el borrador vuelva a ser el de antes.
+		this.lastSaved = "";
+		await renameUsedKeys(this.app, this.file, keys);
 	}
 
 	private async undo(): Promise<void> {
@@ -274,7 +294,10 @@ export class StatblockEditorView extends ItemView {
 			rerender: () => this.renderAll(),
 			remapUsed: (list, move) => {
 				const file = this.file;
-				if (file) void remapUsed(this.app, file, list, move).then(() => this.schedulePreview());
+				if (file)
+					void this.flushKeys()
+						.then(() => remapUsed(this.app, file, list, move))
+						.then(() => this.schedulePreview());
 			},
 			openSections: this.openSections,
 			stashed: this.stashed,
@@ -284,13 +307,16 @@ export class StatblockEditorView extends ItemView {
 	}
 
 	/**
-	 * Lleva al campo del formulario marcado con `target` (o, si no está, al más cercano: «entry:actions:2»
-	 * → la sección de acciones): abre su sección, lo centra, le pone el cursor y lo resalta un momento.
+	 * Lleva al campo del formulario marcado con `target` (o, si no está, al más cercano: «entry:entries:2»
+	 * → la sección de entradas): abre su sección, lo centra, le pone el cursor y lo resalta un momento. Los títulos
+	 * de las secciones de entradas llevan a «Entradas»; los de las legendarias y de guarida, a su sección.
 	 */
 	private focusTarget(target: string): void {
 		const parts = target.split(":");
 		const candidates = parts.map((_, i) => parts.slice(0, parts.length - i).join(":"));
-		if (parts[0] === "entry") candidates.push(`section:${parts[1]}`);
+		if (parts[0] === "entry") candidates.push("section:entries");
+		if (target === "section:legendary_actions" || target === "section:lair_actions") candidates.push("section:legendary");
+		else if (parts[0] === "section" && ([...ENTRY_SECTIONS, "loose"] as string[]).includes(parts[1])) candidates.push("section:entries");
 		if (parts[0] === "spell") candidates.push("section:spellcasting");
 		if (parts[0] === "ability") candidates.push("section:abilities");
 		const find = (t: string) => Array.from(this.formEl.querySelectorAll<HTMLElement>("[data-sb-target]")).find((x) => x.getAttr("data-sb-target") === t);
@@ -320,7 +346,8 @@ export class StatblockEditorView extends ItemView {
 		if (!this.file) return;
 		const s = this.plugin.settings;
 		const sb = readStatblock(this.draft, this.fallbackName());
-		applyUsed(sb, await readUsed(this.app, this.file));
+		const used = await readUsed(this.app, this.file);
+		applyUsed(sb, this.pendingKeys.size ? renameKeys(used, this.pendingKeys) : used);
 		const template = templateFor(s, sb.layout);
 		const layout = statblockLayout(sb, { template, catalog: s });
 		this.previewComponent?.unload();

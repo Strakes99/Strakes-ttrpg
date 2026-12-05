@@ -173,7 +173,7 @@ Anything you leave out is shown in English, so a partial translation works. The 
 ## Data and files
 
 - **Maps** are plain JSON files with the `.smap` extension, stored in your vault.
-- **Statblocks** are Markdown notes: the creature in the note's properties and a `strakes-statblock` code block that draws it. Ticked use checkboxes are lines like `traits.1: 2` inside that code block.
+- **Statblocks** are Markdown notes: the creature in the note's properties and a `strakes-statblock` code block that draws it. Ticked use checkboxes are lines like `entries.1: 2` inside that code block.
 - **Settings, the current combat, custom conditions, statblock presets and remembered portraits** are stored in the plugin's `data.json`. Each combatant keeps its own ticked statblock checkboxes there.
 - **Saved encounters** are JSON files in `<vault>/.obsidian/plugins/strakes-ttrpg/encounters/`. Like the icons folder, plugin updates don't touch it, but uninstalling the plugin deletes it.
 - **Not saved**: labels, laser and pen drawings, the live view, undo history and the notice history only last while Obsidian is open.

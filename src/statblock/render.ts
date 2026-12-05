@@ -115,6 +115,9 @@ export async function renderStatblock(
 	const renders: Promise<void>[] = [];
 	const section = (parentEl: HTMLElement, s: LayoutSection, b?: SectionBlock) => {
 		const sec = parentEl.createDiv("strakes-stat-section");
+		// «Entradas sueltas» (paso 6) se parte entre las columnas, como entradas seguidas; cada una lleva el icono de su tipo.
+		const loose = s.key === "loose";
+		if (loose) sec.addClass("is-loose");
 		// Pegada al pie (paso 4): el statblock pasa a columna flexible y la sección baja hasta el pie.
 		if (b?.atBottom) {
 			sec.addClass("is-bottom");
@@ -129,8 +132,8 @@ export async function renderStatblock(
 		const introTarget = s.key === "legendary_actions" ? "legendary_header" : s.key === "lair_actions" ? "lair_actions_header" : `section:${s.key}`;
 		if (s.intro) renders.push(markdown(mark(sec.createDiv("strakes-stat-entry"), introTarget), s.intro));
 		for (const e of s.entries) {
-			if (b?.cards) card(sec, e, s.key, s.title);
-			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark));
+			if (b?.cards) card(sec, e, loose ? e.kind?.id : s.key, loose ? e.kind?.title : s.title);
+			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark, loose && e.kind ? iconFor(e.kind.id, e.kind.title) : undefined));
 		}
 		return sec;
 	};
@@ -153,12 +156,12 @@ export async function renderStatblock(
 	 * Una entrada como tarjeta (paso 4b): su nombre arriba, con sus casillas y el icono de su sección, y el texto debajo
 	 * (con las listas de conjuros, si es un bloque de conjuros).
 	 */
-	const card = (parentEl: HTMLElement, e: LayoutEntry, key: string, sectionTitle: string) => {
+	const card = (parentEl: HTMLElement, e: LayoutEntry, key: string | undefined, sectionTitle: string | undefined) => {
 		const el = mark(parentEl.createDiv("strakes-stat-card"), e.target);
 		if (e.name || e.boxes) {
 			const head = el.createDiv({ cls: "strakes-stat-card-title", text: e.name ?? "" });
 			if (e.boxes) head.appendChild(renderBoxes(e.boxes, onUse));
-			actionIcon(head, key, sectionTitle);
+			if (key) actionIcon(head, key, sectionTitle ?? "");
 		}
 		if (e.body || e.spell) renders.push(renderEntry(el.createDiv("strakes-stat-entry"), { target: e.target, markdown: e.body, body: e.body, ...(e.spell ? { spell: e.spell } : {}) }, markdown, onUse, mark));
 		return el;
@@ -295,9 +298,10 @@ export async function renderStatblock(
 				// La entrada que este bloque apartó de su sección (`layout.placed`); si no existe, nada.
 				const p = layout.placed.find((x) => x.block === b);
 				if (!p) return;
-				if (b.card) tag(card(host(), p.entry, p.section, p.sectionTitle), b);
-				// Fuera de su sección, el icono de la sección va detrás de su nombre (2026-12-04; en tarjeta, en su cabecera).
-				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(p.section, p.sectionTitle)));
+				// Fuera de su sección, el icono de su tipo (o de la sección) va detrás de su nombre (2026-12-04; en tarjeta, en su cabecera).
+				const key = p.entry.kind?.id ?? p.section;
+				if (b.card) tag(card(host(), p.entry, key, p.sectionTitle), b);
+				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(key, p.sectionTitle)));
 				return;
 			}
 			case "space":

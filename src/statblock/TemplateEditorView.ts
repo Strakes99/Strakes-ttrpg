@@ -730,11 +730,15 @@ export class TemplateEditorView extends ItemView {
 		});
 	}
 
-	/** Los nombres de las entradas de una sección en el statblock de la vista previa (también las colocadas sueltas). */
+	/**
+	 * Los nombres de las entradas de una sección en el statblock de la vista previa (también las colocadas sueltas). En las
+	 * de un tipo, también las de ese tipo que van a «Entradas sueltas» (paso 6).
+	 */
 	private entryNames(section: SectionId): string[] {
 		const l = this.previewLayout;
 		if (!l) return [];
-		const entries = [...(l.sections.find((s) => s.key === section)?.entries ?? []), ...l.placed.filter((p) => p.section === section).map((p) => p.entry)];
+		const all = [...l.sections.flatMap((s) => s.entries.map((e) => ({ key: s.key, e }))), ...l.placed.map((p) => ({ key: p.section, e: p.entry }))];
+		const entries = all.filter((x) => x.key === section || x.e.kind?.id === section).map((x) => x.e);
 		return [...new Set(entries.map((e) => e.name ?? "").filter(Boolean))];
 	}
 

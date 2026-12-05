@@ -70,6 +70,7 @@ t("D&D 2024: bloques en el orden de siempre", outline(BUILTIN_TEMPLATE.blocks), 
 	"section:reactions",
 	"section:legendary_actions",
 	"section:lair_actions",
+	"section:loose",
 ]);
 {
 	const l = lay(BUILTIN_TEMPLATE);

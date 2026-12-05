@@ -1,5 +1,5 @@
 import { derive } from "../statblock/compute";
-import { ENTRY_SECTIONS, EntrySection, readStatblock, Statblock } from "../statblock/data";
+import { readStatblock, Statblock } from "../statblock/data";
 import { damageList, plainTags } from "../statblock/layout";
 import { findCondition } from "../links/linkResolve";
 import { ConditionCatalog } from "./conditions";
@@ -68,7 +68,7 @@ export function damageTraits(sb: Statblock): { vulnerable: string[]; resistant: 
 }
 
 /**
- * Nombres de las entradas (o bloques de conjuros) de unas casillas, por su clave (`traits.1`,
+ * Nombres de las entradas (o bloques de conjuros) de unas casillas, por su clave (`entries.1`, `traits.1`,
  * `spellcasting.0`…), sin repetir. Las que no se encuentran, fuera.
  */
 export function useNames(sb: Statblock, keys: string[]): string[] {
@@ -76,9 +76,8 @@ export function useNames(sb: Statblock, keys: string[]): string[] {
 	for (const key of keys) {
 		const entry = /^(\w+)\.(\d+)$/.exec(key);
 		let name = "";
-		if (entry && (ENTRY_SECTIONS as readonly string[]).includes(entry[1]))
-			name = sb.entries[entry[1] as EntrySection].find((e) => e.index === Number(entry[2]))?.name ?? "";
-		else if (entry && entry[1] === "spellcasting") name = sb.spellcasting.find((b) => b.index === Number(entry[2]))?.name ?? "";
+		if (entry && entry[1] === "spellcasting") name = sb.spellcasting.find((b) => b.index === Number(entry[2]))?.name ?? "";
+		else if (entry) name = sb.entries.find((e) => e.list === entry[1] && e.index === Number(entry[2]))?.name ?? "";
 		name = plainTags(name).trim();
 		if (name && !names.includes(name)) names.push(name);
 	}

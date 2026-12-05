@@ -2314,6 +2314,10 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-all-skills {
 	break-inside: avoid;
 }
+/* «Entradas sueltas» (1.6, paso 6): no es un bloque, sino entradas seguidas; se parte entre columnas entre una y otra. */
+.strakes-stat-section.is-loose {
+	break-inside: auto;
+}
 .strakes-stat-name {
 	font-family: var(--sb-title-font, var(--h2-font));
 	font-size: var(--sb-title-size, var(--h2-size));

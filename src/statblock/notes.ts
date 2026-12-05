@@ -1,6 +1,6 @@
 import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
-import { isStatblock, STATBLOCK_BLOCK } from "./data";
+import { ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
 
 /**
  * Pliega el bloque de propiedades de una nota recién creada (pedido del desarrollador: los statblocks se ven
@@ -41,7 +41,8 @@ export const DEFAULT_SYSTEM = "dnd5e-2024";
 /**
  * Propiedades de un statblock, en el orden en que se escriben en la nota (el del statblock dibujado).
  * Al guardar, el formulario reescribe estas claves en este orden y deja detrás las demás propiedades
- * de la nota (etiquetas, alias…), sin tocarlas.
+ * de la nota (etiquetas, alias…), sin tocarlas. Las listas de entradas de antes de la 1.6 (`traits`, `actions`…)
+ * siguen aquí para que se lean y, al guardar ya en `entries` (`convertEntries`), se borren.
  */
 export const STATBLOCK_KEYS = [
 	"statblock",
@@ -87,6 +88,7 @@ export const STATBLOCK_KEYS = [
 	"senses_other",
 	"passive_perception",
 	"languages",
+	"entries",
 	"traits",
 	"spellcasting",
 	"actions",
@@ -152,6 +154,31 @@ export function draftFromFrontmatter(fm: Record<string, unknown> | undefined): D
 	if (!fm) return out;
 	for (const k of STATBLOCK_KEYS) if (fm[k] !== undefined) out[k] = structuredClone(fm[k]);
 	return out;
+}
+
+/**
+ * Pasa las listas de entradas de antes (`traits`, `actions`…) a `entries` (1.6, paso 6), cada entrada con su tipo:
+ * detrás de las que ya hubiera en `entries`, sección a sección. Cambia el borrador y devuelve las claves de lo gastado
+ * de antes y su clave nueva («actions.2» → «entries.5»; ver `uses.ts`). Sin listas de antes, no hace nada.
+ */
+export function convertEntries(draft: Draft): Map<string, string> {
+	const keys = new Map<string, string>();
+	if (!ENTRY_SECTIONS.some((s) => draft[s] !== undefined)) return keys;
+	const list: unknown[] = Array.isArray(draft.entries) ? draft.entries : [];
+	for (const s of ENTRY_SECTIONS) {
+		const items = draft[s];
+		delete draft[s];
+		if (!Array.isArray(items)) continue;
+		items.forEach((x, i) => {
+			keys.set(`${s}.${i}`, `entries.${list.length}`);
+			if (x && typeof x === "object" && !Array.isArray(x)) {
+				const { kind: _kind, loose: _loose, ...rest } = x as Record<string, unknown>;
+				list.push({ kind: s, ...rest });
+			} else list.push(x);
+		});
+	}
+	draft.entries = list;
+	return keys;
 }
 
 /** Escribe el borrador en las propiedades de la nota: las de statblock en su orden y, detrás, las demás. */

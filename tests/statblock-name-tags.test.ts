@@ -51,7 +51,7 @@ t("detectar: ninguna parte en los textos", findNameRef(["It attacks."], "Shadow"
 		},
 		ctx,
 	);
-	t("importar: «Nombre en el texto» con artículo y marcas en entradas e introducción legendaria", [c.data.short_name, (c.data.traits as { text: string }[])[0].text, c.data.legendary_header], [
+	t("importar: «Nombre en el texto» con artículo y marcas en entradas e introducción legendaria", [c.data.short_name, (c.data.entries as { text: string }[])[0].text, c.data.legendary_header], [
 		"the troll",
 		"{@Name} regains 10 Hit Points at the start of its turn.",
 		"{@Name} can take 3 legendary actions.",

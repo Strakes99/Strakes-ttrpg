@@ -12,6 +12,8 @@ import { t } from "./helpers";
 
 const ctx = (groups: unknown[] = []) => ({ groups: legendaryGroupIndex(groups), headings: { regionalEffects: "Regional Effects" } });
 const conv = (m: Record<string, unknown>, groups: unknown[] = []) => convertMonster({ name: "Test Beast", source: "XMM", ...m }, ctx(groups));
+/** Las entradas importadas de un tipo. */
+const ofKind = (d: Record<string, unknown>, kind: string) => ((d.entries ?? []) as { kind?: string; name: string; recharge?: number }[]).filter((e) => e.kind === kind);
 
 // ---------- Marcas ----------
 t(
@@ -116,8 +118,8 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 		trait: [{ name: "Keen Smell (1/Day)", entries: ["One.", { type: "list", style: "list-hang-notitle", items: [{ type: "item", name: "First", entries: ["A."] }, "Plain."] }] }],
 		action: [{ name: "Bite {@recharge 5}", entries: ["{@atkr m} {@hit 4}"] }],
 	}).data as Record<string, { name: string; text: string; uses?: number; recharge?: number }[]>;
-	t("rasgo: usos del nombre y lista anidada en Markdown", d.traits[0], { name: "Keen Smell", uses: 1, text: "One.\n\n- ***First.*** A.\n- Plain." });
-	t("acción: recarga y marcas", d.actions[0], { name: "Bite", recharge: 5, text: "*Melee Attack Roll:* +4" });
+	t("rasgo: usos del nombre y lista anidada en Markdown", d.entries[0], { kind: "traits", name: "Keen Smell", uses: 1, text: "One.\n\n- ***First.*** A.\n- Plain." });
+	t("acción: recarga y marcas", d.entries[1], { kind: "actions", name: "Bite", recharge: 5, text: "*Melee Attack Roll:* +4" });
 }
 
 // ---------- Conjuros ----------
@@ -151,9 +153,9 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 		(conv({ spellcasting: [main] }).data.spellcasting as unknown[])[0],
 		{ name: "Magic", uses: 1, ability: "int", hide_dc: true, text: "x" },
 	]);
-	t("conjuro legendario y con recarga: entradas de su sección", [(d.legendary_actions as { name: string }[]).map((e) => e.name), (d.actions as { name: string; recharge?: number }[]).map((e) => [e.name, e.recharge])], [["Frightful Gaze"], [["Fire Wall", 5]]]);
+	t("conjuro legendario y con recarga: entradas de su sección", [ofKind(d, "legendary_actions").map((e) => e.name), ofKind(d, "actions").map((e) => [e.name, e.recharge])], [["Frightful Gaze"], [["Fire Wall", 5]]]);
 	const lone = conv({ spellcasting: [{ name: "Invisibility", headerEntries: ["Turns invisible."], displayAs: "action", hidden: ["will"], will: ["{@spell Invisibility|XPHB}"] }] }).data;
-	t("sin bloque principal: el conjuro suelto, una entrada", [lone.spellcasting, (lone.actions as { name: string; text: string }[])[0]], [undefined, { name: "Invisibility", text: "Turns invisible." }]);
+	t("sin bloque principal: el conjuro suelto, una entrada", [lone.spellcasting, (lone.entries as { name: string; text: string }[])[0]], [undefined, { kind: "actions", name: "Invisibility", text: "Turns invisible." }]);
 	const old = convertMonster(
 		{ name: "Mephit", source: "MM", spellcasting: [{ name: "Innate Spellcasting (1/Day)", headerEntries: ["Can cast {@spell sleep}."], hidden: ["will"], will: ["{@spell sleep}"] }] },
 		ctx(),
@@ -171,7 +173,7 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 		{ name: "Sea Witch", source: "MM", _copy: { name: "Hag", source: "VGM", _mod: { lairActions: { mode: "appendArr", items: ["Extra."] } } } },
 	];
 	const c = convertMonster({ name: "Sea Witch", source: "MM", legendaryGroup: { name: "Sea Witch", source: "MM" }, variant: [{ type: "variant", name: "Variant: Pet", entries: ["A pet."] }] }, ctx(groups));
-	t("grupo copiado (appendArr): introducción y acciones de guarida", [c.data.lair_actions_header, c.data.lair_actions], ["Intro.", [{ name: "", text: "Base lair." }, { name: "", text: "Extra." }]]);
+	t("grupo copiado (appendArr): introducción y acciones de guarida", [c.data.lair_actions_header, c.data.entries], ["Intro.", [{ kind: "lair_actions", name: "", text: "Base lair." }, { kind: "lair_actions", name: "", text: "Extra." }]]);
 	t("variantes y efectos regionales, al cuerpo", c.body, "## Variant: Pet\n\nA pet.\n\n## Regional Effects\n\nBase region.");
 	t("grupo que no está cargado", [missingGroup({ legendaryGroup: { name: "Other", source: "MM" } }, legendaryGroupIndex(groups)), missingGroup({ legendaryGroup: { name: "Hag", source: "VGM" } }, legendaryGroupIndex(groups))], [true, false]);
 }

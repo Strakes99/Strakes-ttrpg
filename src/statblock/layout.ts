@@ -12,7 +12,6 @@ import {
 	Ability,
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
-	ENTRY_SECTIONS,
 	EntrySection,
 	NumOrText,
 	SENSES,
@@ -315,8 +314,10 @@ export interface SpellLine {
 
 /** Una entrada: Markdown (con el nombre al principio) y, si las tiene, sus casillas tras el nombre. */
 export interface LayoutEntry {
-	/** Campo del formulario al que lleva un clic en la vista previa («entry:actions:2», «spell:0»). */
+	/** Campo del formulario al que lleva un clic en la vista previa («entry:entries:2», «spell:0»). */
 	target: string;
+	/** El tipo de la entrada (1.6, paso 6), con su título: fuera de su sección, su icono va detrás del nombre. */
+	kind?: { id: EntrySection; title: string };
 	markdown: string;
 	/**
 	 * Para dibujarla como tarjeta (1.6, paso 4b): el nombre con su paréntesis, sin marcas («Aliento de fuego (Recarga
@@ -534,8 +535,8 @@ function entryLines(title: string, text: string): string[] {
  * Casillas de una entrada: una por uso (y las de la guarida, aparte) o, si no tiene usos pero sí recarga,
  * una sola. Lo gastado nunca pasa del total (si se bajaron los usos).
  */
-function entryBoxes(e: StatEntry, section: EntrySection): Boxes | undefined {
-	return usesBoxes(e, { kind: "entry", section, index: e.index });
+function entryBoxes(e: StatEntry): Boxes | undefined {
+	return usesBoxes(e, { kind: "entry", list: e.list, index: e.index });
 }
 
 function usesBoxes(e: UsesFields, ref: UseRef): Boxes | undefined {
@@ -547,16 +548,17 @@ function usesBoxes(e: UsesFields, ref: UseRef): Boxes | undefined {
 	return undefined;
 }
 
-function entryBlock(e: StatEntry, section: EntrySection): LayoutEntry {
-	const boxes = entryBoxes(e, section);
+function entryBlock(e: StatEntry): LayoutEntry {
+	const boxes = entryBoxes(e);
 	// Sin nombre (y sin usos ni recarga, que van en el paréntesis del nombre): solo el texto. En las
 	// acciones de guarida, como en el libro, en viñeta.
 	const plain = !e.name.trim() && !boxes;
 	const text = keepLinks(e.text).trim();
 	const extra = [usesText(e), rechargeText(e)];
-	const markdown = plain ? (section === "lair_actions" ? `- ${text}` : text) : hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
+	const markdown = plain ? (e.kind === "lair_actions" ? `- ${text}` : text) : hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
 	const name = plain ? undefined : entryHeading(e.name || "", extra);
-	return { target: `entry:${section}:${e.index}`, markdown, ...(name ? { name } : {}), body: hardBreaks(text ? text.split("\n") : []), ...(boxes ? { boxes } : {}) };
+	const kind = e.kind ? { kind: { id: e.kind, title: tk(`statblock.section.${e.kind}`) } } : {};
+	return { target: `entry:${e.list}:${e.index}`, ...kind, markdown, ...(name ? { name } : {}), body: hardBreaks(text ? text.split("\n") : []), ...(boxes ? { boxes } : {}) };
 }
 
 /**
@@ -677,11 +679,9 @@ const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage(
 function withNames(sb: Statblock): Statblock {
 	const ref = creatureRef(sb);
 	const fill = (t: string) => fillNameTags(t, ref, capitalize);
-	const entries = { ...sb.entries };
-	for (const s of ENTRY_SECTIONS) entries[s] = sb.entries[s].map((e) => ({ ...e, text: fill(e.text) }));
 	return {
 		...sb,
-		entries,
+		entries: sb.entries.map((e) => ({ ...e, text: fill(e.text) })),
 		spellcasting: sb.spellcasting.map((b) => ({ ...b, text: fill(b.text), footer: fill(b.footer) })),
 		legendary_header: fill(sb.legendary_header),
 		lair_actions_header: fill(sb.lair_actions_header),
@@ -714,7 +714,7 @@ const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 
  * plantilla).
  */
 function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle): Statblock {
-	if (!ENTRY_SECTIONS.some((s) => sb.entries[s].some((e) => e.attack || e.save))) return sb;
+	if (!sb.entries.some((e) => e.attack || e.save)) return sb;
 	const d = derive(sb);
 	const ctx: PhraseContext = {
 		scores: sb.scores,
@@ -730,12 +730,10 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle): Statblock
 		},
 		hl: (text) => `<span class="strakes-stat-hl">${text}</span>`,
 	};
-	const entries = { ...sb.entries };
-	for (const s of ENTRY_SECTIONS)
-		entries[s] = sb.entries[s].map((e) => {
-			const phrase = e.attack ? attackMarkdown(e.attack, ctx) : e.save ? saveMarkdown(e.save, ctx) : "";
-			return phrase ? { ...e, text: `${phrase} ${e.text}`.trim() } : e;
-		});
+	const entries = sb.entries.map((e) => {
+		const phrase = e.attack ? attackMarkdown(e.attack, ctx) : e.save ? saveMarkdown(e.save, ctx) : "";
+		return phrase ? { ...e, text: `${phrase} ${e.text}`.trim() } : e;
+	});
 	return { ...sb, entries };
 }
 
@@ -747,15 +745,17 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	const d = derive(sb, allSkills);
 	const sections: LayoutSection[] = [];
 	// Paso 4b: las entradas de los bloques «entrada» se apartan de su sección. Cada bloque se queda con la primera entrada
-	// de su sección con ese nombre (entero o sin el paréntesis, sin distinguir mayúsculas).
+	// de su sección con ese nombre (entero o sin el paréntesis, sin distinguir mayúsculas). Una entrada vale para el
+	// bloque de su tipo y, si va a «Otras entradas», también para el de esa sección (paso 6).
 	const wanted = entryBlocks(template.blocks);
 	const placed = new Map<number, PlacedEntry>();
-	const pick = (section: SectionId, name: string, entry: LayoutEntry): boolean => {
+	const pick = (sections: SectionId[], name: string, entry: LayoutEntry): boolean => {
 		const full = plainTags(name).trim().toLowerCase();
 		const base = splitName(full).base.trim();
-		const i = wanted.findIndex((w, j) => !placed.has(j) && w.section === section && [full, base].includes(w.name.trim().toLowerCase()) && !!w.name.trim());
+		const i = wanted.findIndex((w, j) => !placed.has(j) && sections.includes(w.section) && [full, base].includes(w.name.trim().toLowerCase()) && !!w.name.trim());
 		if (i < 0) return false;
-		placed.set(i, { block: wanted[i], section, sectionTitle: tk(`statblock.section.${section}`), entry });
+		const section = wanted[i].section;
+		placed.set(i, { block: wanted[i], section, sectionTitle: entry.kind?.title ?? tk(`statblock.section.${section}`), entry });
 		return true;
 	};
 	const section = (key: string, entries: LayoutEntry[], intro?: string, boxes?: Boxes) => {
@@ -770,25 +770,31 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		...(legendaryTotal > legendaryUses ? { lairFrom: legendaryUses } : {}),
 		ref: { kind: "legendary" },
 	};
-	const entries = (s: EntrySection) =>
-		sb.entries[s].flatMap((e) => {
-			const le = entryBlock(e, s);
-			return pick(s, e.name, le) ? [] : [le];
-		});
+	// Paso 6: cada sección se queda con las entradas de su tipo que no estén fuera de su sección, en el orden de la lista.
+	// Las que están fuera, las que no tienen tipo y las de un tipo sin su sección en la plantilla van a «Otras entradas».
+	const inSection = (e: StatEntry): e is StatEntry & { kind: EntrySection } => !e.loose && !!e.kind && !!sectionBlock(template.blocks, e.kind);
+	const laid = sb.entries.flatMap((e) => {
+		const le = entryBlock(e);
+		const home: SectionId = inSection(e) ? e.kind : "loose";
+		const sections: SectionId[] = e.kind && e.kind !== home ? [e.kind, home] : [home];
+		return pick(sections, e.name, le) ? [] : [{ le, home }];
+	});
+	const entries = (s: SectionId) => laid.filter((x) => x.home === s).map((x) => x.le);
 	section("statblock.section.traits", entries("traits"));
 	section(
 		"statblock.section.spellcasting",
 		sb.spellcasting.flatMap((b) => {
 			const le = spellcastingBlock(b, d);
-			return pick("spellcasting", b.name || tk("statblock.spellcastingName"), le) ? [] : [le];
+			return pick(["spellcasting"], b.name || tk("statblock.spellcastingName"), le) ? [] : [le];
 		}),
 	);
 	section("statblock.section.actions", entries("actions"));
 	section("statblock.section.bonus_actions", entries("bonus_actions"));
 	section("statblock.section.reactions", entries("reactions"));
-	const legendaryText = sb.entries.legendary_actions.length && sectionBlock(template.blocks, "legendary_actions")?.intro !== false ? legendaryIntro(sb) : undefined;
+	const legendaryText = sb.entries.some((e) => e.kind === "legendary_actions" && inSection(e)) && sectionBlock(template.blocks, "legendary_actions")?.intro !== false ? legendaryIntro(sb) : undefined;
 	section("statblock.section.legendary_actions", entries("legendary_actions"), legendaryText, legendaryBoxes);
 	section("statblock.section.lair_actions", entries("lair_actions"), sb.lair_actions_header ? keepLinks(sb.lair_actions_header) : undefined);
+	section("statblock.section.loose", entries("loose"));
 	return {
 		name: sb.name,
 		subtitle: headerLine(sb),

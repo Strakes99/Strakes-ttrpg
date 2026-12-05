@@ -13,7 +13,8 @@ const ctx = { groups: legendaryGroupIndex([]), headings: { regionalEffects: "Reg
 /** La primera acción importada de una criatura con esa acción. */
 const action = (entries: unknown[], extra: Obj = {}, source = "XMM"): Obj => {
 	const d = convertMonster({ ...beast, source, ...extra, action: [{ name: "Strike", entries }] }, ctx).data;
-	return (d.actions as Obj[])[0];
+	const { kind: _kind, ...e } = (d.entries as Obj[]).filter((x) => x.kind === "actions")[0];
+	return e;
 };
 
 /** La frase como la escribe el statblock (en inglés, sin resaltar), para comprobar la ida y vuelta. */

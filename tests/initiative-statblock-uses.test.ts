@@ -38,7 +38,7 @@ import { fakePlugin, t } from "./helpers";
 
 {
 	const sb = readStatblock({ statblock: "dnd5e-2024", name: "X", actions: [{ name: "A", text: "x", uses: 1, uses_per: "round" }, { name: "B", text: "x", uses: 1 }], spellcasting: [{ uses: 2, uses_per: "round" }] }, "X");
-	t("¿por ronda?: entradas y bloques de conjuros con uses_per round", [isPerRound(sb, { kind: "entry", section: "actions", index: 0 }), isPerRound(sb, { kind: "entry", section: "actions", index: 1 }), isPerRound(sb, { kind: "block", block: 0 }), isPerRound(sb, { kind: "legendary" })], [true, false, true, false]);
+	t("¿por ronda?: entradas y bloques de conjuros con uses_per round", [isPerRound(sb, { kind: "entry", list: "actions", index: 0 }), isPerRound(sb, { kind: "entry", list: "actions", index: 1 }), isPerRound(sb, { kind: "block", block: 0 }), isPerRound(sb, { kind: "legendary" })], [true, false, true, false]);
 }
 
 // Cambiar el statblock en pleno combate (1.5, paso 4): condiciones se conservan, casillas vacías, PG según el ajuste.

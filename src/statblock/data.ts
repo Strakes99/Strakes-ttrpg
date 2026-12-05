@@ -79,10 +79,11 @@ export const DAMAGE_TYPES = [
 export const SPEEDS = ["walk", "burrow", "climb", "fly", "swim"] as const;
 export const SENSES = ["blindsight", "darkvision", "tremorsense", "truesight"] as const;
 
-/** Secciones de rasgos y acciones, en el orden de 2024 (los conjuros van entre Rasgos y Acciones). */
 /**
- * Secciones de entradas, en el orden del statblock. Las acciones de guarida (de 2014) van al final; las
- * acciones míticas se quitaron el 2026-11-24 (ninguna criatura de los bestiarios del SRD las tiene).
+ * Tipos de entrada (y secciones del statblock), en el orden del statblock. Las acciones de guarida (de 2014) van al
+ * final; las acciones míticas se quitaron el 2026-11-24 (ninguna criatura de los bestiarios del SRD las tiene). Desde
+ * la 1.6 (paso 6) las entradas van en una sola lista, `entries`, y cada una dice su tipo (`kind`); las listas de
+ * antes (`traits`, `actions`…) se siguen leyendo.
  */
 export const ENTRY_SECTIONS = ["traits", "actions", "bonus_actions", "reactions", "legendary_actions", "lair_actions"] as const;
 export type EntrySection = (typeof ENTRY_SECTIONS)[number];
@@ -188,7 +189,13 @@ export interface StatEntry {
 	recharge?: Recharge;
 	/** Casillas gastadas (paso 4): usos, o la recarga (1 = gastada). Se leen del bloque de la nota (`uses.ts`, `applyUsed`), no de las propiedades. */
 	used: number;
-	/** Posición en la lista de la nota (para la clave de sus casillas; las entradas vacías no se leen). */
+	/** Tipo (1.6, paso 6): la sección a la que va. Sin tipo, va a «Otras entradas». */
+	kind?: EntrySection;
+	/** «Fuera de su sección» (1.6, paso 6): va a «Otras entradas» aunque la plantilla tenga su sección. */
+	loose: boolean;
+	/** La lista de la nota de la que viene: `entries` o, en las notas de antes, la de su sección (`actions`…). */
+	list: string;
+	/** Posición en esa lista (para la clave de sus casillas; las entradas vacías no se leen). */
 	index: number;
 }
 
@@ -275,7 +282,8 @@ export interface Statblock {
 	passive_perception?: NumOrText;
 	languages: string[];
 
-	entries: Record<EntrySection, StatEntry[]>;
+	/** Todas las entradas, en orden: las de `entries` y después las de las listas de antes, sección a sección. */
+	entries: StatEntry[];
 	spellcasting: SpellcastingBlock[];
 	legendary_uses?: number;
 	legendary_uses_lair?: number;
@@ -462,12 +470,15 @@ export function readAttackRoll(v: unknown): AttackRoll | undefined {
 	});
 }
 
-function readEntries(v: unknown): StatEntry[] {
+/** Las entradas de una lista de la nota: `entries` (cada una con su tipo) o una de las de antes (`kind`: su sección). */
+function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[] {
 	if (!Array.isArray(v)) return [];
 	const out: StatEntry[] = [];
 	for (const [index, x] of v.entries()) {
 		if (!isObj(x)) continue;
-		const e: StatEntry = { name: str(x.name), text: typeof x.text === "string" ? x.text : str(x.text), used: 0, index };
+		const e: StatEntry = { name: str(x.name), text: typeof x.text === "string" ? x.text : str(x.text), loose: kind ? false : bool(x.loose), list, used: 0, index };
+		const k = kind ?? pick(x.kind, ENTRY_SECTIONS);
+		if (k) e.kind = k;
 		const attack = readAttackRoll(x.attack);
 		const saveRoll = attack ? undefined : readSaveRoll(x.save);
 		if (attack) e.attack = attack;
@@ -527,6 +538,11 @@ export function nameFromNote(basename: string, prefix: string, suffix: string): 
 	return n.trim() || basename;
 }
 
+/** Las entradas de un tipo, en orden (con las que estén fuera de su sección). */
+export function entriesOf(sb: Pick<Statblock, "entries">, kind: EntrySection): StatEntry[] {
+	return sb.entries.filter((e) => e.kind === kind);
+}
+
 /** ¿Las propiedades de la nota son de un statblock? (tienen `statblock`). */
 export function isStatblock(fm: unknown): boolean {
 	return isObj(fm) && !!str(fm.statblock);
@@ -537,8 +553,7 @@ export function isStatblock(fm: unknown): boolean {
  * ni sufijo, para cuando `name` está vacío.
  */
 export function readStatblock(fm: Raw, fallbackName: string): Statblock {
-	const entries = {} as Record<EntrySection, StatEntry[]>;
-	for (const s of ENTRY_SECTIONS) entries[s] = readEntries(fm[s]);
+	const entries = [...readEntries(fm.entries, "entries"), ...ENTRY_SECTIONS.flatMap((s) => readEntries(fm[s], s, s))];
 	const prof = (v: unknown): Proficiency | undefined => pick(v, ["none", "proficient", "expertise"] as const);
 	const skillKeys = Object.keys(SKILLS);
 	const legendary = num(fm.legendary_uses);

@@ -9,7 +9,7 @@ import {
 	Ability,
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
-	EntrySection,
+	ENTRY_SECTIONS,
 	readStatblock,
 	SENSES,
 	SIZES,
@@ -975,16 +975,30 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		return kind;
 	};
 
-	/** Una sección de entradas. `filled`: si tiene algo aparte de las entradas (usos legendarios, introducción). */
-	const entries = (key: EntrySection, extra?: (body: HTMLElement) => void, filled = false) => {
-		const list = listAt(draft, key);
-		const body = section(`statblock.section.${key}`, key, !list.length && !filled);
-		extra?.(body);
+	/**
+	 * Las entradas (1.6, paso 6): una sola lista, en el orden en que se ven. Cada una con su tipo (la sección a la que va;
+	 * «Ninguno»: a «Entradas sueltas») y «Fuera de su sección». Una entrada nueva, del tipo de la última.
+	 */
+	{
+		const list = listAt(draft, "entries");
+		const body = section("sbForm.section.entries", "entries", !list.length);
+		const kinds: [string, string][] = [["", T("sbForm.entryTypeNone")], ...ENTRY_SECTIONS.map((k): [string, string] => [k, tk(`statblock.section.${k}`)])];
 		list.forEach((e, i) => {
-			const card = mark(body.createDiv("strakes-sb-card"), `entry:${key}:${i}`);
+			const card = mark(body.createDiv("strakes-sb-card"), `entry:entries:${i}`);
 			const top = card.createDiv("strakes-sb-card-top");
 			input(top, e, "name", { placeholder: T("sbForm.entryName"), cls: "is-wide" });
-			cardButtons(top, list, i, key);
+			cardButtons(top, list, i, "entries");
+			const where = card.createDiv("strakes-sb-grid");
+			select(row(where, T("sbForm.entryType")), kinds, () => display(e.kind), (v) => {
+				if (v) e.kind = v;
+				else {
+					delete e.kind;
+					delete e.loose;
+				}
+				rerender();
+			});
+			const loose = boolCheck(row(where), T("sbForm.entryLoose"), e, "loose");
+			loose.disabled = !e.kind;
 			const uses = card.createDiv("strakes-sb-grid");
 			input(row(uses, T("sbForm.uses")), e, "uses", { kind: "int", cls: "is-short" });
 			input(row(uses, T("sbForm.usesLair")), e, "uses_lair", { kind: "int", cls: "is-short" });
@@ -993,10 +1007,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const kind = entryKind(card, e);
 			textarea(card, e, "text").placeholder = kind === "text" ? T("sbForm.entryText") : T("sbForm.textAfter");
 		});
-		addButton(body, T("sbForm.addEntry"), () => list.push({ name: "", text: "" }));
-	};
-
-	entries("traits");
+		addButton(body, T("sbForm.addEntry"), () => {
+			const last = list[list.length - 1]?.kind;
+			list.push({ ...(typeof last === "string" && last ? { kind: last } : {}), name: "", text: "" });
+		});
+	}
 
 	// Lanzamiento de conjuros: bloques con característica, listas y texto final. Sin tipo de uso (acción,
 	// reacción…): se quitó del formulario el 2026-11-23; los conjuros de reacción o acción adicional van en
@@ -1059,29 +1074,19 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		addButton(body, T("sbForm.addSpellcasting"), () => blocks.push({ name: "" }));
 	}
 
-	entries("actions");
-	entries("bonus_actions");
-	entries("reactions");
 	const hasValue = (...keys: string[]) => keys.some((k) => display(draft[k]).trim() !== "");
-	entries(
-		"legendary_actions",
-		(body) => {
-			const g = mark(body.createDiv("strakes-sb-grid"), "legendary_uses");
-			input(row(g, T("sbForm.legendaryUses")), draft, "legendary_uses", { kind: "int", cls: "is-short", placeholder: "3" });
-			input(row(g, T("sbForm.legendaryUsesLair")), draft, "legendary_uses_lair", { kind: "int", cls: "is-short" });
-			const r = mark(row(body, T("sbForm.legendaryHeader"), "is-block"), "legendary_header");
-			textarea(r, draft, "legendary_header", (sb) => legendaryIntro({ ...sb, legendary_header: "" }));
-		},
-		hasValue("legendary_uses", "legendary_uses_lair", "legendary_header"),
-	);
-	entries(
-		"lair_actions",
-		(body) => {
-			const r = mark(row(body, T("sbForm.lairActionsHeader"), "is-block"), "lair_actions_header");
-			textarea(r, draft, "lair_actions_header").placeholder = T("sbForm.lairActionsHeaderPlaceholder");
-		},
-		hasValue("lair_actions_header"),
-	);
+	// Acciones legendarias y de guarida (paso 6): sus usos y sus introducciones (las entradas van en «Entradas»).
+	{
+		const hasEntries = listAt(draft, "entries").some((e) => e.kind === "legendary_actions" || e.kind === "lair_actions");
+		const body = section("sbForm.section.legendary", "legendary", !hasEntries && !hasValue("legendary_uses", "legendary_uses_lair", "legendary_header", "lair_actions_header"));
+		const g = mark(body.createDiv("strakes-sb-grid"), "legendary_uses");
+		input(row(g, T("sbForm.legendaryUses")), draft, "legendary_uses", { kind: "int", cls: "is-short", placeholder: "3" });
+		input(row(g, T("sbForm.legendaryUsesLair")), draft, "legendary_uses_lair", { kind: "int", cls: "is-short" });
+		const r = mark(row(body, T("sbForm.legendaryHeader"), "is-block"), "legendary_header");
+		textarea(r, draft, "legendary_header", (sb) => legendaryIntro({ ...sb, legendary_header: "" }));
+		const lair = mark(row(body, T("sbForm.lairActionsHeader"), "is-block"), "lair_actions_header");
+		textarea(lair, draft, "lair_actions_header").placeholder = T("sbForm.lairActionsHeaderPlaceholder");
+	}
 
 	// ------------------------------------------------------------ 7. Otros datos
 

@@ -14,7 +14,7 @@ export type BlockType = Block["type"];
 export type Container = Extract<Block, { blocks: Block[] }>;
 export type ContainerType = Container["type"];
 export const CONTAINER_TYPES: readonly ContainerType[] = ["group", "inline", "grid", "collapsible"];
-export const SECTION_IDS: readonly SectionId[] = [...ENTRY_SECTIONS.slice(0, 1), "spellcasting", ...ENTRY_SECTIONS.slice(1)];
+export const SECTION_IDS: readonly SectionId[] = [...ENTRY_SECTIONS.slice(0, 1), "spellcasting", ...ENTRY_SECTIONS.slice(1), "loose"];
 
 export const isContainer = (b: Block): b is Container => "blocks" in b;
 

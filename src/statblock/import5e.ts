@@ -1245,7 +1245,6 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 	};
 	const blocks = spellcasting(m, sections, is2024);
 	if (blocks.length) data.spellcasting = blocks;
-	for (const [k, list] of Object.entries(sections)) if (list.length) data[k] = list;
 	if (typeof m.legendaryActions === "number" && m.legendaryActions !== 3) data.legendary_uses = m.legendaryActions;
 	if (typeof m.legendaryActionsLair === "number") data.legendary_uses_lair = m.legendaryActionsLair;
 	if (Array.isArray(m.legendaryHeader)) data.legendary_header = entriesToMarkdown(m.legendaryHeader);
@@ -1258,10 +1257,14 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 		if (g?.lairActions?.length) {
 			const lair = lairActions(g.lairActions, stats);
 			if (lair.header) data.lair_actions_header = lair.header;
-			if (lair.entries.length) data.lair_actions = lair.entries;
+			if (lair.entries.length) sections.lair_actions = lair.entries;
 		}
 		if (g?.regionalEffects?.length) body.push(`## ${ctx.headings.regionalEffects}\n\n${entriesToMarkdown(g.regionalEffects)}`);
 	}
+
+	// Las entradas (1.6, paso 6): una sola lista, cada una con su tipo, sección a sección.
+	const entries = Object.entries(sections).flatMap(([kind, list]) => list.map((e) => ({ kind, ...e })));
+	if (entries.length) data.entries = entries;
 
 	nameTags(data, Boolean(m.isNamedCreature));
 
@@ -1283,9 +1286,7 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
  * efectos regionales) no se toca: lo dibuja Obsidian, que no conoce la marca.
  */
 function nameTags(data: Obj, named: boolean): void {
-	const entryLists = ["traits", "actions", "bonus_actions", "reactions", "legendary_actions", "lair_actions"]
-		.map((k) => data[k])
-		.filter((v): v is Entry[] => Array.isArray(v));
+	const entryLists = Array.isArray(data.entries) ? [data.entries as Entry[]] : [];
 	const blocks = Array.isArray(data.spellcasting) ? (data.spellcasting as Block[]) : [];
 	// Los textos de los ataques y salvaciones con campos (texto antes, condición de los objetivos, texto de cada parte…).
 	const fieldRefs: { o: Obj; k: string }[] = [];

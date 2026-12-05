@@ -100,7 +100,7 @@ t("nombre de la nota sin prefijo ni sufijo", [nameFromNote("ST-Goblin", "ST-", "
 t("sin name, el de la nota", sb({}, "Goblin").name, "Goblin");
 {
 	const r = sb({ size: ["Medium", "enorme"], ac: "14 + the spell's level", hp: "12", str: "abc", traits: [{ name: "" }, "x", { name: "Rasgo", uses: "2" }] });
-	t("lectura tolerante: tamaños desconocidos fuera, números en texto, entradas vacías fuera", [r.size, r.ac, r.hp, r.scores.str, r.entries.traits.length, r.entries.traits[0].uses], [["medium"], "14 + the spell's level", 12, undefined, 1, 2]);
+	t("lectura tolerante: tamaños desconocidos fuera, números en texto, entradas vacías fuera", [r.size, r.ac, r.hp, r.scores.str, r.entries.length, r.entries[0].uses], [["medium"], "14 + the spell's level", 12, undefined, 1, 2]);
 }
 
 // ---------- Cabecera ----------
@@ -256,8 +256,8 @@ t("es: columnas del statblock (1, 2 o las de los ajustes)", [sb({ columns: 2 }).
 	);
 	const [legendary] = l.sections[0].entries;
 	const [breath, claw, dominate] = l.sections[1].entries;
-	t("casillas: usos y los de la guarida aparte; posición real en la nota (la entrada vacía cuenta)", legendary.boxes, { total: 4, used: 2, lairFrom: 3, ref: { kind: "entry", section: "traits", index: 1 } });
-	t("casillas: una recarga es una sola casilla", breath.boxes, { total: 1, used: 1, recharge: true, ref: { kind: "entry", section: "actions", index: 0 } });
+	t("casillas: usos y los de la guarida aparte; posición real en la nota (la entrada vacía cuenta)", legendary.boxes, { total: 4, used: 2, lairFrom: 3, ref: { kind: "entry", list: "traits", index: 1 } });
+	t("casillas: una recarga es una sola casilla", breath.boxes, { total: 1, used: 1, recharge: true, ref: { kind: "entry", list: "actions", index: 0 } });
 	t("casillas: sin usos ni recarga, ninguna", claw.boxes, undefined);
 	t("casillas: lo gastado nunca pasa del total", dominate.boxes?.used, 2);
 	t("destinos de la vista previa: entradas y secciones", [legendary.target, breath.target, l.sections.map((x) => x.key)], ["entry:traits:1", "entry:actions:0", ["traits", "actions"]]);
@@ -276,7 +276,7 @@ t("es: columnas del statblock (1, 2 o las de los ajustes)", [sb({ columns: 2 }).
 		"claves de las casillas",
 		[
 			useKey({ kind: "legendary" }),
-			useKey({ kind: "entry", section: "bonus_actions", index: 2 }),
+			useKey({ kind: "entry", list: "bonus_actions", index: 2 }),
 			useKey({ kind: "block", block: 1 }),
 			useKey({ kind: "perDay", block: 0, index: 1 }),
 			useKey({ kind: "perDay", block: 0, index: 1, spell: "Fog Cloud" }),

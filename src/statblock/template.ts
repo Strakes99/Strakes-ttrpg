@@ -17,8 +17,11 @@ import { ENTRY_SECTIONS, EntrySection } from "./data";
 export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 
-/** Las secciones de entradas (rasgos, acciones…) y la de lanzamiento de conjuros. */
-export type SectionId = EntrySection | "spellcasting";
+/**
+ * Las secciones de entradas (rasgos, acciones…), la de lanzamiento de conjuros y «Entradas sueltas» (`loose`, 1.6, paso 6):
+ * las entradas fuera de su sección, las que no tienen tipo y las de un tipo cuya sección no está en la plantilla.
+ */
+export type SectionId = EntrySection | "spellcasting" | "loose";
 
 /**
  * Un campo con su etiqueta: «**CA** 17 (armadura natural)». Opciones (1.6, pasos 1 y 2):
@@ -194,6 +197,7 @@ export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 		{ type: "section", field: "reactions" },
 		{ type: "section", field: "legendary_actions" },
 		{ type: "section", field: "lair_actions" },
+		{ type: "section", field: "loose", showTitle: false },
 	],
 };
 
@@ -235,6 +239,7 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
 		{ type: "section", field: "actions" },
 		{ type: "section", field: "bonus_actions" },
 		{ type: "section", field: "reactions" },
+		{ type: "section", field: "loose", showTitle: false },
 	],
 };
 
@@ -299,6 +304,7 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 		{ type: "section", field: "reactions" },
 		{ type: "section", field: "legendary_actions" },
 		{ type: "section", field: "lair_actions" },
+		{ type: "section", field: "loose", showTitle: false },
 	],
 };
 
@@ -400,7 +406,7 @@ export function exportTemplate(t: Readonly<StatblockTemplate>): string {
 	return JSON.stringify(rest, null, "\t");
 }
 
-const SECTION_IDS: readonly SectionId[] = [...ENTRY_SECTIONS, "spellcasting"];
+const SECTION_IDS: readonly SectionId[] = [...ENTRY_SECTIONS, "spellcasting", "loose"];
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | undefined => (list as readonly unknown[]).includes(v) ? (v as T) : undefined;
 

@@ -1,5 +1,5 @@
 import { App, MarkdownView, TFile } from "obsidian";
-import { ENTRY_SECTIONS, EntrySection, STATBLOCK_BLOCK, Statblock } from "./data";
+import { ENTRY_SECTIONS, STATBLOCK_BLOCK, Statblock } from "./data";
 
 /**
  * Casillas de usos de los statblocks (1.4, paso 4): usos al día o por descanso, recargas (una casilla:
@@ -11,7 +11,8 @@ import { ENTRY_SECTIONS, EntrySection, STATBLOCK_BLOCK, Statblock } from "./data
  * nota): una línea por casilla con algo gastado, `clave: n`, y el bloque vacío si no hay nada. Así las
  * propiedades (y las Bases) solo tienen la criatura. En la 1.5, cada combatiente del tracker llevará el suyo.
  *
- * Claves (\`useKey\`): `legendary`, `traits.3` (sección e índice de la entrada en la nota), `spellcasting.0`
+ * Claves (\`useKey\`): `legendary`, `entries.3` (lista e índice de la entrada en la nota; en las notas de antes de la
+ * 1.6, la lista de su sección: `traits.3`), `spellcasting.0`
  * (el bloque), `spellcasting.0.per_day.1` (una lista al día; en «cada uno», `…per_day.1/Fireball`) y
  * `spellcasting.0.levels.2` (un nivel).
  *
@@ -23,7 +24,7 @@ import { ENTRY_SECTIONS, EntrySection, STATBLOCK_BLOCK, Statblock } from "./data
 export type UseRef =
 	| { kind: "legendary" }
 	| { kind: "block"; block: number }
-	| { kind: "entry"; section: EntrySection; index: number }
+	| { kind: "entry"; list: string; index: number }
 	| { kind: "perDay"; block: number; index: number; spell?: string }
 	| { kind: "level"; block: number; index: number };
 
@@ -32,7 +33,7 @@ export function useKey(ref: UseRef): string {
 		case "legendary":
 			return "legendary";
 		case "entry":
-			return `${ref.section}.${ref.index}`;
+			return `${ref.list}.${ref.index}`;
 		case "block":
 			return `spellcasting.${ref.block}`;
 		case "perDay":
@@ -96,7 +97,7 @@ export function remapListKeys(used: Map<string, number>, list: string, move: Ind
 
 /** ¿Es por ronda la casilla? (entrada o bloque de conjuros con `uses_per: round`; 1.5). */
 export function isPerRound(sb: Statblock, ref: UseRef): boolean {
-	if (ref.kind === "entry") return sb.entries[ref.section].find((e) => e.index === ref.index)?.uses_per === "round";
+	if (ref.kind === "entry") return sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.uses_per === "round";
 	if (ref.kind === "block") return sb.spellcasting.find((b) => b.index === ref.block)?.uses_per === "round";
 	return false;
 }
@@ -104,7 +105,7 @@ export function isPerRound(sb: Statblock, ref: UseRef): boolean {
 /** Pone en el statblock leído de las propiedades lo gastado del bloque. */
 export function applyUsed(sb: Statblock, used: Map<string, number>): void {
 	sb.legendary_used = used.get("legendary") ?? 0;
-	for (const s of ENTRY_SECTIONS) for (const e of sb.entries[s]) e.used = used.get(useKey({ kind: "entry", section: s, index: e.index })) ?? 0;
+	for (const e of sb.entries) e.used = used.get(useKey({ kind: "entry", list: e.list, index: e.index })) ?? 0;
 	for (const b of sb.spellcasting) {
 		b.used = used.get(useKey({ kind: "block", block: b.index })) ?? 0;
 		for (const p of b.per_day) {
@@ -170,6 +171,27 @@ async function changeBlock(app: App, file: TFile, change: (body: string) => stri
 		return;
 	}
 	await app.vault.process(file, (text) => withBlockBody(text, change));
+}
+
+/**
+ * Lo gastado con las claves de antes de la 1.6 cambiadas por las nuevas (`convertEntries`: «actions.2» →
+ * «entries.5»). Lo de una entrada de antes que ya no existe, fuera; lo demás, igual.
+ */
+export function renameKeys(used: Map<string, number>, keys: ReadonlyMap<string, string>): Map<string, number> {
+	const out = new Map<string, number>();
+	for (const [key, n] of used) {
+		const old = /^(\w+)\.\d+$/.exec(key);
+		if (old && (ENTRY_SECTIONS as readonly string[]).includes(old[1])) {
+			const to = keys.get(key);
+			if (to) out.set(to, n);
+		} else out.set(key, n);
+	}
+	return out;
+}
+
+/** Cambia las claves de lo gastado de la nota a las de `entries` (ver `renameKeys`). */
+export async function renameUsedKeys(app: App, file: TFile, keys: ReadonlyMap<string, string>): Promise<void> {
+	await changeBlock(app, file, (body) => serializeUsed(renameKeys(parseUsed(body), keys)));
 }
 
 /** Lo gastado de la nota tras mover o quitar algo en una de sus listas (ver `remapListKeys`). */
