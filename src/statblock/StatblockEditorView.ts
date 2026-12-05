@@ -315,6 +315,9 @@ export class StatblockEditorView extends ItemView {
 		const parts = target.split(":");
 		const candidates = parts.map((_, i) => parts.slice(0, parts.length - i).join(":"));
 		if (parts[0] === "entry") candidates.push("section:entries");
+		// Campos de la plantilla que van al mismo campo del formulario (paso 7).
+		if (target === "typeBase") candidates.unshift("type");
+		if (target === "damageImmunities") candidates.unshift("immunities");
 		if (target === "section:legendary_actions" || target === "section:lair_actions") candidates.push("section:legendary");
 		else if (parts[0] === "section" && ([...ENTRY_SECTIONS, "loose"] as string[]).includes(parts[1])) candidates.push("section:entries");
 		if (parts[0] === "spell") candidates.push("section:spellcasting");

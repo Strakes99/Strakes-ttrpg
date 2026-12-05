@@ -344,6 +344,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 						control: { type: "text", key: "statblockSuffix" },
 					},
 					{
+						name: T("settings.statblockFormShowAll"),
+						desc: T("settings.statblockFormShowAllDesc"),
+						control: { type: "toggle", key: "statblockFormShowAll" },
+					},
+					{
 						name: T("settings.bestiaryBase"),
 						desc: T("settings.bestiaryBaseDesc"),
 						render: (setting: Setting) => {

@@ -13,6 +13,7 @@ import {
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
 	defensePhrase,
+	TOOLS,
 	ARMOR_TRAINING,
 	WEAPON_TRAINING,
 	HABITATS,
@@ -275,6 +276,22 @@ export function alignmentFromInput(text: string): string {
 		if (forms.some((f) => f.toLowerCase() === low)) return english;
 	}
 	return t;
+}
+
+/** El id de una herramienta del Manual del Jugador (`TOOLS`) por su nombre en inglés o traducido, o undefined (1.6, paso 7). */
+export function toolId(name: string): string | undefined {
+	const low = name.trim().toLowerCase();
+	return Object.keys(TOOLS).find((id) => [tk(`statblock.tool.${id}`), (en as Record<string, string>)[`statblock.tool.${id}`]].some((n) => n.toLowerCase() === low));
+}
+/** El nombre de una herramienta, traducido si es del Manual del Jugador; si no, tal cual. */
+export function toolName(name: string): string {
+	const id = toolId(name);
+	return id ? tk(`statblock.tool.${id}`) : name;
+}
+/** Lo escrito en el nombre de una herramienta, para guardarlo: las del Manual del Jugador, en inglés; las demás, tal cual. */
+export function toolFromInput(text: string): string {
+	const id = toolId(text);
+	return id ? (en as Record<string, string>)[`statblock.tool.${id}`] : text.trim();
 }
 
 /** «Enjambre de Bestias Diminutas»: el tipo de un enjambre, sin su tamaño. */
@@ -590,10 +607,10 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		immunities: lv("statblock.immunities", damage && conditions ? `${damage}; ${conditions}` : damage || conditions),
 		// Por separado, como en 2014 (paso 4c). Un clic lleva a las inmunidades del formulario.
 		damageImmunities: damage ? { label: tk("statblock.damageImmunities"), value: damage, field: "immunities" } : undefined,
-		conditionImmunities: conditions ? { label: tk("statblock.conditionImmunities"), value: conditions, field: "immunities" } : undefined,
+		conditionImmunities: conditions ? { label: tk("statblock.conditionImmunities"), value: conditions, field: "conditionImmunities" } : undefined,
 		gear: lv("statblock.gear", sb.gear.map(keepLinks).join(", ")),
 		// Paso 7a: «Herramientas Herramientas de ladrón +4», «Armaduras Ligeras, Escudos», «Armas Sencillas, Espadas cortas».
-		tools: lv("statblock.tools", d.tools.map((t) => (t.value !== undefined ? `${keepLinks(t.name)} ${signedValue(t.value)}` : keepLinks(t.name))).join(", ")),
+		tools: lv("statblock.tools", d.tools.map((t) => (t.value !== undefined ? `${keepLinks(toolName(t.name))} ${signedValue(t.value)}` : keepLinks(toolName(t.name)))).join(", ")),
 		armorProficiencies: lv("statblock.armorProficiencies", sb.armor_proficiencies.map(listName("statblock.armorProf", ARMOR_TRAINING)).map(keepLinks).join(", ")),
 		weaponProficiencies: lv("statblock.weaponProficiencies", sb.weapon_proficiencies.map(listName("statblock.weaponProf", WEAPON_TRAINING)).map(keepLinks).join(", ")),
 		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet)),

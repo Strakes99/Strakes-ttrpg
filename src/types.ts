@@ -432,6 +432,13 @@ export interface StrakesSettings {
 	statblockTemplate: string;
 	/** Statblocks (1.6, paso 5): las plantillas del usuario (`template.ts`), hechas en el editor de plantillas. */
 	statblockTemplates: StatblockTemplate[];
+	/**
+	 * Statblocks (1.6, paso 7): el formulario muestra todos los campos en su sitio. Desactivado (por defecto), los que la
+	 * plantilla del statblock no dibuja van a la sección plegada «No se muestran en esta plantilla».
+	 */
+	statblockFormShowAll: boolean;
+	/** Statblocks (1.6, paso 7): las habilidades del formulario, agrupadas por característica o en orden alfabético. */
+	statblockSkillOrder: "ability" | "alpha";
 	/** «Traducir el contenido» (1.4): desactivado, solo se traduce la interfaz; el contenido sale en inglés. */
 	translateContent: boolean;
 }
@@ -488,6 +495,8 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	hpButtons: false,
 	statblockTemplate: "dnd5e-2024",
 	statblockTemplates: [],
+	statblockFormShowAll: false,
+	statblockSkillOrder: "ability",
 	translateContent: true,
 };
 

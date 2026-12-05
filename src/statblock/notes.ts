@@ -1,6 +1,6 @@
 import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
-import { ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
+import { defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
 
 /**
  * Pliega el bloque de propiedades de una nota recién creada (pedido del desarrollador: los statblocks se ven
@@ -210,6 +210,16 @@ export function convertDraft(draft: Draft): Map<string, string> {
 			lists.forEach((_, j) => keys.set(`spellcasting.${i}.per_day.${j}`, `spellcasting.${i}.per_day.${j + 1}`));
 			b.per_day = [{ uses_per: "will", spells: atWill }, ...lists];
 		});
+	// Las frases de daño no mágico, con la de sus botones del formulario (paso 7): «from nonmagical weapons» pasa a
+	// «… attacks», y las mayúsculas, a las de los Manuales.
+	for (const key of ["vulnerabilities", "resistances", "immunities"]) {
+		const list: unknown = draft[key];
+		if (!Array.isArray(list)) continue;
+		draft[key] = (list as unknown[]).map((x): unknown => {
+			const id = typeof x === "string" ? defensePhrase(x) : undefined;
+			return (id && defensePhraseText(id)) ?? x;
+		});
+	}
 	if (Array.isArray(draft.entries))
 		for (const e of draft.entries) {
 			const alt = isRecord(e) && isRecord(e.attack) ? e.attack.to_hit_alt : undefined;

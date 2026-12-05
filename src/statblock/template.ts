@@ -259,6 +259,7 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
 		{ type: "group", blocks: [prop("skills"), prop("senses")] },
 		{ type: "line" },
 		{ type: "section", field: "traits", lineAfter: true },
+		{ type: "section", field: "spellcasting", lineAfter: true },
 		{ type: "section", field: "actions" },
 		{ type: "section", field: "bonus_actions" },
 		{ type: "section", field: "reactions" },

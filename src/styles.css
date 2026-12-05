@@ -2918,39 +2918,21 @@ input[type="number"].strakes-fog-size-number {
 	flex-wrap: wrap;
 	gap: var(--size-4-2);
 }
-.strakes-sb-field.is-block {
-	flex-direction: column;
-	align-items: stretch;
-}
-/* En una fila vertical, lo que crece a lo ancho (etiquetas, campos anchos) no debe crecer a lo alto: con
-   `flex: 1 1 12em` dejaba 12em de hueco (Vulnerabilidades, Resistencias, Inmunidades, listas de conjuros). */
-.strakes-sb-field.is-block > * {
-	flex: none;
-}
-/* Defensa: CA | Iniciativa; PG | BC, como en el statblock; en un formulario estrecho, uno debajo de otro. */
 .strakes-sb-form {
 	container-type: inline-size;
 }
-.strakes-sb-pairs {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: var(--size-4-3);
-}
-.strakes-sb-pair,
 .strakes-sb-subgroup {
 	display: flex;
 	flex-direction: column;
 	gap: var(--size-4-2);
 }
-@container (max-width: 34em) {
-	.strakes-sb-pairs {
-		grid-template-columns: 1fr;
-	}
-}
 .strakes-sb-label {
 	min-width: 8em;
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
+}
+.strakes-sb-field > .strakes-sb-label:not(:first-child) {
+	min-width: 0;
 }
 .strakes-sb-input.is-wide {
 	flex: 1 1 12em;
@@ -2994,11 +2976,6 @@ input[type="number"].strakes-fog-size-number {
 	min-height: 4.5em;
 	resize: vertical;
 	font-family: var(--font-text);
-}
-.strakes-sb-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(15em, 1fr));
-	gap: var(--size-4-2);
 }
 .strakes-sb-check {
 	display: inline-flex;
@@ -3074,17 +3051,6 @@ input[type="number"].strakes-fog-size-number {
 .strakes-sb-tag-input {
 	flex: 1 1 10em;
 }
-.strakes-sb-abilities {
-	display: grid;
-	grid-template-columns: repeat(6, minmax(5.5em, 1fr));
-	gap: var(--size-4-2);
-}
-.strakes-sb-ability {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--size-4-1);
-}
 .strakes-sb-ability-name {
 	font-weight: var(--font-semibold);
 }
@@ -3107,6 +3073,114 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-sb-skill-name {
 	flex: 1 1 auto;
+}
+/* Formulario nuevo (1.6, paso 7): filas de huecos; lo que la plantilla no muestra deja su hueco invisible. */
+.strakes-sb-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2) var(--size-4-4);
+}
+.strakes-sb-slot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+.strakes-sb-slot.is-grow {
+	flex: 1 1 18em;
+}
+/* En columna, sin «wrap»: con él, Chromium calcula el alto como si todo fuera en una columna estrecha y deja huecos. */
+.strakes-sb-slot.is-column {
+	flex-direction: column;
+	flex-wrap: nowrap;
+	align-items: stretch;
+}
+.strakes-sb-slot.is-column > * {
+	flex: none;
+}
+.strakes-sb-slot.is-hidden {
+	display: none;
+}
+.strakes-sb-slot .strakes-sb-label {
+	min-width: 0;
+}
+.strakes-sb-line > .strakes-sb-slot:first-child > .strakes-sb-label:first-child {
+	min-width: 8em;
+}
+.strakes-sb-slot > .strakes-sb-textarea-wrap {
+	flex: 1 1 100%;
+}
+.is-placeholder {
+	visibility: hidden;
+}
+/* Velocidades y sentidos: en columnas que coinciden de una fila a otra. */
+.strakes-sb-line.is-columns > .strakes-sb-slot:not(:first-child) {
+	width: 15em;
+}
+.strakes-sb-line.is-columns > .strakes-sb-slot:not(:first-child) > .strakes-sb-label {
+	min-width: 6.5em;
+}
+.strakes-sb-alignment-preview {
+	font-size: var(--font-ui-small);
+}
+.strakes-sb-subtitle {
+	font-weight: var(--font-semibold);
+}
+.strakes-sb-hidden-title {
+	font-weight: var(--font-semibold);
+	color: var(--text-muted);
+	margin-top: var(--size-4-2);
+}
+/* Características: «2024», dos bloques de tres filas (el segundo baja si no cabe); los demás, cuatro filas. */
+.strakes-sb-abilities-2024 {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2) var(--size-4-6);
+}
+.strakes-sb-abilities-block {
+	display: grid;
+	grid-template-columns: auto repeat(5, auto);
+	align-items: center;
+	justify-items: center;
+	gap: var(--size-4-1) var(--size-4-2);
+}
+.strakes-sb-abilities-rows {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(4.5em, 1fr)) auto;
+	align-items: center;
+	justify-items: center;
+	gap: var(--size-4-1) var(--size-4-2);
+}
+.strakes-sb-abilities-head,
+.strakes-sb-abilities-row-label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.strakes-sb-abilities-row-label {
+	justify-self: start;
+}
+.strakes-sb-abilities-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+.strakes-sb-skill-alpha {
+	column-width: 17em;
+	column-gap: var(--size-4-3);
+}
+.strakes-sb-skill-alpha > .strakes-sb-skill {
+	break-inside: avoid;
+	margin-bottom: var(--size-4-1);
+}
+.strakes-sb-spell-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+}
+/* Las etiquetas crecen a lo ancho en una fila; en la columna de la lista, su base de 12em sería alto. */
+.strakes-sb-spell-list > .strakes-sb-tags {
+	flex: none;
 }
 .strakes-sb-card {
 	display: flex;

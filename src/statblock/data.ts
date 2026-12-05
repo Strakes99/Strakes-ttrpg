@@ -127,6 +127,57 @@ export const DEFENSE_PHRASES: Record<string, string> = {
 export function defensePhrase(text: string): string | undefined {
 	return DEFENSE_PHRASES[text.trim().toLowerCase().replace(/\s+/g, " ").replace(/[’]/g, "'")];
 }
+/** Los ids de las frases de daño no mágico, en el orden de sus botones del formulario (1.6, paso 7). */
+export const DEFENSE_PHRASE_IDS = ["nonmagical", "nonmagical_silver", "nonmagical_adamantine"] as const;
+/** La frase con la que se guarda cada id: la primera de `DEFENSE_PHRASES` (la de los Manuales). */
+export function defensePhraseText(id: string): string | undefined {
+	return Object.keys(DEFENSE_PHRASES).find((k) => DEFENSE_PHRASES[k] === id);
+}
+
+/**
+ * Las herramientas del Manual del Jugador de 2024 (1.6, paso 7), con la característica con la que se usan: el formulario
+ * las sugiere con ella puesta. Se guardan con su nombre en inglés (`statblock.tool.<id>` de `en.json`) y se ven
+ * traducidas. Los juegos y los instrumentos, uno a uno.
+ */
+export const TOOLS: Record<string, Ability> = {
+	alchemists_supplies: "int",
+	brewers_supplies: "int",
+	calligraphers_supplies: "dex",
+	carpenters_tools: "str",
+	cartographers_tools: "wis",
+	cobblers_tools: "dex",
+	cooks_utensils: "wis",
+	glassblowers_tools: "int",
+	jewelers_tools: "int",
+	leatherworkers_tools: "dex",
+	masons_tools: "str",
+	painters_supplies: "wis",
+	potters_tools: "int",
+	smiths_tools: "str",
+	tinkers_tools: "dex",
+	weavers_tools: "dex",
+	woodcarvers_tools: "dex",
+	disguise_kit: "cha",
+	forgery_kit: "dex",
+	dice_set: "wis",
+	dragonchess_set: "wis",
+	playing_card_set: "wis",
+	three_dragon_ante_set: "wis",
+	herbalism_kit: "int",
+	bagpipes: "cha",
+	drum: "cha",
+	dulcimer: "cha",
+	flute: "cha",
+	horn: "cha",
+	lute: "cha",
+	lyre: "cha",
+	pan_flute: "cha",
+	shawm: "cha",
+	viol: "cha",
+	navigators_tools: "wis",
+	poisoners_kit: "int",
+	thieves_tools: "dex",
+};
 
 // ---------------------------------------------------------------- ataques y salvaciones (1.5.2)
 
