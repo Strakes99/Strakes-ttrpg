@@ -82,6 +82,11 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 		[attackMarkdown(atk({ kind: "melee", range: "5, 20/60" }), c), attackMarkdown(atk({ kind: "ranged", range: "5, 20/60" }), c)],
 		["*Melee Attack Roll:* [+2], reach 5 ft.", "*Ranged Attack Roll:* [+2], range 20/60 ft."],
 	);
+	t(
+		"inglés: «ambos» con solo rango (como lo guardaba la 1.5.2): es el rango, no el alcance",
+		attackMarkdown(atk({ kind: "both", range: "20/60" }), c),
+		"*Melee or Ranged Attack Roll:* [+2], range 20/60 ft.",
+	);
 	t("inglés: un objetivo sin más no se escribe; dos o más, sí", [attackMarkdown(atk({ targets: { count: 1 } }), c), attackMarkdown(atk({ targets: { count: 3, what: "target", up_to: true } }), c)], ["*Melee Attack Roll:* [+2].", "*Melee Attack Roll:* [+2], up to three targets."]);
 	t(
 		"inglés: salvación con área, fallo y éxito",

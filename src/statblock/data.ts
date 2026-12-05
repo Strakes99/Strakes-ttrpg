@@ -591,14 +591,14 @@ function readAttackProficiency(v: unknown): { proficient: boolean; expertise?: b
 }
 
 /**
- * El bonificador alternativo (paso 7a): con algo con lo que calcularlo (característica) o un valor escrito (`to_hit`;
- * en las notas de antes, `value`). Sin nada de eso, ninguno.
+ * El bonificador alternativo (paso 7a): con característica (sin ella, la del ataque), un valor escrito (`to_hit`; en las
+ * notas de antes, `value`) o algo que lo cambie (condición, mágico, ajuste, competencia). Vacío, ninguno.
  */
 function readAltBonus(v: unknown): AltBonus | undefined {
 	if (!isObj(v)) return undefined;
 	const toHit = int(v.to_hit) ?? int(v.value);
 	const ability = pick(v.ability, ABILITIES);
-	if (toHit === undefined && !ability) return undefined;
+	if (toHit === undefined && !ability && !str(v.text) && !int(v.magic) && !int(v.adjust) && v.proficient === undefined) return undefined;
 	return clean({ ability, ...readAttackProficiency(v.proficient), magic: int(v.magic) || undefined, adjust: int(v.adjust) || undefined, to_hit: toHit, text: str(v.text) });
 }
 
@@ -646,7 +646,8 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 	if (!Array.isArray(v)) return [];
 	const out: SpellcastingBlock[] = [];
 	for (const [index, x] of v.entries()) {
-		if (!isObj(x)) continue;
+		// Un bloque vacío (`{}`, el hueco que deja el formulario para que lo gastado no cambie de posición) no se dibuja.
+		if (!isObj(x) || !Object.keys(x).length) continue;
 		// Con su posición en la nota, antes de quitar lo que no sea un objeto.
 		const withIndex = (items: unknown[]) => items.map((item, i) => ({ item, i })).filter((p): p is { item: Raw; i: number } => isObj(p.item));
 		const perDay = withIndex(Array.isArray(x.per_day) ? x.per_day : isObj(x.per_day) ? [x.per_day] : []);

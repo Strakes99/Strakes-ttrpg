@@ -1,6 +1,6 @@
 import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
-import { defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
+import { ABILITIES, defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
 import { weaponId } from "./weapons";
 
 /**
@@ -114,17 +114,28 @@ export const STATBLOCK_KEYS = [
 
 export type Draft = Record<string, unknown>;
 
+/** Las listas cuyo lo gastado va por posición (`entries.2`, `spellcasting.0.per_day.1`…; ver `uses.ts`). */
+const POSITIONAL = new Set(["entries", "spellcasting", "per_day", "levels"]);
+const isEmptyObject = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x) && !Object.keys(x).length;
+
 /**
  * Quita lo vacío de un valor del borrador, para no escribir propiedades sin nada: textos vacíos,
  * `false`, listas y objetos vacíos, y entradas de listas sin contenido. Devuelve `undefined` si no
- * queda nada.
+ * queda nada. `key` es la clave del valor (para las listas de `POSITIONAL`).
  */
-export function cleanValue(v: unknown): unknown {
+export function cleanValue(v: unknown, key?: string): unknown {
 	if (v === null || v === undefined || v === false || v === "") return undefined;
 	if (typeof v === "string") return v.trim() === "" ? undefined : v;
 	if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
 	if (Array.isArray(v)) {
-		const items = v.map(cleanValue).filter((x) => x !== undefined);
+		if (key !== undefined && POSITIONAL.has(key)) {
+			// Lo gastado va por posición: un elemento vacío con otros detrás se queda como `{}` (el statblock no lo dibuja y
+			// los de detrás no cambian de posición); los vacíos del final, no (revisión de la 1.6, decidido por el desarrollador).
+			const items = v.map((x) => cleanValue(x) ?? (x && typeof x === "object" ? {} : undefined)).filter((x) => x !== undefined);
+			while (items.length && isEmptyObject(items[items.length - 1])) items.pop();
+			return items.length ? items : undefined;
+		}
+		const items = v.map((x) => cleanValue(x)).filter((x) => x !== undefined);
 		return items.length ? items : undefined;
 	}
 	if (typeof v === "object") {
@@ -135,7 +146,7 @@ export function cleanValue(v: unknown): unknown {
 				out[k] = false;
 				continue;
 			}
-			const c = cleanValue(x);
+			const c = cleanValue(x, k);
 			if (c !== undefined) out[k] = c;
 		}
 		return Object.keys(out).length ? out : undefined;
@@ -147,7 +158,7 @@ export function cleanValue(v: unknown): unknown {
 export function cleanDraft(draft: Draft): Draft {
 	const out: Draft = {};
 	for (const k of STATBLOCK_KEYS) {
-		let v = cleanValue(draft[k]);
+		let v = cleanValue(draft[k], k);
 		if (k === "initiative_proficiency" && v === "none") v = undefined;
 		if (v !== undefined) out[k] = v;
 	}
@@ -170,11 +181,13 @@ export function draftFromFrontmatter(fm: Record<string, unknown> | undefined): D
 export function convertEntries(draft: Draft): Map<string, string> {
 	const keys = new Map<string, string>();
 	if (!ENTRY_SECTIONS.some((s) => draft[s] !== undefined)) return keys;
-	const list: unknown[] = Array.isArray(draft.entries) ? draft.entries : [];
+	// Un objeto suelto cuenta como lista de uno, como en el formulario (`listAt`; revisión de la 1.6).
+	const asList = (v: unknown): unknown[] | undefined => (Array.isArray(v) ? v : isRecord(v) ? [v] : undefined);
+	const list: unknown[] = asList(draft.entries) ?? [];
 	for (const s of ENTRY_SECTIONS) {
-		const items = draft[s];
+		const items = asList(draft[s]);
 		delete draft[s];
-		if (!Array.isArray(items)) continue;
+		if (!items) continue;
 		items.forEach((x, i) => {
 			keys.set(`${s}.${i}`, `entries.${list.length}`);
 			if (x && typeof x === "object" && !Array.isArray(x)) {
@@ -196,7 +209,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
  *   una posición, y lo gastado con ellas);
  * - `hide_dc` se quita (la CD se muestra sola en el primer bloque de cada característica);
  * - el `value` del bonificador alternativo de los ataques pasa a `to_hit`;
- * - en las competencias con armas, las armas del SRD escritas con su nombre («Espadas cortas») pasan a su id (paso 7b).
+ * - en las competencias con armas, las armas del SRD escritas con su nombre («Espadas cortas») pasan a su id (paso 7b);
+ * - las salvaciones, habilidades y secciones escritas con mayúsculas pasan a minúsculas, y las herramientas escritas
+ *   como texto, a objetos con su nombre (revisión del paso 8).
  * Devuelve las claves de lo gastado de antes y su clave nueva (ver `uses.ts`, `renameKeys`).
  */
 export function convertDraft(draft: Draft): Map<string, string> {
@@ -205,9 +220,10 @@ export function convertDraft(draft: Draft): Map<string, string> {
 		draft.spellcasting.forEach((b, i) => {
 			if (!isRecord(b)) return;
 			delete b.hide_dc;
-			const atWill = b.at_will;
+			// Una lista o un conjuro suelto («at_will: Mage Hand», que el statblock también lee; revisión de la 1.6).
+			const atWill: unknown[] = Array.isArray(b.at_will) ? b.at_will : typeof b.at_will === "string" && b.at_will.trim() ? [b.at_will] : [];
 			delete b.at_will;
-			if (!Array.isArray(atWill) || !atWill.length) return;
+			if (!atWill.length) return;
 			const lists: unknown[] = Array.isArray(b.per_day) ? b.per_day : isRecord(b.per_day) ? [b.per_day] : [];
 			lists.forEach((_, j) => keys.set(`spellcasting.${i}.per_day.${j}`, `spellcasting.${i}.per_day.${j + 1}`));
 			b.per_day = [{ uses_per: "will", spells: atWill }, ...lists];
@@ -222,6 +238,18 @@ export function convertDraft(draft: Draft): Map<string, string> {
 			return (id && defensePhraseText(id)) ?? x;
 		});
 	}
+	// Lo escrito a mano con mayúsculas («Dex», «Perception: Proficient», «kind: Actions»), que el statblock lee igual:
+	// en minúsculas, como lo compara el formulario (revisión de la 1.6).
+	const lowerKnown = (x: unknown, ids: readonly string[]): unknown => (typeof x === "string" && ids.includes(x.toLowerCase()) ? x.toLowerCase() : x);
+	for (const key of ["save_proficiencies", "save_expertise"]) if (Array.isArray(draft[key])) draft[key] = (draft[key] as unknown[]).map((x) => lowerKnown(x, ABILITIES));
+	for (const key of ["skill_proficiencies", "skills"]) {
+		const rec = draft[key];
+		if (!isRecord(rec)) continue;
+		draft[key] = Object.fromEntries(Object.entries(rec).map(([k, v]) => [k.toLowerCase(), key === "skills" ? v : lowerKnown(v, ["proficient", "expertise", "none"])]));
+	}
+	if (Array.isArray(draft.entries)) for (const e of draft.entries) if (isRecord(e) && e.kind !== undefined) e.kind = lowerKnown(e.kind, ENTRY_SECTIONS);
+	// Una herramienta escrita como texto pasa a ser una con ese nombre.
+	if (Array.isArray(draft.tools)) draft.tools = (draft.tools as unknown[]).map((x): unknown => (typeof x === "string" && x.trim() ? { name: x.trim() } : x));
 	if (Array.isArray(draft.weapon_proficiencies)) draft.weapon_proficiencies = (draft.weapon_proficiencies as unknown[]).map((x): unknown => (typeof x === "string" ? (weaponId(x) ?? x) : x));
 	if (Array.isArray(draft.entries))
 		for (const e of draft.entries) {

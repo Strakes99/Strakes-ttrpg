@@ -92,14 +92,17 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 				.setDisabled(readOnly)
 				.onChange((v) => ctx.commit(() => put(b, key, v === options[0][0] ? undefined : parse(v))));
 		});
-	/** Un texto; vacío, se borra. */
-	const text = (name: string, key: string, placeholder: string, desc?: string, area = false) => {
+	/**
+	 * Un texto; vacío, se borra. Los obligatorios (`required`: el texto de un bloque «Texto», el título de un plegable)
+	 * se quedan vacíos: sin la clave, el árbol y el dibujo fallaban (revisión de la 1.6).
+	 */
+	const text = (name: string, key: string, placeholder: string, desc?: string, area = false, required = false) => {
 		const now = (b as unknown as Record<string, unknown>)[key];
 		const setup = (c: { setValue(v: string): unknown; setPlaceholder(v: string): unknown; setDisabled(v: boolean): unknown; onChange(f: (v: string) => unknown): unknown; inputEl: HTMLElement }) => {
 			c.setValue(typeof now === "string" ? now : "");
 			c.setPlaceholder(placeholder);
 			c.setDisabled(readOnly);
-			c.onChange((v) => ctx.live(() => put(b, key, v.trim() ? v : undefined)));
+			c.onChange((v) => ctx.live(() => put(b, key, v.trim() ? v : required ? "" : undefined)));
 			c.inputEl.addEventListener("change", () => ctx.done());
 			return c;
 		};
@@ -184,7 +187,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			toggle(opt("alignment"), "withAlignment", true);
 			return;
 		case "text":
-			text(opt("text"), "text", "", opt("textDesc"), true);
+			text(opt("text"), "text", "", opt("textDesc"), true, true);
 			textStyle("text");
 			return;
 		case "compound":
@@ -219,7 +222,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			hint("vlineHint");
 			return;
 		case "collapsible":
-			text(opt("collapsibleTitle"), "title", "");
+			text(opt("collapsibleTitle"), "title", "", undefined, false, true);
 			toggle(opt("collapsed"), "collapsed", false);
 			return;
 		case "entry": {

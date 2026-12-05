@@ -157,6 +157,20 @@ function numOrText(text: string): number | string {
 	return /^[+-]?\d+(\.\d+)?$/.test(t) ? Number(t) : text.trim();
 }
 
+/**
+ * El alcance y el rango de la distancia de un ataque (`range`: «5», «80/320», «5, 20/60») según su tipo. En «ambos», una
+ * sola parte con «/» es el rango (un alcance no lleva «/»; así guardaba la 1.5.2 un «ambos» sin alcance), como en el
+ * statblock (`rangeText`).
+ */
+function splitDistance(range: string, kind: string): { reach?: string; rng?: string } {
+	const parts = range.split(",").map((x) => x.trim()).filter(Boolean);
+	if (kind === "ranged") return { rng: parts[parts.length - 1] };
+	if (kind === "both") return parts.length === 1 && parts[0].includes("/") ? { rng: parts[0] } : { reach: parts[0], rng: parts[1] };
+	return { reach: parts[0] };
+}
+/** La distancia de «ambos»: sin alcance escrito, 5 (lo de los Manuales; revisión de la 1.6, decidido por el desarrollador). */
+const bothDistance = (reach: string, rng: string): string => (rng ? `${reach || "5"}, ${rng}` : reach);
+
 /** La competencia de un ataque o de su bonificador alternativo, como la lee el statblock (`readAttackProficiency`). */
 const attackProf = (v: unknown): Proficiency => (v === false || v === "false" || v === "no" ? "none" : v === "expertise" ? "expertise" : "proficient");
 /** Y cómo se guarda: sin nada, competencia (lo normal en un ataque). */
@@ -626,8 +640,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const sync = () => {
 			const will = obj.uses_per === "will";
 			for (const el of [uses, each, recharge]) if (el) el.disabled = will;
+			// Una lista sin usos ni recarga es de uno al día (lo que dibuja el statblock; revisión de la 1.6).
+			if (o.each) uses.placeholder = will || obj.recharge !== undefined ? "" : "1";
 		};
 		per.addEventListener("change", sync);
+		recharge.addEventListener("change", sync);
 		sync();
 		return r;
 	};
@@ -1415,13 +1432,13 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// quedaría la del otro tipo, y el formulario y el statblock la leerían distinto (revisión de la 1.5.2).
 		const setKind = (to: string) => {
 			const from = display(a.kind);
-			const old = display(a.range).split(",").map((x) => x.trim()).filter(Boolean);
+			const old = splitDistance(display(a.range), from);
 			// Lo que no tenga el tipo de ahora, lo último que tuvo (cuerpo a cuerpo → a distancia → ambos recupera los dos).
 			const keep = stashed.get(a) ?? {};
-			const reach = (from === "ranged" ? undefined : old[0]) ?? keep.reach;
-			const rng = (from === "both" ? old[1] : from === "ranged" ? old[old.length - 1] : undefined) ?? keep.range;
+			const reach = old.reach ?? keep.reach;
+			const rng = old.rng ?? keep.range;
 			stashed.set(a, { ...keep, reach, range: rng });
-			const value = to === "melee" ? reach : to === "ranged" ? rng : reach && rng ? `${reach}, ${rng}` : (reach ?? rng);
+			const value = to === "melee" ? reach : to === "ranged" ? rng : bothDistance(reach ?? "", rng ?? "");
 			if (value) a.range = value;
 			else delete a.range;
 			a.kind = to;
@@ -1473,16 +1490,15 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 
 		// La distancia: alcance y/o rango normal/largo, guardados juntos en `range` («5», «80/320», «5, 20/60»). Lo que no
 		// tiene el tipo de ataque queda desactivado en su sitio.
-		const parts = display(a.range).split(",").map((x) => x.trim());
 		const both = a.kind === "both";
 		const ranged = a.kind === "ranged";
-		const dist = { reach: both || !ranged ? (parts[0] ?? "") : "", normal: "", long: "" };
-		const rangePart = both ? parts[1] : ranged ? parts[parts.length - 1] : undefined;
-		if (rangePart) [dist.normal, dist.long = ""] = rangePart.split("/");
+		const read = splitDistance(display(a.range), display(a.kind));
+		const dist = { reach: read.reach ?? "", normal: "", long: "" };
+		if (read.rng) [dist.normal, dist.long = ""] = read.rng.split("/");
 		const saveDist = () => {
 			const reach = dist.reach.trim();
 			const rng = dist.normal.trim() ? `${dist.normal.trim()}${dist.long.trim() ? `/${dist.long.trim()}` : ""}` : "";
-			const value = both ? (reach && rng ? `${reach}, ${rng}` : reach || rng) : ranged ? rng : reach;
+			const value = both ? bothDistance(reach, rng) : ranged ? rng : reach;
 			if (value) a.range = value;
 			else delete a.range;
 			changed();
@@ -1491,6 +1507,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const el = parentEl.createEl("input", { type: "text", cls: "strakes-sb-input is-tiny", attr: { inputmode: "numeric" } });
 			el.value = dist[field];
 			el.disabled = disabled;
+			// En «ambos», sin alcance escrito se guarda 5 (ver `bothDistance`).
+			if (both && field === "reach") el.placeholder = "5";
 			el.addEventListener("input", () => {
 				dist[field] = el.value;
 				saveDist();

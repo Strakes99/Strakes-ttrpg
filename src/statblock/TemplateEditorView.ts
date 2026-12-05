@@ -80,6 +80,8 @@ type DropZone = "before" | "after" | "inside";
 interface Step {
 	data: string;
 	selected: string;
+	/** El paso cambió la plantilla general desde el editor (al eliminar la que lo era). */
+	general?: boolean;
 }
 
 /** La nota de la última vista previa (en esta sesión), para abrir el editor sin un statblock delante. */
@@ -232,6 +234,8 @@ export class TemplateEditorView extends ItemView {
 		// Lo escrito en un campo que aún no se guardó (se cerró la pestaña sin salir de él).
 		if (this.history[this.historyIndex]?.data !== this.data()) await this.commit(() => {}, { redraw: false });
 		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
+		// Una vista previa que aún se esté dibujando ya no vale (si no, dejaría su componente cargado).
+		this.previewRun++;
 		this.previewComponent?.unload();
 	}
 
@@ -273,9 +277,11 @@ export class TemplateEditorView extends ItemView {
 		apply();
 		if (opts.select) this.selected = opts.select;
 		const data = this.data();
-		if (data !== this.history[this.historyIndex]?.data) {
+		const prev = this.history[this.historyIndex];
+		if (data !== prev?.data) {
+			const general = !!prev && (JSON.parse(prev.data) as { general: string }).general !== this.plugin.settings.statblockTemplate;
 			this.history = this.history.slice(0, this.historyIndex + 1);
-			this.history.push({ data, selected: this.selected });
+			this.history.push({ data, selected: this.selected, ...(general ? { general } : {}) });
 			this.historyIndex = this.history.length - 1;
 		}
 		await this.saveSettings();
@@ -320,7 +326,9 @@ export class TemplateEditorView extends ItemView {
 
 	/**
 	 * Deshacer o rehacer hasta el paso `to`. Las plantillas que cambian de nombre al volver lo cambian también en las
-	 * notas (como al renombrar). El bloque elegido sigue siendo el del mismo sitio, si lo hay.
+	 * notas (como al renombrar). El bloque elegido sigue siendo el del mismo sitio, si lo hay. La plantilla general solo
+	 * vuelve a la del paso si entre los dos pasos el editor la cambió (al eliminar la que lo era) o si la de ahora no
+	 * existe en ese paso: la elegida en los ajustes no se deshace (revisión de la 1.6, decidido por el desarrollador).
 	 */
 	private async goTo(to: number): Promise<void> {
 		if (to < 0 || to >= this.history.length || to === this.historyIndex) return;
@@ -333,9 +341,12 @@ export class TemplateEditorView extends ItemView {
 		});
 		const blockPath = this.block ? findPath(this.template().blocks, this.block) : null;
 		const before = this.selected;
+		const [from, until] = to < this.historyIndex ? [to + 1, this.historyIndex] : [this.historyIndex + 1, to];
+		const editorGeneral = this.history.slice(from, until + 1).some((x) => x.general);
 		this.historyIndex = to;
 		s.statblockTemplates = target.templates;
-		s.statblockTemplate = target.general;
+		const exists = (id: string) => isBuiltinTemplate(id) || target.templates.some((t) => t.id === id);
+		if (editorGeneral || !exists(s.statblockTemplate)) s.statblockTemplate = target.general;
 		this.selected = allTemplates(s).some((t) => t.id === step.selected) ? step.selected : BUILTIN_TEMPLATE.id;
 		this.block = blockPath && this.selected === before ? blockAt(this.template().blocks, blockPath) : null;
 		await this.saveSettings();

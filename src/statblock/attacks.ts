@@ -177,6 +177,8 @@ function rangeText(a: AttackRoll, ctx: PhraseContext): string {
 	};
 	const parts = a.range.split(", ");
 	if (a.kind === "both" && parts.length === 2) return ctx.t(k("sbAttack.reachOrRange"), { reach: fmt(parts[0]), range: fmt(parts[1]) });
+	// «Ambos» con una sola parte con «/» (sin alcance; así lo guardaba la 1.5.2): es el rango, no el alcance.
+	if (a.kind === "both" && parts.length === 1 && parts[0].includes("/")) return ctx.t(k("sbAttack.range"), { d: fmt(parts[0]) });
 	// Con dos partes en un tipo que no es «ambos» (escritas a mano): el alcance es la primera y el rango la última.
 	return a.kind === "ranged" ? ctx.t(k("sbAttack.range"), { d: fmt(parts[parts.length - 1]) }) : ctx.t(k("sbAttack.reach"), { d: fmt(parts[0]) });
 }
