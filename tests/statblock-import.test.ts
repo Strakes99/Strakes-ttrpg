@@ -7,6 +7,7 @@ import {
 	legendaryGroupIndex,
 	missingGroup,
 	parseEntryName,
+	plainText,
 } from "../src/statblock/import5e";
 import { t } from "./helpers";
 
@@ -182,3 +183,11 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 	const d = conv({ environment: ["underdark", "planar, abyss"], treasure: ["relics"], page: 12, legendaryActionsLair: 4 }).data;
 	t("otros datos y usos legendarios en la guarida", [d.habitat, d.treasure, d.source, d.page, d.legendary_uses_lair], [["underdark", "planar, abyss"], ["relics"], "XMM", 12, 4]);
 }
+
+// 1.6, paso 8: un {@item} que es un arma del SRD pasa a {@weapon} (con su texto, sin el libro); los demás objetos, su texto.
+t(
+	"objetos: las armas, con su marca",
+	convertText("Throws {@item dagger|phb|daggers}, swings a {@item Longsword|xphb}, wields a {@item +1 shortsword|dmg} and wears {@item chain mail|phb}."),
+	"Throws {@weapon dagger|daggers}, swings a {@weapon Longsword}, wields a +1 shortsword and wears chain mail.",
+);
+t("objetos: en un texto corto, sin marca", plainText("{@item dagger|phb} and {@item shield|phb}"), "dagger and shield");

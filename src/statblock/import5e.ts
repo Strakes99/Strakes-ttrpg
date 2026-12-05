@@ -2,6 +2,7 @@ import { partAverage } from "./attacks";
 import { abilityMod, averageHp, pbForCr, xpForCr } from "./compute";
 import { ABILITIES, DEFENSE_PHRASES, defensePhrase, SKILLS } from "./data";
 import { findNameRef, insertNameTags } from "./nameTags";
+import { weaponId } from "./weapons";
 
 /**
  * Importar statblocks (1.4, paso 5): convierte una criatura en el formato JSON de 5etools en las
@@ -68,6 +69,11 @@ function renderTag(tag: string, body: string): string {
 			// En el orden de las notas (nombre|texto|libro; el del bestiario es nombre|libro|texto), sin el libro
 			// y con el texto a mostrar solo si es distinto del nombre.
 			return p(2) && p(2) !== p(0) ? `{@${tag} ${p(0)}|${p(2)}}` : `{@${tag} ${p(0)}}`;
+		case "item":
+			// Un arma del SRD (1.6, paso 8): `{@weapon}`, como las de arriba («{@item dagger|phb|daggers}» →
+			// «{@weapon dagger|daggers}»). Los demás objetos, su texto.
+			if (!weaponId(p(0))) return display;
+			return p(2) && p(2) !== p(0) ? `{@weapon ${p(0)}|${p(2)}}` : `{@weapon ${p(0)}}`;
 		case "h":
 			return "*Hit:* ";
 		case "hom":
@@ -118,14 +124,14 @@ function renderTag(tag: string, body: string): string {
 		case "italic":
 			return `*${body}*`;
 		default:
-			// variantrule, item, status, action, skill, sense, hazard, book, table, adventure, hitYourSpellAttack…
+			// variantrule, status, action, skill, sense, hazard, book, table, adventure, hitYourSpellAttack…
 			return display;
 	}
 }
 
 /**
  * Convierte las marcas de un texto (de dentro afuera, por si van anidadas) y escapa el Markdown del texto
- * suelto. `{@condition}`, `{@creature}` y `{@spell}` se conservan sin la fuente.
+ * suelto. `{@condition}`, `{@creature}` y `{@spell}` se conservan sin la fuente, y `{@item}` de un arma pasa a `{@weapon}`.
  */
 export function convertText(text: string): string {
 	const keep: string[] = [];
@@ -157,7 +163,8 @@ export function plainText(text: string): string {
 	for (let guard = 0; guard < 20; guard++) {
 		const next = s.replace(/\{@(\w+)(?:\s([^{}]*))?\}/g, (_a, tag: string, body: string | undefined) => {
 			const out = renderTag(tag, body ?? "");
-			return KEEP.has(tag) ? (body ?? "").split("|")[2] || (body ?? "").split("|")[0] : out.replace(/\*/g, "");
+			// Las de enlace y los objetos (también las armas, que en un texto pasan a `{@weapon}`), su texto.
+			return KEEP.has(tag) || tag === "item" ? (body ?? "").split("|")[2] || (body ?? "").split("|")[0] : out.replace(/\*/g, "");
 		});
 		if (next === s) break;
 		s = next;
