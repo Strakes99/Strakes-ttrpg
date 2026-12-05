@@ -1,6 +1,7 @@
-// 1.4, paso 6: enlaces {@condition}, {@creature}, {@spell}.
+// 1.4, paso 6: enlaces {@condition}, {@creature}, {@spell}; 1.6, paso 8: {@weapon}.
 import { creatureLookup, findCondition, sourceMatches } from "../src/links/linkResolve";
 import { codeRanges, hasLinkTag, linkLabel, normalizeName, splitLinkTags, wrapLinkTag } from "../src/links/linkTags";
+import { keepLinks, plainTags } from "../src/statblock/layout";
 import { setLocale, t } from "./helpers";
 
 const catalog = { customConditions: [], conditionOverrides: {} };
@@ -72,3 +73,11 @@ t("enlazar como: envuelve lo seleccionado, con los espacios de los bordes fuera"
 	t("texto: condición sin texto propio, su nombre con «Traducir el contenido»; sin él, lo escrito", [linkLabel(tag("{@condition Paralyzed}"), "Paralizado", true), linkLabel(tag("{@condition Paralyzed}"), "Paralizado", false)], ["Paralizado", "Paralyzed"]);
 	t("texto: el propio manda; condición no encontrada o criatura, lo escrito", [linkLabel(tag("{@condition Paralyzed|paralizada}"), "Paralizado", true), linkLabel(tag("{@condition Bailando}"), undefined, true), linkLabel(tag("{@creature Goblin}"), "x", true)], ["paralizada", "Bailando", "Goblin"]);
 }
+
+// 1.6, paso 8: {@weapon} se reconoce y se conserva en los statblocks (la ficha llega en la 1.7).
+t(
+	"arma: marca con su texto propio y para envolver lo seleccionado",
+	[splitLinkTags("Ataca con su {@weapon Longsword|espada larga}."), wrapLinkTag("espada corta ", "weapon")],
+	[["Ataca con su ", { kind: "weapon", name: "Longsword", display: "espada larga", raw: "{@weapon Longsword|espada larga}" }, "."], "{@weapon espada corta} "],
+);
+t("arma: el statblock conserva la marca", [keepLinks("Con su {@weapon Dagger} y {@item rope|phb}."), plainTags("{@weapon Dagger|daga}")], ["Con su {@weapon Dagger} y rope.", "daga"]);

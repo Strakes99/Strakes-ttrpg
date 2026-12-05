@@ -1696,6 +1696,7 @@
 	"sbForm.linkCondition": "Condición",
 	"sbForm.linkCreature": "Criatura",
 	"sbForm.linkSpell": "Conjuro",
+	"sbForm.linkWeapon": "Arma",
 	"sbForm.linkName": "Nombre de la criatura",
 	"sbForm.selectToLink": "Selecciona primero el texto que quieres enlazar.",
 	"settings.bestiaryBase": "Base de bestiario",

@@ -1696,6 +1696,7 @@
 	"sbForm.linkCondition": "Condition",
 	"sbForm.linkCreature": "Creature",
 	"sbForm.linkSpell": "Spell",
+	"sbForm.linkWeapon": "Weapon",
 	"sbForm.linkName": "Creature name",
 	"sbForm.selectToLink": "First select the text you want to link.",
 	"settings.bestiaryBase": "Bestiary base",

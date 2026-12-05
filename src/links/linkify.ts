@@ -13,7 +13,8 @@ import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
  *  - Condición y criatura: con Ctrl/Cmd y el ratón encima, su ficha flotante (`linkPopover.ts`). Clic: la ficha
  *    de la condición (fijada) o la nota de la criatura (Ctrl/Cmd+clic, en otra pestaña, como en Obsidian).
  *  - Si no se encuentra, se ve atenuada y no hace nada.
- *  - Conjuro: hasta la 1.6 (hechizos), solo su nombre en cursiva.
+ *  - Conjuro: hasta la 1.7 (hechizos), solo su nombre en cursiva.
+ *  - Arma (1.6, paso 8): hasta la 1.7, solo su nombre, como texto normal.
  */
 
 /**
@@ -30,6 +31,7 @@ function helpers(doc: Document): typeof window {
 /** Elemento de un enlace. */
 export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document = activeDocument): HTMLElement {
 	if (tag.kind === "spell") return helpers(doc).createEl("em", { cls: "strakes-link-spell", text: tag.display });
+	if (tag.kind === "weapon") return helpers(doc).createSpan({ cls: "strakes-link-weapon", text: tag.display });
 	const condition = tag.kind === "condition" ? findCondition(tag.name, plugin.settings) : null;
 	const text = linkLabel(tag, condition?.name, plugin.settings.translateContent !== false);
 	const el = helpers(doc).createSpan({ cls: ["strakes-link", `is-${tag.kind}`], text });
@@ -68,7 +70,7 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 }
 
 /** Elementos donde no se buscan marcas (código, campos, enlaces ya hechos). */
-const SKIP = "code, pre, a, input, textarea, .strakes-link, .strakes-link-spell, .cm-editor";
+const SKIP = "code, pre, a, input, textarea, .strakes-link, .strakes-link-spell, .strakes-link-weapon, .cm-editor";
 
 /** Convierte las marcas de enlace de los textos de un elemento. */
 export function linkifyElement(plugin: StrakesTTRPG, root: HTMLElement): void {

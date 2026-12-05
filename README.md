@@ -6,7 +6,7 @@ A toolkit for game masters who run tabletop RPGs from Obsidian:
 - **Player screen** — a separate window for your second monitor or projector that shows notes, sections, selections, images and maps to your players.
 - **Initiative tracker** — turns, rounds, hit points (including temporary HP), conditions with durations and saves, combatants linked to their statblocks, saved encounters, undo for everything, and a portrait "cards" view for the player screen.
 - **Statblocks** — D&D 5e creature statblocks as notes, drawn in a layout close to the 2024 books, with a form editor, use checkboxes, display presets and JSON import.
-- **Links** — `{@condition Grappled}`, `{@creature Goblin}` and `{@spell Fireball}` in any note, with a preview of the condition or the creature's statblock.
+- **Links** — `{@condition Grappled}`, `{@creature Goblin}`, `{@spell Fireball}` and `{@weapon Longsword}` in any note, with a preview of the condition or the creature's statblock.
 
 > The interface is available in **English** and **Spanish** and follows Obsidian's display language: Spanish when Obsidian is set to Spanish, English for every other language. Want it in your language? See [Translations](#translations).
 
@@ -147,16 +147,17 @@ A statblock is a note: the creature's data lives in the note's properties, and a
 - **Bestiary base**: a button in the settings creates an Obsidian base with a table of every statblock note (name, CR, type, size, alignment, habitat, source), sorted by CR.
 - **Embedding**: `![[ST-Goblin]]` shows the statblock in another note, such as your session notes, with working checkboxes.
 
-## Links to conditions, creatures and spells
+## Links to conditions, creatures, spells and weapons
 
-Write `{@condition Grappled}`, `{@creature Goblin}` or `{@spell Fireball}` in any note. In reading view and Live Preview they become links:
+Write `{@condition Grappled}`, `{@creature Goblin}`, `{@spell Fireball}` or `{@weapon Longsword}` in any note. In reading view and Live Preview they become links:
 
 - **Conditions**: Ctrl/Cmd+hover shows the condition's card; clicking pins it.
 - Cards can be dragged by their header (a setting pins them when moved), and statblock cards can be resized from their bottom edge (the height is remembered) and switched between one and two columns. Floating cards always fit inside the window: on a short screen they move up or shrink so their bottom edge stays reachable.
 - **Creatures**: Ctrl/Cmd+hover shows the creature's statblock, with working checkboxes; clicking opens its note (Ctrl/Cmd+click, in a new tab). A creature is found by its note name (without the prefix and suffix) or its `name` property.
 - **Spells**: shown in italics for now.
+- **Weapons**: shown as plain text for now.
 - `{@condition Prone|knocked down}` shows other text, as in `[[note|alias]]`. An optional third part names the book, to pick between creatures with the same name: `{@creature Aboleth||MM}` goes to the Aboleth note whose `source` property is MM. Links that aren't found are dimmed. Nothing is converted inside code.
-- **Right-click** selected text in the editor (source mode or Live Preview) or in a statblock form text box → *Link as* → *Spell*, *Creature* or *Condition*. The statblock form also has a link button next to each text box.
+- **Right-click** selected text in the editor (source mode or Live Preview) or in a statblock form text box → *Link as* → *Spell*, *Creature*, *Condition* or *Weapon*. The statblock form also has a link button next to each text box.
 
 ## Translations
 

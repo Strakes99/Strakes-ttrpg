@@ -66,7 +66,7 @@ function listOr(items: string[]): string {
 }
 
 /** ¿Es una marca de enlace? (las demás son de los bestiarios: su texto va en la tercera parte). */
-const isLinkTag = (tag: string) => /^(condition|creature|spell)$/i.test(tag);
+const isLinkTag = (tag: string) => /^(condition|creature|spell|weapon)$/i.test(tag);
 
 /**
  * Las marcas que queden en un texto: solo su texto (para nombres y conjuros de las listas). En las de enlace
@@ -81,7 +81,7 @@ export function plainTags(text: string): string {
 }
 
 /**
- * Como `plainTags`, pero **conserva las marcas de enlace** (`{@condition}`, `{@creature}`, `{@spell}`): el
+ * Como `plainTags`, pero **conserva las marcas de enlace** (`{@condition}`, `{@creature}`, `{@spell}`, `{@weapon}`): el
  * dibujo las convierte en enlaces (paso 6). Para los textos de rasgos, acciones,
  * introducciones y líneas.
  */

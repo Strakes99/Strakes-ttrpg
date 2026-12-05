@@ -1,12 +1,13 @@
 /**
- * Enlaces de las notas y los statblocks (1.4, paso 6; §12): `{@condition Grappled}`, `{@creature Goblin}` y
- * `{@spell Fireball}`. Solo con el nombre de la marca en inglés: las españolas (`{@condicion …}`,
- * `{@criatura …}`, `{@hechizo …}`) se quitaron el 2026-11-25, para que todas las notas las escriban igual. La
+ * Enlaces de las notas y los statblocks (1.4, paso 6; §12): `{@condition Grappled}`, `{@creature Goblin}`,
+ * `{@spell Fireball}` y, desde la 1.6, `{@weapon Longsword}` (por ahora solo su nombre; la ficha llega en la 1.7).
+ * Solo con el nombre de la marca en inglés: las españolas (`{@condicion …}`, `{@criatura …}`, `{@hechizo …}`) se
+ * quitaron el 2026-11-25, para que todas las notas las escriban igual. La
  * forma completa es `{@tipo nombre|fuente|texto}`: se muestra `texto` si lo hay; si no, `nombre`. La fuente
  * (el libro, en los datos de 5etools) se ignora. Sin DOM (se prueba en los tests).
  */
 
-export type LinkKind = "condition" | "creature" | "spell";
+export type LinkKind = "condition" | "creature" | "spell" | "weapon";
 
 export interface LinkTag {
 	kind: LinkKind;
@@ -26,6 +27,7 @@ const KINDS: Record<string, LinkKind> = {
 	condition: "condition",
 	creature: "creature",
 	spell: "spell",
+	weapon: "weapon",
 };
 
 /**
@@ -34,7 +36,7 @@ const KINDS: Record<string, LinkKind> = {
  * previa de `linkifyElement` hacía que se saltara la primera marca de un texto (visto en el Liche,
  * 2026-11-25: de «{@spell Counterspell} or {@spell Shield}» solo se convertía Shield).
  */
-export const linkTagRe = (): RegExp => /\{@(condition|creature|spell)\s+([^{}]+?)\}/gi;
+export const linkTagRe = (): RegExp => /\{@(condition|creature|spell|weapon)\s+([^{}]+?)\}/gi;
 
 /** Envuelve lo seleccionado en una marca de enlace; los espacios de los bordes quedan fuera. */
 export function wrapLinkTag(selected: string, kind: LinkKind): string {
