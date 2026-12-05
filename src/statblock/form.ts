@@ -1365,7 +1365,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				if (attack) check(pr, `+${T("sbForm.abilityShort")}`, () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod));
 				lab(pr, T("sbForm.extra"));
 				intField(pr, p, "bonus");
-				suggestField(pr, p, "type", damageTypes, "is-short", T("sbForm.damageTypePlaceholder"));
+				suggestField(pr, p, "type", damageTypes, "is-damage-type", T("sbForm.damageTypePlaceholder"));
 				input(pr, p, "text", { placeholder: T("sbForm.partTextPlaceholder"), cls: "is-wide" });
 				refreshers.push((sb) => {
 					const a = attack ? readAttackRoll(attack) : undefined;
@@ -1466,7 +1466,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// El bonificador alternativo: la misma fila que el principal, más su condición.
 		const alt = isObj(a.to_hit_alt) ? a.to_hit_alt : undefined;
 		if (alt) {
-			const r = fieldRow(parent);
+			const r = fieldRow(parent, "strakes-sb-alt-bonus");
 			lab(r, T("sbForm.altBonus"));
 			keySelect(r, alt, "ability", abilityList("—"));
 			profChecks(r, () => attackProf(alt.proficient), (p) => setAttackProf(alt, p));

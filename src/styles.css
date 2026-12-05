@@ -2631,14 +2631,14 @@ input[type="number"].strakes-fog-size-number {
    otro si la pestaña es estrecha. */
 .strakes-sb-editor {
 	display: flex;
-	gap: var(--size-4-4);
 	padding: 0;
 }
+/* Sin hueco entre la barra de desplazamiento del formulario y la vista previa: solo la barra (pedido del desarrollador). */
 .strakes-sb-editor > .strakes-sb-form {
 	flex: 1 1 32em;
 	min-width: 0;
 	overflow-y: auto;
-	padding: var(--size-4-3);
+	padding: var(--size-4-3) var(--size-4-1) var(--size-4-3) var(--size-4-3);
 }
 .strakes-sb-editor > .strakes-sb-preview {
 	flex: 1 1 28em;
@@ -2937,8 +2937,20 @@ input[type="number"].strakes-fog-size-number {
 .strakes-sb-input.is-wide {
 	flex: 1 1 12em;
 }
+/* El texto de detrás de una parte del daño («a dos manos») y la condición del bonificador alternativo («con shillelagh»)
+   siguen en su fila mientras quepa algo (pedido del desarrollador). */
+.strakes-sb-damage-part > .strakes-sb-input.is-wide,
+.strakes-sb-alt-bonus > .strakes-sb-input.is-wide {
+	flex-basis: 6em;
+	/* Sin esto, el mínimo sería el ancho propio del campo (unos 150 px) y saltaría de fila antes. */
+	min-width: 6em;
+}
 .strakes-sb-input.is-short {
 	width: 5.5em;
+}
+/* El tipo de daño cabe entero: el más largo es «Contundente» / «Bludgeoning» (pedido del desarrollador). */
+.strakes-sb-input.is-damage-type {
+	width: 8em;
 }
 /* Ataques y salvaciones con campos (1.5.2): campos cortos, el selector, el recuadro de sus campos y el daño. */
 .strakes-sb-input.is-tiny {
