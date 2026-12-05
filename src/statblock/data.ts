@@ -1,3 +1,5 @@
+import { WEAPON_IDS } from "./weapons";
+
 /**
  * Statblocks (1.4): formato de los datos y lectura de las propiedades de la nota.
  *
@@ -405,7 +407,7 @@ export interface Statblock {
 	senses_other: string[];
 	passive_perception?: NumOrText;
 	languages: string[];
-	/** Competencias con armaduras y armas (paso 7a): ids de `ARMOR_TRAINING`/`WEAPON_TRAINING` o texto. */
+	/** Competencias con armaduras y armas (paso 7a): ids de `ARMOR_TRAINING`/`WEAPON_TRAINING` (y, en las armas, de `WEAPONS`, paso 7b) o texto. */
 	armor_proficiencies: string[];
 	weapon_proficiencies: string[];
 	/** Herramientas (paso 7a): como las habilidades, con su característica, competencia o pericia y su valor escrito. */
@@ -787,7 +789,7 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		passive_perception: numOrText(fm.passive_perception),
 		languages: list(fm.languages),
 		armor_proficiencies: knownOrText(fm.armor_proficiencies, ARMOR_TRAINING),
-		weapon_proficiencies: knownOrText(fm.weapon_proficiencies, WEAPON_TRAINING),
+		weapon_proficiencies: knownOrText(fm.weapon_proficiencies, [...WEAPON_TRAINING, ...WEAPON_IDS]),
 		tools: readTools(fm.tools),
 
 		entries,

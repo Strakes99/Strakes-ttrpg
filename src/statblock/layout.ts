@@ -7,6 +7,7 @@ import { UseRef } from "./uses";
 import { Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
+import { WEAPON_IDS } from "./weapons";
 import {
 	ABILITIES,
 	Ability,
@@ -612,7 +613,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		// Paso 7a: «Herramientas Herramientas de ladrón +4», «Armaduras Ligeras, Escudos», «Armas Sencillas, Espadas cortas».
 		tools: lv("statblock.tools", d.tools.map((t) => (t.value !== undefined ? `${keepLinks(toolName(t.name))} ${signedValue(t.value)}` : keepLinks(toolName(t.name)))).join(", ")),
 		armorProficiencies: lv("statblock.armorProficiencies", sb.armor_proficiencies.map(listName("statblock.armorProf", ARMOR_TRAINING)).map(keepLinks).join(", ")),
-		weaponProficiencies: lv("statblock.weaponProficiencies", sb.weapon_proficiencies.map(listName("statblock.weaponProf", WEAPON_TRAINING)).map(keepLinks).join(", ")),
+		weaponProficiencies: lv("statblock.weaponProficiencies", sb.weapon_proficiencies.map(listName("statblock.weaponProf", [...WEAPON_TRAINING, ...WEAPON_IDS])).map(keepLinks).join(", ")),
 		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».

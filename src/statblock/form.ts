@@ -55,6 +55,7 @@ import { IndexMove, removeMove, swapMove } from "./uses";
 import { allTemplates, defaultTemplate, templateFor } from "./template";
 import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
 import { FormVis, shownBy, templateUsage } from "./formVisibility";
+import { fillWeaponAttack, WEAPON_IDS, weaponId, weaponName } from "./weapons";
 
 /**
  * Formulario de un statblock (1.4, §10.2; rehecho en el paso 7 de la 1.6 con la maqueta final del formulario). Cada campo
@@ -1139,18 +1140,26 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			},
 		]);
 		// Conjunto corto y cerrado (regla 2): botones y, al final, «Otra» para escribir.
-		const training = (key: string, field: "armorProficiencies" | "weaponProficiencies", ids: readonly string[], prefix: string): Slot => ({
+		const training = (key: string, field: "armorProficiencies" | "weaponProficiencies", ids: readonly string[], prefix: string, more: Parameters<typeof tags>[3] = {}): Slot => ({
 			vis: field,
 			target: field,
 			cls: "is-grow",
 			build: (el) => {
 				lab(el, tk(`statblock.${field}`));
 				toggles(el, () => stringsAt(draft, key), (l) => (draft[key] = l), ids.map((id) => [id, tk(`${prefix}.${id}`)]));
-				tags(el, draft, key, { only: (x) => !ids.includes(x.toLowerCase()), placeholder: T("sbForm.otherF") });
+				tags(el, draft, key, { only: (x) => !ids.includes(x.toLowerCase()), placeholder: T("sbForm.otherF"), ...more });
 			},
 		});
 		h.line([training("armor_proficiencies", "armorProficiencies", ARMOR_TRAINING, "statblock.armorProf")]);
-		h.line([training("weapon_proficiencies", "weaponProficiencies", WEAPON_TRAINING, "statblock.weaponProf")]);
+		// «Otra» en Armas (paso 7b): sugiere las armas del SRD, en plural («Espadas cortas»); se guardan por su id.
+		const weaponPlural = (id: string) => tk(`statblock.weaponProf.${id}`);
+		h.line([
+			training("weapon_proficiencies", "weaponProficiencies", WEAPON_TRAINING, "statblock.weaponProf", {
+				label: (x) => (WEAPON_IDS.includes(x.toLowerCase()) ? weaponPlural(x.toLowerCase()) : x),
+				suggest: () => WEAPON_IDS.map((id) => ({ value: id, label: weaponPlural(id) })),
+				toValue: (x) => weaponId(x) ?? x,
+			}),
+		]);
 		h.line([{ vis: "tools", target: "tools", cls: "is-grow is-column", build: toolsEditor }]);
 	};
 
@@ -1627,7 +1636,19 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		list.forEach((e, i) => {
 			const card = mark(body.createDiv("strakes-sb-card"), `entry:entries:${i}`);
 			const top = card.createDiv("strakes-sb-card-top");
-			input(top, e, "name", { placeholder: T("sbForm.entryName"), cls: "is-wide" });
+			const name = input(top, e, "name", { placeholder: T("sbForm.entryName"), cls: "is-wide" });
+			// En un ataque, el nombre sugiere las armas del SRD (paso 7b): elegir una rellena el ataque (escribir, no).
+			if (isObj(e.attack)) {
+				const attack = e.attack;
+				new OptionSuggest(app, name, () => WEAPON_IDS.map((id) => ({ value: id, label: weaponName(id) })), (id, label) => {
+					e.name = label;
+					const sb = readStatblock(draft, ctx.fallbackName);
+					fillWeaponAttack(attack, id, sb.scores, sb.weapon_proficiencies);
+					stashed.delete(attack);
+					changed();
+					rerender();
+				});
+			}
 			cardButtons(top, list, i, "entries");
 			usesRow(card, e, { per: USES_PER, byDefault: "day", lair: true });
 			const where = fieldRow(card);

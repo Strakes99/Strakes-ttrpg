@@ -1,6 +1,7 @@
 import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
+import { weaponId } from "./weapons";
 
 /**
  * Pliega el bloque de propiedades de una nota recién creada (pedido del desarrollador: los statblocks se ven
@@ -194,7 +195,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
  * - la lista `at_will` de cada bloque de conjuros pasa a ser su primera lista, con `uses_per: will` (las demás bajan
  *   una posición, y lo gastado con ellas);
  * - `hide_dc` se quita (la CD se muestra sola en el primer bloque de cada característica);
- * - el `value` del bonificador alternativo de los ataques pasa a `to_hit`.
+ * - el `value` del bonificador alternativo de los ataques pasa a `to_hit`;
+ * - en las competencias con armas, las armas del SRD escritas con su nombre («Espadas cortas») pasan a su id (paso 7b).
  * Devuelve las claves de lo gastado de antes y su clave nueva (ver `uses.ts`, `renameKeys`).
  */
 export function convertDraft(draft: Draft): Map<string, string> {
@@ -220,6 +222,7 @@ export function convertDraft(draft: Draft): Map<string, string> {
 			return (id && defensePhraseText(id)) ?? x;
 		});
 	}
+	if (Array.isArray(draft.weapon_proficiencies)) draft.weapon_proficiencies = (draft.weapon_proficiencies as unknown[]).map((x): unknown => (typeof x === "string" ? (weaponId(x) ?? x) : x));
 	if (Array.isArray(draft.entries))
 		for (const e of draft.entries) {
 			const alt = isRecord(e) && isRecord(e.attack) ? e.attack.to_hit_alt : undefined;
