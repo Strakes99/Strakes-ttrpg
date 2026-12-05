@@ -116,10 +116,49 @@ t("es: enjambre", headerLine(sb({ size: "medium", type: "beast", swarm_creature_
 t("es: campos vacíos sin paréntesis ni coma", [headerLine(sb({ type: "undead" })), headerLine(sb({ alignment: "Chaotic Evil" })), headerLine(sb({}))], ["Muerto Viviente", "Caótico Malvado", ""]);
 t("es: alineamientos «Any…» y desconocidos", [alignmentName("Any Non-Good Alignment", "f"), alignmentName("any chaotic", "m"), alignmentName("Strahd's whim", "m")], ["Cualquier Alineamiento No Bueno", "Cualquier Alineamiento Caótico", "Strahd's whim"]);
 t("es: tipo desconocido, tal cual", headerLine(sb({ size: "small", type: "Kobold-thing" })), "Kobold-thing Pequeño");
+{
+	// Tipo y Alineamiento sueltos (2026-12-05): las otras partes de la línea de tipo.
+	const tl = (fm: Record<string, unknown>) => {
+		const v = lay(fm).values;
+		return [v.type?.label, v.type?.value, v.alignment?.label, v.alignment?.value, v.type?.field];
+	};
+	t("es: Tipo con subtipo y Alineamiento en masculino", tl({ size: "large", type: "aberration", subtype: ["Beholder"], alignment: "Lawful Evil" }), ["Tipo", "Aberración (Beholder)", "Alineamiento", "Legal Malvado", "subtitle"]);
+	t("es: Tipo de un enjambre, sin su tamaño", lay({ size: "medium", type: "beast", swarm_creature_size: "tiny" }).values.type?.value, "Enjambre de Bestias Diminutas");
+	t("es: sin tipo ni alineamiento, no salen", [lay({ size: "medium" }).values.type, lay({ size: "medium" }).values.alignment], [undefined, undefined]);
+	// Más campos (2026-12-05): Tipo sin subtipo, Nombre, Fuente, Página, Hábitat y Tesoro.
+	const more = lay({ size: "large", type: "aberration", subtype: ["Beholder"], source: "XMM", page: 12, habitat: ["underdark", "Pantano raro"], treasure: ["arcana"] }).values;
+	t(
+		"es: Tipo sin subtipo, Nombre, Fuente, Página, Hábitat y Tesoro",
+		[more.typeBase?.value, more.name?.label, more.name?.value, more.source?.value, more.page?.label, more.page?.value, more.habitat?.value, more.treasure?.label, more.treasure?.value],
+		["Aberración", "Nombre", "Criatura", "XMM", "Página", "12", "Infraoscuridad, Pantano raro", "Tesoro", "Arcanos"],
+	);
+	t("es: sin fuente, página, hábitat ni tesoro, no salen", ["source", "page", "habitat", "treasure"].map((f) => lay({}).values[f as "source"]), [undefined, undefined, undefined, undefined]);
+	t("es: Tipo sin subtipo de un enjambre", lay({ size: "medium", type: "beast", subtype: ["X"], swarm_creature_size: "tiny" }).values.typeBase?.value, "Enjambre de Bestias Diminutas");
+	// Las partes de la línea de tipo (2026-12-05).
+	const elf = { size: "medium", type: "humanoid", subtype: ["Elfo"], alignment: "Lawful Good" };
+	t(
+		"es: línea de tipo sin tamaño, sin tipo, sin subtipo o solo el alineamiento",
+		[
+			headerLine(sb(elf), { withSize: false }),
+			headerLine(sb(elf), { withType: false }),
+			headerLine(sb(elf), { withSubtype: false }),
+			headerLine(sb(elf), { withSize: false, withType: false, withSubtype: false }),
+			headerLine(sb(elf), { withSize: false, withType: false, withSubtype: false, withAlignment: false }),
+		],
+		["Humanoide (Elfo), Legal Bueno", "Mediano (Elfo), Legal Bueno", "Humanoide Mediano, Legal Bueno", "Legal Bueno", ""],
+	);
+	const swarm = { size: "medium", type: "beast", swarm_creature_size: "tiny", alignment: "Unaligned" };
+	t(
+		"es: línea de tipo de un enjambre sin tamaño o sin tipo",
+		[headerLine(sb(swarm), { withSize: false }), headerLine(sb(swarm), { withType: false })],
+		["Enjambre de Bestias Diminutas, Sin Alineamiento", "Mediano, Sin Alineamiento"],
+	);
+}
 setLocale("en");
 t("en: Gargantuan Dragon (Metallic), Lawful Good", headerLine(sb({ size: "gargantuan", type: "dragon", subtype: "Metallic", alignment: "Lawful Good" })), "Gargantuan Dragon (Metallic), Lawful Good");
 t("en: Large Celestial, Fey, or Fiend; Neutral", headerLine(sb({ size: "large", type: ["celestial", "fey", "fiend"], alignment: "neutral" })), "Large Celestial, Fey, or Fiend; Neutral");
 t("en: Medium Swarm of Tiny Beasts", headerLine(sb({ size: "medium", type: "beast", swarm_creature_size: "tiny" })), "Medium Swarm of Tiny Beasts");
+t("en: Type of a swarm, without its size", lay({ size: "medium", type: "beast", swarm_creature_size: "tiny" }).values.type?.value, "Swarm of Tiny Beasts");
 
 // ---------- Velocidad y distancias ----------
 t("en: caminando primero y el resto por orden alfabético, con (hover)", speedLine(sb({ speed: { fly: 80, walk: 60, burrow: 40, climb: 60 }, hover: true }), false), "60 ft., Burrow 40 ft., Climb 60 ft., Fly 80 ft. (hover)");

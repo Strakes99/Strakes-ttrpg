@@ -88,6 +88,10 @@ export const SENSES = ["blindsight", "darkvision", "tremorsense", "truesight"] a
 export const ENTRY_SECTIONS = ["traits", "actions", "bonus_actions", "reactions", "legendary_actions", "lair_actions"] as const;
 export type EntrySection = (typeof ENTRY_SECTIONS)[number];
 
+/** Hábitats y tesoros conocidos (los del bestiario de 2024): se traducen; lo demás va tal cual. */
+export const HABITATS = ["any", "arctic", "coastal", "desert", "forest", "grassland", "hill", "mountain", "planar", "swamp", "underdark", "underwater", "urban"];
+export const TREASURES = ["any", "arcana", "armaments", "implements", "individual", "relics"];
+
 export type Proficiency = "none" | "proficient" | "expertise";
 /** Un valor que puede ser un número o un texto («14 + the spell's level»). */
 export type NumOrText = number | string;
@@ -294,6 +298,11 @@ export interface Statblock {
 	lair_actions_header: string;
 	short_name: string;
 	named: boolean;
+	/** Libro y página, hábitats y tesoro (ids de `HABITATS` y `TREASURES` o texto): se dibujan con su bloque (2026-12-05). */
+	source: string;
+	page?: NumOrText;
+	habitat: string[];
+	treasure: string[];
 	/** Columnas de este statblock; sin valor, las de su plantilla. */
 	columns?: 1 | 2;
 	/**
@@ -606,6 +615,10 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		lair_actions_header: typeof fm.lair_actions_header === "string" ? fm.lair_actions_header.trim() : "",
 		short_name: str(fm.short_name),
 		named: bool(fm.named),
+		source: str(fm.source),
+		page: numOrText(fm.page),
+		habitat: list(fm.habitat),
+		treasure: list(fm.treasure),
 		columns: num(fm.columns) === 1 ? 1 : num(fm.columns) === 2 ? 2 : undefined,
 		layout: str(fm.layout),
 	};

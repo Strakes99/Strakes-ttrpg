@@ -74,7 +74,7 @@ t("D&D 2024: bloques en el orden de siempre", outline(BUILTIN_TEMPLATE.blocks), 
 ]);
 {
 	const l = lay(BUILTIN_TEMPLATE);
-	t("D&D 2024: campos con valor", Object.keys(l.values), ["ac", "initiative", "hp", "pb", "speed", "size", "saves", "skills", "gear", "senses", "languages", "challenge"]);
+	t("D&D 2024: campos con valor", Object.keys(l.values), ["ac", "initiative", "hp", "pb", "speed", "size", "type", "typeBase", "name", "saves", "skills", "gear", "senses", "languages", "challenge"]);
 	t("D&D 2024: con iniciativa, BC, percepción pasiva, VD y PX", [l.values.initiative?.label, l.values.pb?.label, l.values.senses?.value, l.values.challenge?.value], [
 		"Initiative",
 		"PB",
@@ -210,4 +210,26 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 		["name", "Mage"],
 	]);
 	t("con layout ya escrito, solo se quita preset; vacío, también", [rename({ preset: "A", layout: "B" }), rename({ preset: "", name: "x" })], [[["layout", "B"]], [["name", "x"]]]);
+}
+{
+	// 2026-12-05: texto compuesto, estilo del texto fijo y línea de tipo sin alineamiento.
+	const n = normalizeTemplate({
+		name: "C",
+		blocks: [
+			{ type: "compound", style: "large", parts: [{ field: "ac", label: true }, { text: " · " }, { field: "nada" }, { field: "hp", label: "sí" }, "x"] },
+			{ type: "compound", style: "raro" },
+			{ type: "text", text: "Hola", style: "heading" },
+			{ type: "subtitle", field: "typeLine", withAlignment: false },
+			{ type: "subtitle", field: "typeLine", withSize: false, withType: true, withSubtype: "no" },
+			{ type: "compound", parts: [{ field: "typeBase" }, { field: "name" }, { field: "source" }, { field: "page" }, { field: "habitat" }, { field: "treasure" }] },
+		],
+	});
+	t("leer: texto compuesto (partes desconocidas fuera), estilo del texto fijo y línea de tipo sin alineamiento", n?.blocks, [
+		{ type: "compound", parts: [{ field: "ac", label: true }, { text: " · " }, { field: "hp" }], style: "large" },
+		{ type: "compound", parts: [] },
+		{ type: "text", text: "Hola", style: "heading" },
+		{ type: "subtitle", field: "typeLine", withAlignment: false },
+		{ type: "subtitle", field: "typeLine", withSize: false, withType: true },
+		{ type: "compound", parts: [{ field: "typeBase" }, { field: "name" }, { field: "source" }, { field: "page" }, { field: "habitat" }, { field: "treasure" }] },
+	]);
 }

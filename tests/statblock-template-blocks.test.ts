@@ -495,3 +495,38 @@ void test("sin «Entradas sueltas» en la plantilla: lo que iría a ella no se d
 	const sb = await draw([{ type: "section", field: "actions" }], looseFm);
 	assert.deepEqual([...sb.querySelectorAll(".strakes-stat-entry")].map(text), ["***Lanza:*** Ataque."]);
 });
+
+// 2026-12-05: texto compuesto, estilo del texto fijo y línea de tipo sin alineamiento.
+const typed = { ...base, alignment: "Lawful Good", subtype: ["Elfo"] };
+
+void test("texto compuesto: valores, etiquetas y textos fijos solo entre campos con valor", async () => {
+	const parts = [{ field: "type" }, { text: " " }, { field: "size" }, { text: ", " }, { field: "alignment" }] as const;
+	const sb = await draw([{ type: "compound", parts: [...parts] }], typed);
+	const el = sb.querySelector(".strakes-stat-compound") as Element;
+	assert.equal(el.className, "strakes-stat-compound strakes-stat-as-value");
+	assert.equal(text(el), "Humanoide (Elfo) Mediano, Legal Bueno");
+	const noSize = await draw([{ type: "compound", parts: [...parts] }], { ...typed, size: undefined });
+	assert.equal(text(noSize.querySelector(".strakes-stat-compound")), "Humanoide (Elfo), Legal Bueno");
+	const noAlignment = await draw([{ type: "compound", parts: [...parts] }], { ...typed, alignment: undefined });
+	assert.equal(text(noAlignment.querySelector(".strakes-stat-compound")), "Humanoide (Elfo) Mediano");
+	const nothing = await draw([{ type: "compound", parts: [{ text: "(" }, { field: "gear" }, { text: ")" }] }]);
+	assert.equal(nothing.querySelectorAll(".strakes-stat-compound").length, 0);
+});
+
+void test("texto compuesto: con etiqueta, delante y detrás, y su texto de «Apariencia»", async () => {
+	const sb = await draw([{ type: "compound", style: "subtitle", parts: [{ text: "[" }, { field: "ac", label: true }, { text: " · " }, { field: "hp", label: true }, { text: "]" }] }]);
+	const el = sb.querySelector(".strakes-stat-compound") as Element;
+	assert.equal(el.className, "strakes-stat-compound strakes-stat-as-subtitle");
+	assert.equal(text(el), "[CA 16 · PG 11]");
+	assert.deepEqual([...el.querySelectorAll(".strakes-stat-key")].map(text), ["CA", "PG"]);
+});
+
+void test("texto fijo con otro texto de «Apariencia»", async () => {
+	const sb = await draw([{ type: "text", text: "Nota", style: "highlight" }, { type: "text", text: "Otra" }]);
+	assert.deepEqual([...sb.querySelectorAll(".strakes-stat-text")].map((e) => e.className), ["strakes-stat-text strakes-stat-as-highlight", "strakes-stat-text"]);
+});
+
+void test("línea de tipo sin el alineamiento", async () => {
+	const sb = await draw([{ type: "subtitle", field: "typeLine", withAlignment: false }, { type: "subtitle", field: "typeLine" }], typed);
+	assert.deepEqual([...sb.querySelectorAll(".strakes-stat-subtitle")].map(text), ["Humanoide Mediano (Elfo)", "Humanoide Mediano (Elfo), Legal Bueno"]);
+});

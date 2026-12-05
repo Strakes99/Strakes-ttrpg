@@ -110,8 +110,8 @@ const FONT_FALLBACK: Record<TextPart, string> = {
 	highlight: "var(--font-text)",
 	large: "var(--sb-title-font, var(--h2-font))",
 };
-type TextPart = "title" | "subtitle" | "heading" | "label" | "text" | "value" | "highlight" | "large";
-const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "text", "value", "highlight", "large"];
+export type TextPart = "title" | "subtitle" | "heading" | "label" | "text" | "value" | "highlight" | "large";
+export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "text", "value", "highlight", "large"];
 
 /** Las variables de CSS (`--sb-…`) y las clases del statblock para una apariencia. */
 export function appearanceCss(a: TemplateAppearance | undefined): { props: Record<string, string>; classes: string[] } {

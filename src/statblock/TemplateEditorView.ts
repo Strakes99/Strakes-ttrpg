@@ -59,7 +59,7 @@ const TABS: [Tab, TranslationKey][] = [
 /** «Añadir bloque», por grupos (aprobado con las maquetas el 2026-12-02). */
 const ADD_GROUPS: [TranslationKey, BlockType[]][] = [
 	["templateEditor.addStructure", ["group", "inline", "grid", "collapsible"]],
-	["templateEditor.addText", ["title", "subtitle", "text", "line", "vline", "space"]],
+	["templateEditor.addText", ["title", "subtitle", "text", "compound", "line", "vline", "space"]],
 	["templateEditor.addData", ["property", "abilities", "section", "entry"]],
 ];
 /** «Meter en…» del menú de un bloque, con su icono. */
@@ -656,10 +656,11 @@ export class TemplateEditorView extends ItemView {
 
 	/** Un nivel del árbol de bloques: cada uno con su asa, su nombre y su menú; el elegido, con sus opciones debajo. */
 	private renderTree(parent: HTMLElement, blocks: readonly Block[], path: Path, readOnly: boolean): void {
-		const list = parent.createEl("ul", { cls: "strakes-tpl-tree" });
+		// Divs y no una lista: los temas adornan las listas (viñetas en rombo de ITS, visto el 2026-12-05).
+		const list = parent.createDiv("strakes-tpl-tree");
 		blocks.forEach((b, i) => {
 			const p = [...path, i];
-			const item = list.createEl("li");
+			const item = list.createDiv();
 			const row = item.createDiv({ cls: b === this.block ? "strakes-tpl-block is-selected" : "strakes-tpl-block" });
 			if (!readOnly) {
 				const grip = row.createDiv({ cls: "strakes-tpl-grip", attr: { "aria-label": T("templateEditor.dragHandle") } });
@@ -845,6 +846,8 @@ export function blockLabel(b: Block): string {
 			return detail(b.label || T(FIELD_LABELS[b.field]));
 		case "text":
 			return detail(b.text.length > 40 ? `${b.text.slice(0, 40)}…` : b.text);
+		case "compound":
+			return detail(b.parts.map((p) => ("text" in p ? p.text : T(FIELD_LABELS[p.field]))).join(""));
 		case "section":
 			return detail(b.label || sectionName(b.field));
 		case "collapsible":

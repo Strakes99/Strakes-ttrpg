@@ -172,6 +172,8 @@ export function newBlock(type: BlockType, blocks: readonly Block[], title = ""):
 			return { type, field: "typeLine" };
 		case "text":
 			return { type, text: "" };
+		case "compound":
+			return { type, parts: [] };
 		case "property": {
 			const used = usedFields(blocks);
 			return { type, field: FIELD_IDS.find((f) => !used.has(f)) ?? "ac" };

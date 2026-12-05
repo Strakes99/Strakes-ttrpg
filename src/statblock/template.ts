@@ -1,4 +1,4 @@
-import { normalizeAppearance, TemplateAppearance } from "./appearance";
+import { normalizeAppearance, TemplateAppearance, TEXT_PARTS, TextPart } from "./appearance";
 import { ENTRY_SECTIONS, EntrySection } from "./data";
 
 /**
@@ -14,7 +14,7 @@ import { ENTRY_SECTIONS, EntrySection } from "./data";
  */
 
 /** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
-export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge"] as const;
+export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "type", "typeBase", "alignment", "name", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge", "source", "page", "habitat", "treasure"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 
 /**
@@ -95,6 +95,20 @@ export interface EntryBlock {
 	card?: boolean;
 }
 
+/** Las partes de la línea de tipo que se ven (2026-12-05); con `false`, esa no. */
+export interface TypeLineParts {
+	withSize?: boolean;
+	withType?: boolean;
+	withSubtype?: boolean;
+	withAlignment?: boolean;
+}
+
+/**
+ * Una parte de un texto compuesto (2026-12-05): el valor de un campo (`label`: con su etiqueta delante, «CA 15») o un
+ * texto fijo («, », « · »).
+ */
+export type CompoundPart = { field: FieldId; label?: boolean } | { text: string };
+
 /**
  * Los bloques de una plantilla:
  * - `group`: bloques seguidos; con `keepTogether`, no se parten entre columnas (la cabecera); sin él, cada línea
@@ -108,7 +122,12 @@ export interface EntryBlock {
  * - `line`: una línea separadora horizontal; `vline`: una vertical (2026-12-04), dentro de una fila (`inline`),
  *   del alto de la fila; justo antes de algo alineado al final (`align: "end"`), se va con ello;
  * - `grid`: `columnLines` (2026-12-04), una línea vertical entre sus columnas;
- * - `text`: un texto fijo, en Markdown;
+ * - `text`: un texto fijo, en Markdown; `style` (2026-12-05): el texto de «Apariencia» con el que se ve (por defecto, «Texto»);
+ * - `compound`: un texto compuesto (2026-12-05), una línea con valores de campos y textos fijos entre ellos (`parts`), con
+ *   el texto de «Apariencia» que elija `style` (por defecto, «Valores»; las etiquetas, con el de «Etiquetas»). Un texto
+ *   fijo solo sale entre dos campos con valor (el que va justo delante del segundo), o delante del primero o detrás del
+ *   último si alguno tiene valor;
+ * - `subtitle`: la línea de tipo; `withSize`, `withType`, `withSubtype` y `withAlignment` (2026-12-05), con `false`, sin esa parte;
  * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones; `scores`: con la de puntuaciones;
  *   `rowLabels`: con «Mod» y «Salv.» al final de sus filas, por defecto sí;
  *   `style`: `table`, la de siempre; `2014`, la abreviatura y debajo «10 (+0)», sin salvaciones, paso 4c; el estilo
@@ -122,12 +141,13 @@ export type Block =
 	| { type: "grid"; columns: number; columnLines?: boolean; blocks: Block[] }
 	| { type: "inline"; blocks: Block[] }
 	| { type: "title"; field: "name"; size?: number }
-	| { type: "subtitle"; field: "typeLine" }
+	| ({ type: "subtitle"; field: "typeLine" } & TypeLineParts)
 	| PropertyBlock
 	| { type: "space" }
 	| { type: "line" }
 	| { type: "vline" }
-	| { type: "text"; text: string }
+	| { type: "text"; text: string; style?: TextPart }
+	| { type: "compound"; parts: CompoundPart[]; style?: TextPart }
 	| { type: "abilities"; saves?: boolean; scores?: boolean; rowLabels?: boolean; style?: "table" | "2014" }
 	| SectionBlock
 	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] }
@@ -446,7 +466,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			return size === undefined ? { type: "title", field: "name" } : { type: "title", field: "name", size };
 		}
 		case "subtitle":
-			return { type: "subtitle", field: "typeLine" };
+			return pick<Block>(raw, { type: "subtitle", field: "typeLine" }, { bools: ["withSize", "withType", "withSubtype", "withAlignment"] });
 		case "property": {
 			const field = oneOf(raw.field, FIELD_IDS);
 			if (!field) return null;
@@ -465,7 +485,17 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "vline":
 			return { type: "vline" };
 		case "text":
-			return { type: "text", text: typeof raw.text === "string" ? raw.text : "" };
+			return pick<Block>(raw, { type: "text", text: typeof raw.text === "string" ? raw.text : "" }, { enums: { style: TEXT_PARTS } });
+		case "compound": {
+			const parts = (Array.isArray(raw.parts) ? raw.parts : []).flatMap((p): CompoundPart[] => {
+				if (!isObj(p)) return [];
+				if (typeof p.text === "string") return [{ text: p.text }];
+				const field = oneOf(p.field, FIELD_IDS);
+				if (!field) return [];
+				return [p.label === true ? { field, label: true } : { field }];
+			});
+			return pick<Block>(raw, { type: "compound", parts }, { enums: { style: TEXT_PARTS } });
+		}
 		case "abilities":
 			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores", "rowLabels"], enums: { style: ["table", "2014"] } });
 		case "section": {

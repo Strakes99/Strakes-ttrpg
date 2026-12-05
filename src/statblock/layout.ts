@@ -4,7 +4,7 @@ import { allConditions, ConditionCatalog, conditionById } from "../initiative/co
 import { derive, Derived, signed, signedValue } from "./compute";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
-import { Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate } from "./template";
+import { Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import {
@@ -12,6 +12,8 @@ import {
 	Ability,
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
+	HABITATS,
+	TREASURES,
 	EntrySection,
 	NumOrText,
 	SENSES,
@@ -195,23 +197,44 @@ export function alignmentFromInput(text: string): string {
 	return t;
 }
 
-/** «Gargantuan Dragon (Metallic), Lawful Good» / «Dragón Gargantuesco (Metallic), Legal Bueno». */
-export function headerLine(sb: Statblock): string {
+/** «Enjambre de Bestias Diminutas»: el tipo de un enjambre, sin su tamaño. */
+function swarmType(sb: Statblock): string {
 	const gender = typeGender(sb.type);
+	return tk("statblock.swarmType", { creatureSize: listOr(sb.swarm_creature_size.map((s) => sizeName(s, gender, true))), types: listOr(sb.type.map((t) => typeName(t, true))) }).trim();
+}
+
+/**
+ * El tipo sin el tamaño: «Bestia»; en un enjambre, «Enjambre de Bestias Diminutas». Con `subtype`, con su subtipo:
+ * «Bestia (Dinosaurio)».
+ */
+function typeValue(sb: Statblock, subtype = true): string {
+	const type = sb.swarm_creature_size.length && sb.type.length ? swarmType(sb) : listOr(sb.type.map((t) => typeName(t)));
+	return subtype && sb.subtype.length ? `${type}${type ? " " : ""}(${sb.subtype.join(", ")})` : type;
+}
+
+/** Un hábitat o un tesoro con su nombre (`sbForm.habitatName.…`, `sbForm.treasureName.…`), o tal cual si no se conoce. */
+const listName = (prefix: string, ids: readonly string[]) => (x: string) => (ids.includes(x.toLowerCase()) ? tk(`${prefix}.${x.toLowerCase()}`) : x);
+
+/** «Gargantuan Dragon (Metallic), Lawful Good» / «Dragón Gargantuesco (Metallic), Legal Bueno». */
+export function headerLine(sb: Statblock, parts: TypeLineParts = {}): string {
+	const gender = typeGender(sb.type);
+	const show = { size: parts.withSize !== false, type: parts.withType !== false, subtype: parts.withSubtype !== false, alignment: parts.withAlignment !== false };
 	let line: string;
-	if (sb.swarm_creature_size.length && sb.type.length) {
+	if (sb.swarm_creature_size.length && sb.type.length && !show.type) line = show.size ? listOr(sb.size.map((s) => sizeName(s, "m"))) : "";
+	else if (sb.swarm_creature_size.length && sb.type.length && !show.size) line = swarmType(sb);
+	else if (sb.swarm_creature_size.length && sb.type.length) {
 		line = tk("statblock.swarm", {
 			size: listOr(sb.size.map((s) => sizeName(s, "m"))),
 			creatureSize: listOr(sb.swarm_creature_size.map((s) => sizeName(s, gender, true))),
 			types: listOr(sb.type.map((t) => typeName(t, true))),
 		}).trim();
 	} else {
-		const size = listOr(sb.size.map((s) => sizeName(s, gender)));
-		const type = listOr(sb.type.map((t) => typeName(t)));
+		const size = show.size ? listOr(sb.size.map((s) => sizeName(s, gender))) : "";
+		const type = show.type ? listOr(sb.type.map((t) => typeName(t))) : "";
 		line = size && type ? tk("statblock.sizeType", { size, type }) : size || type;
 	}
-	if (sb.subtype.length) line += `${line ? " " : ""}(${sb.subtype.join(", ")})`;
-	if (sb.alignment) line += line ? `${sb.type.length > 1 ? ";" : ","} ${alignmentName(sb.alignment, gender)}` : alignmentName(sb.alignment, gender);
+	if (sb.subtype.length && show.subtype) line += `${line ? " " : ""}(${sb.subtype.join(", ")})`;
+	if (sb.alignment && show.alignment) line += line ? `${sb.type.length > 1 ? ";" : ","} ${alignmentName(sb.alignment, gender)}` : alignmentName(sb.alignment, gender);
 	return line;
 }
 
@@ -354,6 +377,8 @@ export interface StatblockLayout {
 	name: string;
 	/** «Aberración Grande, Legal Malvada». */
 	subtitle: string;
+	/** La línea de tipo con solo algunas de sus partes (las opciones del bloque, 2026-12-05): «Aberración Grande». */
+	subtitleWith: (parts: TypeLineParts) => string;
 	/** El valor de cada campo con su etiqueta (`fieldValues`); los vacíos no están. */
 	values: Partial<Record<FieldId, LabelValue>>;
 	abilities: AbilityCell[] | null;
@@ -446,6 +471,17 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		// «Tamaño Mediano» (1.6, paso 4; la tarjeta): el tamaño de la línea de tipo, en masculino (concuerda con «tamaño»,
 		// no con el tipo). Un clic lleva a la línea de tipo del formulario.
 		size: sb.size.length ? { label: tk("statblock.sizeField"), value: listOr(sb.size.map((x) => sizeName(x, "m"))), field: "subtitle" } : undefined,
+		// «Tipo Bestia (Dinosaurio)», «Tipo Enjambre de Bestias Diminutas» y «Alineamiento Neutral» (2026-12-05): las otras
+		// partes de la línea de tipo, sueltas. El alineamiento, en masculino (concuerda con «alineamiento», como el tamaño).
+		type: typeValue(sb) ? { label: tk("statblock.typeField"), value: typeValue(sb), field: "subtitle" } : undefined,
+		alignment: sb.alignment ? { label: tk("statblock.alignmentField"), value: alignmentName(sb.alignment, "m"), field: "subtitle" } : undefined,
+		// 2026-12-05: el tipo sin subtipo, el nombre fuera del título, y el libro, la página, los hábitats y el tesoro.
+		typeBase: typeValue(sb, false) ? { label: tk("statblock.typeField"), value: typeValue(sb, false), field: "subtitle" } : undefined,
+		name: sb.name ? { label: tk("statblock.nameField"), value: sb.name, field: "name" } : undefined,
+		source: lv("statblock.source", sb.source),
+		page: lv("statblock.page", sb.page !== undefined ? String(sb.page) : undefined),
+		habitat: lv("statblock.habitat", sb.habitat.map(listName("sbForm.habitatName", HABITATS)).join(", ")),
+		treasure: lv("statblock.treasure", sb.treasure.map(listName("sbForm.treasureName", TREASURES)).join(", ")),
 		// «Salvaciones Des +3, Con +6» (1.6, paso 2): las que tienen competencia o un valor escrito, en el orden de la tabla.
 		saves: lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
 		// Con «Todas las habilidades» (la opción `all` de la plantilla) van en su tabla (`allSkills`), no en una línea.
@@ -474,8 +510,9 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		const missing = block?.ifMissing || (block?.hideEmpty === false ? "—" : undefined);
 		if (v) out[field] = v;
 		else if (missing) {
-			const key = field === "challenge" ? "statblock.cr" : field === "size" ? "statblock.sizeField" : `statblock.${field}`;
-			out[field] = { label: label(key), value: missing, field: field === "challenge" ? "cr" : field === "size" ? "subtitle" : field };
+			const typeLine: Partial<Record<FieldId, string>> = { size: "statblock.sizeField", type: "statblock.typeField", typeBase: "statblock.typeField", alignment: "statblock.alignmentField" };
+			const key = field === "challenge" ? "statblock.cr" : field === "name" ? "statblock.nameField" : (typeLine[field] ?? `statblock.${field}`);
+			out[field] = { label: label(key), value: missing, field: field === "challenge" ? "cr" : typeLine[field] ? "subtitle" : field };
 		}
 	}
 	return out;
@@ -798,6 +835,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	return {
 		name: sb.name,
 		subtitle: headerLine(sb),
+		subtitleWith: (parts) => headerLine(sb, parts),
 		values: fieldValues(sb, d, opts),
 		abilities: abilityCells(sb, d),
 		allSkills: allSkills ? skillNames(d).map((x) => ({ label: x.name, value: x.value })) : null,

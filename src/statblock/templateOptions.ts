@@ -1,6 +1,7 @@
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { T, TranslationKey } from "../i18n";
-import { Block, FIELD_IDS, FieldId, SectionId } from "./template";
+import { Block, CompoundPart, FIELD_IDS, FieldId, SectionId } from "./template";
+import { TEXT_PARTS, TextPart } from "./appearance";
 import { SECTION_IDS } from "./templateEdit";
 
 /**
@@ -29,6 +30,10 @@ export const FIELD_LABELS: Record<FieldId, TranslationKey> = {
 	pb: "statblock.long.pb",
 	speed: "statblock.speed",
 	size: "statblock.sizeField",
+	type: "statblock.typeField",
+	typeBase: "templateEditor.field.typeBase",
+	name: "templateEditor.field.name",
+	alignment: "statblock.alignmentField",
 	saves: "statblock.long.saves",
 	skills: "statblock.skills",
 	vulnerabilities: "statblock.long.vulnerabilities",
@@ -40,10 +45,14 @@ export const FIELD_LABELS: Record<FieldId, TranslationKey> = {
 	senses: "statblock.senses",
 	languages: "statblock.languages",
 	challenge: "statblock.long.cr",
+	source: "statblock.source",
+	page: "statblock.page",
+	habitat: "statblock.habitat",
+	treasure: "statblock.treasure",
 };
 
 /** Las etiquetas cortas del plugin (las de un bloque sin etiqueta propia), para el texto de ejemplo del campo. */
-const SHORT_LABELS: Partial<Record<FieldId, TranslationKey>> = { ac: "statblock.ac", hp: "statblock.hp", pb: "statblock.pb", saves: "statblock.saves", challenge: "statblock.cr" };
+const SHORT_LABELS: Partial<Record<FieldId, TranslationKey>> = { typeBase: "statblock.typeField", name: "statblock.nameField", ac: "statblock.ac", hp: "statblock.hp", pb: "statblock.pb", saves: "statblock.saves", challenge: "statblock.cr" };
 
 export const sectionName = (id: SectionId): string => T(`statblock.section.${id}` as TranslationKey);
 
@@ -97,6 +106,9 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 		return s;
 	};
 	const hint = (key: string) => el.createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
+	/** El texto de «Apariencia» con el que se ve el bloque (2026-12-05); `def`, el de por defecto, va primero. */
+	const textStyle = (def: TextPart) =>
+		dropdown(opt("textStyle"), "style", [def, ...TEXT_PARTS.filter((p) => p !== def)].map((p): [string, string] => [p, T(`templateEditor.look.part.${p}` as TranslationKey)]));
 
 	switch (b.type) {
 		case "group":
@@ -161,8 +173,19 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			hint("firstBlockHint");
 			return;
 		}
+		case "subtitle":
+			toggle(opt("typeLineSize"), "withSize", true);
+			toggle(opt("typeLineType"), "withType", true);
+			toggle(opt("typeLineSubtype"), "withSubtype", true);
+			toggle(opt("alignment"), "withAlignment", true);
+			return;
 		case "text":
 			text(opt("text"), "text", "", opt("textDesc"), true);
+			textStyle("text");
+			return;
+		case "compound":
+			textStyle("value");
+			compoundParts(el, b, ctx);
 			return;
 		case "abilities":
 			dropdown(opt("style"), "style", [
@@ -217,6 +240,50 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 		default:
 			hint("noOptions");
 	}
+}
+
+/**
+ * Las partes de un texto compuesto (2026-12-05), en orden: un campo (con «Con etiqueta») o un texto fijo, cada una con
+ * subir, bajar y quitar; y debajo, «Añadir campo» y «Añadir texto».
+ */
+function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>, ctx: OptionsContext): void {
+	const { readOnly } = ctx;
+	el.createDiv({ cls: "strakes-tpl-hint", text: opt("partsHint") });
+	b.parts.forEach((p, i) => {
+		const s = new Setting(el);
+		if ("text" in p) {
+			s.setName(opt("partText")).addText((c) => {
+				c.setValue(p.text).setPlaceholder(opt("partTextPlaceholder")).setDisabled(readOnly);
+				// Los espacios cuentan («, »): el texto se guarda tal cual.
+				c.onChange((v) => ctx.live(() => (p.text = v)));
+				c.inputEl.addEventListener("change", () => ctx.done());
+			});
+		} else {
+			s.setName(opt("partField"))
+				.addDropdown((d) => {
+					for (const f of FIELD_IDS) d.addOption(f, T(FIELD_LABELS[f]));
+					d.setValue(p.field)
+						.setDisabled(readOnly)
+						.onChange((v) => ctx.commit(() => (p.field = v as FieldId)));
+				})
+				.addToggle((t) =>
+					t
+						.setTooltip(opt("partLabel"))
+						.setValue(!!p.label)
+						.setDisabled(readOnly)
+						.onChange((v) => ctx.commit(() => put(p, "label", v ? true : undefined))),
+				);
+		}
+		const move = (to: number) => ctx.commit(() => b.parts.splice(to, 0, ...b.parts.splice(i, 1)));
+		s.addExtraButton((x) => x.setIcon("arrow-up").setTooltip(T("sbForm.moveUp")).setDisabled(readOnly || i === 0).onClick(() => move(i - 1)));
+		s.addExtraButton((x) => x.setIcon("arrow-down").setTooltip(T("sbForm.moveDown")).setDisabled(readOnly || i === b.parts.length - 1).onClick(() => move(i + 1)));
+		s.addExtraButton((x) => x.setIcon("trash-2").setTooltip(T("sbForm.remove")).setDisabled(readOnly).onClick(() => ctx.commit(() => b.parts.splice(i, 1))));
+	});
+	if (readOnly) return;
+	const add = (part: CompoundPart) => ctx.commit(() => b.parts.push(part));
+	new Setting(el)
+		.addButton((x) => x.setButtonText(opt("addField")).onClick(() => add({ field: "ac", label: true })))
+		.addButton((x) => x.setButtonText(opt("addText")).onClick(() => add({ text: " · " })));
 }
 
 /** Sugerencias para el nombre de una entrada: las de su sección en el statblock de la vista previa. */

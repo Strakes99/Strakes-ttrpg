@@ -2314,6 +2314,76 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-all-skills {
 	break-inside: avoid;
 }
+/* Un texto compuesto (2026-12-05): una línea, que no se parte entre columnas. */
+.strakes-stat-compound {
+	break-inside: avoid;
+}
+/* El texto de «Apariencia» que elige un texto compuesto o un texto fijo (`style`, 2026-12-05), con lo del tema que usa
+   ese texto cuando no está cambiado. Con dos clases, manda sobre la de su bloque (`.strakes-stat-text`). */
+.strakes-statblock .strakes-stat-as-title {
+	font-family: var(--sb-title-font, var(--h2-font));
+	font-size: var(--sb-title-size, var(--h2-size));
+	font-weight: var(--sb-title-weight, var(--h2-weight));
+	font-variant: var(--sb-title-variant, small-caps);
+	font-style: var(--sb-title-style);
+	color: var(--sb-title-color, var(--h2-color));
+}
+.strakes-statblock .strakes-stat-as-subtitle {
+	font-family: var(--sb-subtitle-font);
+	font-size: var(--sb-subtitle-size);
+	font-weight: var(--sb-subtitle-weight);
+	font-variant: var(--sb-subtitle-variant);
+	font-style: var(--sb-subtitle-style, italic);
+	color: var(--sb-subtitle-color);
+}
+.strakes-statblock .strakes-stat-as-heading {
+	font-family: var(--sb-heading-font, var(--h4-font));
+	font-size: var(--sb-heading-size, var(--h4-size));
+	font-weight: var(--sb-heading-weight, var(--h4-weight));
+	font-variant: var(--sb-heading-variant, small-caps);
+	font-style: var(--sb-heading-style);
+	color: var(--sb-heading-color, var(--h4-color));
+}
+.strakes-statblock .strakes-stat-as-label {
+	font-family: var(--sb-label-font, var(--font-text));
+	font-size: var(--sb-label-size, var(--sb-base-size));
+	font-weight: var(--sb-label-weight, var(--bold-weight));
+	font-variant: var(--sb-label-variant, normal);
+	font-style: var(--sb-label-style, normal);
+	color: var(--sb-label-color, var(--text-normal));
+}
+.strakes-statblock .strakes-stat-as-text {
+	font-family: var(--sb-text-font);
+	font-size: var(--sb-text-size);
+	font-weight: var(--sb-text-weight);
+	font-variant: var(--sb-text-variant);
+	font-style: var(--sb-text-style);
+	color: var(--sb-text-color);
+}
+.strakes-statblock .strakes-stat-as-value {
+	font-family: var(--sb-value-font);
+	font-size: var(--sb-value-size);
+	font-weight: var(--sb-value-weight);
+	font-variant: var(--sb-value-variant);
+	font-style: var(--sb-value-style);
+	color: var(--sb-value-color);
+}
+.strakes-statblock .strakes-stat-as-highlight {
+	font-family: var(--sb-highlight-font);
+	font-size: var(--sb-highlight-size);
+	font-weight: var(--sb-highlight-weight);
+	font-variant: var(--sb-highlight-variant);
+	font-style: var(--sb-highlight-style);
+	color: var(--sb-highlight-color, var(--text-accent));
+}
+.strakes-statblock .strakes-stat-as-large {
+	font-family: var(--sb-large-font, var(--sb-title-font, var(--h2-font)));
+	font-size: var(--sb-large-size, var(--sb-title-size, var(--h2-size)));
+	font-weight: var(--sb-large-weight, var(--sb-title-weight, var(--h2-weight)));
+	font-variant: var(--sb-large-variant);
+	font-style: var(--sb-large-style);
+	color: var(--sb-large-color, var(--sb-title-color, var(--h2-color)));
+}
 /* «Entradas sueltas» (1.6, paso 6): no es un bloque, sino entradas seguidas; se parte entre columnas entre una y otra. */
 .strakes-stat-section.is-loose {
 	break-inside: auto;
@@ -2671,7 +2741,6 @@ input[type="number"].strakes-fog-size-number {
 	border-bottom-color: var(--interactive-accent);
 }
 .strakes-tpl-tree {
-	list-style: none;
 	margin: 0;
 	padding: 0;
 }

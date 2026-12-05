@@ -10,6 +10,8 @@ import {
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
 	ENTRY_SECTIONS,
+	HABITATS,
+	TREASURES,
 	readStatblock,
 	SENSES,
 	SIZES,
@@ -144,8 +146,6 @@ class OptionSuggest extends AbstractInputSuggest<{ value: string; label: string 
 }
 
 const CR_OPTIONS = ["0", "1/8", "1/4", "1/2", ...Array.from({ length: 30 }, (_, i) => String(i + 1))];
-const HABITATS = ["any", "arctic", "coastal", "desert", "forest", "grassland", "hill", "mountain", "planar", "swamp", "underdark", "underwater", "urban"];
-const TREASURES = ["any", "arcana", "armaments", "implements", "individual", "relics"];
 
 /**
  * Botón de enlaces de un cuadro de texto (§10.2): con texto seleccionado, Condición, Criatura o Conjuro lo
@@ -1095,14 +1095,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const body = section("sbForm.section.other", "other", !hasValue("source", "page") && !listed("habitat") && !listed("treasure"));
 		body.createDiv({ cls: "strakes-sb-hint", text: T("sbForm.otherHint") });
 		const g = body.createDiv("strakes-sb-grid");
-		input(row(g, T("sbForm.source")), draft, "source");
-		input(row(g, T("sbForm.page")), draft, "page", { kind: "int", cls: "is-short" });
+		input(mark(row(g, T("sbForm.source")), "source"), draft, "source");
+		input(mark(row(g, T("sbForm.page")), "page"), draft, "page", { kind: "int", cls: "is-short" });
 		const label = (prefix: string, ids: string[]) => (x: string) => (ids.includes(x.toLowerCase()) ? tk(`${prefix}.${x.toLowerCase()}`) : x);
-		tags(row(body, T("sbForm.habitat")), draft, "habitat", {
+		tags(mark(row(body, T("sbForm.habitat")), "habitat"), draft, "habitat", {
 			label: label("sbForm.habitatName", HABITATS),
 			suggest: () => HABITATS.map((h) => ({ value: h, label: tk(`sbForm.habitatName.${h}`) })),
 		});
-		tags(row(body, T("sbForm.treasure")), draft, "treasure", {
+		tags(mark(row(body, T("sbForm.treasure")), "treasure"), draft, "treasure", {
 			label: label("sbForm.treasureName", TREASURES),
 			suggest: () => TREASURES.map((h) => ({ value: h, label: tk(`sbForm.treasureName.${h}`) })),
 		});

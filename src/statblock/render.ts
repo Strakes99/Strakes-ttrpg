@@ -109,6 +109,47 @@ export async function renderStatblock(
 		if (b.detail === false && v.parts) v = { ...v, value: v.parts.main, parts: { main: v.parts.main } };
 		return b.label ? { ...v, label: b.label } : v;
 	};
+	/**
+	 * Un texto compuesto (2026-12-05): los valores de sus campos y, entre ellos, sus textos fijos (ver `Block`), con el
+	 * texto de «Apariencia» de `style` (`.strakes-stat-as-…`); las etiquetas, con el de «Etiquetas». Sin ningún valor, nada.
+	 */
+	const compound = (host: () => HTMLElement, b: Extract<Block, { type: "compound" }>) => {
+		const out: ({ text: string } | { v: LabelValue; label: boolean })[] = [];
+		// `gap`: los textos desde el campo anterior (con valor o sin él); `prefix`: los de delante del primer campo.
+		let gap: string[] = [];
+		let prefix: string | null = null;
+		let any = false;
+		for (const p of b.parts) {
+			if ("text" in p) {
+				gap.push(p.text);
+				continue;
+			}
+			const between = gap.join("");
+			prefix ??= between;
+			gap = [];
+			const v = layout.values[p.field];
+			if (!v) continue;
+			// Delante del primero con valor, lo de delante de todos los campos; entre dos, lo que va justo delante de este.
+			const before = any ? between : prefix;
+			if (before) out.push({ text: before });
+			out.push({ v, label: !!p.label });
+			any = true;
+		}
+		if (!any) return;
+		if (gap.length) out.push({ text: gap.join("") });
+		const el = tag(host().createDiv(`strakes-stat-compound strakes-stat-as-${b.style ?? "value"}`), b);
+		for (const x of out) {
+			if ("text" in x) el.appendText(x.text);
+			else {
+				const span = mark(el.createSpan(), x.v.field);
+				if (x.label) {
+					span.createSpan({ cls: "strakes-stat-key", text: x.v.label });
+					span.appendText(" ");
+				}
+				span.appendText(x.v.value);
+			}
+		}
+	};
 	// Un div y no un hr: algunos temas adornan los hr (ITS, con un símbolo en medio). Ver `styles.css`.
 	const rule = (parentEl: HTMLElement) => parentEl.createDiv("strakes-stat-rule");
 
@@ -247,8 +288,13 @@ export async function renderStatblock(
 				tag(mark(host().createDiv({ cls: `strakes-stat-name${size}`, text: layout.name }), "name"), b);
 				return;
 			}
-			case "subtitle":
-				if (layout.subtitle) tag(mark(host().createDiv({ cls: "strakes-stat-subtitle", text: layout.subtitle }), "subtitle"), b);
+			case "subtitle": {
+				const line = b.withSize === false || b.withType === false || b.withSubtype === false || b.withAlignment === false ? layout.subtitleWith(b) : layout.subtitle;
+				if (line) tag(mark(host().createDiv({ cls: "strakes-stat-subtitle", text: line }), "subtitle"), b);
+				return;
+			}
+			case "compound":
+				compound(host, b);
 				return;
 			case "abilities":
 				if (layout.abilities) tag(renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style ?? "table", b.rowLabels !== false, mark), b);
@@ -268,7 +314,8 @@ export async function renderStatblock(
 				tag(host().createDiv("strakes-stat-vrule"), b);
 				return;
 			case "text":
-				if (b.text.trim()) renders.push(markdown(tag(host().createDiv("strakes-stat-text"), b), b.text));
+				// Con otro texto de «Apariencia» (`style`, 2026-12-05), además su clase `strakes-stat-as-…`, que manda.
+				if (b.text.trim()) renders.push(markdown(tag(host().createDiv(b.style && b.style !== "text" ? `strakes-stat-text strakes-stat-as-${b.style}` : "strakes-stat-text"), b), b.text));
 				return;
 			case "section": {
 				const sec = layout.sections.find((x) => x.key === b.field);
