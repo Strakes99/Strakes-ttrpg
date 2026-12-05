@@ -86,6 +86,8 @@ export interface Derived {
 	/** Habilidades con competencia, pericia o valor escrito (o todas, con `all`). */
 	skills: Record<string, NumOrText>;
 	passivePerception?: NumOrText;
+	/** Herramientas (paso 7a), en su orden: el valor escrito o característica + competencia (sin característica, sin valor). */
+	tools: { name: string; value?: NumOrText }[];
 }
 
 const profFactor = (p: Proficiency | undefined) => (p === "expertise" ? 2 : p === "proficient" ? 1 : 0);
@@ -100,7 +102,9 @@ export function derive(sb: Statblock, allSkills = false): Derived {
 	const saves: Partial<Record<Ability, NumOrText>> = {};
 	for (const a of Object.keys(sb.scores) as Ability[]) {
 		const m = mods[a] ?? 0;
-		saves[a] = sb.save_proficiencies.includes(a) && pbNum !== undefined ? m + pbNum : m;
+		// Pericia (paso 7a): dos veces el BC; implica la competencia.
+		const factor = sb.save_expertise.includes(a) ? 2 : sb.save_proficiencies.includes(a) ? 1 : 0;
+		saves[a] = factor && pbNum !== undefined ? m + factor * pbNum : m;
 	}
 	for (const [a, v] of Object.entries(sb.saves) as [Ability, NumOrText][]) saves[a] = v;
 
@@ -124,5 +128,10 @@ export function derive(sb: Statblock, allSkills = false): Derived {
 	const xp = sb.xp ?? xpForCr(sb.cr);
 	const xpLair = sb.xp_lair ?? (sb.lair ? lairXpForCr(sb.cr) : undefined);
 	const hp = sb.hp ?? (sb.hp_formula ? averageHp(sb.hp_formula) : undefined);
-	return { hp, pb, pbNum, xp, xpLair, initiative, mods, saves, skills, passivePerception };
+	const tools = sb.tools.map((t) => {
+		const m = t.ability ? mods[t.ability] : undefined;
+		const value = t.value ?? (m !== undefined ? m + profFactor(t.proficiency) * (pbNum ?? 0) : undefined);
+		return value !== undefined ? { name: t.name, value } : { name: t.name };
+	});
+	return { hp, pb, pbNum, xp, xpLair, initiative, mods, saves, skills, passivePerception, tools };
 }

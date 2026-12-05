@@ -691,6 +691,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		["short", tk("statblock.rechargeShort")],
 		["long", tk("statblock.rechargeLong")],
 		["short_or_long", tk("statblock.rechargeShortOrLong")],
+		["short_one", tk("statblock.rechargeShortOne")],
+		["short_half", tk("statblock.rechargeShortHalf")],
 	];
 	const USES_PER: [string, string][] = [
 		["day", T("sbForm.perDay")],
@@ -921,7 +923,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		});
 		const alt = objAt(a, "to_hit_alt");
 		const r4 = row(parent, T("sbForm.altBonus"));
-		intField(r4, alt, "value");
+		intField(r4, alt, "to_hit");
 		textField(r4, alt, "text", T("sbForm.altBonusPlaceholder"));
 		const r2 = row(parent, T("sbForm.distance"));
 		if (!ranged) {
@@ -1033,7 +1035,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			textarea(card, b, "text").placeholder = T("sbForm.spellText");
 			const g = card.createDiv("strakes-sb-grid");
 			select(mark(row(g, T("sbForm.spellAbility")), `spell:${i}:stats`), abilityOptions, () => display(b.ability), (v) => (v ? (b.ability = v) : delete b.ability));
-			check(row(g), T("sbForm.showDc"), () => b.hide_dc !== true, (v) => (v ? delete b.hide_dc : (b.hide_dc = true)));
 			const dc = card.createDiv({ cls: "strakes-sb-hint" });
 			refreshers.push((_sb, d) => {
 				const a = typeof b.ability === "string" ? (b.ability as Ability) : undefined;
@@ -1044,14 +1045,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 						: "",
 				);
 			});
-			tags(mark(row(card, tk("statblock.atWill")), `spell:${i}:atWill`), b, "at_will", spellTags());
 
 			const perDay = listAt(b, "per_day");
 			perDay.forEach((p, j) => {
 				const r = mark(row(card, T("sbForm.perDayList"), "is-block"), `spell:${i}:perDay:${j}`);
 				const line = r.createDiv("strakes-sb-card-top");
 				input(line, p, "uses", { kind: "int", cls: "is-short", placeholder: "1" });
-				line.createSpan({ text: T("sbForm.perDaySuffix") });
+				// El periodo de la lista (paso 7a): «A voluntad» sustituye a la lista fija de antes.
+				select(line, [["will", tk("statblock.atWill")], ...USES_PER], () => (typeof p.uses_per === "string" ? p.uses_per : "day"), (v) => (v === "day" ? delete p.uses_per : (p.uses_per = v)));
 				boolCheck(line, T("sbForm.each"), p, "each");
 				cardButtons(line, perDay, j, `spellcasting.${i}.per_day`);
 				tags(r, p, "spells", spellTags());

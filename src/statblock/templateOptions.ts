@@ -49,6 +49,9 @@ export const FIELD_LABELS: Record<FieldId, TranslationKey> = {
 	page: "statblock.page",
 	habitat: "statblock.habitat",
 	treasure: "statblock.treasure",
+	tools: "statblock.tools",
+	armorProficiencies: "statblock.armorProficiencies",
+	weaponProficiencies: "statblock.weaponProficiencies",
 };
 
 /** Las etiquetas cortas del plugin (las de un bloque sin etiqueta propia), para el texto de ejemplo del campo. */
@@ -150,6 +153,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			]);
 			if (b.field === "ac" || b.field === "hp" || b.field === "initiative" || b.field === "challenge") toggle(opt("detail"), "detail", true, opt("detailDesc"));
 			if (b.field === "senses") toggle(opt("passive"), "passive", true);
+			if (b.field === "speed") toggle(opt("walkLabel"), "walkLabel", false, opt("walkLabelDesc"));
 			if (b.field === "skills") toggle(opt("allSkills"), "all", false, opt("allSkillsDesc"));
 			if (b.field === "skills" && b.all)
 				row(opt("allOneColumn")).addToggle((t) =>
@@ -191,8 +195,9 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			dropdown(opt("style"), "style", [
 				["table", opt("abilitiesTable")],
 				["2014", opt("abilities2014")],
+				["2024", opt("abilities2024")],
 			]);
-			if (b.style !== "2014") toggle(opt("rowLabels"), "rowLabels", true);
+			if (b.style !== "2014" && b.style !== "2024") toggle(opt("rowLabels"), "rowLabels", true);
 			if (b.style !== "2014") toggle(opt("saves"), "saves", true);
 			toggle(opt("scores"), "scores", true);
 			return;

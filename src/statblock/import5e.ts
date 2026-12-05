@@ -1,6 +1,6 @@
 import { partAverage } from "./attacks";
 import { abilityMod, averageHp, pbForCr, xpForCr } from "./compute";
-import { ABILITIES, SKILLS } from "./data";
+import { ABILITIES, DEFENSE_PHRASES, defensePhrase, SKILLS } from "./data";
 import { findNameRef, insertNameTags } from "./nameTags";
 
 /**
@@ -399,17 +399,26 @@ type ListFormatCtor = new (lang: string, o: { type: "conjunction" }) => { format
 const ListFormat = (Intl as unknown as { ListFormat?: ListFormatCtor }).ListFormat;
 const andList = (items: string[]) => (ListFormat ? new ListFormat("en", { type: "conjunction" }).format(items) : items.join(", "));
 
+/**
+ * Una frase de daño no mágico (1.6, paso 7a), con la forma con la que se guarda (la primera de `DEFENSE_PHRASES`:
+ * «from nonmagical weapons» pasa a «from nonmagical attacks»); lo demás, tal cual.
+ */
+function canonicalDefense(text: string): string {
+	const id = defensePhrase(text);
+	return id ? (Object.keys(DEFENSE_PHRASES).find((k) => DEFENSE_PHRASES[k] === id) ?? text) : text;
+}
+
 /** Resistencias, inmunidades, vulnerabilidades o inmunidades a condiciones: ids, o texto si llevan nota. */
 function defenseList(v: unknown, key: string, ids: (s: string) => boolean): string[] {
 	const out: string[] = [];
 	for (const x of arr(v)) {
-		if (typeof x === "string") out.push(ids(x.toLowerCase()) ? x.toLowerCase() : plainText(x));
+		if (typeof x === "string") out.push(ids(x.toLowerCase()) ? x.toLowerCase() : canonicalDefense(plainText(x)));
 		else if (isObj(x)) {
 			if (x.special !== undefined) out.push(plainText(str(x.special)));
 			else {
 				const items = arr(x[key]).map((y) => (typeof y === "string" ? y : isObj(y) ? defenseList(y, key, ids).join("; ") : ""));
 				const text = [x.preNote ? plainText(str(x.preNote)) : "", andList(items.filter(Boolean)), x.note ? plainText(str(x.note)) : ""].filter(Boolean).join(" ");
-				if (text) out.push(text);
+				if (text) out.push(canonicalDefense(text));
 			}
 		}
 	}
@@ -944,7 +953,8 @@ function structuredFields(s: string, stats: Stats): { attack?: Obj; save?: Obj; 
 // ================================================================ conjuros
 
 interface PerDay {
-	uses: number;
+	uses?: number;
+	uses_per?: "will";
 	each?: boolean;
 	spells: string[];
 }
@@ -953,9 +963,11 @@ interface Block {
 	uses?: number;
 	uses_per?: "short" | "long";
 	recharge?: number | "short" | "long" | "short_or_long";
-	hide_dc?: boolean;
 	ability?: string;
+	dc?: number;
+	attack?: number;
 	text?: string;
+	/** Mientras se arma: la lista «A voluntad», que al final pasa a ser la primera de `per_day` (paso 7a). */
 	at_will?: string[];
 	per_day?: PerDay[];
 	levels?: { level: number; slots?: number; spells: string[] }[];
@@ -979,14 +991,36 @@ function spellCount(b: Obj): number {
 	return n;
 }
 
+/**
+ * La CD y el ataque de un bloque (1.6, paso 7a): los de su texto («{@dc 14}», «{@hit 6}»), solo si no son los que se
+ * calculan (8 + BC + modificador; BC + modificador), que el statblock ya muestra solos.
+ */
+function blockStats(block: Block, b: Obj, stats: Stats): void {
+	const text = JSON.stringify(b.headerEntries ?? "");
+	const dc = /\{@dc (\d+)/.exec(text);
+	const hit = /\{@hit ([+-]?\d+)/.exec(text);
+	const score = block.ability ? stats.scores[block.ability] : undefined;
+	const mod = score !== undefined && stats.pb !== undefined ? abilityMod(score) + stats.pb : undefined;
+	if (dc && (mod === undefined || Number(dc[1]) !== 8 + mod)) block.dc = Number(dc[1]);
+	if (hit && (mod === undefined || Number(hit[1]) !== mod)) block.attack = Number(hit[1]);
+}
+
+/** Al terminar (paso 7a): la lista «A voluntad» pasa a ser la primera de `per_day`, con `uses_per: will`. */
+function finishBlock(block: Block): Block {
+	const { at_will, ...rest } = block;
+	if (!at_will?.length) return rest;
+	return { ...rest, per_day: [{ uses_per: "will", spells: at_will }, ...(rest.per_day ?? [])] };
+}
+
 /** Bloque completo (principal o de varios conjuros): texto, listas y texto final. */
-function fullBlock(b: Obj, is2024: boolean): Block {
+function fullBlock(b: Obj, is2024: boolean, stats: Stats): Block {
 	// Los usos del nombre («Protective Magic (3/Day)») ya los dan sus listas: fuera del nombre. Una recarga
 	// (no hay campo de recarga en los bloques) se queda escrita en él.
 	const parsed = parseEntryName(str(b.name));
 	const recharge = typeof parsed.recharge === "number" ? ` (Recharge ${parsed.recharge === 6 ? "6" : `${parsed.recharge}–6`})` : "";
 	const block: Block = { name: `${parsed.name || "Spellcasting"}${recharge}` };
 	if (b.ability) block.ability = str(b.ability).toLowerCase();
+	blockStats(block, b, stats);
 	// En 2014, `hidden` dice que una lista ya está escrita en el texto (los mefitas): no se repite. En 2024
 	// (bloques extra) las listas se conservan, por sus casillas.
 	const hidden = new Set(is2024 ? [] : arr(b.hidden).map(str));
@@ -1017,7 +1051,7 @@ function fullBlock(b: Obj, is2024: boolean): Block {
 }
 
 /** Bloque extra de 2024 con varios conjuros y usos compartidos: nombre, texto, usos o recarga, sin listas. */
-function pooledBlock(b: Obj, main: Block | null): Block {
+function pooledBlock(b: Obj, stats: Stats): Block {
 	const parsed = parseEntryName(str(b.name));
 	const block: Block = { name: parsed.name || "Spellcasting" };
 	const daily = isObj(b.daily) ? Object.keys(b.daily) : [];
@@ -1030,7 +1064,7 @@ function pooledBlock(b: Obj, main: Block | null): Block {
 	if (parsed.recharge !== undefined) block.recharge = parsed.recharge;
 	else if (isObj(b.recharge)) block.recharge = Number(Object.keys(b.recharge)[0]) || 6;
 	if (b.ability) block.ability = str(b.ability).toLowerCase();
-	if (main?.ability && block.ability === main.ability) block.hide_dc = true;
+	blockStats(block, b, stats);
 	const text = entriesToMarkdown(b.headerEntries);
 	if (text) block.text = text;
 	return block;
@@ -1044,7 +1078,7 @@ const DISPLAY_SECTION: Record<string, string> = { action: "actions", bonus: "bon
  * legendario, con recarga, por descanso o de criaturas sin principal, a una entrada de su sección; los de
  * varios conjuros, bloque propio.
  */
-function spellcasting(m: Obj, sections: Record<string, Entry[]>, is2024: boolean): Block[] {
+function spellcasting(m: Obj, sections: Record<string, Entry[]>, is2024: boolean, stats: Stats): Block[] {
 	const raw = arr(m.spellcasting).filter(isObj);
 	if (!raw.length) return [];
 	// En 2024, un bloque con `hidden` es uno extra (el libro lo muestra como una entrada de otra sección). En
@@ -1052,7 +1086,7 @@ function spellcasting(m: Obj, sections: Record<string, Entry[]>, is2024: boolean
 	const extra = (b: Obj) => is2024 && arr(b.hidden).length > 0;
 	const main = raw.find((b) => !extra(b) && spellCount(b) > 1) ?? raw.find((b) => !extra(b)) ?? null;
 	const blocks: Block[] = [];
-	const mainBlock = main ? fullBlock(main, is2024) : null;
+	const mainBlock = main ? fullBlock(main, is2024, stats) : null;
 	if (mainBlock) blocks.push(mainBlock);
 	for (const b of raw) {
 		if (b === main) continue;
@@ -1072,7 +1106,7 @@ function spellcasting(m: Obj, sections: Record<string, Entry[]>, is2024: boolean
 			if (target) {
 				target.each = true;
 				target.spells.push(...spells);
-			} else mainBlock.per_day = [...(mainBlock.per_day ?? []), { uses, each: true, spells }].sort((a, c) => c.uses - a.uses);
+			} else mainBlock.per_day = [...(mainBlock.per_day ?? []), { uses, each: true, spells }].sort((a, c) => (c.uses ?? 0) - (a.uses ?? 0));
 			continue;
 		}
 		if (single || !mainBlock) {
@@ -1097,11 +1131,11 @@ function spellcasting(m: Obj, sections: Record<string, Entry[]>, is2024: boolean
 		}
 		// Varios conjuros con usos compartidos («casts one of the following»): bloque propio, con sus usos o su
 		// recarga en el bloque (casillas tras el nombre) y sin repetir los conjuros, que ya nombra su texto (en los
-		// 25 de los bestiarios de 2024, comprobado). Sin CD ni ataque si es la misma característica que la del
-		// bloque principal (pedido del desarrollador, 2026-11-24).
-		blocks.push(is2024 ? pooledBlock(b, mainBlock) : fullBlock(b, is2024));
+		// 25 de los bestiarios de 2024, comprobado). La CD y el ataque, como siempre: solos en el primer
+		// bloque con su característica (paso 7a; hasta entonces, `hide_dc`, pedido del desarrollador el 2026-11-24).
+		blocks.push(is2024 ? pooledBlock(b, stats) : fullBlock(b, is2024, stats));
 	}
-	return blocks;
+	return blocks.map(finishBlock);
 }
 
 // ================================================================ grupos legendarios
@@ -1243,7 +1277,7 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 		reactions: entryList(m.reaction, stats),
 		legendary_actions: entryList(m.legendary, stats),
 	};
-	const blocks = spellcasting(m, sections, is2024);
+	const blocks = spellcasting(m, sections, is2024, stats);
 	if (blocks.length) data.spellcasting = blocks;
 	if (typeof m.legendaryActions === "number" && m.legendaryActions !== 3) data.legendary_uses = m.legendaryActions;
 	if (typeof m.legendaryActionsLair === "number") data.legendary_uses_lair = m.legendaryActionsLair;

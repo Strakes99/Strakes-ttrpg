@@ -63,6 +63,7 @@ export const STATBLOCK_KEYS = [
 	"hp",
 	"hp_formula",
 	"speed",
+	"speed_other",
 	"hover",
 	"cr",
 	"xp",
@@ -76,6 +77,7 @@ export const STATBLOCK_KEYS = [
 	"wis",
 	"cha",
 	"save_proficiencies",
+	"save_expertise",
 	"saves",
 	"skill_proficiencies",
 	"skills",
@@ -88,6 +90,9 @@ export const STATBLOCK_KEYS = [
 	"senses_other",
 	"passive_perception",
 	"languages",
+	"armor_proficiencies",
+	"weapon_proficiencies",
+	"tools",
 	"entries",
 	"traits",
 	"spellcasting",
@@ -178,6 +183,40 @@ export function convertEntries(draft: Draft): Map<string, string> {
 		});
 	}
 	draft.entries = list;
+	return keys;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Pasa una nota de antes al formato de ahora al abrirla en el formulario (se escribe al guardar): las entradas
+ * (`convertEntries`, 1.6, paso 6) y, desde el paso 7a,
+ * - la lista `at_will` de cada bloque de conjuros pasa a ser su primera lista, con `uses_per: will` (las demás bajan
+ *   una posición, y lo gastado con ellas);
+ * - `hide_dc` se quita (la CD se muestra sola en el primer bloque de cada característica);
+ * - el `value` del bonificador alternativo de los ataques pasa a `to_hit`.
+ * Devuelve las claves de lo gastado de antes y su clave nueva (ver `uses.ts`, `renameKeys`).
+ */
+export function convertDraft(draft: Draft): Map<string, string> {
+	const keys = convertEntries(draft);
+	if (Array.isArray(draft.spellcasting))
+		draft.spellcasting.forEach((b, i) => {
+			if (!isRecord(b)) return;
+			delete b.hide_dc;
+			const atWill = b.at_will;
+			delete b.at_will;
+			if (!Array.isArray(atWill) || !atWill.length) return;
+			const lists: unknown[] = Array.isArray(b.per_day) ? b.per_day : isRecord(b.per_day) ? [b.per_day] : [];
+			lists.forEach((_, j) => keys.set(`spellcasting.${i}.per_day.${j}`, `spellcasting.${i}.per_day.${j + 1}`));
+			b.per_day = [{ uses_per: "will", spells: atWill }, ...lists];
+		});
+	if (Array.isArray(draft.entries))
+		for (const e of draft.entries) {
+			const alt = isRecord(e) && isRecord(e.attack) ? e.attack.to_hit_alt : undefined;
+			if (!isRecord(alt) || alt.value === undefined) continue;
+			if (alt.to_hit === undefined) alt.to_hit = alt.value;
+			delete alt.value;
+		}
 	return keys;
 }
 

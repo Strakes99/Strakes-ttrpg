@@ -8,7 +8,7 @@ import { templateFor } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { statblockLayout } from "./layout";
 import { applyUsed, readUsed, remapUsed, renameKeys, renameUsedKeys } from "./uses";
-import { cleanDraft, convertEntries, Draft, draftFromFrontmatter, writeDraft } from "./notes";
+import { cleanDraft, convertDraft, Draft, draftFromFrontmatter, writeDraft } from "./notes";
 
 export const VIEW_TYPE_STATBLOCK = "strakes-statblock-editor";
 
@@ -178,7 +178,7 @@ export class StatblockEditorView extends ItemView {
 
 	/** Carga el borrador de la nota. `reset`: empieza el historial de deshacer de cero. */
 	private loadFromNote(reset: boolean, draft: Draft = this.noteDraft()): void {
-		this.pendingKeys = convertEntries(draft);
+		this.pendingKeys = convertDraft(draft);
 		this.draft = draft;
 		this.lastSaved = JSON.stringify(cleanDraft(this.draft));
 		if (reset) {
@@ -196,7 +196,7 @@ export class StatblockEditorView extends ItemView {
 		if (Date.now() - this.lastWrite < 1500) return; // eco de nuestro propio guardado
 		if (this.formEl?.contains(this.formEl.doc.activeElement)) return; // se está escribiendo aquí
 		const note = this.noteDraft();
-		convertEntries(note);
+		convertDraft(note);
 		const now = JSON.stringify(cleanDraft(note));
 		if (now === this.lastSaved) return; // es lo que acabamos de guardar
 		this.loadFromNote(false);

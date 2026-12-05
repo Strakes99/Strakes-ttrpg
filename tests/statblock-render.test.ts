@@ -392,7 +392,7 @@ t("números del contenido sin separador de miles (también en español)", lines(
 	const l = layUsed({ int: 16, cr: "5", spellcasting: [{ name: "Protective Magic", ability: "int", uses: 3, hide_dc: true, text: "Casts {@spell Shield}." }] }, "spellcasting.0: 1");
 	const e = l.sections[0].entries[0];
 	t("bloque con usos: paréntesis y casillas tras el nombre", [e.markdown, e.boxes], ["***Protective Magic (3/día):*** Casts {@spell Shield}.", { total: 3, used: 1, ref: { kind: "block", block: 0 } }]);
-	t("bloque con hide_dc: sin CD ni ataque", e.spell?.stats, undefined);
+	t("bloque con hide_dc: se ignora desde el paso 7a (es el primero con su característica: con CD y ataque)", e.spell?.stats?.map((s) => s.value), ["14", "+6"]);
 }
 
 // Usos por ronda (2026-11-26).

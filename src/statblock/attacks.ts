@@ -1,6 +1,6 @@
 import type { TranslationKey } from "../i18n";
 import { abilityMod, signed } from "./compute";
-import { Ability, AttackRoll, DAMAGE_TYPES, DamageOption, DamagePart, SaveRoll, Targets } from "./data";
+import { Ability, AltBonus, AttackRoll, DAMAGE_TYPES, DamageOption, DamagePart, SaveRoll, Targets } from "./data";
 
 /**
  * Ataques y salvaciones con campos (1.5.2, paso 2): los cálculos (bono de ataque, CD, promedio del daño) y la frase
@@ -25,6 +25,11 @@ export interface PhraseContext {
 	areaSize: (feet: number) => string;
 	/** Envuelve lo que se resalta. */
 	hl: (text: string) => string;
+	/**
+	 * Un texto libre de los objetivos («that it can see within 60 feet»), con sus distancias como las del statblock (1.6,
+	 * paso 7a). Sin ella, tal cual.
+	 */
+	prose?: (text: string) => string;
 }
 
 const k = (key: string) => key as TranslationKey;
@@ -36,10 +41,19 @@ const mod = (ctx: PhraseContext, a: Ability | undefined): number => {
 	return score === undefined ? 0 : abilityMod(score);
 };
 
-/** El bono de ataque: el escrito a mano o característica + competencia + mágico + ajuste. */
+/** Competencia (1) o pericia (2; paso 7a) de un ataque o de su bonificador alternativo. */
+const profTimes = (x: { proficient: boolean; expertise?: boolean }) => (x.expertise ? 2 : x.proficient ? 1 : 0);
+
+/** El bono de ataque: el escrito a mano o característica + competencia (o pericia) + mágico + ajuste. */
 export function attackBonus(a: AttackRoll, ctx: PhraseContext): number {
 	if (a.to_hit !== undefined) return a.to_hit;
-	return mod(ctx, a.ability) + (a.proficient ? (ctx.pb ?? 0) : 0) + (a.magic ?? 0) + (a.adjust ?? 0);
+	return mod(ctx, a.ability) + profTimes(a) * (ctx.pb ?? 0) + (a.magic ?? 0) + (a.adjust ?? 0);
+}
+
+/** El bonificador alternativo (paso 7a): el escrito, o como el principal con lo suyo (sin característica, la del ataque). */
+export function altBonus(alt: AltBonus, a: AttackRoll, ctx: PhraseContext): number {
+	if (alt.to_hit !== undefined) return alt.to_hit;
+	return mod(ctx, alt.ability ?? a.ability) + profTimes(alt) * (ctx.pb ?? 0) + (alt.magic ?? 0) + (alt.adjust ?? 0);
 }
 
 /** La CD de una salvación: la escrita, o 8 + competencia + la característica de \`dc_ability\` (sin ella, sin CD). */
@@ -130,11 +144,12 @@ export function targetsText(tg: Targets | undefined, ctx: PhraseContext): string
 	const known = what === "creature" || what === "target";
 	const count = tg.count ?? (tg.area ? "each" : 1);
 	let who: string;
-	if (count === "each") who = ctx.t(k(known ? `sbAttack.each.${what}` : "sbAttack.eachCustom"), { what });
-	else if (count === 1) who = known ? ctx.t(k(`sbAttack.one.${what}`)) : what;
+	const prose = ctx.prose ?? ((x: string) => x);
+	if (count === "each") who = ctx.t(k(known ? `sbAttack.each.${what}` : "sbAttack.eachCustom"), { what: prose(what) });
+	else if (count === 1) who = known ? ctx.t(k(`sbAttack.one.${what}`)) : prose(what);
 	else {
 		const n = count <= NUMBER_WORDS ? ctx.t(k(`sbAttack.num.${count}`)) : String(count);
-		who = known ? ctx.t(k(`sbAttack.many.${what}`), { n }) : `${n} ${what}`;
+		who = known ? ctx.t(k(`sbAttack.many.${what}`), { n }) : `${n} ${prose(what)}`;
 	}
 	if (tg.up_to && count !== "each") who = ctx.t(k("sbAttack.upTo"), { what: who });
 	let out = who;
@@ -150,7 +165,7 @@ export function targetsText(tg: Targets | undefined, ctx: PhraseContext): string
 		const [article, rest] = area.includes("§") ? area.split("§") : ["", area];
 		out = ctx.t(k("sbAttack.inArea"), { who, area: `${article}${ctx.hl(rest)}` });
 	}
-	return tg.text ? `${out} ${tg.text}` : out;
+	return tg.text ? `${out} ${prose(tg.text)}` : out;
 }
 
 /** La distancia: «reach 5 ft.», «range 80/320 ft.» o, en «ambos», «reach 5 ft. or range 20/60 ft.». */
@@ -170,7 +185,7 @@ function rangeText(a: AttackRoll, ctx: PhraseContext): string {
 export function attackMarkdown(a: AttackRoll, ctx: PhraseContext): string {
 	const bonus = attackBonus(a, ctx);
 	let roll = ctx.hl(signed(bonus));
-	if (a.to_hit_alt) roll += ` (${ctx.hl(signed(a.to_hit_alt.value))}${a.to_hit_alt.text ? ` ${a.to_hit_alt.text}` : ""})`;
+	if (a.to_hit_alt) roll += ` (${ctx.hl(signed(altBonus(a.to_hit_alt, a, ctx)))}${a.to_hit_alt.text ? ` ${a.to_hit_alt.text}` : ""})`;
 	const head = [roll, rangeText(a, ctx)];
 	// Un objetivo sin más no se escribe (decidido por el desarrollador el 2026-11-30); dos o más, o con condición, sí.
 	const tg = a.targets;

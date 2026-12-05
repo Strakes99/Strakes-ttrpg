@@ -136,11 +136,12 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 			{ name: "Fire Wall {@recharge 5}", headerEntries: ["Wall."], displayAs: "action", hidden: ["recharge"], recharge: { "5": ["{@spell Wall of Fire|XPHB}"] } },
 		],
 	}).data as Record<string, unknown>;
-	const blocks = d.spellcasting as { name: string; at_will?: string[]; per_day?: { uses: number; each?: boolean; spells: string[] }[]; text?: string }[];
+	const blocks = d.spellcasting as { name: string; at_will?: string[]; per_day?: { uses?: number; uses_per?: string; each?: boolean; spells: string[] }[]; text?: string }[];
 	t("conjuros: bloque principal y bloque de usos compartidos (los usos, fuera del nombre)", blocks.map((b) => b.name), ["Spellcasting", "Protective Magic"]);
-	t("conjuros sueltos: a voluntad y al día, juntados con el principal (nueva línea o la de sus mismos usos)", [blocks[0].at_will, blocks[0].per_day], [
-		["{@spell Light}", "{@spell Detect Magic}"],
+	t("conjuros sueltos: a voluntad (la primera lista, paso 7a) y al día, juntados con el principal (nueva línea o la de sus mismos usos)", [blocks[0].at_will, blocks[0].per_day], [
+		undefined,
 		[
+			{ uses_per: "will", spells: ["{@spell Light}", "{@spell Detect Magic}"] },
 			{ uses: 3, each: true, spells: ["{@spell Misty Step}"] },
 			{ uses: 2, each: true, spells: ["{@spell Fly}"] },
 			{ uses: 1, each: true, spells: ["{@spell Fear}", "{@spell Shield}"] },
@@ -149,9 +150,9 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 	t("usos compartidos: su texto y sus usos en el bloque, sin repetir los conjuros; sin CD si es la misma característica", blocks[1], { name: "Protective Magic", uses: 3, text: "Casts one of them." });
 	const other = conv({ spellcasting: [main, { name: "Divine Aid (2/Day)", headerEntries: ["x"], ability: "wis", displayAs: "bonus", hidden: ["daily"], daily: { "2": ["{@spell Bless|XPHB}", "{@spell Aid|XPHB}"] } }] }).data.spellcasting as { hide_dc?: boolean }[];
 	t("usos compartidos con otra característica: con su CD", other[1].hide_dc, undefined);
-	t("usos compartidos con la misma característica (int): sin CD", conv({ spellcasting: [main, { name: "Magic (1/Day)", headerEntries: ["x"], ability: "int", displayAs: "reaction", hidden: ["daily"], daily: { "1": ["{@spell Shield|XPHB}", "{@spell Fly|XPHB}"] } }] }).data.spellcasting, [
+	t("usos compartidos con la misma característica (int): sin hide_dc (paso 7a: la CD sale sola en el primer bloque)", conv({ spellcasting: [main, { name: "Magic (1/Day)", headerEntries: ["x"], ability: "int", displayAs: "reaction", hidden: ["daily"], daily: { "1": ["{@spell Shield|XPHB}", "{@spell Fly|XPHB}"] } }] }).data.spellcasting, [
 		(conv({ spellcasting: [main] }).data.spellcasting as unknown[])[0],
-		{ name: "Magic", uses: 1, ability: "int", hide_dc: true, text: "x" },
+		{ name: "Magic", uses: 1, ability: "int", text: "x" },
 	]);
 	t("conjuro legendario y con recarga: entradas de su sección", [ofKind(d, "legendary_actions").map((e) => e.name), ofKind(d, "actions").map((e) => [e.name, e.recharge])], [["Frightful Gaze"], [["Fire Wall", 5]]]);
 	const lone = conv({ spellcasting: [{ name: "Invisibility", headerEntries: ["Turns invisible."], displayAs: "action", hidden: ["will"], will: ["{@spell Invisibility|XPHB}"] }] }).data;

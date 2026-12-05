@@ -379,10 +379,31 @@ function renderAbilities(
 	abilities: NonNullable<StatblockLayout["abilities"]>,
 	saves: boolean,
 	scores: boolean,
-	style: "table" | "2014",
+	style: "table" | "2014" | "2024",
 	rowLabels: boolean,
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
 ): HTMLElement {
+	if (style === "2024") {
+		// Como en 2024 (1.6, paso 7a): dos bloques de tres filas (Fue/Des/Con e Int/Sab/Car), con la abreviatura, la
+		// puntuación, el Mod y la Salv. en columnas, y «Mod» y «Salv.» encima. Si no caben, el segundo baja.
+		const wrap = parent.createDiv("strakes-stat-abilities is-2024");
+		const cols = 2 + (scores ? 1 : 0) + (saves ? 1 : 0);
+		for (const half of [abilities.slice(0, 3), abilities.slice(3)]) {
+			const grid = wrap.createDiv(`strakes-stat-ability-group is-cols-${cols}`);
+			grid.createDiv();
+			if (scores) grid.createDiv();
+			grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.mod") });
+			if (saves) grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.save") });
+			for (const a of half) {
+				const cell = (o: { cls?: string; text: string }) => mark(grid.createDiv(o), `ability:${a.ability}`);
+				cell({ cls: "strakes-stat-ability-label", text: a.label });
+				if (scores) cell({ cls: "strakes-stat-ability-score", text: a.score });
+				cell({ text: a.mod });
+				if (saves) cell({ text: a.save });
+			}
+		}
+		return wrap;
+	}
 	if (style === "2014") {
 		// Como en 2014 (paso 4c): la abreviatura y debajo «10 (+0)»; sin puntuación, solo el modificador.
 		const grid = parent.createDiv("strakes-stat-abilities is-2014");

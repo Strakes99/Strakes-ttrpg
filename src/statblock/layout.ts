@@ -12,13 +12,20 @@ import {
 	Ability,
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
+	defensePhrase,
+	ARMOR_TRAINING,
+	WEAPON_TRAINING,
 	HABITATS,
 	TREASURES,
 	EntrySection,
 	NumOrText,
 	SENSES,
 	SPEEDS,
+	ListPer,
+	Recharge,
 	SpellcastingBlock,
+	SpellLevel,
+	SpellsPerDay,
 	StatEntry,
 	Statblock,
 } from "./data";
@@ -172,14 +179,87 @@ export const ALIGNMENTS = [
 	"any_non_evil",
 	"any_non_lawful",
 	"any_non_chaotic",
+	"any_non_lawful_and_non_good",
+	"any_non_lawful_and_non_evil",
+	"any_non_chaotic_and_non_good",
+	"any_non_chaotic_and_non_evil",
 ];
 
-/** Alineamiento traducido si es una de las frases conocidas (en inglés); si no, tal cual. */
-export function alignmentName(alignment: string, gender: "m" | "f"): string {
+/** El id de un alineamiento conocido (escrito en inglés), o undefined. */
+function alignmentId(alignment: string): string | undefined {
 	let id = alignment.trim().toLowerCase().replace(/\s+alignment$/, "").replace(/[\s-]+/g, "_");
 	if (id === "true_neutral") id = "neutral";
-	if (!ALIGNMENTS.includes(id)) return alignment;
-	return tk(`statblock.alignment.${id}${gender === "f" ? ".f" : ""}`);
+	return ALIGNMENTS.includes(id) ? id : undefined;
+}
+
+/**
+ * Alineamiento traducido si es una de las frases conocidas (en inglés) o, desde el paso 7a de la 1.6, varias unidas
+ * por «or» («Neutral Good or Chaotic Good» → «Neutral Bueno o Caótico Bueno»); si no, tal cual.
+ */
+export function alignmentName(alignment: string, gender: "m" | "f"): string {
+	const name = (id: string) => tk(`statblock.alignment.${id}${gender === "f" ? ".f" : ""}`);
+	const id = alignmentId(alignment);
+	if (id) return name(id);
+	const ids = alignment.split(/\s+or\s+/i).map(alignmentId);
+	return ids.length > 1 && ids.every((x) => x !== undefined) ? listOr(ids.map(name)) : alignment;
+}
+
+/** Los dos selectores del alineamiento (1.6, paso 7a): eje legal y eje moral. */
+export const ALIGNMENT_LAW = ["lawful", "neutral", "chaotic", "any", "non_lawful", "non_chaotic", "unaligned"] as const;
+export const ALIGNMENT_MORAL = ["good", "neutral", "evil", "any", "non_good", "non_evil"] as const;
+export type AlignmentLaw = (typeof ALIGNMENT_LAW)[number];
+export type AlignmentMoral = (typeof ALIGNMENT_MORAL)[number];
+
+const LAW_OPTIONS: Record<Exclude<AlignmentLaw, "unaligned">, string[]> = {
+	lawful: ["lawful"],
+	neutral: ["neutral"],
+	chaotic: ["chaotic"],
+	any: ["lawful", "neutral", "chaotic"],
+	non_lawful: ["neutral", "chaotic"],
+	non_chaotic: ["lawful", "neutral"],
+};
+const MORAL_OPTIONS: Record<AlignmentMoral, string[]> = {
+	good: ["good"],
+	neutral: ["neutral"],
+	evil: ["evil"],
+	any: ["good", "neutral", "evil"],
+	non_good: ["neutral", "evil"],
+	non_evil: ["good", "neutral"],
+};
+/** «Legal» + «Bueno» → «lawful_good»; «Neutral» + «Neutral» → «neutral». */
+const concreteAlignment = (law: string, moral: string) => (law === "neutral" && moral === "neutral" ? "neutral" : `${law}_${moral}`);
+const englishAlignment = (id: string) => (en as Record<string, string>)[`statblock.alignment.${id}`];
+
+/**
+ * El alineamiento de los dos selectores del formulario, para guardarlo (en inglés; maqueta final del formulario):
+ * - los dos concretos, su nombre («Lawful Good»);
+ * - si uno es «Cualquiera», la frase de los libros («Any Non-Good Alignment»);
+ * - si uno es «No …» y quedan dos opciones, las dos («Neutral Good or Chaotic Good»);
+ * - con más, la frase compuesta («Any Non-Lawful and Non-Good Alignment»).
+ * «Sin alineamiento», «Unaligned». Sin el primero o sin el segundo, vacío.
+ */
+export function composeAlignment(law: AlignmentLaw | undefined, moral: AlignmentMoral | undefined): string {
+	if (law === "unaligned") return englishAlignment("unaligned");
+	if (!law || !moral) return "";
+	if (law === "any" && moral === "any") return englishAlignment("any");
+	if (law === "any") return englishAlignment(`any_${moral}`);
+	if (moral === "any") return englishAlignment(law === "neutral" ? "any_neutral" : `any_${law}`);
+	const options = LAW_OPTIONS[law].flatMap((l) => MORAL_OPTIONS[moral].map((m) => concreteAlignment(l, m)));
+	if (options.length <= 2) return options.map(englishAlignment).join(" or ");
+	return englishAlignment(`any_${law}_and_${moral}`);
+}
+
+/** Lo contrario de `composeAlignment`: los dos selectores de un alineamiento guardado, o null si no es uno de esos. */
+export function parseAlignment(alignment: string): { law: AlignmentLaw; moral?: AlignmentMoral } | null {
+	if (!alignment.trim()) return null;
+	for (const law of ALIGNMENT_LAW) {
+		if (law === "unaligned") {
+			if (alignmentId(alignment) === "unaligned") return { law };
+			continue;
+		}
+		for (const moral of ALIGNMENT_MORAL) if (composeAlignment(law, moral).toLowerCase() === alignment.trim().toLowerCase()) return { law, moral };
+	}
+	return alignmentId(alignment) === "true_neutral" ? { law: "neutral", moral: "neutral" } : null;
 }
 
 /**
@@ -246,10 +326,20 @@ export function headerLine(sb: Statblock, parts: TypeLineParts = {}): string {
  * distancias se traduce y las frases conocidas entre paréntesis, también. Lo demás, tal cual.
  */
 function distanceText(text: string, metric: boolean, feet: FeetStyle): string {
-	return text
-		.replace(/(\d+(?:\.\d+)?)\s*ft\.?(?![\p{L}\d])/gu, (_all, n: string) => distance(Number(n), metric, feet))
+	return distancesIn(text, metric, feet)
 		.replace(/\bor\b(?=\s+\d)/g, tk("statblock.distanceOr"))
 		.replace(/\(([^()]*)\)/g, (_all, inner: string) => `(${knownPhrases(inner, SENSE_TEXT, "statblock.senseText")})`);
+}
+
+/**
+ * Una distancia en un texto (1.6, paso 7a; regla 8 de la maqueta del formulario): un número seguido de «ft.», «ft»,
+ * «feet», «foot», «pies», «pie» o, pegado, «'». Así da igual en qué idioma o estilo se escriba.
+ */
+const DISTANCE_RE = /(\d+(?:\.\d+)?)(?:\s*(?:feet|foot|pies|pie|ft\.?)(?![\p{L}\d])|'(?![\p{L}\d]))/giu;
+
+/** Solo las distancias de un texto, con la unidad de la plantilla (y metros, si toca); lo demás, tal cual. */
+export function distancesIn(text: string, metric: boolean, feet: FeetStyle): string {
+	return text.replace(DISTANCE_RE, (_all, n: string) => distance(Number(n), metric, feet));
 }
 
 /**
@@ -273,18 +363,21 @@ function distancePair(normal: number, long: number, metric: boolean, style: Feet
 	return metric ? `${feet} (${tk("statblock.meters", { n: `${m(normal)}/${m(long)}` })})` : feet;
 }
 
-/** «60 ft., Burrow 40 ft., Fly 80 ft. (hover)»: caminando primero y el resto por orden alfabético. */
-export function speedLine(sb: Statblock, metric: boolean, feet: FeetStyle = "word"): string {
+/**
+ * «60 ft., Burrow 40 ft., Fly 80 ft. (hover)»: caminando primero y el resto por orden alfabético. Con `walkLabel` (1.6,
+ * paso 7a), «Caminar» escrito delante. Detrás, las otras velocidades (`speed_other`), con sus distancias.
+ */
+export function speedLine(sb: Statblock, metric: boolean, feet: FeetStyle = "word", walkLabel = false): string {
 	const collator = new Intl.Collator(contentLanguage());
 	const hover = tk("statblock.hover");
 	const others = SPEEDS.filter((s) => s !== "walk" && sb.speed[s] !== undefined)
 		.map((s) => ({ s, label: tk(`statblock.speed.${s}`) }))
 		.sort((a, b) => collator.compare(a.label, b.label))
 		.map(({ s, label }) => `${label} ${distance(sb.speed[s] as NumOrText, metric, feet)}${s === "fly" && sb.hover ? ` ${hover}` : ""}`);
-	const walk = sb.speed.walk !== undefined ? [distance(sb.speed.walk, metric, feet)] : [];
+	const walk = sb.speed.walk !== undefined ? [`${walkLabel ? `${tk("statblock.speed.walk")} ` : ""}${distance(sb.speed.walk, metric, feet)}`] : [];
 	const parts = [...walk, ...others];
 	if (sb.hover && sb.speed.fly === undefined && parts.length) parts[parts.length - 1] += ` ${hover}`;
-	return parts.join(", ");
+	return [...parts, ...sb.speed_other.map((x) => distanceText(keepLinks(x), metric, feet))].join(", ");
 }
 
 /** Un par etiqueta + valor del bloque superior (CA, Iniciativa, PG, BC). */
@@ -326,7 +419,7 @@ export interface Boxes {
 
 /** Una línea de una lista de conjuros: «**1/día cada uno:** *Bola de fuego* ☐, *Volar* ☐». */
 export interface SpellLine {
-	/** Campo del formulario: «spell:0:atWill», «spell:0:perDay:1», «spell:0:level:2». */
+	/** Campo del formulario: «spell:0:perDay:1», «spell:0:level:2». */
 	target: string;
 	label: string;
 	/** Cada conjuro: su nombre (en cursiva), la nota de detrás (texto normal, con espacios) y sus casillas. */
@@ -416,7 +509,13 @@ function skillNames(d: Derived): { name: string; value: string }[] {
 
 
 /** Tipos de daño en el idioma del contenido (los desconocidos, tal cual). También para los avisos del tracker (1.5). */
-export const damageList = (xs: string[]): string[] => xs.map((x) => (known(DAMAGE_TYPES, x) ? tk(`statblock.damage.${x.toLowerCase()}`) : keepLinks(x)));
+export const damageList = (xs: string[]): string[] =>
+	xs.map((x) => {
+		if (known(DAMAGE_TYPES, x)) return tk(`statblock.damage.${x.toLowerCase()}`);
+		// Las frases de daño no mágico de 2014 (paso 7a), enteras y traducidas.
+		const phrase = defensePhrase(x);
+		return phrase ? tk(`statblock.defense.${phrase}`) : keepLinks(x);
+	});
 
 function conditionName(x: string, catalog: ConditionCatalog): string {
 	// Como enlace a su ficha (§10.1-4), con su nombre en el idioma del contenido.
@@ -426,7 +525,7 @@ function conditionName(x: string, catalog: ConditionCatalog): string {
 
 function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerception: boolean, feet: FeetStyle): string {
 	const senses = SENSES.filter((s) => sb.senses[s] !== undefined).map((s) => `${tk(`statblock.sense.${s}`)} ${distance(sb.senses[s] as NumOrText, metric, feet)}`);
-	const list = [...senses, ...sb.senses_other.map((s) => knownPhrases(s, SENSE_TEXT, "statblock.senseText"))].join(", ");
+	const list = [...senses, ...sb.senses_other.map((s) => knownPhrases(distancesIn(s, metric, feet), SENSE_TEXT, "statblock.senseText"))].join(", ");
 	const passive = d.passivePerception !== undefined && passivePerception ? tk("statblock.passivePerception", { n: val(d.passivePerception) }) : "";
 	return list && passive ? `${list}; ${passive}` : list || passive;
 }
@@ -467,7 +566,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 			d.initiative === undefined ? undefined : typeof d.initiative === "number" ? lvParts("statblock.initiative", signed(d.initiative), String(10 + d.initiative)) : lv("statblock.initiative", d.initiative),
 		hp: lvParts("statblock.hp", d.hp !== undefined ? val(d.hp) : undefined, sb.hp_formula || undefined),
 		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
-		speed: lv("statblock.speed", speedLine(sb, metric, feet)),
+		speed: lv("statblock.speed", speedLine(sb, metric, feet, propertyBlock(blocks, "speed")?.walkLabel === true)),
 		// «Tamaño Mediano» (1.6, paso 4; la tarjeta): el tamaño de la línea de tipo, en masculino (concuerda con «tamaño»,
 		// no con el tipo). Un clic lleva a la línea de tipo del formulario.
 		size: sb.size.length ? { label: tk("statblock.sizeField"), value: listOr(sb.size.map((x) => sizeName(x, "m"))), field: "subtitle" } : undefined,
@@ -483,7 +582,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		habitat: lv("statblock.habitat", sb.habitat.map(listName("sbForm.habitatName", HABITATS)).join(", ")),
 		treasure: lv("statblock.treasure", sb.treasure.map(listName("sbForm.treasureName", TREASURES)).join(", ")),
 		// «Salvaciones Des +3, Con +6» (1.6, paso 2): las que tienen competencia o un valor escrito, en el orden de la tabla.
-		saves: lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
+		saves: lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.save_expertise.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
 		// Con «Todas las habilidades» (la opción `all` de la plantilla) van en su tabla (`allSkills`), no en una línea.
 		skills: propertyBlock(blocks, "skills")?.all ? undefined : lv("statblock.skills", skillNames(d).map((s) => `${s.name} ${s.value}`).join(", ")),
 		vulnerabilities: lv("statblock.vulnerabilities", damageList(sb.vulnerabilities).join(", ")),
@@ -493,6 +592,10 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		damageImmunities: damage ? { label: tk("statblock.damageImmunities"), value: damage, field: "immunities" } : undefined,
 		conditionImmunities: conditions ? { label: tk("statblock.conditionImmunities"), value: conditions, field: "immunities" } : undefined,
 		gear: lv("statblock.gear", sb.gear.map(keepLinks).join(", ")),
+		// Paso 7a: «Herramientas Herramientas de ladrón +4», «Armaduras Ligeras, Escudos», «Armas Sencillas, Espadas cortas».
+		tools: lv("statblock.tools", d.tools.map((t) => (t.value !== undefined ? `${keepLinks(t.name)} ${signedValue(t.value)}` : keepLinks(t.name))).join(", ")),
+		armorProficiencies: lv("statblock.armorProficiencies", sb.armor_proficiencies.map(listName("statblock.armorProf", ARMOR_TRAINING)).map(keepLinks).join(", ")),
+		weaponProficiencies: lv("statblock.weaponProficiencies", sb.weapon_proficiencies.map(listName("statblock.weaponProf", WEAPON_TRAINING)).map(keepLinks).join(", ")),
 		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».
@@ -529,19 +632,24 @@ function splitName(name: string): { base: string; own: string } {
 /** Lo que tienen en común una entrada y un bloque de conjuros para sus usos y casillas. */
 type UsesFields = Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "recharge" | "used">;
 
+/** La clave de «N/día», «N/descanso corto»… */
+const perKey = (per: ListPer | undefined) => (per === "short" ? "statblock.usesShort" : per === "long" ? "statblock.usesLong" : per === "round" ? "statblock.usesRound" : "statblock.usesDay");
+
 function usesText(e: UsesFields): string {
 	if (!e.uses) return "";
-	const per = e.uses_per === "short" ? "statblock.usesShort" : e.uses_per === "long" ? "statblock.usesLong" : e.uses_per === "round" ? "statblock.usesRound" : "statblock.usesDay";
+	const per = perKey(e.uses_per);
 	const uses = tk(per, { n: e.uses });
 	return e.uses_lair ? tk("statblock.usesLair", { uses, lair: tk(per, { n: e.uses_lair }) }) : uses;
 }
 
-function rechargeText(e: UsesFields): string {
+function rechargeText(e: { recharge?: Recharge }): string {
 	const r = e.recharge;
 	if (r === undefined) return "";
 	if (r === "short") return tk("statblock.rechargeShort");
 	if (r === "long") return tk("statblock.rechargeLong");
 	if (r === "short_or_long") return tk("statblock.rechargeShortOrLong");
+	if (r === "short_one") return tk("statblock.rechargeShortOne");
+	if (r === "short_half") return tk("statblock.rechargeShortHalf");
 	return r >= 6 ? tk("statblock.recharge6") : tk("statblock.recharge", { n: r });
 }
 
@@ -641,49 +749,87 @@ const spellEntry = (s: string): { name: string; note?: string } => {
 	return note ? { name, note } : { name };
 };
 
-function spellcastingBlock(b: SpellcastingBlock, d: Derived): LayoutEntry {
+/**
+ * La etiqueta de una lista de conjuros (paso 7a): «A voluntad», «1/día cada uno», «3/descanso corto», con su recarga
+ * detrás («3/día; Recupera 1 tras un descanso corto») o solo la recarga.
+ */
+function perDayLabel(p: SpellsPerDay): string {
+	if (p.uses_per === "will") return tk("statblock.atWill");
+	const uses = p.uses ? tk(perKey(p.uses_per), { n: p.uses }) : "";
+	return [uses && p.each ? tk("statblock.usesEach", { uses }) : uses, rechargeText(p)].filter(Boolean).join("; ");
+}
+
+/**
+ * La etiqueta de un nivel: «Trucos», «Nivel 3», «Nivel 3 (2 espacios)» y, desde el paso 7a, con el periodo si no es el
+ * descanso largo y la recarga: «Nivel 5 (2 espacios por descanso corto; Recupera la mitad tras un descanso corto)».
+ */
+function levelLabel(l: SpellLevel): string {
+	if (l.level === 0) return tk("statblock.cantrips");
+	const per = l.uses_per ? tk(`statblock.slotsPer.${l.uses_per}`) : "";
+	if (!per && l.recharge === undefined) return l.slots !== undefined ? TC("statblock.levelSlots", { level: l.level, count: l.slots }) : tk("statblock.level", { level: l.level });
+	const slots = l.slots !== undefined ? `${TC("statblock.slots", { count: l.slots })}${per ? ` ${per}` : ""}` : "";
+	const parts = [slots, rechargeText(l)].filter(Boolean).join("; ");
+	return parts ? tk("statblock.levelWith", { level: l.level, parts }) : tk("statblock.level", { level: l.level });
+}
+
+/** Casillas de una lista: los usos o, sin ellos y con recarga, una («gastada»). */
+function listBoxes(uses: number | undefined, recharge: Recharge | undefined, used: number, ref: UseRef): Boxes | undefined {
+	if (uses) return { total: uses, used: Math.min(used, uses), ref };
+	if (recharge !== undefined) return { total: 1, used: Math.min(used, 1), recharge: true, ref };
+	return undefined;
+}
+
+/**
+ * Un bloque de conjuros. `showStats`: si muestra la CD y el ataque calculados (paso 7a: solo el primer bloque con su
+ * característica; los escritos, siempre).
+ */
+function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean): LayoutEntry {
 	// Usos y recarga del bloque entero («Protective Magic (3/día)»), con sus casillas tras el nombre.
 	const blockName = b.name || tk("statblock.spellcastingName");
 	const markdown = hardBreaks(entryLines(entryTitle(blockName, [usesText(b), rechargeText(b)]), b.text));
 	const bodyText = keepLinks(b.text).trim();
 	const boxes = usesBoxes(b, { kind: "block", block: b.index });
 	const mod = b.ability ? d.mods[b.ability] : undefined;
-	// «CD de salvación de conjuros 14 | Bonificador de ataque con conjuros +6», como CA e Iniciativa. Se puede
-	// ocultar en un bloque (`hide_dc`): p. ej. si es la misma que la del bloque principal.
-	const stats: LabelValue[] | undefined =
-		!b.hide_dc && mod !== undefined && d.pbNum !== undefined
-			? [
-					{ label: tk("statblock.spellSaveDc"), value: String(8 + d.pbNum + mod) },
-					{ label: tk("statblock.spellAttack"), value: signed(d.pbNum + mod) },
-				]
-			: undefined;
+	// «CD de salvación de conjuros 14 | Bonificador de ataque con conjuros +6», como CA e Iniciativa. Lo escrito manda.
+	const auto = (showStats || b.dc !== undefined || b.attack !== undefined) && mod !== undefined && d.pbNum !== undefined;
+	const dc = b.dc ?? (auto ? 8 + (d.pbNum as number) + mod : undefined);
+	const attack = b.attack ?? (auto ? (d.pbNum as number) + mod : undefined);
+	const statList: LabelValue[] = [
+		...(dc !== undefined ? [{ label: tk("statblock.spellSaveDc"), value: String(dc) }] : []),
+		...(attack !== undefined ? [{ label: tk("statblock.spellAttack"), value: signed(attack) }] : []),
+	];
+	const stats = statList.length ? statList : undefined;
 	const lines: SpellLine[] = [];
 	const target = `spell:${b.index}`;
-	if (b.at_will.length) lines.push({ target: `${target}:atWill`, label: tk("statblock.atWill"), spells: b.at_will.map(spellEntry) });
+	// La «A voluntad» de antes del paso 7a (posición -1) pasa a ser la primera lista al guardar desde el formulario, y las
+	// demás bajan una posición: el clic en la vista previa lleva a donde estarán.
+	const shift = b.per_day.some((p) => p.index < 0) ? 1 : 0;
 	for (const p of b.per_day) {
+		const lineTarget = `${target}:perDay:${p.index + shift}`;
+		const label = perDayLabel(p);
+		if (p.uses_per === "will") {
+			lines.push({ target: lineTarget, label, spells: p.spells.map(spellEntry) });
+			continue;
+		}
 		const ref = { kind: "perDay" as const, block: b.index, index: p.index };
-		const label = tk(p.each ? "statblock.perDayEach" : "statblock.usesDay", { n: p.uses });
-		const lineTarget = `${target}:perDay:${p.index}`;
 		if (p.each)
 			lines.push({
 				target: lineTarget,
 				label,
 				spells: p.spells.map((s) => {
 					const e = spellEntry(s);
-					return { ...e, boxes: { total: p.uses, used: Math.min(p.usedEach[e.name] ?? 0, p.uses), ref: { ...ref, spell: e.name } } };
+					const spellBoxes = listBoxes(p.uses, p.recharge, p.usedEach[e.name] ?? 0, { ...ref, spell: e.name });
+					return { ...e, ...(spellBoxes ? { boxes: spellBoxes } : {}) };
 				}),
 			});
-		else lines.push({ target: lineTarget, label, spells: p.spells.map(spellEntry), boxes: { total: p.uses, used: Math.min(p.used, p.uses), ref } });
+		else {
+			const listBox = listBoxes(p.uses, p.recharge, p.used, ref);
+			lines.push({ target: lineTarget, label, spells: p.spells.map(spellEntry), ...(listBox ? { boxes: listBox } : {}) });
+		}
 	}
 	for (const l of b.levels) {
-		const label =
-			l.level === 0
-				? tk("statblock.cantrips")
-				: l.slots !== undefined
-					? TC("statblock.levelSlots", { level: l.level, count: l.slots })
-					: tk("statblock.level", { level: l.level });
-		const slots = l.level > 0 && l.slots ? { total: l.slots, used: Math.min(l.used, l.slots), ref: { kind: "level" as const, block: b.index, index: l.index } } : undefined;
-		lines.push({ target: `${target}:level:${l.index}`, label, spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
+		const slots = l.level > 0 ? listBoxes(l.slots, l.recharge, l.used, { kind: "level" as const, block: b.index, index: l.index }) : undefined;
+		lines.push({ target: `${target}:level:${l.index}`, label: levelLabel(l), spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
 	}
 	const footer = keepLinks(b.footer).trim();
 	const name = entryHeading(blockName, [usesText(b), rechargeText(b)]);
@@ -766,6 +912,8 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle): Statblock
 			return metric ? `${feetText(fmt(n), feet)} (${tk("statblock.meters", { n: m })})` : feetText(fmt(n), feet);
 		},
 		hl: (text) => `<span class="strakes-stat-hl">${text}</span>`,
+		// Las distancias escritas en los objetivos (paso 7a, regla 8).
+		prose: (text) => distancesIn(text, metric, feet),
 	};
 	const entries = sb.entries.map((e) => {
 		const phrase = e.attack ? attackMarkdown(e.attack, ctx) : e.save ? saveMarkdown(e.save, ctx) : "";
@@ -818,10 +966,14 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	});
 	const entries = (s: SectionId) => laid.filter((x) => x.home === s).map((x) => x.le);
 	section("statblock.section.traits", entries("traits"));
+	const statsShown = new Set<Ability>();
 	section(
 		"statblock.section.spellcasting",
 		sb.spellcasting.flatMap((b) => {
-			const le = spellcastingBlock(b, d);
+			// La CD y el ataque calculados, en el primer bloque de cada característica (paso 7a).
+			const first = !!b.ability && !statsShown.has(b.ability);
+			if (b.ability) statsShown.add(b.ability);
+			const le = spellcastingBlock(b, d, first);
 			return pick(["spellcasting"], b.name || tk("statblock.spellcastingName"), le) ? [] : [le];
 		}),
 	);

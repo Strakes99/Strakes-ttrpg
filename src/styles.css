@@ -2200,6 +2200,37 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-abilities.is-2014 {
 	grid-template-columns: repeat(6, 1fr);
 }
+/*
+ * Las características de 2024 (1.6, paso 7a): dos bloques de tres filas, uno junto a otro; si no caben, el segundo
+ * baja. En cada bloque, la abreviatura (a la izquierda) y la puntuación, el Mod y la Salv. en columnas.
+ */
+.strakes-stat-abilities.is-2024 {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--size-4-6);
+	row-gap: var(--size-4-2);
+}
+.strakes-stat-ability-group {
+	display: grid;
+	flex: 1 1 12em;
+	column-gap: var(--size-4-2);
+	align-items: baseline;
+}
+.strakes-stat-ability-group.is-cols-2 {
+	grid-template-columns: auto 1fr;
+}
+.strakes-stat-ability-group.is-cols-3 {
+	grid-template-columns: auto repeat(2, 1fr);
+}
+.strakes-stat-ability-group.is-cols-4 {
+	grid-template-columns: auto repeat(3, 1fr);
+}
+.strakes-stat-ability-group > .strakes-stat-ability-label {
+	text-align: start;
+}
+.strakes-stat-ability-group > .strakes-stat-row-label {
+	text-align: center;
+}
 /* El texto (`appearance.text`; desde el 2026-12-04 solo el de las entradas, las introducciones y los textos fijos). */
 .strakes-stat-entry,
 .strakes-stat-text {

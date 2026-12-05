@@ -98,8 +98,35 @@ export type NumOrText = number | string;
 
 /** Usos al día (por defecto), por descanso corto o largo, o por ronda (pedido del desarrollador, 2026-11-26). */
 export type UsesPer = "day" | "short" | "long" | "round";
-/** Recarga: el número mínimo del d6 (5 → «Recarga 5–6») o tras un descanso. */
-export type Recharge = number | "short" | "long" | "short_or_long";
+/** El periodo de una lista de conjuros (1.6, paso 7a): los de los usos o `will`, «A voluntad» (sin usos). */
+export type ListPer = UsesPer | "will";
+/**
+ * Recarga: el número mínimo del d6 (5 → «Recarga 5–6»), tras un descanso o, desde el paso 7a de la 1.6 (para las hojas
+ * de personaje y el homebrew), la recarga parcial: `short_one`, «recupera 1 tras un descanso corto», y `short_half`,
+ * «recupera la mitad tras un descanso corto».
+ */
+export type Recharge = number | "short" | "long" | "short_or_long" | "short_one" | "short_half";
+export const RECHARGE_RESTS = ["short", "long", "short_or_long", "short_one", "short_half"] as const;
+
+/** Competencias con armaduras y armas (1.6, paso 7a): las de las reglas; lo demás se escribe tal cual. */
+export const ARMOR_TRAINING = ["light", "medium", "heavy", "shields"] as const;
+export const WEAPON_TRAINING = ["simple", "martial"] as const;
+
+/**
+ * Las frases de daño no mágico de 2014 (1.6, paso 7a; las de los Manuales y de CoS Reloaded), en minúsculas, con su id
+ * (`statblock.defense.*`). Se guardan en inglés, como las escribe el importador. «from nonmagical weapons» (CoS
+ * Reloaded) se lee como «No mágicos»: las reglas lo tratan igual.
+ */
+export const DEFENSE_PHRASES: Record<string, string> = {
+	"bludgeoning, piercing, and slashing from nonmagical attacks": "nonmagical",
+	"bludgeoning, piercing, and slashing from nonmagical weapons": "nonmagical",
+	"bludgeoning, piercing, and slashing from nonmagical attacks that aren't silvered": "nonmagical_silver",
+	"bludgeoning, piercing, and slashing from nonmagical attacks that aren't adamantine": "nonmagical_adamantine",
+};
+/** El id de una frase de daño no mágico («nonmagical»…), o undefined si no es una de ellas. */
+export function defensePhrase(text: string): string | undefined {
+	return DEFENSE_PHRASES[text.trim().toLowerCase().replace(/\s+/g, " ").replace(/[’]/g, "'")];
+}
 
 // ---------------------------------------------------------------- ataques y salvaciones (1.5.2)
 
@@ -163,15 +190,32 @@ export interface SaveRoll {
  * `both`, «5, 20/60»: alcance y rango); objetivos; las opciones de daño; el texto de antes; y una salvación detrás del
  * impacto. El texto de la entrada va detrás de todo.
  */
+/**
+ * El bonificador alternativo de un ataque (1.6, paso 7a; antes solo `{ value, text }`): como el principal —característica
+ * (sin ella, la del ataque), competencia y pericia, mágico y ajuste, o `to_hit` escrito— y su condición («con
+ * shillelagh»). El `value` de las notas de antes se lee como `to_hit`.
+ */
+export interface AltBonus {
+	ability?: Ability;
+	proficient: boolean;
+	expertise?: boolean;
+	magic?: number;
+	adjust?: number;
+	to_hit?: number;
+	text: string;
+}
+
 export interface AttackRoll {
 	kind: AttackKind;
 	spell?: boolean;
 	ability?: Ability;
 	proficient: boolean;
+	/** Pericia (1.6, paso 7a; regla opcional): dos veces el BC. Se guarda como `proficient: expertise`. */
+	expertise?: boolean;
 	magic?: number;
 	adjust?: number;
 	to_hit?: number;
-	to_hit_alt?: { value: number; text: string };
+	to_hit_alt?: AltBonus;
 	range?: string;
 	targets?: Targets;
 	damage: DamageOption[];
@@ -203,8 +247,14 @@ export interface StatEntry {
 	index: number;
 }
 
+/**
+ * Una lista de conjuros. Desde el paso 7a de la 1.6 lleva periodo (`uses_per`; `will`, «A voluntad», que sustituye a la
+ * lista fija `at_will` de antes) y recarga, como la fila de usos de las entradas. Sin usos ni recarga, al día, un uso.
+ */
 export interface SpellsPerDay {
-	uses: number;
+	uses?: number;
+	uses_per?: ListPer;
+	recharge?: Recharge;
 	/** Cada conjuro de la lista tiene sus propios usos («1/día cada uno»). */
 	each: boolean;
 	spells: string[];
@@ -219,6 +269,9 @@ export interface SpellLevel {
 	/** 0 = trucos. */
 	level: number;
 	slots?: number;
+	/** Cuándo vuelven los espacios (paso 7a; sin él, tras un descanso largo) y su recarga (la parcial, p. ej.). */
+	uses_per?: UsesPer;
+	recharge?: Recharge;
 	spells: string[];
 	/** Espacios gastados. */
 	used: number;
@@ -238,12 +291,24 @@ export interface SpellcastingBlock {
 	uses_per?: UsesPer;
 	recharge?: Recharge;
 	used: number;
-	/** No mostrar la CD de salvación ni el bonificador de ataque (los da ya el bloque principal). */
-	hide_dc: boolean;
-	at_will: string[];
+	/**
+	 * CD de salvación y bonificador de ataque escritos (paso 7a): mandan sobre los calculados. Se muestran en el primer
+	 * bloque con su característica y en los que los tengan escritos (`hide_dc`, la casilla de antes, ya no se lee).
+	 */
+	dc?: number;
+	attack?: number;
+	/** Las listas (paso 7a: «A voluntad» es una más, con `uses_per: will`; la `at_will` de antes se lee como la primera). */
 	per_day: SpellsPerDay[];
 	levels: SpellLevel[];
 	footer: string;
+}
+
+/** Una herramienta (paso 7a): nombre, característica, competencia o pericia, y el valor si se escribe a mano. */
+export interface Tool {
+	name: string;
+	ability?: Ability;
+	proficiency: Proficiency;
+	value?: NumOrText;
 }
 
 export interface Statblock {
@@ -263,6 +328,8 @@ export interface Statblock {
 	hp?: NumOrText;
 	hp_formula: string;
 	speed: Partial<Record<(typeof SPEEDS)[number], NumOrText>>;
+	/** Otras velocidades (paso 7a): textos enteros («teletransporte 30 pies»), con sus distancias detectadas. */
+	speed_other: string[];
 	hover: boolean;
 	cr: string;
 	xp?: NumOrText;
@@ -272,6 +339,8 @@ export interface Statblock {
 
 	scores: Partial<Record<Ability, number>>;
 	save_proficiencies: Ability[];
+	/** Pericia en salvaciones (paso 7a; regla opcional): dos veces el BC. Implica la competencia. */
+	save_expertise: Ability[];
 	saves: Partial<Record<Ability, NumOrText>>;
 
 	skill_proficiencies: Record<string, Proficiency>;
@@ -285,6 +354,11 @@ export interface Statblock {
 	senses_other: string[];
 	passive_perception?: NumOrText;
 	languages: string[];
+	/** Competencias con armaduras y armas (paso 7a): ids de `ARMOR_TRAINING`/`WEAPON_TRAINING` o texto. */
+	armor_proficiencies: string[];
+	weapon_proficiencies: string[];
+	/** Herramientas (paso 7a): como las habilidades, con su característica, competencia o pericia y su valor escrito. */
+	tools: Tool[];
 
 	/** Todas las entradas, en orden: las de `entries` y después las de las listas de antes, sección a sección. */
 	entries: StatEntry[];
@@ -351,7 +425,7 @@ function record<T>(v: unknown, keys: readonly string[], read: (x: unknown) => T 
 function readRecharge(v: unknown): Recharge | undefined {
 	const n = num(v);
 	if (n !== undefined) return n >= 1 && n <= 6 ? Math.round(n) : undefined;
-	return pick(v, ["short", "long", "short_or_long"] as const);
+	return pick(v, RECHARGE_RESTS);
 }
 
 
@@ -457,20 +531,37 @@ export function readSaveRoll(v: unknown): SaveRoll | undefined {
 	});
 }
 
+/** Competencia de un ataque: `false`/«no» la quita; `expertise`, pericia (paso 7a); lo demás, competencia. */
+function readAttackProficiency(v: unknown): { proficient: boolean; expertise?: boolean } {
+	if (v === false || v === "false" || v === "no") return { proficient: false };
+	return v === "expertise" ? { proficient: true, expertise: true } : { proficient: true };
+}
+
+/**
+ * El bonificador alternativo (paso 7a): con algo con lo que calcularlo (característica) o un valor escrito (`to_hit`;
+ * en las notas de antes, `value`). Sin nada de eso, ninguno.
+ */
+function readAltBonus(v: unknown): AltBonus | undefined {
+	if (!isObj(v)) return undefined;
+	const toHit = int(v.to_hit) ?? int(v.value);
+	const ability = pick(v.ability, ABILITIES);
+	if (toHit === undefined && !ability) return undefined;
+	return clean({ ability, ...readAttackProficiency(v.proficient), magic: int(v.magic) || undefined, adjust: int(v.adjust) || undefined, to_hit: toHit, text: str(v.text) });
+}
+
 export function readAttackRoll(v: unknown): AttackRoll | undefined {
 	if (!isObj(v)) return undefined;
-	const alt = isObj(v.to_hit_alt) ? { value: int(v.to_hit_alt.value), text: str(v.to_hit_alt.text) } : null;
 	// La distancia: números separados por «/» y, en «ambos», una coma entre el alcance y el rango.
 	const range = str(v.range).replace(/\s+/g, "").replace(",", ", ");
 	return clean({
 		kind: pick(v.kind, ATTACK_KINDS) ?? "melee",
 		spell: bool(v.spell) || undefined,
 		ability: pick(v.ability, ABILITIES),
-		proficient: v.proficient !== false && v.proficient !== "false" && v.proficient !== "no",
+		...readAttackProficiency(v.proficient),
 		magic: int(v.magic) || undefined,
 		adjust: int(v.adjust) || undefined,
 		to_hit: int(v.to_hit),
-		to_hit_alt: alt && alt.value !== undefined ? { value: alt.value, text: alt.text } : undefined,
+		to_hit_alt: readAltBonus(v.to_hit_alt),
 		range: /^\d+(\/\d+)?(, \d+(\/\d+)?)?$/.test(range) ? range : undefined,
 		targets: readTargets(v.targets),
 		damage: readDamage(v.damage),
@@ -507,36 +598,73 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 		const withIndex = (items: unknown[]) => items.map((item, i) => ({ item, i })).filter((p): p is { item: Raw; i: number } => isObj(p.item));
 		const perDay = withIndex(Array.isArray(x.per_day) ? x.per_day : isObj(x.per_day) ? [x.per_day] : []);
 		const levels = withIndex(Array.isArray(x.levels) ? x.levels : []);
-		out.push({
-			index,
-			name: str(x.name),
-			ability: pick(x.ability, ABILITIES),
-			text: typeof x.text === "string" ? x.text : "",
-			at_will: list(x.at_will),
-			per_day: perDay
-				.map(({ item: p, i }) => ({
-					uses: Math.max(1, Math.round(num(p.uses) ?? 1)),
-					each: bool(p.each),
-					spells: list(p.spells),
-					used: 0,
-					usedEach: {},
-					index: i,
-				}))
-				.filter((p) => p.spells.length),
-			levels: levels
-				.map(({ item: l, i }) => {
-					const slots = num(l.slots);
-					return { level: Math.max(0, Math.round(num(l.level) ?? 0)), slots: slots !== undefined ? Math.round(slots) : undefined, spells: list(l.spells), used: 0, index: i };
-				})
-				.filter((l) => l.spells.length)
-				.sort((a, b) => a.level - b.level),
-			footer: typeof x.footer === "string" ? x.footer : "",
-			...readUses(x),
-			used: 0,
-			hide_dc: bool(x.hide_dc),
-		});
+		const lists: SpellsPerDay[] = perDay
+			.map(({ item: p, i }): SpellsPerDay => {
+				const per = pick(p.uses_per, ["will", "day", "short", "long", "round"] as const);
+				const recharge = readRecharge(p.recharge);
+				const uses = num(p.uses);
+				const list_: SpellsPerDay = { each: bool(p.each), spells: list(p.spells), used: 0, usedEach: {}, index: i };
+				if (per && per !== "day") list_.uses_per = per;
+				if (per === "will") return list_;
+				// Sin usos ni recarga, un uso al día (como antes); con solo recarga, sin usos.
+				if (uses !== undefined && uses > 0) list_.uses = Math.round(uses);
+				else if (recharge === undefined) list_.uses = 1;
+				if (recharge !== undefined) list_.recharge = recharge;
+				return list_;
+			})
+			.filter((p) => p.spells.length);
+		// La lista fija «A voluntad» de antes del paso 7a: la primera, como en los libros (sin posición en la nota).
+		const atWill = list(x.at_will);
+		if (atWill.length) lists.unshift({ uses_per: "will", each: false, spells: atWill, used: 0, usedEach: {}, index: -1 });
+		const dc = int(x.dc);
+		const attack = int(x.attack);
+		out.push(
+			clean({
+				index,
+				name: str(x.name),
+				ability: pick(x.ability, ABILITIES),
+				text: typeof x.text === "string" ? x.text : "",
+				dc: dc !== undefined && dc > 0 ? dc : undefined,
+				attack,
+				per_day: lists,
+				levels: levels
+					.map(({ item: l, i }) => {
+						const slots = num(l.slots);
+						const per = pick(l.uses_per, ["day", "short", "long", "round"] as const);
+						return clean({
+							level: Math.max(0, Math.round(num(l.level) ?? 0)),
+							slots: slots !== undefined ? Math.round(slots) : undefined,
+							uses_per: per && per !== "long" ? per : undefined,
+							recharge: readRecharge(l.recharge),
+							spells: list(l.spells),
+							used: 0,
+							index: i,
+						});
+					})
+					.filter((l) => l.spells.length)
+					.sort((a, b) => a.level - b.level),
+				footer: typeof x.footer === "string" ? x.footer : "",
+				...readUses(x),
+				used: 0,
+			}),
+		);
 	}
 	return out;
+}
+
+/** Una lista de características («dex», «con»), en minúsculas y sin las que no lo son. */
+const abilityList = (v: unknown): Ability[] => lower(list(v)).filter((a): a is Ability => (ABILITIES as readonly string[]).includes(a));
+
+/** Una lista con valores conocidos (en minúsculas, su id) o texto propio (tal cual). */
+const knownOrText = (v: unknown, ids: readonly string[]): string[] => list(v).map((x) => (ids.includes(x.toLowerCase()) ? x.toLowerCase() : x));
+
+/** Las herramientas (paso 7a): las que tienen nombre. */
+function readTools(v: unknown): Tool[] {
+	if (!Array.isArray(v)) return [];
+	return v.flatMap((x): Tool[] => {
+		if (!isObj(x) || !str(x.name)) return [];
+		return [clean({ name: str(x.name), ability: pick(x.ability, ABILITIES), proficiency: pick(x.proficiency, ["none", "proficient", "expertise"] as const) ?? "none", value: numOrText(x.value) })];
+	});
 }
 
 /** Quita el prefijo y el sufijo de los statblocks del nombre de la nota («ST-Goblin» → «Goblin»). */
@@ -583,6 +711,7 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		hp: numOrText(fm.hp),
 		hp_formula: str(fm.hp_formula),
 		speed: record(fm.speed, SPEEDS, numOrText),
+		speed_other: list(fm.speed_other),
 		hover: bool(fm.hover) || (isObj(fm.speed) && bool(fm.speed.hover)),
 		cr: str(fm.cr),
 		xp: numOrText(fm.xp),
@@ -591,7 +720,8 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		xp_lair: numOrText(fm.xp_lair),
 
 		scores: Object.fromEntries(ABILITIES.map((a) => [a, num(fm[a])]).filter(([, v]) => v !== undefined)) as Partial<Record<Ability, number>>,
-		save_proficiencies: lower(list(fm.save_proficiencies)).filter((a): a is Ability => (ABILITIES as readonly string[]).includes(a)),
+		save_proficiencies: abilityList(fm.save_proficiencies),
+		save_expertise: abilityList(fm.save_expertise),
 		saves: record(fm.saves, ABILITIES, numOrText),
 
 		skill_proficiencies: record(fm.skill_proficiencies, skillKeys, prof) as Record<string, Proficiency>,
@@ -605,6 +735,9 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		senses_other: list(fm.senses_other),
 		passive_perception: numOrText(fm.passive_perception),
 		languages: list(fm.languages),
+		armor_proficiencies: knownOrText(fm.armor_proficiencies, ARMOR_TRAINING),
+		weapon_proficiencies: knownOrText(fm.weapon_proficiencies, WEAPON_TRAINING),
+		tools: readTools(fm.tools),
 
 		entries,
 		spellcasting: readSpellcasting(fm.spellcasting),

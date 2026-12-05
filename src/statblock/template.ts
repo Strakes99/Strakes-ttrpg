@@ -14,7 +14,7 @@ import { ENTRY_SECTIONS, EntrySection } from "./data";
  */
 
 /** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
-export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "type", "typeBase", "alignment", "name", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge", "source", "page", "habitat", "treasure"] as const;
+export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "type", "typeBase", "alignment", "name", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge", "source", "page", "habitat", "treasure", "tools", "armorProficiencies", "weaponProficiencies"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 
 /**
@@ -63,6 +63,8 @@ export interface PropertyBlock {
 	 * CA, la fórmula de los PG, la pasiva de la Iniciativa, los PX del Desafío): solo lo principal. Es de cada bloque.
 	 */
 	detail?: boolean;
+	/** Velocidad (1.6, paso 7a): «Caminar» escrito delante de la velocidad a pie, aunque sea la única. Por defecto, no. */
+	walkLabel?: boolean;
 }
 
 /**
@@ -131,7 +133,8 @@ export type CompoundPart = { field: FieldId; label?: boolean } | { text: string 
  * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones; `scores`: con la de puntuaciones;
  *   `rowLabels`: con «Mod» y «Salv.» al final de sus filas, por defecto sí;
  *   `style`: `table`, la de siempre; `2014`, la abreviatura y debajo «10 (+0)», sin salvaciones, paso 4c; el estilo
- *   `boxes` del paso 4a, con los valores en cuadros, se quitó el 2026-12-04: era casi igual que la tabla);
+ *   `boxes` del paso 4a, con los valores en cuadros, se quitó el 2026-12-04: era casi igual que la tabla; `2024` (1.6, paso 7a),
+ *   como los statblocks de 2024: dos bloques de tres filas, Fue/Des/Con e Int/Sab/Car, con puntuación, Mod y Salv. en columnas);
  * - `section`: una sección de entradas (`SectionBlock`);
  * - `collapsible`: bloques que se pliegan bajo un título (`collapsed`: plegado al abrir la nota; por defecto, no);
  * - `entry`: una sola entrada de una sección (`EntryBlock`, paso 4b).
@@ -148,7 +151,7 @@ export type Block =
 	| { type: "vline" }
 	| { type: "text"; text: string; style?: TextPart }
 	| { type: "compound"; parts: CompoundPart[]; style?: TextPart }
-	| { type: "abilities"; saves?: boolean; scores?: boolean; rowLabels?: boolean; style?: "table" | "2014" }
+	| { type: "abilities"; saves?: boolean; scores?: boolean; rowLabels?: boolean; style?: "table" | "2014" | "2024" }
 	| SectionBlock
 	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] }
 	| EntryBlock;
@@ -194,7 +197,7 @@ export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 				{ type: "subtitle", field: "typeLine" },
 				{ type: "grid", columns: 2, blocks: [prop("ac"), prop("initiative"), prop("hp"), prop("pb")] },
 				{ type: "grid", columns: 1, blocks: [prop("speed")] },
-				{ type: "abilities" },
+				{ type: "abilities", style: "2024" },
 			],
 		},
 		{
@@ -471,7 +474,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineAfter", "detail", "all"],
+				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineAfter", "detail", "all", "walkLabel"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["line", "box", "value", "large"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
 			});
@@ -497,7 +500,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			return pick<Block>(raw, { type: "compound", parts }, { enums: { style: TEXT_PARTS } });
 		}
 		case "abilities":
-			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores", "rowLabels"], enums: { style: ["table", "2014"] } });
+			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores", "rowLabels"], enums: { style: ["table", "2014", "2024"] } });
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;

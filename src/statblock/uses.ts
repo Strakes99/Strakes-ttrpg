@@ -98,7 +98,11 @@ export function remapListKeys(used: Map<string, number>, list: string, move: Ind
 /** ¿Es por ronda la casilla? (entrada o bloque de conjuros con `uses_per: round`; 1.5). */
 export function isPerRound(sb: Statblock, ref: UseRef): boolean {
 	if (ref.kind === "entry") return sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.uses_per === "round";
-	if (ref.kind === "block") return sb.spellcasting.find((b) => b.index === ref.block)?.uses_per === "round";
+	// Desde el paso 7a de la 1.6, también las listas y los niveles de conjuros.
+	const block = ref.kind === "legendary" ? undefined : sb.spellcasting.find((b) => b.index === ref.block);
+	if (ref.kind === "block") return block?.uses_per === "round";
+	if (ref.kind === "perDay") return block?.per_day.find((p) => p.index === ref.index)?.uses_per === "round";
+	if (ref.kind === "level") return block?.levels.find((l) => l.index === ref.index)?.uses_per === "round";
 	return false;
 }
 
@@ -174,22 +178,24 @@ async function changeBlock(app: App, file: TFile, change: (body: string) => stri
 }
 
 /**
- * Lo gastado con las claves de antes de la 1.6 cambiadas por las nuevas (`convertEntries`: «actions.2» →
- * «entries.5»). Lo de una entrada de antes que ya no existe, fuera; lo demás, igual.
+ * Lo gastado con las claves de antes cambiadas por las nuevas (`convertDraft`: «actions.2» → «entries.5»; desde el
+ * paso 7a de la 1.6, «spellcasting.0.per_day.0» → «spellcasting.0.per_day.1», con lo de «cada uno» detrás:
+ * «…/Fireball»). Lo de una entrada de antes que ya no existe, fuera; lo demás, igual.
  */
 export function renameKeys(used: Map<string, number>, keys: ReadonlyMap<string, string>): Map<string, number> {
 	const out = new Map<string, number>();
 	for (const [key, n] of used) {
-		const old = /^(\w+)\.\d+$/.exec(key);
-		if (old && (ENTRY_SECTIONS as readonly string[]).includes(old[1])) {
-			const to = keys.get(key);
-			if (to) out.set(to, n);
-		} else out.set(key, n);
+		const slash = key.indexOf("/");
+		const base = slash < 0 ? key : key.slice(0, slash);
+		const to = keys.get(base);
+		const old = /^(\w+)\.\d+$/.exec(base);
+		if (to) out.set(`${to}${slash < 0 ? "" : key.slice(slash)}`, n);
+		else if (!old || !(ENTRY_SECTIONS as readonly string[]).includes(old[1])) out.set(key, n);
 	}
 	return out;
 }
 
-/** Cambia las claves de lo gastado de la nota a las de `entries` (ver `renameKeys`). */
+/** Cambia las claves de lo gastado de la nota a las de ahora (ver `renameKeys`). */
 export async function renameUsedKeys(app: App, file: TFile, keys: ReadonlyMap<string, string>): Promise<void> {
 	await changeBlock(app, file, (body) => serializeUsed(renameKeys(parseUsed(body), keys)));
 }
