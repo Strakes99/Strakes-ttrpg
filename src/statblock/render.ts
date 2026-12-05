@@ -47,6 +47,11 @@ export async function renderStatblock(
 	targets = false,
 	/** Convierte las marcas de enlace del statblock (líneas, entradas…) en enlaces (paso 6; `links/linkify.ts`). */
 	linkify?: (el: HTMLElement) => void,
+	/**
+	 * Vista previa del editor de plantillas (1.6, paso 5b): el elemento que dibuja cada bloque de la plantilla, para que
+	 * un clic elija su bloque. Sin él, el HTML es el mismo.
+	 */
+	onBlock?: (el: HTMLElement, block: Block) => void,
 ): Promise<HTMLElement> {
 	const wrap = parent.createDiv("strakes-stat-wrap");
 	const sb = wrap.createDiv({ cls: `strakes-statblock is-cols-${columns}` });
@@ -55,6 +60,10 @@ export async function renderStatblock(
 	for (const c of look.classes) sb.addClass(c);
 	if (Object.keys(look.props).length) sb.setCssProps(look.props);
 	const markdown = (el: HTMLElement, text: string) => MarkdownRenderer.render(app, text, el, sourcePath, component);
+	const tag = (el: HTMLElement, b: Block) => {
+		onBlock?.(el, b);
+		return el;
+	};
 	const mark = (el: HTMLElement, target: string | undefined) => {
 		if (targets && target) el.setAttr("data-sb-target", target);
 		return el;
@@ -66,8 +75,8 @@ export async function renderStatblock(
 	};
 	/**
 	 * Una propiedad con su estilo (paso 4): `line`, «**CA** 17»; `box`, la etiqueta pequeña encima y el valor en un
-	 * cuadro (`align: "end"`: ocupa lo que queda de la fila, a la derecha); `corner`, solo el valor, grande, al final de
-	 * su fila. Devuelve el elemento.
+	 * cuadro (`align: "end"`: ocupa lo que queda de la fila, a la derecha); `large`, el valor grande y el texto de detrás
+	 * debajo, pequeño (`align: "end"`: al final de la fila). Devuelve el elemento.
 	 */
 	const property = (host: HTMLElement, b: PropertyBlock, v: LabelValue): HTMLElement => {
 		if (b.style === "box") {
@@ -78,16 +87,27 @@ export async function renderStatblock(
 			if (v.parts?.sub) el.createDiv({ cls: "strakes-stat-boxed-sub", text: v.parts.sub });
 			return el;
 		}
-		if (b.style === "corner") return mark(host.createDiv({ cls: "strakes-stat-corner", text: v.parts?.main ?? v.value }), v.field);
-		const el = host.createDiv("strakes-stat-line");
+		// «Solo valor» (2026-12-04): el valor sin etiqueta, con el estilo de los valores (`detail: false` le quita lo de detrás).
+		if (b.style === "value") return mark(host.createDiv({ cls: b.align === "end" ? "strakes-stat-line is-value is-end" : "strakes-stat-line is-value", text: v.value }), v.field);
+		if (b.style === "large") {
+			// Lo principal grande y, si tiene texto de detrás (y no se quitó con `detail: false`), debajo, pequeño.
+			const el = mark(host.createDiv({ cls: b.align === "end" ? "strakes-stat-large is-end" : "strakes-stat-large", text: v.parts?.main ?? v.value }), v.field);
+			if (v.parts?.sub) el.createDiv({ cls: "strakes-stat-large-sub", text: v.parts.sub });
+			return el;
+		}
+		// `align: "end"` (2026-12-04): a la derecha, suelta o al final de su fila.
+		const el = host.createDiv(b.align === "end" ? "strakes-stat-line is-end" : "strakes-stat-line");
 		pair(el, v);
 		return el;
 	};
 	/** El valor de un bloque «propiedad», con su etiqueta propia si la tiene. */
 	const propValue = (b: Block): LabelValue | null => {
 		if (b.type !== "property") return null;
-		const v = layout.values[b.field];
-		return v && b.label ? { ...v, label: b.label } : (v ?? null);
+		let v = layout.values[b.field];
+		if (!v) return null;
+		// Sin el texto de detrás (`detail: false`): solo lo principal («17», no «17 (armadura natural)»).
+		if (b.detail === false && v.parts) v = { ...v, value: v.parts.main, parts: { main: v.parts.main } };
+		return b.label ? { ...v, label: b.label } : v;
 	};
 	// Un div y no un hr: algunos temas adornan los hr (ITS, con un símbolo en medio). Ver `styles.css`.
 	const rule = (parentEl: HTMLElement) => parentEl.createDiv("strakes-stat-rule");
@@ -112,6 +132,7 @@ export async function renderStatblock(
 			if (b?.cards) card(sec, e, s.key, s.title);
 			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark));
 		}
+		return sec;
 	};
 	/** El icono de acción de una sección (paso 4), al final de `title` y centrado con su texto, si la plantilla los muestra. */
 	const actionIcon = (title: HTMLElement, key: string, label: string) => {
@@ -134,6 +155,7 @@ export async function renderStatblock(
 			actionIcon(head, key, sectionTitle);
 		}
 		if (e.body || e.spell) renders.push(renderEntry(el.createDiv("strakes-stat-entry"), { target: e.target, markdown: e.body, body: e.body, ...(e.spell ? { spell: e.spell } : {}) }, markdown, onUse, mark));
+		return el;
 	};
 
 	/**
@@ -142,17 +164,30 @@ export async function renderStatblock(
 	 */
 	const grid = (host: () => HTMLElement, g: Extract<Block, { type: "grid" }>) => {
 		const columns = Math.max(1, g.columns);
-		const cells = g.blocks.map(propValue);
-		const rows: (LabelValue | null)[][] = [];
+		// Solo las propiedades y los espacios hacen casilla (2026-12-04): lo demás (una línea vertical…) no cuenta, para que
+		// un hueco sea siempre intencionado (un «Espacio»).
+		const cells = g.blocks.filter((b) => b.type === "property" || b.type === "space").map((b) => ({ b, v: propValue(b) }));
+		const rows: (typeof cells)[] = [];
 		for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
-		const shown = rows.filter((r) => r.some(Boolean));
+		const shown = rows.filter((r) => r.some((c) => c.v));
 		if (!shown.length) return;
-		const top = host().createDiv("strakes-stat-top");
-		for (const row of shown)
-			for (const c of row) {
-				const cell = top.createDiv(columns === 1 ? "strakes-stat-top-cell is-wide" : "strakes-stat-top-cell");
-				if (c) pair(cell, c);
-			}
+		const top = tag(host().createDiv("strakes-stat-top"), g);
+		// Con otras columnas que las dos de siempre (2026-12-04: con 3 o más se dibujaba a dos y las casillas se corrían).
+		if (columns > 2) top.setCssProps({ "--sb-grid-columns": String(columns) });
+		for (const row of shown) {
+			row.forEach((c, i) => {
+				const cell = tag(top.createDiv(columns === 1 ? "strakes-stat-top-cell is-wide" : "strakes-stat-top-cell"), c.b);
+				// «Líneas entre columnas» (2026-12-04): una raya delante de cada casilla que no empieza la fila.
+				if (g.columnLines && i > 0) cell.addClass("has-line-before");
+				// «Línea después»: una línea solo bajo su casilla (su columna), al pie de la fila (2026-12-04).
+				if (c.v && c.b.type === "property" && c.b.lineAfter) cell.addClass("has-line-after");
+				if (c.v && c.b.type === "property" && c.b.align === "end") cell.addClass("is-end");
+				// Con estilo de cuadro o de esquina, el de la propiedad (antes la rejilla lo ignoraba: lo vio el desarrollador
+				// el 2026-12-04 con una copia de «D&D 2024»); en línea, como siempre.
+				if (c.v && c.b.type === "property" && c.b.style && c.b.style !== "line") property(cell, c.b, c.v);
+				else if (c.v) pair(cell, c.v);
+			});
+		}
 	};
 	/**
 	 * La última capa de grupo abierta: un grupo del mismo tipo que va justo detrás, sin nada dibujado entre medias,
@@ -166,13 +201,13 @@ export async function renderStatblock(
 	const group = (parentEl: HTMLElement, g: Extract<Block, { type: "group" }>) => {
 		const together = !!g.keepTogether;
 		const host = () => {
-			if (open?.parent !== parentEl || open.together !== together) open = { parent: parentEl, together, el: parentEl.createDiv(together ? "strakes-stat-head" : "strakes-stat-lines") };
+			if (open?.parent !== parentEl || open.together !== together) open = { parent: parentEl, together, el: tag(parentEl.createDiv(together ? "strakes-stat-head" : "strakes-stat-lines"), g) };
 			return open.el;
 		};
 		for (const b of g.blocks) {
 			if (b.type === "property" && b.field === "skills" && layout.allSkills?.length) {
 				open = null;
-				renderAllSkills(mark(parentEl.createDiv("strakes-stat-all-skills"), "skills"), layout.allSkills);
+				renderAllSkills(tag(mark(parentEl.createDiv(b.allColumns === 1 ? "strakes-stat-all-skills is-one-col" : "strakes-stat-all-skills"), "skills"), b), layout.allSkills, b.allColumns === 1 ? 1 : 2);
 				if (b.lineAfter) rule(parentEl);
 			} else if (b.type === "section" || b.type === "collapsible") block(parentEl, b);
 			else block(host, b);
@@ -194,47 +229,51 @@ export async function renderStatblock(
 			case "inline": {
 				// La fila se crea con lo primero que se dibuja: una fila sin nada no deja capa.
 				let row: HTMLElement | null = null;
-				const rowHost = () => (row ??= host().createDiv("strakes-stat-inline"));
+				const rowHost = () => (row ??= tag(host().createDiv("strakes-stat-inline"), b));
 				for (const x of b.blocks) block(rowHost, x);
 				return;
 			}
 			case "title": {
 				const size = b.size !== undefined && b.size !== 2 && b.size >= 1 && b.size <= 6 ? ` is-h${Math.round(b.size)}` : "";
-				mark(host().createDiv({ cls: `strakes-stat-name${size}`, text: layout.name }), "name");
+				tag(mark(host().createDiv({ cls: `strakes-stat-name${size}`, text: layout.name }), "name"), b);
 				return;
 			}
 			case "subtitle":
-				if (layout.subtitle) mark(host().createDiv({ cls: "strakes-stat-subtitle", text: layout.subtitle }), "subtitle");
+				if (layout.subtitle) tag(mark(host().createDiv({ cls: "strakes-stat-subtitle", text: layout.subtitle }), "subtitle"), b);
 				return;
 			case "abilities":
-				if (layout.abilities) renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style ?? "table", mark);
+				if (layout.abilities) tag(renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style ?? "table", b.rowLabels !== false, mark), b);
 				return;
 			case "property": {
 				const v = propValue(b);
 				if (!v) return;
 				const el = host();
-				property(el, b, v);
+				tag(property(el, b, v), b);
 				if (b.lineAfter) rule(el);
 				return;
 			}
 			case "line":
-				rule(host());
+				tag(rule(host()), b);
+				return;
+			case "vline":
+				tag(host().createDiv("strakes-stat-vrule"), b);
 				return;
 			case "text":
-				if (b.text.trim()) renders.push(markdown(host().createDiv("strakes-stat-text"), b.text));
+				if (b.text.trim()) renders.push(markdown(tag(host().createDiv("strakes-stat-text"), b), b.text));
 				return;
 			case "section": {
 				const sec = layout.sections.find((x) => x.key === b.field);
 				if (!sec) return;
 				open = null;
 				const el = host();
-				section(el, sec, b);
+				tag(section(el, sec, b), b);
 				if (b.lineAfter) rule(el);
 				return;
 			}
 			case "collapsible": {
 				open = null;
 				const details = host().createEl("details", { cls: "strakes-stat-collapsible" });
+				tag(details, b);
 				details.open = !b.collapsed;
 				const summary = details.createEl("summary", { cls: "strakes-stat-section-title", text: b.title });
 				// En Live Preview, que el clic pliegue sin entrar a editar el bloque (como las casillas).
@@ -250,8 +289,8 @@ export async function renderStatblock(
 				// La entrada que este bloque apartó de su sección (`layout.placed`); si no existe, nada.
 				const p = layout.placed.find((x) => x.block === b);
 				if (!p) return;
-				if (b.card) card(host(), p.entry, p.section, p.sectionTitle);
-				else renders.push(renderEntry(mark(host().createDiv("strakes-stat-entry"), p.entry.target), p.entry, markdown, onUse, mark));
+				if (b.card) tag(card(host(), p.entry, p.section, p.sectionTitle), b);
+				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark));
 				return;
 			}
 			case "space":
@@ -282,42 +321,33 @@ function renderAbilities(
 	abilities: NonNullable<StatblockLayout["abilities"]>,
 	saves: boolean,
 	scores: boolean,
-	style: "table" | "boxes" | "2014",
+	style: "table" | "2014",
+	rowLabels: boolean,
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
-): void {
+): HTMLElement {
 	if (style === "2014") {
 		// Como en 2014 (paso 4c): la abreviatura y debajo «10 (+0)»; sin puntuación, solo el modificador.
 		const grid = parent.createDiv("strakes-stat-abilities is-2014");
 		for (const a of abilities) mark(grid.createDiv({ cls: "strakes-stat-ability-label", text: a.label }), `ability:${a.ability}`);
 		for (const a of abilities) mark(grid.createDiv({ text: scores ? `${a.score} (${a.mod})` : a.mod }), `ability:${a.ability}`);
-		return;
+		return grid;
 	}
-	if (style === "boxes") {
-		// En cuadros (paso 4, la tarjeta): cada característica en su columna, con la abreviatura encima y los valores en
-		// cuadros, sin la columna de «Mod» y «Salv.».
-		const grid = parent.createDiv("strakes-stat-abilities is-boxes");
-		const row = (text: (a: (typeof abilities)[number]) => string, cls: string) => {
-			for (const a of abilities) mark(grid.createDiv({ cls, text: text(a) }), `ability:${a.ability}`);
-		};
-		row((a) => a.label, "strakes-stat-ability-label");
-		if (scores) row((a) => a.score, "strakes-stat-boxed-value");
-		row((a) => a.mod, "strakes-stat-boxed-value");
-		if (saves) row((a) => a.save, "strakes-stat-boxed-value");
-		return;
-	}
-	const grid = parent.createDiv("strakes-stat-abilities");
+	// Sin «Mod» y «Salv.» al final de sus filas (`rowLabels: false`, 2026-12-04): seis columnas, sin la de los indicadores.
+	const grid = parent.createDiv(rowLabels ? "strakes-stat-abilities" : "strakes-stat-abilities is-no-labels");
 	const cell = (a: (typeof abilities)[number], o: { cls?: string; text: string }) => mark(grid.createDiv(o), `ability:${a.ability}`);
+	const end = (o?: { cls: string; text: string }) => rowLabels && grid.createDiv(o);
 	for (const a of abilities) cell(a, { cls: "strakes-stat-ability-label", text: a.label });
-	grid.createDiv();
+	end();
 	if (scores) {
 		for (const a of abilities) cell(a, { cls: "strakes-stat-ability-score", text: a.score });
-		grid.createDiv();
+		end();
 	}
 	for (const a of abilities) cell(a, { text: a.mod });
-	grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.mod") });
-	if (!saves) return;
+	end({ cls: "strakes-stat-row-label", text: TC("statblock.mod") });
+	if (!saves) return grid;
 	for (const a of abilities) cell(a, { text: a.save });
-	grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.save") });
+	end({ cls: "strakes-stat-row-label", text: TC("statblock.save") });
+	return grid;
 }
 
 /**
@@ -334,14 +364,15 @@ const ACTION_ICONS: Record<string, string> = {
 };
 
 /** Todas las habilidades: tabla de cuatro columnas, de arriba abajo. */
-function renderAllSkills(grid: HTMLElement, skills: LabelValue[]): void {
-	const half = Math.ceil(skills.length / 2);
-	for (let h = 0; h < 2; h++) {
+function renderAllSkills(grid: HTMLElement, skills: LabelValue[], columns: 1 | 2): void {
+	// En dos columnas, la primera mitad a la izquierda y la otra a la derecha; en una (`allColumns: 1`), una debajo de otra.
+	const half = Math.ceil(skills.length / columns);
+	for (let h = 0; h < columns; h++) {
 		grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.skillHeader") });
 		grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.mod") });
 	}
 	for (let i = 0; i < half; i++)
-		for (const s of [skills[i], skills[i + half]]) {
+		for (const s of columns === 1 ? [skills[i]] : [skills[i], skills[i + half]]) {
 			grid.createDiv({ text: s?.label ?? "" });
 			grid.createDiv({ text: s?.value ?? "" });
 		}

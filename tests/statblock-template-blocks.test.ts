@@ -237,10 +237,19 @@ void test("propiedad en cuadro: etiqueta encima y valor en su cuadro; alineada a
 	]);
 });
 
-void test("propiedad en la esquina: solo el valor (el VD sin PX)", async () => {
-	const sb = await draw([{ type: "inline", blocks: [{ type: "title", field: "name" }, { type: "property", field: "challenge", style: "corner", xp: false, xpLair: false }] }]);
-	assert.deepEqual(kids(sb.querySelector(".strakes-stat-inline") as Element), [".strakes-stat-name", ".strakes-stat-corner"]);
-	assert.equal(text(sb.querySelector(".strakes-stat-corner")), "1/8");
+void test("texto grande con línea vertical: el VD sin PX, al final (como la tarjeta)", async () => {
+	const sb = await draw([{ type: "inline", blocks: [{ type: "title", field: "name" }, { type: "vline" }, { type: "property", field: "challenge", style: "large", align: "end", xp: false, xpLair: false }] }]);
+	assert.deepEqual(kids(sb.querySelector(".strakes-stat-inline") as Element), [".strakes-stat-name", ".strakes-stat-vrule", ".strakes-stat-large.is-end"]);
+	assert.equal(text(sb.querySelector(".strakes-stat-large")), "1/8");
+});
+
+void test("texto grande: el texto de detrás debajo, pequeño; con detail: false, no (2026-12-04)", async () => {
+	const fm = { ...base, ac: 17, ac_note: "natural armor" };
+	const big = await draw([{ type: "property", field: "ac", style: "large" }], fm);
+	assert.deepEqual(kids(big.querySelector(".strakes-stat-large") as Element), [".strakes-stat-large-sub"]);
+	assert.equal(big.querySelector(".strakes-stat-large.is-end"), null);
+	const plain = await draw([{ type: "property", field: "ac", style: "large", detail: false }], fm);
+	assert.equal(text(plain.querySelector(".strakes-stat-large")), "17");
 });
 
 void test("tamaño: en masculino aunque el tipo sea femenino, y varios con «o»", async () => {
@@ -248,12 +257,13 @@ void test("tamaño: en masculino aunque el tipo sea femenino, y varios con «o»
 	assert.equal(text(sb.querySelector(".strakes-stat-line")), "Tamaño Mediano o Pequeño");
 });
 
-void test("tabla de características en cuadros: abreviatura, puntuación y modificador, sin columna de filas", async () => {
-	const sb = await draw([{ type: "abilities", style: "boxes", saves: false }]);
+void test("tabla de características sin «Mod» y «Salv.» (rowLabels: false): sin la columna de los indicadores (2026-12-04)", async () => {
+	const sb = await draw([{ type: "abilities", rowLabels: false, saves: false }]);
 	const grid = sb.querySelector(".strakes-stat-abilities") as Element;
-	assert.equal(grid.className, "strakes-stat-abilities is-boxes");
+	assert.equal(grid.className, "strakes-stat-abilities is-no-labels");
 	assert.deepEqual([...grid.children].map(text), ["Fue", "Des", "Con", "Int", "Sab", "Car", "13", "12", "12", "10", "11", "10", "+1", "+1", "+1", "+0", "+0", "+0"]);
-	assert.equal(grid.querySelectorAll(".strakes-stat-boxed-value").length, 12);
+	const withLabels = await draw([{ type: "abilities", saves: false }]);
+	assert.equal(withLabels.querySelector(".strakes-stat-abilities")?.children.length, 21);
 });
 
 /** Un statblock con una plantilla entera (columnas, pies, apariencia). */
@@ -381,4 +391,68 @@ void test("sección sin título", async () => {
 
 void test("plantilla «D&D 2014»: se elige por nombre", () => {
 	assert.equal(templateFor({ statblockTemplate: "dnd5e-2024", statblockTemplates: [] }, "d&d 2014").id, "dnd5e-2014");
+});
+
+void test("rejilla: una propiedad con estilo de cuadro se dibuja como cuadro (2026-12-04)", async () => {
+	const sb = await draw([{ type: "grid", columns: 2, blocks: [{ type: "property", field: "ac", style: "box" }, { type: "property", field: "hp" }] }]);
+	assert.equal(sb.querySelectorAll(".strakes-stat-top-cell .strakes-stat-boxed").length, 1);
+	assert.equal(sb.querySelectorAll(".strakes-stat-top-cell .strakes-stat-key").length, 1);
+});
+
+void test("propiedad sin el texto de detrás (detail: false): solo lo principal, en línea y en cuadro (2026-12-04)", async () => {
+	const fm = { ...base, ac: 17, ac_note: "natural armor" };
+	const line = await drawWith({ blocks: [{ type: "property", field: "ac", detail: false }] }, fm);
+	assert.equal(line.querySelector(".strakes-stat-line")?.textContent?.includes("("), false);
+	const box = await drawWith({ blocks: [{ type: "property", field: "ac", detail: false, style: "box" }] }, fm);
+	assert.equal(box.querySelectorAll(".strakes-stat-boxed-sub").length, 0);
+	const withNote = await drawWith({ blocks: [{ type: "property", field: "ac" }] }, fm);
+	assert.equal(withNote.querySelector(".strakes-stat-line")?.textContent?.includes("("), true);
+});
+
+void test("rejilla: «Línea después» solo bajo su casilla, y líneas entre columnas (2026-12-04)", async () => {
+	const sb = await draw([{ type: "grid", columns: 2, columnLines: true, blocks: [{ type: "property", field: "ac", lineAfter: true }, { type: "property", field: "hp" }] }]);
+	const top = sb.querySelector(".strakes-stat-top") as Element;
+	assert.deepEqual(kids(top), [".strakes-stat-top-cell.has-line-after", ".strakes-stat-top-cell.has-line-before"]);
+	const plain = await draw([{ type: "grid", columns: 2, blocks: [{ type: "property", field: "ac" }, { type: "property", field: "hp" }] }]);
+	assert.deepEqual(kids(plain.querySelector(".strakes-stat-top") as Element), [".strakes-stat-top-cell", ".strakes-stat-top-cell"]);
+});
+
+void test("rejilla de tres columnas: con sus columnas, y la raya solo en las que no empiezan fila (2026-12-04)", async () => {
+	const p = (field: FieldId): Block => ({ type: "property", field });
+	const sb = await draw([{ type: "grid", columns: 3, columnLines: true, blocks: [p("ac"), p("hp"), p("challenge"), p("initiative")] }]);
+	const top = sb.querySelector(".strakes-stat-top") as HTMLElement;
+	assert.equal(top.style.getPropertyValue("--sb-grid-columns"), "3");
+	assert.deepEqual(
+		[...top.children].map((c) => c.classList.contains("has-line-before")),
+		[false, true, true, false],
+	);
+	const two = await draw([{ type: "grid", columns: 2, blocks: [p("ac"), p("hp")] }]);
+	assert.equal((two.querySelector(".strakes-stat-top") as HTMLElement).getAttribute("style"), null);
+});
+
+void test("alineada a la derecha: en línea, suelta o en una rejilla (2026-12-04)", async () => {
+	const sb = await draw([{ type: "group", blocks: [{ type: "property", field: "ac", align: "end" }] }, { type: "grid", columns: 2, blocks: [{ type: "property", field: "hp", align: "end" }, { type: "property", field: "challenge" }] }]);
+	assert.equal(sb.querySelectorAll(".strakes-stat-line.is-end").length, 1);
+	assert.deepEqual(kids(sb.querySelector(".strakes-stat-top") as Element), [".strakes-stat-top-cell.is-end", ".strakes-stat-top-cell"]);
+});
+
+void test("solo valor: sin etiqueta, con lo de detrás (y sin ello con detail: false) (2026-12-04)", async () => {
+	const fm = { ...base, ac: 17, ac_note: "natural armor" };
+	const sb = await draw([{ type: "group", blocks: [{ type: "property", field: "ac", style: "value" }, { type: "property", field: "hp", style: "value", detail: false, align: "end" }] }], fm);
+	assert.deepEqual(kids(sb.children[0]), [".strakes-stat-line.is-value", ".strakes-stat-line.is-value.is-end"]);
+	assert.deepEqual([...sb.children[0].children].map(text), ["17 (armadura natural)", "11"]);
+});
+
+void test("todas las habilidades: en dos columnas por defecto, en una con allColumns: 1 (2026-12-04)", async () => {
+	const two = await draw([{ type: "group", blocks: [{ type: "property", field: "skills", all: true }] }]);
+	const one = await draw([{ type: "group", blocks: [{ type: "property", field: "skills", all: true, allColumns: 1 }] }]);
+	const cells = (sb: HTMLElement) => sb.querySelector(".strakes-stat-all-skills")?.children.length;
+	assert.deepEqual([cells(two), cells(one)], [4 + 9 * 4, 2 + 18 * 2]);
+	assert.equal(one.querySelector(".strakes-stat-all-skills.is-one-col") !== null, true);
+});
+
+void test("rejilla: una línea vertical (o lo que no es propiedad ni espacio) no hace casilla (2026-12-04)", async () => {
+	const p = (field: FieldId): Block => ({ type: "property", field });
+	const sb = await draw([{ type: "grid", columns: 3, blocks: [p("ac"), { type: "vline" }, p("hp"), p("challenge")] }]);
+	assert.deepEqual([...(sb.querySelector(".strakes-stat-top")?.children ?? [])].map((c) => text(c)?.split(" ")[0]), ["CA", "PG", "VD"]);
 });

@@ -1,4 +1,4 @@
-import { App, ButtonComponent, Component, DropdownComponent, ItemView, Modal, setIcon, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
+import { App, ButtonComponent, Component, DropdownComponent, ItemView, Menu, Modal, setIcon, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { T, TranslationKey } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { notify } from "../ui/notify";
@@ -7,7 +7,7 @@ import { StatblockPickerModal } from "../initiative/statblockPicker";
 import { linkifyElement } from "../links/linkify";
 import { statblockFrontmatter } from "./actions";
 import { isStatblock, nameFromNote, readStatblock } from "./data";
-import { statblockLayout } from "./layout";
+import { StatblockLayout, statblockLayout } from "./layout";
 import { notesWithLayout, renameLayout } from "./notes";
 import { renderStatblock } from "./render";
 import { applyUsed, readUsed } from "./uses";
@@ -17,7 +17,6 @@ import {
 	BUILTIN_TEMPLATE,
 	copyTemplate,
 	exportTemplate,
-	FieldId,
 	freeTemplateName,
 	importTemplate,
 	isBuiltinTemplate,
@@ -26,6 +25,26 @@ import {
 	StatblockTemplate,
 	templateFor,
 } from "./template";
+import {
+	blockAt,
+	BlockType,
+	ContainerType,
+	duplicateBlock,
+	findPath,
+	insertBlock,
+	isContainer,
+	isPrefix,
+	listAt,
+	moveBlock,
+	newBlock,
+	Path,
+	removeBlock,
+	sectionToEntries,
+	shiftBlock,
+	unwrapBlock,
+	wrapBlock,
+} from "./templateEdit";
+import { FIELD_LABELS, renderBlockOptions, sectionName } from "./templateOptions";
 
 export const VIEW_TYPE_TEMPLATE_EDITOR = "strakes-template-editor";
 
@@ -35,6 +54,23 @@ const TABS: [Tab, TranslationKey][] = [
 	["general", "templateEditor.tabGeneral"],
 	["appearance", "templateEditor.tabAppearance"],
 ];
+
+/** «Añadir bloque», por grupos (aprobado con las maquetas el 2026-12-02). */
+const ADD_GROUPS: [TranslationKey, BlockType[]][] = [
+	["templateEditor.addStructure", ["group", "inline", "grid", "collapsible"]],
+	["templateEditor.addText", ["title", "subtitle", "text", "line", "vline", "space"]],
+	["templateEditor.addData", ["property", "abilities", "section", "entry"]],
+];
+/** «Meter en…» del menú de un bloque, con su icono. */
+const WRAPS: [ContainerType, string][] = [
+	["group", "square-dashed"],
+	["inline", "columns-3"],
+	["grid", "layout-grid"],
+	["collapsible", "chevrons-down-up"],
+];
+
+/** Dónde se suelta un bloque arrastrado: delante o detrás de otro, o dentro de un contenedor. */
+type DropZone = "before" | "after" | "inside";
 
 /**
  * Un paso de deshacer: las plantillas del usuario y la general (JSON) y la plantilla elegida en ese momento (la que
@@ -54,17 +90,22 @@ let lastPreview: string | null = null;
  * importar, exportar, deshacer y rehacer) y dos columnas: a la izquierda las pestañas «Bloques», «General» y
  * «Apariencia», y a la derecha la vista previa con un statblock de la bóveda.
  *
- * - **Plantillas de serie:** se ven, pero no se cambian, ni se renombran ni se eliminan; se duplican.
- * - **Guardado:** cada cambio va enseguida a los ajustes (`statblockTemplates`, `statblockTemplate`).
+ * - **Plantillas de serie:** se ven (también las opciones de sus bloques), pero no se cambian, ni se renombran ni se
+ *   eliminan; se duplican.
+ * - **Guardado:** cada cambio va enseguida a los ajustes (`statblockTemplates`, `statblockTemplate`). Lo que se
+ *   escribe en un campo de texto se ve al momento en la vista previa y se guarda al salir del campo.
  * - **Deshacer y rehacer:** cada cambio es un paso (`Step`). Si se deshace un cambio de nombre, las notas vuelven a
  *   tener el anterior en `layout`, como al renombrar. Lo que se cambie fuera (la plantilla general, en los ajustes)
  *   no es un paso: pasa a formar parte del paso actual.
  * - **Renombrar** cambia `layout` en las notas que usaban el nombre anterior; **eliminar** no las toca: pasan a la
  *   general (decidido el 2026-12-02).
  * - **Importar y exportar** con el portapapeles: el JSON de la plantilla, sin su id.
+ * - **Bloques** (paso 5b): el árbol, con un asa para arrastrar cada bloque (delante o detrás de otro, o dentro de un
+ *   contenedor) y su menú (duplicar, subir, bajar, meter en un contenedor, sacar y eliminar); al pulsar uno, sus
+ *   opciones debajo (`templateOptions.ts`). «Añadir bloque» lo pone dentro del contenedor elegido, detrás del bloque
+ *   elegido o al final. Un clic en la vista previa elige el bloque que dibujó esa parte.
  *
- * Paso 5a (2026-12-04): la barra, la vista previa y el árbol de bloques, de solo lectura; los cambios de bloques
- * llegan en el 5b, y las pestañas «General» y «Apariencia», en el 5c.
+ * Las pestañas «General» y «Apariencia» llegan en el paso 5c.
  */
 export class TemplateEditorView extends ItemView {
 	private selected: string = BUILTIN_TEMPLATE.id;
@@ -82,6 +123,17 @@ export class TemplateEditorView extends ItemView {
 	private previewRun = 0;
 	/** La vista previa no pudo leer la nota (al arrancar, la caché de Obsidian aún no la tiene): se repite al tenerla. */
 	private previewPending = false;
+	/** La maqueta de la vista previa (los nombres de sus entradas, para el bloque «entrada»). */
+	private previewLayout: StatblockLayout | null = null;
+	/** El bloque elegido en el árbol (el mismo objeto que el de la plantilla). */
+	private block: Block | null = null;
+	/** Lo que dibujó cada bloque en la vista previa, y al revés. */
+	private blockEls = new Map<Block, HTMLElement[]>();
+	private elBlocks = new WeakMap<HTMLElement, Block>();
+	/** El camino del bloque que se está arrastrando. */
+	private dragging: Path | null = null;
+	/** Los eventos «settings» que lanza el propio editor no lo vuelven a dibujar (se perdería el campo que se escribe). */
+	private ownTrigger = false;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -127,6 +179,19 @@ export class TemplateEditorView extends ItemView {
 		this.history = [{ data: this.data(), selected: this.selected }];
 		this.historyIndex = 0;
 
+		// Clic en una parte de la vista previa: elige el bloque que la dibujó (los enlaces se siguen abriendo).
+		this.registerDomEvent(this.previewEl, "click", (evt) => {
+			const node = evt.target as Node | null;
+			let el = node?.instanceOf(HTMLElement) ? node : null;
+			if (!el || el.closest("a")) return;
+			for (; el && el !== this.previewEl; el = el.parentElement) {
+				const b = this.elBlocks.get(el);
+				if (b) {
+					this.selectBlock(b, true);
+					return;
+				}
+			}
+		});
 		this.registerEvent(
 			this.app.metadataCache.on("changed", (file) => {
 				if (file.path === this.previewPath) this.schedulePreview();
@@ -160,6 +225,8 @@ export class TemplateEditorView extends ItemView {
 	}
 
 	async onClose(): Promise<void> {
+		// Lo escrito en un campo que aún no se guardó (se cerró la pestaña sin salir de él).
+		if (this.history[this.historyIndex]?.data !== this.data()) await this.commit(() => {}, { redraw: false });
 		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
 		this.previewComponent?.unload();
 	}
@@ -184,7 +251,9 @@ export class TemplateEditorView extends ItemView {
 
 	/** Elige una plantilla (sin paso de deshacer). Una que ya no existe, «D&D 2024». */
 	private select(id: string): void {
-		this.selected = allTemplates(this.plugin.settings).some((t) => t.id === id) ? id : BUILTIN_TEMPLATE.id;
+		const next = allTemplates(this.plugin.settings).some((t) => t.id === id) ? id : BUILTIN_TEMPLATE.id;
+		if (next !== this.selected) this.block = null;
+		this.selected = next;
 		const step = this.history[this.historyIndex];
 		if (step) step.selected = this.selected;
 		this.app.workspace.requestSaveLayout();
@@ -192,36 +261,62 @@ export class TemplateEditorView extends ItemView {
 	}
 
 	/**
-	 * Un cambio: lo aplica, elige `selected` (si se da), añade un paso de deshacer y guarda. Las vistas abiertas (los
-	 * statblocks de las notas, el formulario, los ajustes) se enteran por el evento «settings».
+	 * Un cambio: lo aplica, elige `select` (si se da), añade un paso de deshacer (si algo cambió) y guarda. Las vistas
+	 * abiertas (los statblocks de las notas, el formulario, los ajustes) se enteran por el evento «settings».
+	 * `redraw: false`: sin volver a dibujar el panel (al salir de un campo de texto: no se pierde a dónde se pasó).
 	 */
-	private async commit(apply: () => void, selected?: string): Promise<void> {
+	private async commit(apply: () => void, opts: { select?: string; redraw?: boolean } = {}): Promise<void> {
 		apply();
-		if (selected) this.selected = selected;
-		this.history = this.history.slice(0, this.historyIndex + 1);
-		this.history.push({ data: this.data(), selected: this.selected });
-		this.historyIndex = this.history.length - 1;
+		if (opts.select) this.selected = opts.select;
+		const data = this.data();
+		if (data !== this.history[this.historyIndex]?.data) {
+			this.history = this.history.slice(0, this.historyIndex + 1);
+			this.history.push({ data, selected: this.selected });
+			this.historyIndex = this.history.length - 1;
+		}
 		await this.saveSettings();
 		this.app.workspace.requestSaveLayout();
-		this.renderAll();
+		if (opts.redraw === false) {
+			this.renderToolbar();
+			this.schedulePreview();
+		} else this.renderAll();
+	}
+
+	/** Un cambio de un bloque de la plantilla elegida (si es del usuario), con el bloque que queda elegido. */
+	private editBlocks(apply: (root: Block[]) => Block | null | void): void {
+		const t = this.ownTemplate();
+		if (!t) return;
+		void this.commit(() => {
+			const chosen = apply(t.blocks);
+			if (chosen !== undefined) this.block = chosen;
+		});
 	}
 
 	private async saveSettings(): Promise<void> {
 		await this.plugin.saveSettings();
-		this.plugin.events.trigger("settings");
+		this.ownTrigger = true;
+		try {
+			this.plugin.events.trigger("settings");
+		} finally {
+			this.ownTrigger = false;
+		}
 	}
 
 	/** Un cambio de fuera (la plantilla general, en los ajustes): forma parte del paso actual, no es uno nuevo. */
 	private onSettings(): void {
+		if (this.ownTrigger) return;
 		const step = this.history[this.historyIndex];
 		if (step && step.data !== this.data()) step.data = this.data();
-		if (!allTemplates(this.plugin.settings).some((t) => t.id === this.selected)) this.selected = BUILTIN_TEMPLATE.id;
+		if (!allTemplates(this.plugin.settings).some((t) => t.id === this.selected)) {
+			this.selected = BUILTIN_TEMPLATE.id;
+			this.block = null;
+		}
 		this.renderAll();
 	}
 
 	/**
 	 * Deshacer o rehacer hasta el paso `to`. Las plantillas que cambian de nombre al volver lo cambian también en las
-	 * notas (como al renombrar).
+	 * notas (como al renombrar). El bloque elegido sigue siendo el del mismo sitio, si lo hay.
 	 */
 	private async goTo(to: number): Promise<void> {
 		if (to < 0 || to >= this.history.length || to === this.historyIndex) return;
@@ -232,10 +327,13 @@ export class TemplateEditorView extends ItemView {
 			const now = s.statblockTemplates.find((x) => x.id === t.id);
 			return now && now.name !== t.name ? [[now.name, t.name] as const] : [];
 		});
+		const blockPath = this.block ? findPath(this.template().blocks, this.block) : null;
+		const before = this.selected;
 		this.historyIndex = to;
 		s.statblockTemplates = target.templates;
 		s.statblockTemplate = target.general;
 		this.selected = allTemplates(s).some((t) => t.id === step.selected) ? step.selected : BUILTIN_TEMPLATE.id;
+		this.block = blockPath && this.selected === before ? blockAt(this.template().blocks, blockPath) : null;
 		await this.saveSettings();
 		this.app.workspace.requestSaveLayout();
 		this.renderAll();
@@ -244,17 +342,23 @@ export class TemplateEditorView extends ItemView {
 		if (count) notify(T("templateEditor.renamedNotes", { count }));
 	}
 
-	// ------------------------------------------------------------ acciones
+	// ------------------------------------------------------------ acciones de plantilla
 
 	private async create(): Promise<void> {
 		const t = newTemplate(this.plugin.settings, T("templateEditor.newName"));
-		await this.commit(() => this.plugin.settings.statblockTemplates.push(t), t.id);
+		this.block = null;
+		await this.commit(() => this.plugin.settings.statblockTemplates.push(t), { select: t.id });
 	}
 
 	private async duplicate(): Promise<void> {
 		const from = this.template();
 		const t = copyTemplate(this.plugin.settings, from, T("templateEditor.copyName", { name: from.name }));
-		await this.commit(() => this.plugin.settings.statblockTemplates.push(t), t.id);
+		const path = this.block ? findPath(from.blocks, this.block) : null;
+		await this.commit(() => this.plugin.settings.statblockTemplates.push(t), { select: t.id });
+		// En la copia sigue elegido el bloque del mismo sitio.
+		this.block = path ? blockAt(t.blocks, path) : null;
+		this.renderSide();
+		this.highlightPreview();
 	}
 
 	/** Otro nombre (sin repetir el de otra plantilla: se le añade un número); las notas que lo usaban pasan al nuevo. */
@@ -283,10 +387,14 @@ export class TemplateEditorView extends ItemView {
 		const i = list.indexOf(t);
 		if (i < 0) return;
 		const next = list[i + 1] ?? list[i - 1] ?? BUILTIN_TEMPLATE;
-		await this.commit(() => {
-			list.splice(i, 1);
-			if (s.statblockTemplate === t.id) s.statblockTemplate = BUILTIN_TEMPLATE.id;
-		}, next.id);
+		this.block = null;
+		await this.commit(
+			() => {
+				list.splice(i, 1);
+				if (s.statblockTemplate === t.id) s.statblockTemplate = BUILTIN_TEMPLATE.id;
+			},
+			{ select: next.id },
+		);
 	}
 
 	private async exportToClipboard(): Promise<void> {
@@ -303,7 +411,8 @@ export class TemplateEditorView extends ItemView {
 		new ImportModal(this.app, (json) => {
 			const t = importTemplate(this.plugin.settings, json);
 			if (!t) return false;
-			void this.commit(() => this.plugin.settings.statblockTemplates.push(t), t.id).then(() => notify(T("templateEditor.imported", { name: t.name })));
+			this.block = null;
+			void this.commit(() => this.plugin.settings.statblockTemplates.push(t), { select: t.id }).then(() => notify(T("templateEditor.imported", { name: t.name })));
 			return true;
 		}).open();
 	}
@@ -324,6 +433,137 @@ export class TemplateEditorView extends ItemView {
 		this.app.workspace.requestSaveLayout();
 		this.renderPreviewHead();
 		this.schedulePreview();
+	}
+
+	// ------------------------------------------------------------ acciones de bloque
+
+	/** Elige un bloque (o ninguno): sus opciones en el árbol y su parte marcada en la vista previa. */
+	private selectBlock(b: Block | null, reveal = false): void {
+		this.block = b;
+		this.tab = "blocks";
+		this.renderSide();
+		this.highlightPreview();
+		if (reveal) this.sideEl.querySelector(".strakes-tpl-block.is-selected")?.scrollIntoView({ block: "nearest" });
+	}
+
+	/**
+	 * «Añadir bloque»: dentro del contenedor elegido (al final), detrás del bloque elegido o, sin ninguno, al final de la
+	 * plantilla. Queda elegido.
+	 */
+	private addBlock(type: BlockType): void {
+		this.editBlocks((root) => {
+			const b = newBlock(type, root, type === "collapsible" ? T("templateEditor.block.collapsible") : "");
+			const path = this.block ? findPath(root, this.block) : null;
+			if (path && this.block && isContainer(this.block)) insertBlock(root, path, b);
+			else if (path) insertBlock(root, path.slice(0, -1), b, path[path.length - 1] + 1);
+			else insertBlock(root, [], b);
+			return b;
+		});
+	}
+
+	private addMenu(evt: MouseEvent): void {
+		const menu = new Menu();
+		ADD_GROUPS.forEach(([label, types], i) => {
+			if (i) menu.addSeparator();
+			menu.addItem((item) => item.setTitle(T(label)).setIsLabel(true));
+			for (const type of types) menu.addItem((item) => item.setTitle(T(`templateEditor.block.${type}` as TranslationKey)).onClick(() => this.addBlock(type)));
+		});
+		menu.showAtMouseEvent(evt);
+	}
+
+	/** El menú de un bloque (botón `⋯`): duplicar, subir, bajar, meter en un contenedor, sacar y eliminar. */
+	private blockMenu(evt: MouseEvent, path: Path): void {
+		const root = this.ownTemplate()?.blocks;
+		if (!root) return;
+		const list = listAt(root, path.slice(0, -1)) ?? [];
+		const i = path[path.length - 1];
+		const menu = new Menu();
+		menu.addItem((item) =>
+			item
+				.setTitle(T("templateEditor.duplicate"))
+				.setIcon("copy")
+				.onClick(() => this.editBlocks((r) => duplicateBlock(r, path))),
+		);
+		menu.addItem((item) =>
+			item
+				.setTitle(T("templateEditor.moveUp"))
+				.setIcon("arrow-up")
+				.setDisabled(i === 0)
+				.onClick(() => this.editBlocks((r) => void shiftBlock(r, path, -1))),
+		);
+		menu.addItem((item) =>
+			item
+				.setTitle(T("templateEditor.moveDown"))
+				.setIcon("arrow-down")
+				.setDisabled(i >= list.length - 1)
+				.onClick(() => this.editBlocks((r) => void shiftBlock(r, path, 1))),
+		);
+		menu.addSeparator();
+		for (const [type, icon] of WRAPS)
+			menu.addItem((item) =>
+				item
+					.setTitle(T(`templateEditor.wrap.${type}` as TranslationKey))
+					.setIcon(icon)
+					.onClick(() => this.editBlocks((r) => void wrapBlock(r, path, type, T("templateEditor.block.collapsible")))),
+			);
+		menu.addItem((item) =>
+			item
+				.setTitle(T("templateEditor.unwrap"))
+				.setIcon("corner-left-up")
+				.setDisabled(path.length < 2)
+				.onClick(() => this.editBlocks((r) => void unwrapBlock(r, path))),
+		);
+		const b = blockAt(root, path);
+		if (b?.type === "section") {
+			// Las entradas que la sección tiene en el statblock de la vista previa (no las ya colocadas sueltas).
+			const names = this.sectionEntryNames(b.field);
+			menu.addItem((item) =>
+				item
+					.setTitle(T(names.length ? "templateEditor.toEntries" : "templateEditor.toEntriesNone"))
+					.setIcon("rows-3")
+					.setDisabled(!names.length)
+					.onClick(() => this.editBlocks((r) => sectionToEntries(r, path, names)?.[0])),
+			);
+		}
+		menu.addSeparator();
+		menu.addItem((item) =>
+			item
+				.setTitle(T("templateEditor.delete"))
+				.setIcon("trash-2")
+				.setWarning(true)
+				.onClick(() =>
+					this.editBlocks((r) => {
+						const gone = removeBlock(r, path);
+						// Si el elegido era este (o estaba dentro), ya no hay ninguno.
+						return gone && this.block && (gone === this.block || findPath([gone], this.block)) ? null : undefined;
+					}),
+				),
+		);
+		menu.showAtMouseEvent(evt);
+	}
+
+	/** Dónde caería el bloque arrastrado sobre la fila `row` (del bloque `b` en `path`), o null si ahí no puede ir. */
+	private dropZone(evt: DragEvent, row: HTMLElement, b: Block, path: Path): DropZone | null {
+		if (!this.dragging || isPrefix(this.dragging, path)) return null;
+		const rect = row.getBoundingClientRect();
+		const y = rect.height ? (evt.clientY - rect.top) / rect.height : 0.5;
+		if (isContainer(b)) return y < 0.25 ? "before" : y > 0.75 ? "after" : "inside";
+		return y < 0.5 ? "before" : "after";
+	}
+
+	private drop(path: Path, zone: DropZone): void {
+		const from = this.dragging;
+		if (!from) return;
+		this.editBlocks((root) => {
+			const moving = blockAt(root, from);
+			const target = blockAt(root, path);
+			if (!moving || !target) return;
+			const parent = path.slice(0, -1);
+			const i = path[path.length - 1];
+			const ok =
+				zone === "inside" && isContainer(target) ? moveBlock(root, from, path, target.blocks.length) : moveBlock(root, from, parent, zone === "before" ? i : i + 1);
+			return ok ? moving : undefined;
+		});
 	}
 
 	// ------------------------------------------------------------ dibujo
@@ -366,9 +606,12 @@ export class TemplateEditorView extends ItemView {
 
 	private renderSide(): void {
 		const side = this.sideEl;
+		if (!side) return;
+		const top = side.scrollTop;
 		side.empty();
 		const t = this.template();
-		if (isBuiltinTemplate(t.id)) side.createDiv({ cls: "strakes-tpl-hint", text: T("templateEditor.builtinHint") });
+		const readOnly = isBuiltinTemplate(t.id);
+		if (readOnly) side.createDiv({ cls: "strakes-tpl-hint", text: T("templateEditor.builtinHint") });
 		const tabs = side.createDiv("strakes-tpl-tabs");
 		for (const [id, key] of TABS) {
 			const b = tabs.createEl("button", { cls: id === this.tab ? "strakes-tpl-tab is-active" : "strakes-tpl-tab", text: T(key) });
@@ -379,9 +622,106 @@ export class TemplateEditorView extends ItemView {
 		}
 		const panel = side.createDiv("strakes-tpl-panel");
 		if (this.tab === "blocks") {
-			if (t.blocks.length) blockTree(panel, t.blocks);
+			if (t.blocks.length) this.renderTree(panel, t.blocks, [], readOnly);
 			else panel.createDiv({ cls: "strakes-tpl-hint", text: T("templateEditor.noBlocks") });
+			if (!readOnly) {
+				const add = panel.createEl("button", { cls: "strakes-tpl-add" });
+				setIcon(add.createSpan("strakes-tpl-add-icon"), "plus");
+				add.createSpan({ text: T("templateEditor.addBlock") });
+				add.addEventListener("click", (evt) => this.addMenu(evt));
+			}
 		} else panel.createDiv({ cls: "strakes-tpl-hint", text: T("templateEditor.later") });
+		side.scrollTop = top;
+	}
+
+	/** Un nivel del árbol de bloques: cada uno con su asa, su nombre y su menú; el elegido, con sus opciones debajo. */
+	private renderTree(parent: HTMLElement, blocks: readonly Block[], path: Path, readOnly: boolean): void {
+		const list = parent.createEl("ul", { cls: "strakes-tpl-tree" });
+		blocks.forEach((b, i) => {
+			const p = [...path, i];
+			const item = list.createEl("li");
+			const row = item.createDiv({ cls: b === this.block ? "strakes-tpl-block is-selected" : "strakes-tpl-block" });
+			if (!readOnly) {
+				const grip = row.createDiv({ cls: "strakes-tpl-grip", attr: { "aria-label": T("templateEditor.dragHandle") } });
+				setIcon(grip, "grip-vertical");
+				// La fila solo se arrastra desde el asa.
+				grip.addEventListener("mousedown", () => (row.draggable = true));
+				grip.addEventListener("mouseup", () => (row.draggable = false));
+				this.dragEvents(row, b, p);
+			}
+			const label = row.createDiv({ cls: "strakes-tpl-block-label", text: blockLabel(b) });
+			if (!readOnly) {
+				const more = row.createDiv({ cls: "clickable-icon strakes-tpl-more", attr: { "aria-label": T("templateEditor.blockMenu"), role: "button" } });
+				setIcon(more, "more-horizontal");
+				more.addEventListener("click", (evt) => {
+					evt.stopPropagation();
+					this.blockMenu(evt, p);
+				});
+			}
+			row.addEventListener("click", () => this.selectBlock(b === this.block ? null : b));
+			if (b === this.block) this.renderOptions(item.createDiv("strakes-tpl-options"), b, readOnly, label);
+			if (isContainer(b) && b.blocks.length) this.renderTree(item, b.blocks, p, readOnly);
+		});
+	}
+
+	private dragEvents(row: HTMLElement, b: Block, path: Path): void {
+		const clear = () => row.removeClasses(["is-drop-before", "is-drop-after", "is-drop-inside"]);
+		row.addEventListener("dragstart", (evt) => {
+			this.dragging = path;
+			evt.dataTransfer?.setData("text/plain", blockLabel(b));
+			if (evt.dataTransfer) evt.dataTransfer.effectAllowed = "move";
+			row.addClass("is-dragging");
+		});
+		row.addEventListener("dragend", () => {
+			row.draggable = false;
+			row.removeClass("is-dragging");
+			this.dragging = null;
+		});
+		row.addEventListener("dragover", (evt) => {
+			const zone = this.dropZone(evt, row, b, path);
+			clear();
+			if (!zone) return;
+			evt.preventDefault();
+			if (evt.dataTransfer) evt.dataTransfer.dropEffect = "move";
+			row.addClass(`is-drop-${zone}`);
+		});
+		row.addEventListener("dragleave", clear);
+		row.addEventListener("drop", (evt) => {
+			const zone = this.dropZone(evt, row, b, path);
+			clear();
+			if (!zone) return;
+			evt.preventDefault();
+			this.drop(path, zone);
+		});
+	}
+
+	private renderOptions(el: HTMLElement, b: Block, readOnly: boolean, label: HTMLElement): void {
+		renderBlockOptions(el, b, {
+			app: this.app,
+			readOnly,
+			commit: (apply) => void this.commit(apply),
+			live: (apply) => {
+				apply();
+				label.setText(blockLabel(b));
+				this.schedulePreview();
+			},
+			done: () => void this.commit(() => {}, { redraw: false }),
+			entryNames: (section) => this.entryNames(section),
+		});
+	}
+
+	/** Los nombres de las entradas de una sección en el statblock de la vista previa (también las colocadas sueltas). */
+	private entryNames(section: SectionId): string[] {
+		const l = this.previewLayout;
+		if (!l) return [];
+		const entries = [...(l.sections.find((s) => s.key === section)?.entries ?? []), ...l.placed.filter((p) => p.section === section).map((p) => p.entry)];
+		return [...new Set(entries.map((e) => e.name ?? "").filter(Boolean))];
+	}
+
+	/** Los nombres de las entradas que una sección dibuja en la vista previa (sin las colocadas sueltas). */
+	private sectionEntryNames(section: SectionId): string[] {
+		const entries = this.previewLayout?.sections.find((s) => s.key === section)?.entries ?? [];
+		return [...new Set(entries.map((e) => e.name ?? "").filter(Boolean))];
 	}
 
 	private renderPreviewHead(): void {
@@ -401,6 +741,12 @@ export class TemplateEditorView extends ItemView {
 		}, 100);
 	}
 
+	/** Marca en la vista previa lo que dibujó el bloque elegido. */
+	private highlightPreview(): void {
+		for (const el of Array.from(this.previewEl?.querySelectorAll(".is-tpl-selected") ?? [])) el.removeClass("is-tpl-selected");
+		for (const el of (this.block && this.blockEls.get(this.block)) || []) el.addClass("is-tpl-selected");
+	}
+
 	/** El statblock de la nota elegida con la plantilla elegida (y sus columnas, no las de la nota). */
 	private async renderPreview(): Promise<void> {
 		if (!this.previewEl) return;
@@ -411,6 +757,7 @@ export class TemplateEditorView extends ItemView {
 		const hint = (text: string) => {
 			this.previewComponent?.unload();
 			this.previewComponent = null;
+			this.previewLayout = null;
 			this.previewEl.empty();
 			this.previewEl.createDiv({ cls: "strakes-tpl-hint", text });
 		};
@@ -426,7 +773,26 @@ export class TemplateEditorView extends ItemView {
 		const component = new Component();
 		component.load();
 		const holder = createDiv();
-		await renderStatblock(this.app, holder, layout, file.path, component, template.columns, undefined, false, (el) => linkifyElement(this.plugin, el));
+		const blockEls = new Map<Block, HTMLElement[]>();
+		const elBlocks = new WeakMap<HTMLElement, Block>();
+		await renderStatblock(
+			this.app,
+			holder,
+			layout,
+			file.path,
+			component,
+			template.columns,
+			undefined,
+			false,
+			(el) => linkifyElement(this.plugin, el),
+			(el, b) => {
+				el.addClass("is-tpl-block");
+				elBlocks.set(el, b);
+				const list = blockEls.get(b);
+				if (list) list.push(el);
+				else blockEls.set(b, [el]);
+			},
+		);
 		if (run !== this.previewRun) {
 			component.unload();
 			return;
@@ -434,34 +800,15 @@ export class TemplateEditorView extends ItemView {
 		const top = this.previewEl.parentElement?.scrollTop ?? 0;
 		this.previewComponent?.unload();
 		this.previewComponent = component;
+		this.previewLayout = layout;
+		this.blockEls = blockEls;
+		this.elBlocks = elBlocks;
 		this.previewEl.empty();
 		this.previewEl.appendChild(holder);
+		this.highlightPreview();
 		if (this.previewEl.parentElement) this.previewEl.parentElement.scrollTop = top;
 	}
 }
-
-/** Los campos con su nombre para el editor: el largo si lo tiene («Clase de Armadura»), si no, el corto. */
-const FIELD_LABELS: Record<FieldId, TranslationKey> = {
-	ac: "statblock.long.ac",
-	initiative: "statblock.initiative",
-	hp: "statblock.long.hp",
-	pb: "statblock.long.pb",
-	speed: "statblock.speed",
-	size: "statblock.sizeField",
-	saves: "statblock.long.saves",
-	skills: "statblock.skills",
-	vulnerabilities: "statblock.long.vulnerabilities",
-	resistances: "statblock.long.resistances",
-	immunities: "statblock.immunities",
-	damageImmunities: "statblock.damageImmunities",
-	conditionImmunities: "statblock.conditionImmunities",
-	gear: "statblock.gear",
-	senses: "statblock.senses",
-	languages: "statblock.languages",
-	challenge: "statblock.long.cr",
-};
-
-const sectionName = (id: SectionId) => T(`statblock.section.${id}` as TranslationKey);
 
 /** El nombre de un bloque en el árbol: su tipo y lo que lo distingue («Propiedad · Clase de Armadura»). */
 export function blockLabel(b: Block): string {
@@ -482,16 +829,6 @@ export function blockLabel(b: Block): string {
 			return detail(`${b.name} (${sectionName(b.section)})`);
 		default:
 			return kind;
-	}
-}
-
-/** El árbol de bloques (paso 5a: de solo lectura). */
-function blockTree(parent: HTMLElement, blocks: readonly Block[]): void {
-	const list = parent.createEl("ul", { cls: "strakes-tpl-tree" });
-	for (const b of blocks) {
-		const item = list.createEl("li");
-		item.createDiv({ cls: "strakes-tpl-block", text: blockLabel(b) });
-		if ("blocks" in b && b.blocks.length) blockTree(item, b.blocks);
 	}
 }
 

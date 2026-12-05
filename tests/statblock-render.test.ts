@@ -229,7 +229,10 @@ t("es: columnas del statblock (1, 2 o las de los ajustes)", [sb({ columns: 2 }).
 	t("es: al día sin «cada uno»: casillas tras la etiqueta", l.sections[0].entries[1].spell?.lines[0].boxes, { total: 2, used: 0, ref: { kind: "perDay", block: 1, index: 0 } });
 }
 {
-	const l = lay({ all_skills: true, str: 10, dex: 14, con: 10, int: 10, wis: 12, cha: 10, cr: "1", skill_proficiencies: { stealth: "proficient" } });
+	// «Todas las habilidades» es de la plantilla (la opción `all` del bloque de Habilidades; antes, `all_skills` en la nota).
+	const all = { ...BUILTIN_TEMPLATE, blocks: [{ type: "property" as const, field: "skills" as const, all: true }] };
+	const l = statblockLayout(sb({ str: 10, dex: 14, con: 10, int: 10, wis: 12, cha: 10, cr: "1", skill_proficiencies: { stealth: "proficient" } }), { ...opts, template: all });
+	t("es: sin la opción, en su línea", lay({ all_skills: true, dex: 14, skill_proficiencies: { stealth: "proficient" } }).allSkills, null);
 	t("es: mostrar todas las habilidades: las 18", l.allSkills?.length, 18);
 	t("es: con todas, no hay línea de Habilidades", line(l, "Habilidades"), undefined);
 	t("es: habilidades en orden alfabético", l.allSkills?.slice(0, 2), [{ label: "Acrobacias", value: "+2" }, { label: "Atletismo", value: "+0" }]);

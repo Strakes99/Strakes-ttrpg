@@ -59,3 +59,8 @@ t("valores (paso 4c): su color, con la fuente del texto detrás", appearanceCss(
 	"--sb-value-font": '"Georgia", var(--font-text)',
 	"--sb-value-color": "var(--color-red)",
 });
+t("texto grande (2026-12-04): su estilo, con la fuente del título detrás", appearanceCss({ large: { font: "Mrs Eaves", size: 1.3, weight: 700 } }).props, {
+	"--sb-large-font": '"Mrs Eaves", var(--sb-title-font, var(--h2-font))',
+	"--sb-large-size": "1.3em",
+	"--sb-large-weight": "700",
+});

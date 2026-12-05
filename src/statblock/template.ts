@@ -28,8 +28,14 @@ export type SectionId = EntrySection | "spellcasting";
  *   con «—»);
  * - de cada bloque: `label` (una etiqueta propia, que no se traduce) y `lineAfter` (una línea separadora detrás);
  * - del dibujo (paso 4): `style` (`line`, «**CA** 17», el de siempre; `box`, la etiqueta pequeña encima y el valor en
- *   un cuadro; `corner`, solo el valor, grande, al final de su fila y con una raya a la izquierda: el VD de una
- *   tarjeta) y `align` (`end`: un cuadro que ocupa lo que queda de la fila, alineado a la derecha).
+ *   un cuadro; `value`, «Solo valor» (2026-12-04), el valor sin etiqueta, con el estilo de los demás valores; `large`,
+ *   «Texto grande», el valor con su propio estilo (`appearance.large`; sin él, el del título) y, debajo, pequeño, el
+ *   texto de detrás: el VD de una tarjeta; hasta el 2026-12-04 se llamaba `corner`, iba siempre al final de su fila y llevaba una raya a la
+ *   izquierda, que ahora es el bloque `vline`) y `align` (`end`: un cuadro ocupa lo que queda de la fila, alineado a
+ *   la derecha; un texto grande se va al final de la fila; en línea, desde el 2026-12-04, a la derecha, suelta o al final
+ *   de su fila, y en una rejilla, a la derecha de su casilla);
+ * - de Habilidades: `all` (todas las habilidades, en su tabla; del primer bloque del campo; hasta el 2026-12-04 era la
+ *   propiedad `all_skills` de la nota) y `allColumns` (`1`: la tabla en una columna, Habilidad | Mod; por defecto, dos).
  * Las opciones de sí o no que no se escriben valen «sí», salvo `lineAfter` («no»).
  */
 export interface PropertyBlock {
@@ -43,10 +49,17 @@ export interface PropertyBlock {
 	hideEmpty?: boolean;
 	label?: string;
 	lineAfter?: boolean;
-	style?: "line" | "box" | "corner";
+	style?: "line" | "box" | "value" | "large";
 	align?: "start" | "end";
+	all?: boolean;
+	allColumns?: 1 | 2;
 	/** Desafío (paso 4c): `2014`, los PX detrás de su número, «10 (5900 PX)», en lugar de «10 (PX 5900)». */
 	xpStyle?: "2024" | "2014";
+	/**
+	 * 1.6, paso 5 (pedido por el desarrollador el 2026-12-04): con «no», sin el texto de detrás del valor (la nota de la
+	 * CA, la fórmula de los PG, la pasiva de la Iniciativa, los PX del Desafío): solo lo principal. Es de cada bloque.
+	 */
+	detail?: boolean;
 }
 
 /**
@@ -89,26 +102,30 @@ export interface EntryBlock {
  *   de tipo;
  * - `property`: un campo con su etiqueta (`PropertyBlock`);
  * - `space`: una casilla vacía en una rejilla (para no mover la de al lado);
- * - `line`: una línea separadora;
+ * - `line`: una línea separadora horizontal; `vline`: una vertical (2026-12-04), dentro de una fila (`inline`),
+ *   del alto de la fila; justo antes de algo alineado al final (`align: "end"`), se va con ello;
+ * - `grid`: `columnLines` (2026-12-04), una línea vertical entre sus columnas;
  * - `text`: un texto fijo, en Markdown;
  * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones; `scores`: con la de puntuaciones;
- *   `style`: `table`, la de siempre; `boxes`, cada característica en su columna con los valores en cuadros, paso 4a;
- *   `2014`, la abreviatura y debajo «10 (+0)», sin salvaciones, paso 4c);
+ *   `rowLabels`: con «Mod» y «Salv.» al final de sus filas, por defecto sí;
+ *   `style`: `table`, la de siempre; `2014`, la abreviatura y debajo «10 (+0)», sin salvaciones, paso 4c; el estilo
+ *   `boxes` del paso 4a, con los valores en cuadros, se quitó el 2026-12-04: era casi igual que la tabla);
  * - `section`: una sección de entradas (`SectionBlock`);
  * - `collapsible`: bloques que se pliegan bajo un título (`collapsed`: plegado al abrir la nota; por defecto, no);
  * - `entry`: una sola entrada de una sección (`EntryBlock`, paso 4b).
  */
 export type Block =
 	| { type: "group"; keepTogether?: boolean; blocks: Block[] }
-	| { type: "grid"; columns: number; blocks: Block[] }
+	| { type: "grid"; columns: number; columnLines?: boolean; blocks: Block[] }
 	| { type: "inline"; blocks: Block[] }
 	| { type: "title"; field: "name"; size?: number }
 	| { type: "subtitle"; field: "typeLine" }
 	| PropertyBlock
 	| { type: "space" }
 	| { type: "line" }
+	| { type: "vline" }
 	| { type: "text"; text: string }
-	| { type: "abilities"; saves?: boolean; scores?: boolean; style?: "table" | "boxes" | "2014" }
+	| { type: "abilities"; saves?: boolean; scores?: boolean; rowLabels?: boolean; style?: "table" | "2014" }
 	| SectionBlock
 	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] }
 	| EntryBlock;
@@ -205,9 +222,9 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
 			type: "group",
 			keepTogether: true,
 			blocks: [
-				{ type: "inline", blocks: [{ type: "title", field: "name" }, prop("challenge", { style: "corner", xp: false, xpLair: false })] },
+				{ type: "inline", blocks: [{ type: "title", field: "name" }, { type: "vline" }, prop("challenge", { style: "large", align: "end", xp: false, xpLair: false })] },
 				{ type: "line" },
-				{ type: "abilities", style: "boxes", saves: false },
+				{ type: "abilities", rowLabels: false, saves: false },
 				{ type: "inline", blocks: [prop("ac", { style: "box" }), prop("size", { style: "box" }), prop("speed", { style: "box", align: "end" })] },
 			],
 		},
@@ -414,7 +431,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			return pick<Block>(raw, { type: "group", blocks: normalizeBlocks(raw.blocks) }, { bools: ["keepTogether"] });
 		case "grid": {
 			const columns = typeof raw.columns === "number" && Number.isInteger(raw.columns) && raw.columns >= 1 && raw.columns <= 6 ? raw.columns : 1;
-			return { type: "grid", columns, blocks: normalizeBlocks(raw.blocks) };
+			return pick<Block>(raw, { type: "grid", columns, blocks: normalizeBlocks(raw.blocks) }, { bools: ["columnLines"] });
 		}
 		case "inline":
 			return { type: "inline", blocks: normalizeBlocks(raw.blocks) };
@@ -427,20 +444,24 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "property": {
 			const field = oneOf(raw.field, FIELD_IDS);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "property", field }, {
-				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineAfter"],
+			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
+				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineAfter", "detail", "all"],
 				strings: ["ifMissing", "label"],
-				enums: { style: ["line", "box", "corner"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
+				enums: { style: ["line", "box", "value", "large"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
 			});
+			if (raw.allColumns === 1 || raw.allColumns === 2) b.allColumns = raw.allColumns;
+			return b;
 		}
 		case "space":
 			return { type: "space" };
 		case "line":
 			return { type: "line" };
+		case "vline":
+			return { type: "vline" };
 		case "text":
 			return { type: "text", text: typeof raw.text === "string" ? raw.text : "" };
 		case "abilities":
-			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores"], enums: { style: ["table", "boxes", "2014"] } });
+			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores", "rowLabels"], enums: { style: ["table", "2014"] } });
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;

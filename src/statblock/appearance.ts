@@ -41,6 +41,8 @@ export interface TemplateAppearance {
 	value?: TextAppearance;
 	/** Lo resaltado de los ataques y salvaciones (por defecto, el color de acento). */
 	highlight?: TextAppearance;
+	/** 2026-12-04: las propiedades con estilo «Texto grande» (el VD de la tarjeta). Sin él, las del título. */
+	large?: TextAppearance;
 	background?: string;
 	/** Grosor y redondeo en píxeles. */
 	border?: { color?: string; width?: number; radius?: number };
@@ -103,9 +105,10 @@ const FONT_FALLBACK: Record<TextPart, string> = {
 	text: "var(--font-text)",
 	value: "var(--font-text)",
 	highlight: "var(--font-text)",
+	large: "var(--sb-title-font, var(--h2-font))",
 };
-type TextPart = "title" | "subtitle" | "heading" | "label" | "text" | "value" | "highlight";
-const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "text", "value", "highlight"];
+type TextPart = "title" | "subtitle" | "heading" | "label" | "text" | "value" | "highlight" | "large";
+const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "text", "value", "highlight", "large"];
 
 /** Las variables de CSS (`--sb-…`) y las clases del statblock para una apariencia. */
 export function appearanceCss(a: TemplateAppearance | undefined): { props: Record<string, string>; classes: string[] } {

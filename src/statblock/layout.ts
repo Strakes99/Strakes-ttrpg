@@ -447,8 +447,8 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		size: sb.size.length ? { label: tk("statblock.sizeField"), value: listOr(sb.size.map((x) => sizeName(x, "m"))), field: "subtitle" } : undefined,
 		// «Salvaciones Des +3, Con +6» (1.6, paso 2): las que tienen competencia o un valor escrito, en el orden de la tabla.
 		saves: lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
-		// Con «Mostrar todas las habilidades» van en su tabla (`allSkills`), no en una línea.
-		skills: sb.all_skills ? undefined : lv("statblock.skills", skillNames(d).map((s) => `${s.name} ${s.value}`).join(", ")),
+		// Con «Todas las habilidades» (la opción `all` de la plantilla) van en su tabla (`allSkills`), no en una línea.
+		skills: propertyBlock(blocks, "skills")?.all ? undefined : lv("statblock.skills", skillNames(d).map((s) => `${s.name} ${s.value}`).join(", ")),
 		vulnerabilities: lv("statblock.vulnerabilities", damageList(sb.vulnerabilities).join(", ")),
 		resistances: lv("statblock.resistances", damageList(sb.resistances).join(", ")),
 		immunities: lv("statblock.immunities", damage && conditions ? `${damage}; ${conditions}` : damage || conditions),
@@ -715,7 +715,7 @@ const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 
  */
 function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle): Statblock {
 	if (!ENTRY_SECTIONS.some((s) => sb.entries[s].some((e) => e.attack || e.save))) return sb;
-	const d = derive(sb, sb.all_skills);
+	const d = derive(sb);
 	const ctx: PhraseContext = {
 		scores: sb.scores,
 		pb: d.pbNum,
@@ -743,7 +743,8 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle): Statblock
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
 	const { template } = opts;
 	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word"));
-	const d = derive(sb, sb.all_skills);
+	const allSkills = propertyBlock(template.blocks, "skills")?.all === true;
+	const d = derive(sb, allSkills);
 	const sections: LayoutSection[] = [];
 	// Paso 4b: las entradas de los bloques «entrada» se apartan de su sección. Cada bloque se queda con la primera entrada
 	// de su sección con ese nombre (entero o sin el paréntesis, sin distinguir mayúsculas).
@@ -793,7 +794,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		subtitle: headerLine(sb),
 		values: fieldValues(sb, d, opts),
 		abilities: abilityCells(sb, d),
-		allSkills: sb.all_skills ? skillNames(d).map((x) => ({ label: x.name, value: x.value })) : null,
+		allSkills: allSkills ? skillNames(d).map((x) => ({ label: x.name, value: x.value })) : null,
 		sections,
 		blocks: template.blocks,
 		placed: [...placed.entries()].sort(([a], [b]) => a - b).map(([, p]) => p),

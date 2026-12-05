@@ -23,7 +23,7 @@ export interface StatblockStats {
 
 export function statblockStats(fm: Record<string, unknown>, fallbackName: string): StatblockStats {
 	const sb = readStatblock(fm, fallbackName);
-	const d = derive(sb, sb.all_skills);
+	const d = derive(sb);
 	return {
 		name: sb.name,
 		...(typeof d.hp === "number" ? { hp: d.hp } : {}),

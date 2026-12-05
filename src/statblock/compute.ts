@@ -90,8 +90,8 @@ export interface Derived {
 
 const profFactor = (p: Proficiency | undefined) => (p === "expertise" ? 2 : p === "proficient" ? 1 : 0);
 
-/** Calcula lo derivado. Con `allSkills`, devuelve también las habilidades sin competencia. */
-export function derive(sb: Statblock, allSkills = sb.all_skills): Derived {
+/** Calcula lo derivado. Con `allSkills` (la opción `all` de Habilidades en la plantilla), también las habilidades sin competencia. */
+export function derive(sb: Statblock, allSkills = false): Derived {
 	const pb = sb.pb ?? pbForCr(sb.cr);
 	const pbNum = typeof pb === "number" ? pb : undefined;
 	const mods: Partial<Record<Ability, number>> = {};

@@ -602,7 +602,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 
 	{
 		const body = section("sbForm.section.proficiencies", "proficiencies");
-		boolCheck(row(body), T("sbForm.allSkills"), draft, "all_skills");
 		const profs = objAt(draft, "skill_proficiencies");
 		const values = objAt(draft, "skills");
 		const groups = mark(body.createDiv("strakes-sb-skill-groups"), "skills");

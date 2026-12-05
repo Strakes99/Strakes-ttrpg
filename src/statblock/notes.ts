@@ -78,7 +78,6 @@ export const STATBLOCK_KEYS = [
 	"saves",
 	"skill_proficiencies",
 	"skills",
-	"all_skills",
 	"vulnerabilities",
 	"resistances",
 	"immunities",

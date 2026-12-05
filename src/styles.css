@@ -2171,24 +2171,31 @@ input[type="number"].strakes-fog-size-number {
 	border-radius: var(--radius-s);
 	padding: 0 var(--size-4-2);
 }
-.strakes-stat-corner {
-	margin-inline-start: auto;
-	align-self: stretch;
-	padding-inline-start: var(--size-4-3);
-	border-inline-start: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
-	font-family: var(--sb-title-font, var(--h2-font));
-	font-size: var(--sb-title-size, var(--h2-size));
-	font-weight: var(--sb-title-weight, var(--h2-weight));
-	color: var(--sb-title-color, var(--h2-color));
+/* «Texto grande» (2026-12-04; antes «esquina»): su estilo (`appearance.large`) o, sin él, el del título; con `is-end`,
+   al final de su fila. */
+.strakes-stat-large {
+	font-family: var(--sb-large-font, var(--sb-title-font, var(--h2-font)));
+	font-size: var(--sb-large-size, var(--sb-title-size, var(--h2-size)));
+	font-weight: var(--sb-large-weight, var(--sb-title-weight, var(--h2-weight)));
+	font-variant: var(--sb-large-variant);
+	font-style: var(--sb-large-style);
+	color: var(--sb-large-color, var(--sb-title-color, var(--h2-color)));
 	line-height: var(--line-height-tight);
 }
-.strakes-stat-abilities.is-boxes {
-	grid-template-columns: repeat(6, 1fr);
-	gap: var(--size-2-2) var(--size-4-2);
+.strakes-stat-large.is-end {
+	margin-inline-start: auto;
+	text-align: end;
 }
-/* Las abreviaturas, del tamaño de las etiquetas de los cuadros (pedido del desarrollador, 2026-12-02). */
-.strakes-stat-abilities.is-boxes .strakes-stat-ability-label {
+/* El texto de detrás de un valor grande (la nota de la CA…), pequeño y debajo. */
+.strakes-stat-large-sub {
+	font-family: var(--font-text);
 	font-size: var(--font-smallest);
+	font-weight: normal;
+	color: var(--text-muted);
+}
+/* La tabla sin «Mod» y «Salv.» al final de sus filas (`rowLabels: false`). */
+.strakes-stat-abilities.is-no-labels {
+	grid-template-columns: repeat(6, 1fr);
 }
 /* La tabla de características de 2014 (paso 4c): la abreviatura y debajo «10 (+0)», sin columna de filas. */
 .strakes-stat-abilities.is-2014 {
@@ -2357,11 +2364,36 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-stat-top {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
+	grid-template-columns: repeat(var(--sb-grid-columns, 2), 1fr);
 	column-gap: var(--size-4-4);
 }
 .strakes-stat-top-cell.is-wide {
 	grid-column: 1 / -1;
+}
+/* Alineada a la derecha (`align: "end"`): una casilla de rejilla o una propiedad en línea, suelta o en una fila. */
+.strakes-stat-top-cell.is-end,
+.strakes-stat-line.is-end {
+	text-align: end;
+}
+.strakes-stat-inline > .strakes-stat-line.is-end {
+	margin-inline-start: auto;
+}
+/* «Líneas entre columnas» de una rejilla: una raya en medio del hueco, delante de la casilla. */
+.strakes-stat-top-cell.has-line-before {
+	position: relative;
+}
+.strakes-stat-top-cell.has-line-before::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: calc(var(--size-4-4) / -2);
+	border-inline-start: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+}
+/* «Línea después» de una casilla: solo bajo ella, al pie de su fila (las casillas se estiran al alto de la fila). */
+.strakes-stat-top-cell.has-line-after {
+	padding-bottom: var(--size-4-2);
+	margin-bottom: var(--size-4-2);
+	border-bottom: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
 /* CD de salvación y bonificador de ataque de un bloque de conjuros, como CA e Iniciativa. */
 .strakes-stat-spell-stats {
@@ -2386,6 +2418,9 @@ input[type="number"].strakes-fog-size-number {
 	grid-template-columns: 1fr auto 1fr auto;
 	column-gap: var(--size-4-3);
 	margin-bottom: var(--size-4-2);
+}
+.strakes-stat-all-skills.is-one-col {
+	grid-template-columns: 1fr auto;
 }
 .strakes-stat-lines {
 	margin-bottom: var(--size-4-2);
@@ -2425,6 +2460,18 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-rule {
 	margin: var(--size-4-2) 0;
 	border-top: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+}
+/* Una línea vertical (2026-12-04), dentro de una fila: del alto de la fila. Justo antes de algo alineado al final, se
+   va con ello (la raya del VD de la tarjeta). */
+.strakes-stat-vrule {
+	align-self: stretch;
+	border-inline-start: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+}
+.strakes-stat-vrule:has(+ .is-end) {
+	margin-inline-start: auto;
+}
+.strakes-stat-vrule + .is-end {
+	margin-inline-start: 0;
 }
 .strakes-stat-collapsible > summary {
 	cursor: var(--cursor);
@@ -2603,8 +2650,91 @@ input[type="number"].strakes-fog-size-number {
 	border-left: 1px solid var(--background-modifier-border);
 }
 .strakes-tpl-block {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
 	padding: var(--size-2-2) var(--size-4-2);
 	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+.strakes-tpl-block:hover {
+	background-color: var(--background-modifier-hover);
+}
+.strakes-tpl-block.is-selected {
+	background-color: var(--background-modifier-active-hover);
+}
+.strakes-tpl-block.is-dragging {
+	opacity: 0.5;
+}
+/* Dónde caerá el bloque arrastrado: una raya delante o detrás, o el contenedor marcado. */
+.strakes-tpl-block.is-drop-before {
+	box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+.strakes-tpl-block.is-drop-after {
+	box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+.strakes-tpl-block.is-drop-inside {
+	box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+.strakes-tpl-block-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.strakes-tpl-grip {
+	display: flex;
+	color: var(--text-faint);
+	cursor: grab;
+}
+.strakes-tpl-grip svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+.strakes-tpl-more {
+	padding: var(--size-2-1);
+}
+.strakes-tpl-options {
+	margin: var(--size-2-2) 0 var(--size-4-2) var(--size-4-4);
+	padding: 0 var(--size-4-3);
+	border-left: 2px solid var(--interactive-accent);
+}
+.strakes-tpl-options .setting-item {
+	padding: var(--size-4-2) 0;
+}
+.strakes-tpl-options .strakes-tpl-hint {
+	margin: var(--size-4-2) 0;
+}
+.strakes-tpl-textarea {
+	width: 100%;
+	min-height: 6em;
+}
+.strakes-tpl-add {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	margin-top: var(--size-4-3);
+}
+.strakes-tpl-add-icon {
+	display: flex;
+}
+.strakes-tpl-add-icon svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+/* Vista previa del editor: cada parte se elige con un clic; la del bloque elegido, marcada. */
+.strakes-tpl-preview .is-tpl-block {
+	cursor: pointer;
+}
+.strakes-tpl-preview .is-tpl-block:hover {
+	outline: 1px dashed var(--text-faint);
+	outline-offset: 1px;
+}
+.strakes-tpl-preview .is-tpl-selected,
+.strakes-tpl-preview .is-tpl-selected:hover {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
 }
 .strakes-tpl-import {
 	width: 100%;

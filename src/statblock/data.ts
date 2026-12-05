@@ -265,7 +265,6 @@ export interface Statblock {
 
 	skill_proficiencies: Record<string, Proficiency>;
 	skills: Record<string, NumOrText>;
-	all_skills: boolean;
 	vulnerabilities: string[];
 	resistances: string[];
 	immunities: string[];
@@ -573,7 +572,6 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 
 		skill_proficiencies: record(fm.skill_proficiencies, skillKeys, prof) as Record<string, Proficiency>,
 		skills: record(fm.skills, skillKeys, numOrText) as Record<string, NumOrText>,
-		all_skills: bool(fm.all_skills),
 		vulnerabilities: list(fm.vulnerabilities),
 		resistances: list(fm.resistances),
 		immunities: list(fm.immunities),
