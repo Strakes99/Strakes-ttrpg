@@ -1,0 +1,237 @@
+import { Setting } from "obsidian";
+import { numberLocale, T, TranslationKey } from "../i18n";
+import { appearanceValue, setAppearanceValue } from "./appearance";
+import { FeetStyle, StatblockTemplate } from "./template";
+
+/**
+ * Las pestañas «General» y «Apariencia» del editor de plantillas (1.6, paso 5c; maqueta aprobada el 2026-12-02).
+ * General: columnas, metros, pies y etiquetas largas. Apariencia: un grupo plegable por cada texto (fuente, tamaño,
+ * grosor, versalitas, cursiva y color), el marco, las medidas y otros. Todo empieza «Del tema»: lo que vuelve a él se
+ * borra de la plantilla (`setAppearanceValue`).
+ */
+export interface LookContext {
+	/** Una plantilla de serie: se ve, pero no se cambia. */
+	readOnly: boolean;
+	/** Un cambio: se aplica, es un paso de deshacer y se redibuja el panel. */
+	commit: (apply: () => void) => void;
+	/** Mientras se escribe o se arrastra: se aplica y se ve en la vista previa, sin paso de deshacer. */
+	live: (apply: () => void) => void;
+	/** Al terminar de escribir o de arrastrar: el paso de deshacer (`redraw`: también se redibuja el panel). */
+	done: (redraw: boolean) => void;
+	/** Los grupos de «Apariencia» abiertos (se recuerdan al redibujar). */
+	open: Set<string>;
+}
+
+const L = (key: string, vars?: Record<string, string | number>) => T(`templateEditor.look.${key}` as TranslationKey, vars);
+const num = (n: number) => n.toLocaleString(numberLocale(), { maximumFractionDigits: 2 });
+
+export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
+	const { readOnly } = ctx;
+	new Setting(el)
+		.setName(L("columns"))
+		.setDesc(L("columnsDesc"))
+		.addDropdown((d) =>
+			d
+				.addOption("1", L("columnsOne"))
+				.addOption("2", L("columnsTwo"))
+				.setValue(String(t.columns))
+				.setDisabled(readOnly)
+				.onChange((v) => ctx.commit(() => (t.columns = v === "2" ? 2 : 1))),
+		);
+	new Setting(el)
+		.setName(L("metric"))
+		.setDesc(L("metricDesc"))
+		.addToggle((c) =>
+			c
+				.setValue(t.metric)
+				.setDisabled(readOnly)
+				.onChange((v) => ctx.commit(() => (t.metric = v))),
+		);
+	new Setting(el).setName(L("feet")).addDropdown((d) => {
+		const options: [FeetStyle, string][] = [
+			["word", L("feetWord")],
+			["ft", L("feetFt")],
+			["symbol", L("feetSymbol")],
+		];
+		for (const [value, label] of options) d.addOption(value, label);
+		d.setValue(t.feet ?? "word")
+			.setDisabled(readOnly)
+			.onChange((v) =>
+				ctx.commit(() => {
+					if (v === "ft" || v === "symbol") t.feet = v;
+					else delete t.feet;
+				}),
+			);
+	});
+	new Setting(el)
+		.setName(L("longLabels"))
+		.setDesc(L("longLabelsDesc"))
+		.addToggle((c) =>
+			c
+				.setValue(!!t.longLabels)
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v) t.longLabels = true;
+						else delete t.longLabels;
+					}),
+				),
+		);
+}
+
+/** Los textos del statblock, en el orden de «Apariencia». */
+const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "value", "text", "highlight", "large"] as const;
+const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
+const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
+
+export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
+	const { readOnly } = ctx;
+	const get = (path: string[]) => appearanceValue(t.appearance, path);
+	const put = (path: string[], value: unknown) => setAppearanceValue(t, path, value);
+
+	/** Un grupo plegable; se recuerda si estaba abierto. */
+	const group = (key: string, title: string, desc?: string) => {
+		const details = el.createEl("details", { cls: "strakes-tpl-group" });
+		details.open = ctx.open.has(key);
+		details.addEventListener("toggle", () => (details.open ? ctx.open.add(key) : ctx.open.delete(key)));
+		details.createEl("summary", { text: title });
+		const body = details.createDiv("strakes-tpl-group-body");
+		if (desc) body.createDiv({ cls: "strakes-tpl-hint", text: desc });
+		return body;
+	};
+	/** Una lista con «Del tema» primero (borra la opción) y los valores de `options`. */
+	const choice = (parent: HTMLElement, name: string, path: string[], options: [unknown, string][]) =>
+		new Setting(parent).setName(name).addDropdown((d) => {
+			d.addOption("", L("theme"));
+			options.forEach(([, label], i) => d.addOption(String(i), label));
+			const now = get(path);
+			const i = options.findIndex(([v]) => v === now);
+			d.setValue(i < 0 ? "" : String(i))
+				.setDisabled(readOnly)
+				.onChange((v) => ctx.commit(() => put(path, v === "" ? undefined : options[Number(v)][0])));
+		});
+	/** Sí o no; «no» no se escribe. */
+	const toggle = (parent: HTMLElement, name: string, path: string[], desc?: string) => {
+		const s = new Setting(parent).setName(name);
+		if (desc) s.setDesc(desc);
+		s.addToggle((c) =>
+			c
+				.setValue(get(path) === true)
+				.setDisabled(readOnly)
+				.onChange((v) => ctx.commit(() => put(path, v ? true : undefined))),
+		);
+	};
+	/**
+	 * Un número con una barra y un botón para volver al del tema. Mientras se arrastra, se ve en la vista previa; al
+	 * soltar, es un paso de deshacer.
+	 */
+	const number = (parent: HTMLElement, name: string, path: string[], o: { min: number; max: number; step: number; start: number; unit: (n: string) => string }) => {
+		const now = get(path);
+		const value = typeof now === "number" ? now : undefined;
+		const s = new Setting(parent).setName(name);
+		const show = (v: number | undefined) => s.setDesc(v === undefined ? L("theme") : o.unit(num(v)));
+		show(value);
+		s.addSlider((c) => {
+			c.setLimits(o.min, o.max, o.step)
+				.setValue(value ?? o.start)
+				.setDisabled(readOnly);
+			c.sliderEl.addEventListener("input", () => {
+				const v = Math.round(c.getValue() * 100) / 100;
+				show(v);
+				ctx.live(() => put(path, v));
+			});
+			c.sliderEl.addEventListener("change", () => ctx.done(true));
+		});
+		s.addExtraButton((b) =>
+			b
+				.setIcon("rotate-ccw")
+				.setTooltip(L("reset"))
+				.setDisabled(readOnly || value === undefined)
+				.onClick(() => ctx.commit(() => put(path, undefined))),
+		);
+	};
+	/** Un color: los del tema (cambian con el modo claro u oscuro) o uno propio, con su selector. */
+	const color = (parent: HTMLElement, name: string, path: string[]) => {
+		const now = get(path);
+		const current = typeof now === "string" ? now : undefined;
+		const own = current !== undefined && !(THEME_COLORS as readonly string[]).includes(current);
+		const s = new Setting(parent).setName(name);
+		s.addDropdown((d) => {
+			d.addOption("", L("theme"));
+			for (const c of THEME_COLORS) d.addOption(c, L(`color.${c}`));
+			d.addOption("own", L("colorOwn"));
+			d.setValue(own ? "own" : (current ?? ""))
+				.setDisabled(readOnly)
+				.onChange((v) => ctx.commit(() => put(path, v === "" ? undefined : v === "own" ? (own ? current : "#888888") : v)));
+		});
+		if (own)
+			s.addColorPicker((c) =>
+				c
+					.setValue(/^#[0-9a-f]{6}$/i.test(current) ? current : "#888888")
+					.setDisabled(readOnly)
+					.onChange((v) => ctx.commit(() => put(path, v))),
+			);
+	};
+
+	// ---------------------------------------------------------------- textos
+	for (const part of TEXT_GROUPS) {
+		const body = group(part, L(`part.${part}`), L(`part.${part}Desc`));
+		const font = (get([part, "font"]) as string | undefined) ?? "";
+		new Setting(body)
+			.setName(L("font"))
+			.setDesc(L("fontDesc"))
+			.addText((c) => {
+				c.setValue(font).setPlaceholder(L("theme")).setDisabled(readOnly);
+				c.onChange((v) => ctx.live(() => put([part, "font"], v.trim() ? v.trim() : undefined)));
+				c.inputEl.addEventListener("change", () => ctx.done(false));
+			});
+		number(body, L("size"), [part, "size"], { min: 0.5, max: 3, step: 0.05, start: 1, unit: (n) => L("times", { n }) });
+		choice(
+			body,
+			L("weight"),
+			[part, "weight"],
+			WEIGHTS.map((w): [number, string] => [w, w === 400 ? L("weightNormal") : w === 700 ? L("weightBold") : String(w)]),
+		);
+		choice(body, L("smallCaps"), [part, "smallCaps"], [
+			[true, L("yes")],
+			[false, L("no")],
+		]);
+		choice(body, L("italic"), [part, "italic"], [
+			[true, L("yes")],
+			[false, L("no")],
+		]);
+		color(body, L("color"), [part, "color"]);
+		if (part === "heading") toggle(body, L("lineBelow"), ["heading", "lineBelow"]);
+	}
+
+	// ---------------------------------------------------------------- marco
+	const px = (n: string) => L("px", { n });
+	const frame = group("frame", L("frame"));
+	color(frame, L("background"), ["background"]);
+	color(frame, L("borderColor"), ["border", "color"]);
+	number(frame, L("borderWidth"), ["border", "width"], { min: 0, max: 10, step: 1, start: 1, unit: px });
+	number(frame, L("borderRadius"), ["border", "radius"], { min: 0, max: 30, step: 1, start: 4, unit: px });
+	color(frame, L("barColor"), ["bar", "color"]);
+	number(frame, L("barWidth"), ["bar", "width"], { min: 0, max: 12, step: 1, start: 4, unit: px });
+	color(frame, L("linesColor"), ["lines", "color"]);
+	number(frame, L("linesWidth"), ["lines", "width"], { min: 0, max: 6, step: 1, start: 1, unit: px });
+	toggle(frame, L("linesFull"), ["lines", "fullWidth"], L("linesFullDesc"));
+
+	// ---------------------------------------------------------------- medidas
+	const sizes = group("sizes", L("sizes"), L("sizesDesc"));
+	number(sizes, L("columnWidth"), ["columnWidth"], { min: 10, max: 80, step: 1, start: 30, unit: (n) => L("times", { n }) });
+	number(sizes, L("minHeight"), ["minHeight"], { min: 5, max: 100, step: 1, start: 30, unit: (n) => L("times", { n }) });
+
+	// ---------------------------------------------------------------- otros
+	const other = group("other", L("other"));
+	color(other, L("boxes"), ["boxes", "background"]);
+	toggle(other, L("icons"), ["icons"], L("iconsDesc"));
+	new Setting(other).setName(L("counters")).addDropdown((d) =>
+		d
+			.addOption("checkbox", L("countersCheckbox"))
+			.addOption("circle", L("countersCircle"))
+			.setValue(get(["counters"]) === "circle" ? "circle" : "checkbox")
+			.setDisabled(readOnly)
+			.onChange((v) => ctx.commit(() => put(["counters"], v === "circle" ? "circle" : undefined))),
+	);
+}

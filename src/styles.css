@@ -2090,18 +2090,20 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-wrap {
 	container-type: inline-size;
 }
+/* La letra de la nota, fijada en el statblock (un largo absoluto: así un texto dentro de otro no multiplica su tamaño).
+   Los tamaños de la apariencia son `calc(var(--sb-base-size) * n)`. */
+@property --sb-base-size {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 16px;
+}
 .strakes-statblock {
+	--sb-base-size: 1em;
 	width: var(--sb-width-1, 50%);
 	max-width: 100%;
 	box-sizing: border-box;
 	margin-inline: auto;
 	line-height: var(--line-height-normal);
-	font-family: var(--sb-text-font);
-	font-size: var(--sb-text-size);
-	font-weight: var(--sb-text-weight);
-	font-variant: var(--sb-text-variant);
-	font-style: var(--sb-text-style);
-	color: var(--sb-text-color);
 	background-color: var(--sb-background, transparent);
 	border-radius: var(--sb-border-radius, 0);
 }
@@ -2117,8 +2119,8 @@ input[type="number"].strakes-fog-size-number {
 		column-count: 1;
 	}
 }
-/* Marco de la plantilla (paso 3): con fondo, borde o barra, un margen interior; el borde (1 px si solo tiene color),
-   la barra de arriba y de abajo (4 px si solo tiene color) y la sombra del tema. */
+/* Marco de la plantilla (paso 3): con fondo, borde o barra, un margen interior; el borde (1 px si solo tiene color) y
+   la barra de arriba y de abajo (4 px si solo tiene color). */
 .strakes-statblock.has-frame {
 	padding: var(--size-4-3) var(--size-4-4);
 }
@@ -2128,9 +2130,6 @@ input[type="number"].strakes-fog-size-number {
 .strakes-statblock.has-bar {
 	border-top: var(--sb-bar-width, 4px) solid var(--sb-bar-color, var(--text-accent));
 	border-bottom: var(--sb-bar-width, 4px) solid var(--sb-bar-color, var(--text-accent));
-}
-.strakes-statblock.has-shadow {
-	box-shadow: var(--shadow-s);
 }
 /* Tarjetas (1.6, paso 4): altura mínima (crece si no cabe) y la sección pegada al pie, con una columna. */
 .strakes-statblock {
@@ -2161,10 +2160,10 @@ input[type="number"].strakes-fog-size-number {
 	padding: 0 var(--size-4-2);
 	font-size: var(--font-smallest);
 	font-variant: var(--sb-label-variant, small-caps);
-	font-family: var(--sb-label-font);
+	font-family: var(--sb-label-font, var(--font-text));
 	font-weight: var(--sb-label-weight);
-	font-style: var(--sb-label-style);
-	color: var(--sb-label-color);
+	font-style: var(--sb-label-style, normal);
+	color: var(--sb-label-color, var(--text-normal));
 }
 .strakes-stat-boxed-value {
 	background-color: var(--sb-box-background, var(--background-secondary));
@@ -2201,8 +2200,18 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-abilities.is-2014 {
 	grid-template-columns: repeat(6, 1fr);
 }
+/* El texto (`appearance.text`; desde el 2026-12-04 solo el de las entradas, las introducciones y los textos fijos). */
+.strakes-stat-entry,
+.strakes-stat-text {
+	font-family: var(--sb-text-font);
+	font-size: var(--sb-text-size);
+	font-weight: var(--sb-text-weight);
+	font-variant: var(--sb-text-variant);
+	font-style: var(--sb-text-style);
+	color: var(--sb-text-color);
+}
 /* Los valores de las propiedades y de las tablas (paso 4c, `appearance.value`), no el texto de las entradas. Sin la
-   variable, lo heredado (el texto). */
+   variable, lo del tema. */
 .strakes-stat-line,
 .strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell,
 .strakes-stat-boxed > .strakes-stat-boxed-value,
@@ -2263,6 +2272,10 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-stat-icon svg {
 	fill: currentColor;
+}
+.strakes-stat-entry .strakes-stat-icon {
+	margin-inline: var(--size-2-2);
+	vertical-align: middle;
 }
 .strakes-stat-icon.is-actions {
 	color: var(--color-green);
@@ -2351,16 +2364,20 @@ input[type="number"].strakes-fog-size-number {
 	color: var(--sb-subtitle-color);
 	margin-bottom: var(--size-4-2);
 }
+/* Las etiquetas (`appearance.label`): «CA», las abreviaturas de la tabla, «Mod» y «Salv.», los títulos de la tabla de
+   habilidades. Van dentro de los valores (una línea, la tabla): sin la variable, lo del tema, no lo del valor
+   (2026-12-04, pedido por el desarrollador). */
 .strakes-stat-key,
-.strakes-stat-ability-label {
-	font-family: var(--sb-label-font);
-	font-size: var(--sb-label-size);
+.strakes-stat-ability-label,
+.strakes-stat-row-label {
+	font-family: var(--sb-label-font, var(--font-text));
+	font-size: var(--sb-label-size, var(--sb-base-size));
 	font-weight: var(--sb-label-weight, var(--bold-weight));
-	font-style: var(--sb-label-style);
-	color: var(--sb-label-color);
+	font-style: var(--sb-label-style, normal);
+	color: var(--sb-label-color, var(--text-normal));
 }
 .strakes-stat-key {
-	font-variant: var(--sb-label-variant);
+	font-variant: var(--sb-label-variant, normal);
 }
 .strakes-stat-top {
 	display: grid;
@@ -2405,12 +2422,11 @@ input[type="number"].strakes-fog-size-number {
 	text-align: center;
 	margin: var(--size-4-2) 0;
 }
-.strakes-stat-ability-label {
+.strakes-stat-ability-label,
+.strakes-stat-row-label {
 	font-variant: var(--sb-label-variant, small-caps);
 }
 .strakes-stat-row-label {
-	font-variant: small-caps;
-	color: var(--text-muted);
 	text-align: start;
 }
 .strakes-stat-all-skills {
@@ -2618,11 +2634,22 @@ input[type="number"].strakes-fog-size-number {
 	font-size: var(--font-ui-small);
 	margin-bottom: var(--size-4-3);
 }
+/* Las pestañas se quedan arriba al bajar por el panel (pedido del desarrollador, 2026-12-05), con fondo. Se pegan al
+   borde de arriba, no al margen interior del panel (si no, el contenido se ve pasar por esa franja): suben lo que mide
+   el margen y lo rellenan con su fondo. */
 .strakes-tpl-tabs {
 	display: flex;
 	gap: var(--size-4-1);
 	border-bottom: 1px solid var(--background-modifier-border);
 	margin-bottom: var(--size-4-3);
+	position: sticky;
+	top: calc(-1 * var(--size-4-3));
+	padding-top: var(--size-4-3);
+	z-index: 1;
+	background-color: var(--background-primary);
+}
+.strakes-tpl-side > .strakes-tpl-tabs:first-child {
+	margin-top: calc(-1 * var(--size-4-3));
 }
 .strakes-tpl-tab {
 	background: none;
@@ -2705,6 +2732,24 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-tpl-options .strakes-tpl-hint {
 	margin: var(--size-4-2) 0;
+}
+/* Pestaña «Apariencia» (paso 5c): un grupo plegable por texto, el marco, las medidas y otros. */
+.strakes-tpl-group {
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.strakes-tpl-group > summary {
+	padding: var(--size-4-2) 0;
+	font-weight: var(--font-semibold);
+	cursor: var(--cursor);
+}
+.strakes-tpl-group-body {
+	padding: 0 0 var(--size-4-2) var(--size-4-3);
+}
+.strakes-tpl-group-body .setting-item {
+	padding: var(--size-4-2) 0;
+}
+.strakes-tpl-group-body .strakes-tpl-hint {
+	margin: 0 0 var(--size-4-1);
 }
 .strakes-tpl-textarea {
 	width: 100%;

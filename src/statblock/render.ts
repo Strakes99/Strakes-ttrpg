@@ -136,12 +136,18 @@ export async function renderStatblock(
 	};
 	/** El icono de acción de una sección (paso 4), al final de `title` y centrado con su texto, si la plantilla los muestra. */
 	const actionIcon = (title: HTMLElement, key: string, label: string) => {
-		const icon = layout.appearance?.icons ? ACTION_ICONS[key] : undefined;
-		if (!icon) return;
-		const span = createSpan({ cls: `strakes-stat-icon is-${key.replace(/_/g, "-")}`, attr: { "aria-label": label } });
-		setIcon(span, icon);
+		const span = iconFor(key, label);
+		if (!span) return;
 		title.addClass("has-icon");
 		title.appendChild(span);
+	};
+	/** El icono de acción de una sección, si la plantilla los muestra y la sección tiene uno. */
+	const iconFor = (key: string, label: string): HTMLElement | undefined => {
+		const icon = layout.appearance?.icons ? ACTION_ICONS[key] : undefined;
+		if (!icon) return undefined;
+		const span = createSpan({ cls: `strakes-stat-icon is-${key.replace(/_/g, "-")}`, attr: { "aria-label": label } });
+		setIcon(span, icon);
+		return span;
 	};
 	/**
 	 * Una entrada como tarjeta (paso 4b): su nombre arriba, con sus casillas y el icono de su sección, y el texto debajo
@@ -290,7 +296,8 @@ export async function renderStatblock(
 				const p = layout.placed.find((x) => x.block === b);
 				if (!p) return;
 				if (b.card) tag(card(host(), p.entry, p.section, p.sectionTitle), b);
-				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark));
+				// Fuera de su sección, el icono de la sección va detrás de su nombre (2026-12-04; en tarjeta, en su cabecera).
+				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(p.section, p.sectionTitle)));
 				return;
 			}
 			case "space":
@@ -388,14 +395,16 @@ async function renderEntry(
 	markdown: (el: HTMLElement, text: string) => Promise<void>,
 	onUse: ((ref: UseRef, used: number) => void) | undefined,
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
+	icon?: HTMLElement,
 ): Promise<void> {
 	const body = el.createDiv();
 	await markdown(body, e.markdown);
-	if (e.boxes) {
+	// Detrás del nombre (el primer `strong`/`em` del primer párrafo): las casillas y, si se da, el icono de acción.
+	const extras = [e.boxes ? renderBoxes(e.boxes, onUse) : null, icon ?? null].filter((x): x is HTMLElement => x !== null);
+	if (extras.length) {
 		const title = body.querySelector("p")?.firstElementChild;
-		const boxes = renderBoxes(e.boxes, onUse);
-		if (title && (title.tagName === "STRONG" || title.tagName === "EM")) title.after(boxes);
-		else body.prepend(boxes);
+		if (title && (title.tagName === "STRONG" || title.tagName === "EM")) title.after(...extras);
+		else body.prepend(...extras);
 	}
 	if (!e.spell) return;
 	if (e.spell.stats) {

@@ -188,7 +188,7 @@ async function abilityRows(b: Block): Promise<string[]> {
 }
 
 void test("tabla de características: las tres variantes", async () => {
-	assert.deepEqual(await abilityRows({ type: "abilities" }), ["Fue…", "13…", "+1…Mod", "+1…Salv."]);
+	assert.deepEqual(await abilityRows({ type: "abilities" }), ["Fue…", "13…", "+1…Mod", "+1…Salv"]);
 	assert.deepEqual(await abilityRows({ type: "abilities", saves: false }), ["Fue…", "13…", "+1…Mod"]);
 	assert.deepEqual(await abilityRows({ type: "abilities", saves: false, scores: false }), ["Fue…", "+1…Mod"]);
 });
@@ -206,13 +206,13 @@ void test("salvaciones en una línea: sin ninguna, no se dibuja", async () => {
 // 1.6, paso 3: la apariencia de la plantilla, en el statblock.
 void test("apariencia: variables y clases en el statblock", async () => {
 	const layout = statblockLayout(readStatblock(base, "Guardia"), {
-		template: { ...BUILTIN_TEMPLATE, appearance: { title: { color: "red" }, shadow: true } },
+		template: { ...BUILTIN_TEMPLATE, appearance: { title: { color: "red" }, icons: true } },
 		catalog: { customConditions: [], conditionOverrides: {} },
 	});
 	const parent = dom.window.document.createElement("div");
 	await renderStatblock({} as never, parent, layout, "x.md", {} as never, 1);
 	const sb = parent.querySelector(".strakes-statblock") as HTMLElement;
-	assert.equal(sb.className, "strakes-statblock is-cols-1 has-shadow");
+	assert.equal(sb.className, "strakes-statblock is-cols-1 has-icons");
 	assert.equal(sb.style.getPropertyValue("--sb-title-color"), "var(--color-red)");
 });
 
@@ -455,4 +455,11 @@ void test("rejilla: una línea vertical (o lo que no es propiedad ni espacio) no
 	const p = (field: FieldId): Block => ({ type: "property", field });
 	const sb = await draw([{ type: "grid", columns: 3, blocks: [p("ac"), { type: "vline" }, p("hp"), p("challenge")] }]);
 	assert.deepEqual([...(sb.querySelector(".strakes-stat-top")?.children ?? [])].map((c) => text(c)?.split(" ")[0]), ["CA", "PG", "VD"]);
+});
+
+void test("entrada colocada fuera de su sección: con el icono de su sección si la plantilla los muestra (2026-12-04)", async () => {
+	const withIcons = await drawWith({ appearance: { icons: true }, blocks: [{ type: "entry", section: "actions", name: "Lanza" }] });
+	assert.equal(withIcons.querySelectorAll(".strakes-stat-entry .strakes-stat-icon.is-actions").length, 1);
+	const plain = await drawWith({ blocks: [{ type: "entry", section: "actions", name: "Lanza" }] });
+	assert.equal(plain.querySelectorAll(".strakes-stat-icon").length, 0);
 });

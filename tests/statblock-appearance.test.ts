@@ -1,5 +1,5 @@
 // 1.6, paso 3: la apariencia de una plantilla como variables de CSS y clases del statblock (`appearance.ts`).
-import { appearanceCss, cssColor } from "../src/statblock/appearance";
+import { appearanceCss, appearanceValue, cssColor, setAppearanceValue } from "../src/statblock/appearance";
 import { t } from "./helpers";
 
 t("sin apariencia: nada", appearanceCss(undefined), { props: {}, classes: [] });
@@ -14,7 +14,7 @@ t(
 	appearanceCss({ title: { font: "Mrs Eaves", size: 1.8, weight: 700, smallCaps: false, italic: true, color: "red" } }).props,
 	{
 		"--sb-title-font": '"Mrs Eaves", var(--h2-font)',
-		"--sb-title-size": "1.8em",
+		"--sb-title-size": "calc(var(--sb-base-size) * 1.8)",
 		"--sb-title-weight": "700",
 		"--sb-title-variant": "normal",
 		"--sb-title-style": "italic",
@@ -22,9 +22,9 @@ t(
 	},
 );
 t("fuente: sin comillas ni puntos y coma", appearanceCss({ text: { font: 'A"b;c' } }).props, { "--sb-text-font": '"Abc", var(--font-text)' });
-t("tamaños relativos a la letra de la nota: divididos por el del texto", appearanceCss({ text: { size: 0.8 }, heading: { size: 1.2 } }).props, {
-	"--sb-heading-size": "1.5em",
-	"--sb-text-size": "0.8em",
+t("tamaños relativos a la letra de la nota, cada uno por su cuenta (2026-12-04)", appearanceCss({ text: { size: 0.8 }, heading: { size: 1.2 } }).props, {
+	"--sb-heading-size": "calc(var(--sb-base-size) * 1.2)",
+	"--sb-text-size": "calc(var(--sb-base-size) * 0.8)",
 });
 t("valores fuera de rango o de otro tipo: se ignoran", appearanceCss({ label: { size: 0, weight: 1000, color: "nope" }, text: { size: 9 } }).props, {});
 
@@ -40,19 +40,19 @@ t("borde de grosor 0: sin borde ni margen", appearanceCss({ border: { color: "or
 });
 t("barra", appearanceCss({ bar: { color: "#e69a28", width: 5 } }), { props: { "--sb-bar-color": "#e69a28", "--sb-bar-width": "5px" }, classes: ["has-bar", "has-frame"] });
 t("barra vacía: nada", appearanceCss({ bar: {} }), { props: {}, classes: [] });
-t("líneas y sombra", appearanceCss({ lines: { color: "red", width: 2 }, shadow: true }), {
+t("líneas", appearanceCss({ lines: { color: "red", width: 2 } }), {
 	props: { "--sb-lines-color": "var(--color-red)", "--sb-lines-width": "2px" },
-	classes: ["has-shadow"],
+	classes: [],
 });
 t("ancho de columna: una y dos columnas, relativo a la letra de la nota", appearanceCss({ columnWidth: 24, text: { size: 0.8 } }).props, {
-	"--sb-text-size": "0.8em",
-	"--sb-width-1": "30em",
-	"--sb-width-2": "calc(30em * 2 + var(--size-4-8))",
+	"--sb-text-size": "calc(var(--sb-base-size) * 0.8)",
+	"--sb-width-1": "24em",
+	"--sb-width-2": "calc(24em * 2 + var(--size-4-8))",
 });
 
 // Paso 4a.
 t("líneas de borde a borde, altura mínima, fondo de los cuadros e iconos", appearanceCss({ lines: { fullWidth: true }, minHeight: 30, boxes: { background: "muted" }, icons: true, text: { size: 1.5 } }), {
-	props: { "--sb-text-size": "1.5em", "--sb-min-height": "20em", "--sb-box-background": "var(--text-muted)" },
+	props: { "--sb-text-size": "calc(var(--sb-base-size) * 1.5)", "--sb-min-height": "30em", "--sb-box-background": "var(--text-muted)" },
 	classes: ["has-full-lines", "has-icons"],
 });
 t("valores (paso 4c): su color, con la fuente del texto detrás", appearanceCss({ value: { color: "red", font: "Georgia" } }).props, {
@@ -61,6 +61,19 @@ t("valores (paso 4c): su color, con la fuente del texto detrás", appearanceCss(
 });
 t("texto grande (2026-12-04): su estilo, con la fuente del título detrás", appearanceCss({ large: { font: "Mrs Eaves", size: 1.3, weight: 700 } }).props, {
 	"--sb-large-font": '"Mrs Eaves", var(--sb-title-font, var(--h2-font))',
-	"--sb-large-size": "1.3em",
+	"--sb-large-size": "calc(var(--sb-base-size) * 1.3)",
 	"--sb-large-weight": "700",
 });
+
+// Paso 5c: cambiar una opción desde el editor.
+{
+	const tpl: { appearance?: Parameters<typeof appearanceCss>[0] } = {};
+	setAppearanceValue(tpl, ["title", "size"], 1.5);
+	setAppearanceValue(tpl, ["border", "width"], 2);
+	t("editor: poner opciones crea sus grupos", tpl.appearance, { title: { size: 1.5 }, border: { width: 2 } });
+	t("editor: leer una opción; si no está, undefined", [appearanceValue(tpl.appearance, ["title", "size"]), appearanceValue(tpl.appearance, ["title", "color"]), appearanceValue(undefined, ["icons"])], [1.5, undefined, undefined]);
+	setAppearanceValue(tpl, ["title", "size"], undefined);
+	t("editor: «Del tema» la borra, y su grupo si queda vacío", tpl.appearance, { border: { width: 2 } });
+	setAppearanceValue(tpl, ["border", "width"], undefined);
+	t("editor: sin nada, sin apariencia", "appearance" in tpl, false);
+}

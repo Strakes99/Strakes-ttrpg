@@ -1,6 +1,6 @@
 /**
  * Apariencia de una plantilla (1.6, paso 3; aprobada por el desarrollador el 2026-12-02): fuentes, tamaños, grosor,
- * versalitas, cursiva y color de cada texto, y el marco (fondo, borde, barra, líneas, sombra y ancho de columna). Lo
+ * versalitas, cursiva y color de cada texto, y el marco (fondo, borde, barra, líneas y ancho de columna). Lo
  * que no se escribe es lo del tema. El dibujo (`render.ts`) pone el resultado de `appearanceCss` en el statblock: las
  * variables de CSS (con `setCssProps`) y unas clases; los estilos («Statblocks» de `styles.css`) usan cada variable y,
  * si no está, lo de siempre. Sin apariencia no hay variables ni clases: el HTML es el de antes.
@@ -8,8 +8,12 @@
  * - **Colores:** los del tema (`accent`, `text`, `muted` y la paleta de Obsidian: `red`, `orange`, `yellow`, `green`,
  *   `cyan`, `blue`, `purple`, `pink`), que cambian con el modo claro u oscuro, o uno propio en hexadecimal
  *   (`#e69a28`, también con transparencia), igual en los dos modos. Lo demás se ignora.
- * - **Tamaños:** relativos al texto de la nota (1 = el normal; 1.8 = casi el doble), también el de `text` y el ancho de
- *   columna (en veces el tamaño de la letra de la nota).
+ * - **Tamaños:** relativos al texto de la nota (1 = el normal; 1.8 = casi el doble), también el ancho de columna y la
+ *   altura mínima (en veces el tamaño de la letra de la nota). Los de los textos van como `calc(var(--sb-base-size) * n)`:
+ *   `--sb-base-size` es la letra de la nota, fijada en el statblock (`@property` en `styles.css`), así que un texto
+ *   dentro de otro no se multiplica (una etiqueta dentro de una línea de valor).
+ * - **Cada texto, por su cuenta** (2026-12-04, pedido por el desarrollador): lo que no se cambia es lo del tema, no lo
+ *   del texto de alrededor; `text` es solo el de las entradas, las introducciones y los textos fijos.
  * - **Fuentes:** un nombre; si no está instalada, la del tema.
  */
 
@@ -53,7 +57,6 @@ export interface TemplateAppearance {
 	 * hasta el borde aunque haya margen interior (las de una tarjeta).
 	 */
 	lines?: { color?: string; width?: number; fullWidth?: boolean };
-	shadow?: boolean;
 	/** Ancho de cada columna, en veces el tamaño de la letra de la nota. */
 	columnWidth?: number;
 	/** Altura mínima (paso 4), en veces el tamaño de la letra de la nota: una tarjeta que crece si no cabe. */
@@ -115,16 +118,13 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 	const props: Record<string, string> = {};
 	const classes: string[] = [];
 	if (!a) return { props, classes };
-	// Los tamaños van en «em» del statblock, cuya letra es la del texto (`text.size`): se dividen por ella para que
-	// todos sean relativos a la letra de la nota.
-	const textSize = num(a.text?.size, 0.3, 5) ?? 1;
 	for (const part of TEXT_PARTS) {
 		const t = a[part];
 		if (!t) continue;
 		const font = typeof t.font === "string" ? t.font.replace(/["'\\;{}]/g, "").trim() : "";
 		if (font) props[`--sb-${part}-font`] = `"${font}", ${FONT_FALLBACK[part]}`;
 		const size = num(t.size, 0.3, 5);
-		if (size !== undefined) props[`--sb-${part}-size`] = `${css(part === "text" ? size : size / textSize)}em`;
+		if (size !== undefined) props[`--sb-${part}-size`] = `calc(var(--sb-base-size) * ${css(size)})`;
 		const weight = num(t.weight, 100, 900);
 		if (weight !== undefined) props[`--sb-${part}-weight`] = String(Math.round(weight));
 		if (typeof t.smallCaps === "boolean") props[`--sb-${part}-variant`] = t.smallCaps ? "small-caps" : "normal";
@@ -157,16 +157,15 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 	if (lines?.color) props["--sb-lines-color"] = lines.color;
 	if (lines?.width !== undefined) props["--sb-lines-width"] = `${css(lines.width)}px`;
 	if (a.lines?.fullWidth) classes.push("has-full-lines");
-	if (a.shadow) classes.push("has-shadow");
 	const minHeight = num(a.minHeight, 1, 500);
-	if (minHeight !== undefined) props["--sb-min-height"] = `${css(minHeight / textSize)}em`;
+	if (minHeight !== undefined) props["--sb-min-height"] = `${css(minHeight)}em`;
 	const boxes = cssColor(a.boxes?.background);
 	if (boxes) props["--sb-box-background"] = boxes;
 	if (a.icons) classes.push("has-icons");
 	if (a.counters === "circle") classes.push("has-circles");
 	const column = num(a.columnWidth, 5, 200);
 	if (column !== undefined) {
-		const w = css(column / textSize);
+		const w = css(column);
 		props["--sb-width-1"] = `${w}em`;
 		props["--sb-width-2"] = `calc(${w}em * 2 + var(--size-4-8))`;
 	}
@@ -204,8 +203,40 @@ export function normalizeAppearance(raw: unknown): TemplateAppearance | undefine
 	if (lines) out.lines = lines;
 	if (boxes) out.boxes = boxes;
 	if (typeof a.background === "string") out.background = a.background;
-	for (const k of ["shadow", "icons"]) if (typeof a[k] === "boolean") out[k] = a[k];
+	if (typeof a.icons === "boolean") out.icons = a.icons;
 	for (const k of ["columnWidth", "minHeight"]) if (typeof a[k] === "number") out[k] = a[k];
 	if (a.counters === "checkbox" || a.counters === "circle") out.counters = a.counters;
 	return Object.keys(out).length ? out : undefined;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** El valor de una opción de la apariencia (`path`: `["title", "size"]`…), o undefined (la del tema). */
+export function appearanceValue(a: TemplateAppearance | undefined, path: readonly string[]): unknown {
+	let o: unknown = a;
+	for (const k of path) o = isObj(o) ? o[k] : undefined;
+	return o;
+}
+
+/**
+ * Cambia una opción de la apariencia de una plantilla (paso 5c, el editor). `undefined` la borra («Del tema»), y lo que
+ * queda vacío también (un grupo sin nada, la apariencia entera): la plantilla guardada solo lleva lo cambiado.
+ */
+export function setAppearanceValue(t: { appearance?: TemplateAppearance }, path: readonly string[], value: unknown): void {
+	if (!path.length) return;
+	const root: Obj = isObj(t.appearance) ? t.appearance : {};
+	const chain: Obj[] = [root];
+	for (const k of path.slice(0, -1)) {
+		const parent = chain[chain.length - 1];
+		const next = isObj(parent[k]) ? parent[k] : (parent[k] = {});
+		chain.push(next);
+	}
+	const last = path[path.length - 1];
+	if (value === undefined) delete chain[chain.length - 1][last];
+	else chain[chain.length - 1][last] = value;
+	// Lo vacío, de dentro afuera.
+	for (let i = chain.length - 1; i > 0; i--) if (!Object.keys(chain[i]).length) delete chain[i - 1][path[i - 1]];
+	if (Object.keys(root).length) t.appearance = root;
+	else delete t.appearance;
 }

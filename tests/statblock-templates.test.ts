@@ -150,7 +150,7 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 		{ type: "abilities", saves: false, style: "2014" },
 		{ type: "text", text: "" },
 	]);
-	t("leer: la apariencia, solo lo conocido y de su tipo", n?.appearance, { title: { color: "red" }, heading: { lineBelow: true }, border: { width: 2 }, shadow: true });
+	t("leer: la apariencia, solo lo conocido y de su tipo", n?.appearance, { title: { color: "red" }, heading: { lineBelow: true }, border: { width: 2 } });
 	t("leer: sin nombre o sin bloques, no vale", [normalizeTemplate({ name: " ", blocks: [] }), normalizeTemplate({ name: "A" }), normalizeTemplate("A"), normalizeTemplate(null)], [null, null, null, null]);
 	t("leer: con lo mínimo, una columna y sin metros", normalizeTemplate({ name: "A", blocks: [] }), { id: "", name: "A", columns: 1, metric: false, blocks: [] });
 	t("apariencia vacía o que no es un objeto: nada", [normalizeAppearance({}), normalizeAppearance([]), normalizeAppearance({ title: { size: "x" } })], [undefined, undefined, undefined]);

@@ -45,13 +45,14 @@ import {
 	wrapBlock,
 } from "./templateEdit";
 import { FIELD_LABELS, renderBlockOptions, sectionName } from "./templateOptions";
+import { LookContext, renderAppearance, renderGeneral } from "./templateLook";
 
 export const VIEW_TYPE_TEMPLATE_EDITOR = "strakes-template-editor";
 
 type Tab = "blocks" | "general" | "appearance";
 const TABS: [Tab, TranslationKey][] = [
-	["blocks", "templateEditor.tabBlocks"],
 	["general", "templateEditor.tabGeneral"],
+	["blocks", "templateEditor.tabBlocks"],
 	["appearance", "templateEditor.tabAppearance"],
 ];
 
@@ -105,7 +106,8 @@ let lastPreview: string | null = null;
  *   opciones debajo (`templateOptions.ts`). «Añadir bloque» lo pone dentro del contenedor elegido, detrás del bloque
  *   elegido o al final. Un clic en la vista previa elige el bloque que dibujó esa parte.
  *
- * Las pestañas «General» y «Apariencia» llegan en el paso 5c.
+ * - **General y Apariencia** (paso 5c, `templateLook.ts`): columnas, metros, pies y etiquetas largas; fuentes, tamaños,
+ *   colores, marco, medidas y otros, todo «Del tema» por defecto.
  */
 export class TemplateEditorView extends ItemView {
 	private selected: string = BUILTIN_TEMPLATE.id;
@@ -132,6 +134,8 @@ export class TemplateEditorView extends ItemView {
 	private elBlocks = new WeakMap<HTMLElement, Block>();
 	/** El camino del bloque que se está arrastrando. */
 	private dragging: Path | null = null;
+	/** Los grupos abiertos de la pestaña «Apariencia». */
+	private lookOpen = new Set<string>();
 	/** Los eventos «settings» que lanza el propio editor no lo vuelven a dibujar (se perdería el campo que se escribe). */
 	private ownTrigger = false;
 
@@ -630,7 +634,23 @@ export class TemplateEditorView extends ItemView {
 				add.createSpan({ text: T("templateEditor.addBlock") });
 				add.addEventListener("click", (evt) => this.addMenu(evt));
 			}
-		} else panel.createDiv({ cls: "strakes-tpl-hint", text: T("templateEditor.later") });
+		} else {
+			// General y Apariencia (paso 5c): cambian la plantilla elegida, si es del usuario.
+			const own = this.ownTemplate();
+			const look: LookContext = {
+				readOnly,
+				commit: (apply) => void (own ? this.commit(apply) : undefined),
+				live: (apply) => {
+					if (!own) return;
+					apply();
+					this.schedulePreview();
+				},
+				done: (redraw) => void (own ? this.commit(() => {}, { redraw }) : undefined),
+				open: this.lookOpen,
+			};
+			if (this.tab === "general") renderGeneral(panel, own ?? t, look);
+			else renderAppearance(panel, own ?? t, look);
+		}
 		side.scrollTop = top;
 	}
 
