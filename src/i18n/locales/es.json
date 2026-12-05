@@ -1162,8 +1162,6 @@
 	"templateEditor.look.linesWidth": "Grosor de las líneas",
 	"templateEditor.look.linesFull": "Líneas de borde a borde",
 	"templateEditor.look.linesFullDesc": "Con marco, las líneas separadoras llegan hasta el borde.",
-	"templateEditor.look.sizes": "Medidas",
-	"templateEditor.look.sizesDesc": "En veces el tamaño del texto de la nota.",
 	"templateEditor.look.columnWidth": "Ancho de columna",
 	"templateEditor.look.minHeight": "Altura mínima",
 	"templateEditor.look.other": "Otros",

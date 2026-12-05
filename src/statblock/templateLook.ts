@@ -5,9 +5,9 @@ import { FeetStyle, StatblockTemplate } from "./template";
 
 /**
  * Las pestañas «General» y «Apariencia» del editor de plantillas (1.6, paso 5c; maqueta aprobada el 2026-12-02).
- * General: columnas, metros, pies y etiquetas largas. Apariencia: un grupo plegable por cada texto (fuente, tamaño,
- * grosor, versalitas, cursiva y color), el marco, las medidas y otros. Todo empieza «Del tema»: lo que vuelve a él se
- * borra de la plantilla (`setAppearanceValue`).
+ * General: columnas, medidas (ancho de columna y altura mínima; desde el 2026-12-06, antes en Apariencia), metros, pies
+ * y etiquetas largas. Apariencia: un grupo plegable por cada texto (fuente, tamaño, grosor, versalitas, cursiva y
+ * color), el marco y otros. Todo empieza «Del tema»: lo que vuelve a él se borra de la plantilla (`setAppearanceValue`).
  */
 export interface LookContext {
 	/** Una plantilla de serie: se ve, pero no se cambia. */
@@ -25,6 +25,43 @@ export interface LookContext {
 const L = (key: string, vars?: Record<string, string | number>) => T(`templateEditor.look.${key}` as TranslationKey, vars);
 const num = (n: number) => n.toLocaleString(numberLocale(), { maximumFractionDigits: 2 });
 
+/**
+ * Un número de la apariencia (`path`) con una barra y un botón para volver al del tema. Mientras se arrastra, se ve en
+ * la vista previa; al soltar, es un paso de deshacer.
+ */
+function numberSetting(
+	parent: HTMLElement,
+	t: StatblockTemplate,
+	ctx: LookContext,
+	name: string,
+	path: string[],
+	o: { min: number; max: number; step: number; start: number; unit: (n: string) => string },
+): void {
+	const now = appearanceValue(t.appearance, path);
+	const value = typeof now === "number" ? now : undefined;
+	const s = new Setting(parent).setName(name);
+	const show = (v: number | undefined) => s.setDesc(v === undefined ? L("theme") : o.unit(num(v)));
+	show(value);
+	s.addSlider((c) => {
+		c.setLimits(o.min, o.max, o.step)
+			.setValue(value ?? o.start)
+			.setDisabled(ctx.readOnly);
+		c.sliderEl.addEventListener("input", () => {
+			const v = Math.round(c.getValue() * 100) / 100;
+			show(v);
+			ctx.live(() => setAppearanceValue(t, path, v));
+		});
+		c.sliderEl.addEventListener("change", () => ctx.done(true));
+	});
+	s.addExtraButton((b) =>
+		b
+			.setIcon("rotate-ccw")
+			.setTooltip(L("reset"))
+			.setDisabled(ctx.readOnly || value === undefined)
+			.onClick(() => ctx.commit(() => setAppearanceValue(t, path, undefined))),
+	);
+}
+
 export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
 	const { readOnly } = ctx;
 	new Setting(el)
@@ -38,6 +75,10 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 				.setDisabled(readOnly)
 				.onChange((v) => ctx.commit(() => (t.columns = v === "2" ? 2 : 1))),
 		);
+	// Las medidas, en veces el tamaño del texto de la nota (2026-12-06: pasaron de Apariencia a General).
+	const times = (n: string) => L("times", { n });
+	numberSetting(el, t, ctx, L("columnWidth"), ["columnWidth"], { min: 10, max: 80, step: 1, start: 30, unit: times });
+	numberSetting(el, t, ctx, L("minHeight"), ["minHeight"], { min: 5, max: 100, step: 1, start: 30, unit: times });
 	new Setting(el)
 		.setName(L("metric"))
 		.setDesc(L("metricDesc"))
@@ -121,35 +162,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 				.onChange((v) => ctx.commit(() => put(path, v ? true : undefined))),
 		);
 	};
-	/**
-	 * Un número con una barra y un botón para volver al del tema. Mientras se arrastra, se ve en la vista previa; al
-	 * soltar, es un paso de deshacer.
-	 */
-	const number = (parent: HTMLElement, name: string, path: string[], o: { min: number; max: number; step: number; start: number; unit: (n: string) => string }) => {
-		const now = get(path);
-		const value = typeof now === "number" ? now : undefined;
-		const s = new Setting(parent).setName(name);
-		const show = (v: number | undefined) => s.setDesc(v === undefined ? L("theme") : o.unit(num(v)));
-		show(value);
-		s.addSlider((c) => {
-			c.setLimits(o.min, o.max, o.step)
-				.setValue(value ?? o.start)
-				.setDisabled(readOnly);
-			c.sliderEl.addEventListener("input", () => {
-				const v = Math.round(c.getValue() * 100) / 100;
-				show(v);
-				ctx.live(() => put(path, v));
-			});
-			c.sliderEl.addEventListener("change", () => ctx.done(true));
-		});
-		s.addExtraButton((b) =>
-			b
-				.setIcon("rotate-ccw")
-				.setTooltip(L("reset"))
-				.setDisabled(readOnly || value === undefined)
-				.onClick(() => ctx.commit(() => put(path, undefined))),
-		);
-	};
+	const number = (parent: HTMLElement, name: string, path: string[], o: Parameters<typeof numberSetting>[5]) => numberSetting(parent, t, ctx, name, path, o);
 	/** Un color: los del tema (cambian con el modo claro u oscuro) o uno propio, con su selector. */
 	const color = (parent: HTMLElement, name: string, path: string[]) => {
 		const now = get(path);
@@ -216,11 +229,6 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	color(frame, L("linesColor"), ["lines", "color"]);
 	number(frame, L("linesWidth"), ["lines", "width"], { min: 0, max: 6, step: 1, start: 1, unit: px });
 	toggle(frame, L("linesFull"), ["lines", "fullWidth"], L("linesFullDesc"));
-
-	// ---------------------------------------------------------------- medidas
-	const sizes = group("sizes", L("sizes"), L("sizesDesc"));
-	number(sizes, L("columnWidth"), ["columnWidth"], { min: 10, max: 80, step: 1, start: 30, unit: (n) => L("times", { n }) });
-	number(sizes, L("minHeight"), ["minHeight"], { min: 5, max: 100, step: 1, start: 30, unit: (n) => L("times", { n }) });
 
 	// ---------------------------------------------------------------- otros
 	const other = group("other", L("other"));

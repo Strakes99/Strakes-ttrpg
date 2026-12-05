@@ -1162,8 +1162,6 @@
 	"templateEditor.look.linesWidth": "Line width",
 	"templateEditor.look.linesFull": "Edge-to-edge lines",
 	"templateEditor.look.linesFullDesc": "With a frame, separator lines reach the border.",
-	"templateEditor.look.sizes": "Sizes",
-	"templateEditor.look.sizesDesc": "In multiples of the note text size.",
 	"templateEditor.look.columnWidth": "Column width",
 	"templateEditor.look.minHeight": "Minimum height",
 	"templateEditor.look.other": "Other",
