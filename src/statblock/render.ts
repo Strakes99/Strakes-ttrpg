@@ -364,6 +364,11 @@ export async function renderStatblock(
 			block(sb, b);
 		} else group(sb, { type: "group", blocks: [b] });
 	}
+	// Una línea vertical justo antes de algo alineado al final se va con ello (en vez de `:has(+ .is-end)`, que la
+	// revisión de la tienda desaconseja).
+	sb.querySelectorAll(".strakes-stat-vrule").forEach((v) => {
+		if (v.nextElementSibling?.classList.contains("is-end")) v.classList.add("is-before-end");
+	});
 	await Promise.all(renders);
 	linkify?.(sb);
 	return wrap;

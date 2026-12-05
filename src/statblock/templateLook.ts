@@ -144,7 +144,9 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	const choice = (parent: HTMLElement, name: string, path: string[], options: [unknown, string][]) =>
 		new Setting(parent).setName(name).addDropdown((d) => {
 			d.addOption("", L("theme"));
-			options.forEach(([, label], i) => d.addOption(String(i), label));
+			options.forEach(([, label], i) => {
+				d.addOption(String(i), label);
+			});
 			const now = get(path);
 			const i = options.findIndex(([v]) => v === now);
 			d.setValue(i < 0 ? "" : String(i))

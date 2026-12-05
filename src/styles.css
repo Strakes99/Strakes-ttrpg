@@ -2588,7 +2588,8 @@ input[type="number"].strakes-fog-size-number {
 	align-self: stretch;
 	border-inline-start: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
-.strakes-stat-vrule:has(+ .is-end) {
+/* `is-before-end` lo pone render.ts (sin `:has`, que la revisión de la tienda desaconseja). */
+.strakes-stat-vrule.is-before-end {
 	margin-inline-start: auto;
 }
 .strakes-stat-vrule + .is-end {

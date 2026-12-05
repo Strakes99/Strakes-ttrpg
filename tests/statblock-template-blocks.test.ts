@@ -239,7 +239,7 @@ void test("propiedad en cuadro: etiqueta encima y valor en su cuadro; alineada a
 
 void test("texto grande con línea vertical: el VD sin PX, al final (como la tarjeta)", async () => {
 	const sb = await draw([{ type: "inline", blocks: [{ type: "title", field: "name" }, { type: "vline" }, { type: "property", field: "challenge", style: "large", align: "end", xp: false, xpLair: false }] }]);
-	assert.deepEqual(kids(sb.querySelector(".strakes-stat-inline") as Element), [".strakes-stat-name", ".strakes-stat-vrule", ".strakes-stat-large.is-end"]);
+	assert.deepEqual(kids(sb.querySelector(".strakes-stat-inline") as Element), [".strakes-stat-name", ".strakes-stat-vrule.is-before-end", ".strakes-stat-large.is-end"]);
 	assert.equal(text(sb.querySelector(".strakes-stat-large")), "1/8");
 });
 
