@@ -15,7 +15,7 @@ import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
  *    arma): con Ctrl/Cmd y el ratón encima, su ficha flotante (`linkPopover.ts`). Clic: la ficha (fijada) o, en una
  *    criatura, su nota (Ctrl/Cmd+clic, en otra pestaña, como en Obsidian).
  *  - Si no se encuentra, se ve atenuada y no hace nada.
- *  - Conjuro: hasta la 1.8 (hechizos), solo su nombre en cursiva.
+ *  - Conjuro (1.8, paso 6): como una condición, con la ficha del conjuro (su nota, `plugin.spells`), en cursiva.
  */
 
 /**
@@ -40,6 +40,8 @@ function resolveLink(plugin: StrakesTTRPG, tag: LinkTag): { found: boolean; name
 		case "mastery":
 		case "property":
 			return { found: !!findRule(tag.kind, tag.name, s) };
+		case "spell":
+			return { found: !!plugin.spells.find(tag.name, tag.source) };
 		default:
 			return { found: !!plugin.creatures.find(tag.name, tag.source) };
 	}
@@ -58,7 +60,6 @@ function helpers(doc: Document): typeof window {
 
 /** Elemento de un enlace. */
 export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document = activeDocument): HTMLElement {
-	if (tag.kind === "spell") return helpers(doc).createEl("em", { cls: "strakes-link-spell", text: tag.display });
 	const { found, name } = resolveLink(plugin, tag);
 	const text = linkLabel(tag, name, plugin.settings.translateContent !== false);
 	const el = helpers(doc).createSpan({ cls: ["strakes-link", `is-${tag.kind}`], text });

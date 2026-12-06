@@ -607,7 +607,8 @@ async function renderEntry(
 		row.appendText(" ");
 		line.spells.forEach((s, i) => {
 			if (i) row.appendText(", ");
-			row.createEl("em", { text: s.name });
+			// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro (1.8, paso 6).
+			row.createEl("em", { text: s.link ?? s.name });
 			// La nota, en texto normal, como en los libros («*Invisibilidad* (solo sobre sí mismo)»). Sus marcas
 			// de enlace las convierte `linkify` al final.
 			if (s.note) row.appendText(s.note);

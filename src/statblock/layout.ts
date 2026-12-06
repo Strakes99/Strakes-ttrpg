@@ -459,7 +459,8 @@ export interface SpellLine {
 	target: string;
 	label: string;
 	/** Cada conjuro: su nombre (en cursiva), la nota de detrás (texto normal, con espacios) y sus casillas. */
-	spells: { name: string; note?: string; boxes?: Boxes }[];
+	/** `link`: la marca de conjuro con la que empieza («{@spell Fly}»), para dibujarlo como enlace (1.8, paso 6). */
+	spells: { name: string; link?: string; note?: string; boxes?: Boxes }[];
 	/** Casillas de la lista entera (al día sin «cada uno», o los espacios de un nivel), tras la etiqueta. */
 	boxes?: Boxes;
 }
@@ -818,10 +819,14 @@ export function spellItemLabel(item: string): string {
 	return `${name}${plainTags(note)}`;
 }
 
-/** Un conjuro de una lista para la maqueta: nombre y, si la tiene, su nota. */
-const spellEntry = (s: string): { name: string; note?: string } => {
+/**
+ * Un conjuro de una lista para la maqueta: nombre, su marca de conjuro si empieza por una (el enlace, 1.8, paso 6) y,
+ * si la tiene, su nota.
+ */
+export const spellEntry = (s: string): { name: string; link?: string; note?: string } => {
 	const { name, note } = splitSpellItem(s);
-	return note ? { name, note } : { name };
+	const link = /^\{@spell\s+[^{}]*\}/i.exec(s.trim())?.[0];
+	return { name, ...(link ? { link } : {}), ...(note ? { note } : {}) };
 };
 
 /**

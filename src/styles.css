@@ -1254,6 +1254,13 @@ input.strakes-portrait-zoom-num {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
 }
+/* Sugerencias con el detalle a la derecha (el nivel de un conjuro en las listas del statblock, 1.8, paso 6). */
+.strakes-suggest-with-detail {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: var(--size-4-4);
+}
 
 /* =========================================================
    Mapa
@@ -3416,10 +3423,17 @@ strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
 .strakes-link:hover {
 	color: var(--link-color-hover);
 }
+/* Los conjuros, en cursiva (1.8, paso 6). */
+.strakes-link.is-spell {
+	font-style: italic;
+}
+/* Sin encontrar: como los enlaces rotos de Obsidian, con las variables del tema (2026-12-06, pedido del desarrollador). */
 .strakes-link.is-unresolved {
-	color: var(--text-muted);
+	color: var(--link-unresolved-color);
+	opacity: var(--link-unresolved-opacity);
+	filter: var(--link-unresolved-filter);
 	cursor: default;
-	border-bottom-color: var(--text-faint);
+	border-bottom-color: var(--link-unresolved-decoration-color);
 }
 .strakes-link-popover {
 	position: fixed;

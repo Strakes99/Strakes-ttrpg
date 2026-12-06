@@ -5,6 +5,7 @@ import type StrakesTTRPG from "../main";
 import { isStatblock, nameFromNote } from "../statblock/data";
 import { normalizeName } from "./linkTags";
 import { bookLabel } from "../statblock/import5e";
+import { isSpell, readSpell } from "../spells/data";
 
 /**
  * A qué apunta un enlace (1.4, paso 6). Los nombres se comparan sin mayúsculas ni acentos, en cualquier
@@ -132,4 +133,92 @@ export function creatureLookup<F>(notes: CreatureNote<F>[]): (name: string, sour
 		}
 		return byNote.get(key) ?? null;
 	};
+}
+
+/** Una nota de conjuro para buscarla y sugerirla (1.8, paso 6). */
+export interface SpellNote<F> extends CreatureNote<F> {
+	/** Su ruta (para el orden). */
+	path: string;
+	/** `spell`: `dnd5e-2024`, `dnd5e-2014`… */
+	system: string;
+	level?: number;
+}
+
+/**
+ * El orden de las notas de conjuro para buscarlas (las primeras ganan los empates): las de 2024 primero (maqueta final de
+ * conjuros, 1: «con dos conjuros del mismo nombre, el enlace abre el de 2024») y, entre iguales, por ruta.
+ */
+export function spellNoteOrder<F>(a: SpellNote<F>, b: SpellNote<F>): number {
+	const is2024 = (n: SpellNote<F>) => (/^dnd5e-2024$/i.test(n.system) ? 0 : 1);
+	return is2024(a) - is2024(b) || a.path.localeCompare(b.path);
+}
+
+/**
+ * Las sugerencias de conjuros de las listas de los statblocks (1.8, paso 6; maqueta final de conjuros, 8): el nombre, su
+ * nivel (`cantrip` para el 0) y lo que se guarda, `{@spell Nombre}`. Con otro conjuro del mismo nombre delante (el de
+ * 2024), con su libro, `{@spell Nombre||PHB}`, y el libro detrás del nivel. Por nombre.
+ */
+export function spellSuggestions<F>(notes: SpellNote<F>[], cantrip: string): { value: string; label: string; detail: string }[] {
+	const seen = new Set<string>();
+	const out: { value: string; label: string; detail: string }[] = [];
+	for (const n of [...notes].sort(spellNoteOrder)) {
+		const name = n.name || n.noteNames[0];
+		if (!name) continue;
+		const key = normalizeName(name);
+		const repeated = seen.has(key);
+		seen.add(key);
+		const level = n.level === undefined ? "" : n.level === 0 ? cantrip : String(n.level);
+		const withBook = repeated && !!n.source;
+		out.push({ value: withBook ? `{@spell ${name}||${n.source}}` : `{@spell ${name}}`, label: name, detail: [level, withBook ? n.source : ""].filter(Boolean).join(" · ") });
+	}
+	return out.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * Índice de las notas de conjuro por nombre (1.8, paso 6), como el de las criaturas (`creatureLookup`: manda el nombre de
+ * la nota, sin prefijo ni sufijo, sobre `name`; con libro, el de ese libro), con las de 2024 delante (`spellNoteOrder`).
+ * Se rehace la próxima vez que se consulta tras cualquier cambio (lo invalida `main.ts`, con el de las criaturas).
+ */
+export class SpellIndex {
+	private lookup: ((name: string, source?: string) => TFile | null) | null = null;
+	private list: SpellNote<TFile>[] = [];
+
+	constructor(private plugin: StrakesTTRPG) {}
+
+	invalidate(): void {
+		this.lookup = null;
+	}
+
+	/** Todas las notas de conjuro, en el orden de la búsqueda (para las sugerencias). */
+	notes(): SpellNote<TFile>[] {
+		if (!this.lookup) this.lookup = this.build();
+		return this.list;
+	}
+
+	/** La nota de un conjuro por su nombre y, si el enlace lo da, su libro. */
+	find(name: string, source?: string): TFile | null {
+		if (!this.lookup) this.lookup = this.build();
+		return this.lookup(name, source);
+	}
+
+	private build(): (name: string, source?: string) => TFile | null {
+		const { app, settings } = this.plugin;
+		const notes: SpellNote<TFile>[] = [];
+		for (const file of app.vault.getMarkdownFiles()) {
+			const fm: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
+			if (!isSpell(fm)) continue;
+			const sp = readSpell(fm as Record<string, unknown>, "");
+			notes.push({
+				file,
+				path: file.path,
+				noteNames: [nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix), file.basename],
+				name: sp.name,
+				source: sp.source ?? "",
+				system: sp.system,
+				...(sp.level !== undefined ? { level: sp.level } : {}),
+			});
+		}
+		this.list = notes.sort(spellNoteOrder);
+		return creatureLookup(this.list);
+	}
 }

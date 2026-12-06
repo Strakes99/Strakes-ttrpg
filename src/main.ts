@@ -36,7 +36,7 @@ import { askIconConflict, ImagePickerModal, isImageFile, loadImageSize } from ".
 import { registerStatblockBlock } from "./statblock/processor";
 import { registerSpellBlock } from "./spells/processor";
 import { linkifyElement } from "./links/linkify";
-import { CreatureIndex } from "./links/linkResolve";
+import { CreatureIndex, SpellIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
 import { movedPortraitPaths, STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
 import { statblockAt } from "./initiative/statblockPicker";
@@ -76,6 +76,8 @@ export default class StrakesTTRPG extends Plugin {
 	tracker!: InitiativeTracker;
 	/** Notas de statblock por nombre, para los enlaces `{@creature …}` (1.4). */
 	creatures = new CreatureIndex(this);
+	/** Las notas de conjuro por nombre (1.8, paso 6): enlaces `{@spell}` y sugerencias de las listas de conjuros. */
+	spells = new SpellIndex(this);
 	icons!: IconLibrary;
 
 	/** Vuelve a leer la carpeta de iconos y redibuja los mapas abiertos. */
@@ -145,7 +147,10 @@ export default class StrakesTTRPG extends Plugin {
 		// MarkdownRenderer) y Live Preview. El índice de criaturas se rehace tras cualquier cambio.
 		this.registerMarkdownPostProcessor((el) => linkifyElement(this, el));
 		this.registerEditorExtension(linkLivePreview(this));
-		const invalidate = () => this.creatures.invalidate();
+		const invalidate = () => {
+			this.creatures.invalidate();
+			this.spells.invalidate();
+		};
 		this.registerEvent(
 			this.app.metadataCache.on("changed", (file) => {
 				invalidate();

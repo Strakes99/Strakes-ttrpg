@@ -55,6 +55,7 @@ import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
 import { FormVis, shownBy, templateUsage } from "./formVisibility";
 import { fillAttackFrom, WEAPON_IDS, weaponId } from "./weapons";
 import { allArmors, allWeapons, armorClass, findWeapon, gearArmors, gearMark, weaponProficientIn } from "./equipment";
+import { spellSuggestions } from "../links/linkResolve";
 
 /**
  * Formulario de un statblock (1.4, §10.2; rehecho en el paso 7 de la 1.6 con la maqueta final del formulario). Cada campo
@@ -199,8 +200,16 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		});
 	};
 
-	/** Listas de conjuros: lo escrito se guarda con su marca de conjuro y la nota fuera, y se ve sin marcas. */
-	const spellTags = () => ({ placeholder: T("sbForm.addSpell"), toValue: spellItemFromInput, label: spellItemLabel });
+	/**
+	 * Listas de conjuros: lo escrito se guarda con su marca de conjuro y la nota fuera, y se ve sin marcas. Sugiere los
+	 * conjuros de la bóveda, con su nivel (1.8, paso 6; maqueta final de conjuros, 8).
+	 */
+	const spellTags = () => ({
+		placeholder: T("sbForm.addSpell"),
+		toValue: spellItemFromInput,
+		label: spellItemLabel,
+		suggest: () => spellSuggestions(plugin.spells.notes(), T("spellForm.cantrip")),
+	});
 
 	const RECHARGE: [string, string][] = [
 		["", "—"],

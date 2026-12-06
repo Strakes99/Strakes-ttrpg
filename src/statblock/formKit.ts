@@ -59,27 +59,40 @@ export function numOrText(text: string): number | string {
 	return /^[+-]?\d+(\.\d+)?$/.test(t) ? Number(t) : text.trim();
 }
 
+/** Una opción de las sugerencias: lo que se guarda, lo que se ve y, si lo tiene, un detalle a la derecha (el nivel de un conjuro). */
+export interface SuggestOption {
+	value: string;
+	label: string;
+	detail?: string;
+}
+
 /** Sugerencias para un campo de texto: una lista de opciones con su etiqueta. */
-export class OptionSuggest extends AbstractInputSuggest<{ value: string; label: string }> {
+export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
 	constructor(
 		app: App,
 		private input: HTMLInputElement,
-		private options: () => { value: string; label: string }[],
+		private options: () => SuggestOption[],
 		private onPick: (value: string, label: string) => void,
 	) {
 		super(app, input);
 	}
 
-	getSuggestions(query: string): { value: string; label: string }[] {
+	getSuggestions(query: string): SuggestOption[] {
 		const q = query.trim().toLowerCase();
 		return this.options().filter((o) => !q || o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q));
 	}
 
-	renderSuggestion(o: { value: string; label: string }, el: HTMLElement): void {
-		el.setText(o.label);
+	renderSuggestion(o: SuggestOption, el: HTMLElement): void {
+		if (!o.detail) {
+			el.setText(o.label);
+			return;
+		}
+		el.addClass("strakes-suggest-with-detail");
+		el.createSpan({ text: o.label });
+		el.createSpan({ cls: "strakes-suggest-detail", text: o.detail });
 	}
 
-	selectSuggestion(o: { value: string; label: string }): void {
+	selectSuggestion(o: SuggestOption): void {
 		this.input.value = o.label;
 		this.onPick(o.value, o.label);
 		this.close();
@@ -379,7 +392,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		opts: {
 			only?: (x: string) => boolean;
 			label?: (x: string) => string;
-			suggest?: () => { value: string; label: string }[];
+			suggest?: () => SuggestOption[];
 			strict?: boolean;
 			placeholder?: string;
 			/** Cómo se guarda lo escrito (p. ej. con la marca de conjuro). */

@@ -20,9 +20,15 @@ import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/
 import type { InitiativeTracker } from "../initiative/tracker";
 import type { Combatant } from "../types";
 import { noticeHistory } from "../ui/notify";
+import { isSpell, readSpell } from "../spells/data";
+import { spellLayout } from "../spells/layout";
+import { spellTemplateFor } from "../statblock/template";
 
 /**
- * Ficha flotante de un enlace (1.4, paso 6; §12): la ficha de una condición o el statblock de una criatura.
+ * Ficha flotante de un enlace (1.4, paso 6; §12): la ficha de una condición, el statblock de una criatura o (1.8, paso 6)
+ * un conjuro, con su plantilla. Cada una lleva en la cabecera el icono de lo que muestra (1.8, paso 6; maqueta final de
+ * conjuros, 3): el de la condición, `wand-sparkles` (conjuro), `scroll-text` (criatura y combatiente), `bell` (avisos),
+ * `sword`, `shield`, `sparkles` y `diamond` (arma, armadura, maestría y propiedad).
  * Pequeña, como las fichas de condición del tracker, y **se puede fijar**:
  *  - al pasar el ratón con Ctrl/Cmd sobre el enlace se abre una sin fijar, que se cierra al salir del enlace
  *    y de la ficha flotante (o con Escape); abrir otra la sustituye;
@@ -198,6 +204,7 @@ class LinkPopover {
 		else if (content.tag.kind === "weapon") this.renderWeapon(title, body, content.tag);
 		else if (content.tag.kind === "armor") this.renderArmor(title, body, content.tag);
 		else if (content.tag.kind === "mastery" || content.tag.kind === "property") this.renderRule(title, body, content.tag, content.tag.kind);
+		else if (content.tag.kind === "spell") this.renderSpell(title, body, content.tag);
 		else this.renderCreature(title, body, content.tag);
 
 		// Sin fijar: se cierra al salir del enlace y de la ficha flotante (la familia entera, con sus hijas).
@@ -253,7 +260,7 @@ class LinkPopover {
 	 * solo la lista, con su barra de desplazamiento (sin botones). Se rehace con cada aviso nuevo.
 	 */
 	private renderNotices(title: HTMLElement, body: HTMLElement): void {
-		title.setText(T("links.noticeHistory"));
+		this.iconTitle(title, "bell", T("links.noticeHistory"));
 		const list = body.createDiv("strakes-notice-history");
 		const draw = () => {
 			list.empty();
@@ -291,8 +298,8 @@ class LinkPopover {
 		else text.setText(T("conditionUi.noDescription"));
 	}
 
-	/** Cabecera de una ficha de arma, armadura, maestría o propiedad: su icono y su nombre. */
-	private equipTitle(title: HTMLElement, icon: string, name: string): void {
+	/** Cabecera de una ficha: su icono y su nombre. */
+	private iconTitle(title: HTMLElement, icon: string, name: string): void {
 		setIcon(title.createSpan("strakes-link-popover-icon"), icon);
 		title.createSpan({ text: name });
 	}
@@ -323,7 +330,7 @@ class LinkPopover {
 		const s = this.plugin.settings;
 		const w = findWeapon(tag.name, s)?.info;
 		if (!w) return this.notFound(title, body, tag);
-		this.equipTitle(title, "sword", w.name);
+		this.iconTitle(title, "sword", w.name);
 		const card = body.createDiv("strakes-equip-card");
 		card.createDiv({ cls: "strakes-equip-card-sub", text: `${TC(w.category === "martial" ? "equipCard.martial" : "equipCard.simple")} · ${TC(w.ranged ? "equipCard.ranged" : "equipCard.melee")}` });
 		const rows = card.createDiv("strakes-equip-card-rows");
@@ -351,7 +358,7 @@ class LinkPopover {
 	private renderArmor(title: HTMLElement, body: HTMLElement, tag: LinkTag): void {
 		const a = findArmor(tag.name, this.plugin.settings);
 		if (!a) return this.notFound(title, body, tag);
-		this.equipTitle(title, "shield", a.name);
+		this.iconTitle(title, "shield", a.name);
 		const card = body.createDiv("strakes-equip-card");
 		card.createDiv({ cls: "strakes-equip-card-sub", text: armorCategoryName(a.category) });
 		const rows = card.createDiv("strakes-equip-card-rows");
@@ -368,7 +375,7 @@ class LinkPopover {
 		const s = this.plugin.settings;
 		const rule = findRule(kind, tag.name, s);
 		if (!rule) return this.notFound(title, body, tag);
-		this.equipTitle(title, kind === "mastery" ? "sparkles" : "diamond", rule.name);
+		this.iconTitle(title, kind === "mastery" ? "sparkles" : "diamond", rule.name);
 		const card = body.createDiv("strakes-equip-card");
 		card.createDiv({ cls: "strakes-equip-card-sub", text: TC(kind === "mastery" ? "equipCard.masteryKind" : "equipCard.propertyKind") });
 		const text = card.createDiv("strakes-cond-card-text");
@@ -401,7 +408,7 @@ class LinkPopover {
 			body.createDiv({ cls: "strakes-link-popover-empty", text: T("links.notFound", { name: tag.name }) });
 			return;
 		}
-		title.setText(file.basename);
+		this.iconTitle(title, "scroll-text", file.basename);
 		this.addOpenButton(title, file);
 		// Las casillas funcionan como en el statblock de su nota: lo gastado se lee y se guarda en su bloque.
 		const onUse = (ref: UseRef, used: number) => void setUsed(app, file, ref, used);
@@ -418,6 +425,34 @@ class LinkPopover {
 					return renderStatblock(app, body, layout, file.path, drawn, popoverColumns(this.plugin, file.path), onUse, false, (el) => linkifyElement(this.plugin, el));
 				})
 				.then(() => this.place());
+		};
+		draw();
+		this.statblockColumns(draw, file.path);
+	}
+
+	/**
+	 * Un conjuro (1.8, paso 6; maqueta final de conjuros, 3): dibujado con su plantilla (la de su `layout` o la de por
+	 * defecto), como una criatura con su statblock (ancha, con el botón de columnas y el de abrir la nota). Título: su nombre.
+	 */
+	private renderSpell(title: HTMLElement, body: HTMLElement, tag: LinkTag): void {
+		const { app, settings } = this.plugin;
+		const file = this.plugin.spells.find(tag.name, tag.source);
+		const fm: unknown = file ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
+		if (!file || !isSpell(fm)) return this.notFound(title, body, tag);
+		const sp = readSpell(fm as Record<string, unknown>, nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix));
+		this.iconTitle(title, "wand-sparkles", sp.name || file.basename);
+		this.addOpenButton(title, file);
+		let drawn: Component | null = null;
+		const draw = () => {
+			if (drawn) this.component.removeChild(drawn);
+			drawn = this.component.addChild(new Component());
+			body.empty();
+			if (!/^dnd5e(-|$)/i.test(sp.system)) {
+				body.createDiv({ cls: "strakes-link-popover-empty", text: T("spell.unsupportedSystem", { system: sp.system }) });
+				return this.place();
+			}
+			const layout = spellLayout(sp, { template: spellTemplateFor(settings, sp.layout), catalog: settings });
+			void renderStatblock(app, body, layout, file.path, drawn, popoverColumns(this.plugin, file.path), undefined, false, (el) => linkifyElement(this.plugin, el)).then(() => this.place());
 		};
 		draw();
 		this.statblockColumns(draw, file.path);
@@ -459,7 +494,7 @@ class LinkPopover {
 		// El statblock con el que se dibuja: `changeStatblock` lo cambia en el mismo objeto, así que se compara con este.
 		const drawnPath = c?.statblock;
 		const src = c ? combatantStatblockSource(this.plugin, c) : null;
-		title.setText(c?.name ?? "");
+		this.iconTitle(title, "scroll-text", c?.name ?? "");
 		if (!c || !src) {
 			body.createDiv({ cls: "strakes-link-popover-empty", text: T("links.notFound", { name: c?.statblock ?? "" }) });
 			listen(() => {
@@ -618,7 +653,7 @@ export function showLinkPopover(plugin: StrakesTTRPG, anchor: HTMLElement, tag: 
 		else hovering?.close();
 	}
 	const p = new LinkPopover(plugin, anchor, { kind: "tag", tag }, pinned);
-	if (tag.kind === "creature") p.markWide();
+	if (tag.kind === "creature" || tag.kind === "spell") p.markWide();
 	if (pinned) return;
 	if (host) {
 		p.parent = host;

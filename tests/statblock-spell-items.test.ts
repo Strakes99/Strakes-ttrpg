@@ -38,6 +38,9 @@ t("etiqueta del formulario: sin marcas", spellItemLabel("{@spell Mage Hand} (the
 	);
 	const l = statblockLayout(sb, { template: BUILTIN_TEMPLATE, catalog });
 	const lines = l.sections[0].entries[0].spell?.lines ?? [];
-	t("dibujar: nombre y nota aparte (la nota no va en cursiva)", lines[0].spells, [{ name: "Mage Hand", note: " (the hand is invisible)" }, { name: "Light" }]);
+	t("dibujar: nombre y nota aparte (la nota no va en cursiva); con su marca, el enlace (1.8, paso 6)", lines[0].spells, [
+		{ name: "Mage Hand", link: "{@spell Mage Hand}", note: " (the hand is invisible)" },
+		{ name: "Light" },
+	]);
 	t("dibujar: en «cada uno», las casillas van por el nombre, sin la nota", lines[1].spells[0].boxes?.ref, { kind: "perDay", block: 0, index: 0, spell: "Invisibility" });
 }
