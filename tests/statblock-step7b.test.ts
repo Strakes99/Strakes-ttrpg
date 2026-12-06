@@ -64,7 +64,7 @@ const fill = (id: string, scores: { str?: number; dex?: number } = {}, profs: st
 	const sb = readStatblock({ statblock: "dnd5e-2024", cr: "1", weapon_proficiencies: ["simple", "Shortsword", "Bastones de fresno"] }, "X");
 	t("las armas se leen por su id", sb.weapon_proficiencies, ["simple", "shortsword", "Bastones de fresno"]);
 	const l = statblockLayout(sb, { template: BUILTIN_TEMPLATE, catalog: { customConditions: [], conditionOverrides: {} } });
-	t("y se ven en plural, traducidas", l.values.weaponProficiencies?.value, "Sencillas, Espadas cortas, Bastones de fresno");
+	t("y se ven en plural, traducidas", l.values.weaponProficiencies?.value, "Sencillas, Espadas Cortas, Bastones de fresno");
 }
 {
 	const draft: Record<string, unknown> = { weapon_proficiencies: ["simple", "Espadas cortas", "Longswords", "Bastones de fresno"] };

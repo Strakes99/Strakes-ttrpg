@@ -440,7 +440,7 @@ void test("solo valor: sin etiqueta, con lo de detrás (y sin ello con detail: f
 	const fm = { ...base, ac: 17, ac_note: "natural armor" };
 	const sb = await draw([{ type: "group", blocks: [{ type: "property", field: "ac", style: "value" }, { type: "property", field: "hp", style: "value", detail: false, align: "end" }] }], fm);
 	assert.deepEqual(kids(sb.children[0]), [".strakes-stat-line.is-value", ".strakes-stat-line.is-value.is-end"]);
-	assert.deepEqual([...sb.children[0].children].map(text), ["17 (armadura natural)", "11"]);
+	assert.deepEqual([...sb.children[0].children].map(text), ["17 (Armadura Natural)", "11"]);
 });
 
 void test("todas las habilidades: en dos columnas por defecto, en una con allColumns: 1 (2026-12-04)", async () => {

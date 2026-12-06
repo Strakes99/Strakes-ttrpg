@@ -209,8 +209,8 @@ t("es: sin CA, la iniciativa sigue en su columna", top(lay({ dex: 14 })), [[null
 t("es: sin VD, solo los PX escritos", lines(lay({ xp: 50 })).at(-1), { label: "PX", value: "50", field: "xp" });
 t("es: VD sin PX (texto)", lines(lay({ cr: "especial" })).at(-1), { label: "VD", value: "especial", field: "cr" });
 t("es: sentidos en metros", line(lay({ senses: { blindsight: 60 }, wis: 10 }, true), "Sentidos"), "Vista ciega 60 pies (18 m); Percepción pasiva 10");
-t("es: CA con nota conocida, traducida", whole(lay({ ac: 13, ac_note: "chain shirt" }).values.ac), { label: "CA", value: "13 (camisote de mallas)", field: "ac" });
-t("es: nota de CA con varias partes, sin distinguir mayúsculas", lay({ ac: 20, ac_note: "Plate Armor, shield" }).values.ac?.value, "20 (armadura de placas, escudo)");
+t("es: CA con nota conocida, traducida", whole(lay({ ac: 13, ac_note: "chain shirt" }).values.ac), { label: "CA", value: "13 (Camisa de Mallas)", field: "ac" });
+t("es: nota de CA con varias partes, sin distinguir mayúsculas", lay({ ac: 20, ac_note: "Plate Armor, shield" }).values.ac?.value, "20 (Armadura de Placas, Escudo)");
 t("es: nota de CA desconocida, tal cual", lay({ ac: 15, ac_note: "15 with Mage Armor" }).values.ac?.value, "15 (15 with Mage Armor)");
 t("es: sentidos de texto conocidos, traducidos", line(lay({ senses: { blindsight: 30 }, senses_other: ["echolocation", "smells fear"] }), "Sentidos"), "Vista ciega 30 pies, ecolocalización, smells fear");
 t("es: inmunidades de daño y condiciones juntas, con «;»", line(lay({ immunities: ["fire", "poison"], condition_immunities: ["charmed", "Mi condición"] }), "Inmunidades"), "Fuego, Veneno; {@condition charmed|Hechizado}, Mi condición");
@@ -409,7 +409,7 @@ t("en: usos por ronda, «2/Round»", entries(lay({ actions: [{ name: "Quick Stri
 {
 	const l = lay({ ac: 13, ac_note: "chain shirt", hp: 150, hp_formula: "20d10 + 40", cr: "10", dex: 16 });
 	t("partes: CA, PG, iniciativa y VD", [l.values.ac?.parts, l.values.hp?.parts, l.values.initiative?.parts, l.values.challenge?.parts], [
-		{ main: "13", sub: "chain shirt" },
+		{ main: "13", sub: "Chain Shirt" },
 		{ main: "150", sub: "20d10 + 40" },
 		{ main: "+3", sub: "13" },
 		{ main: "10", sub: "XP 5900" },
