@@ -2185,14 +2185,16 @@ input[type="number"].strakes-fog-size-number {
 }
 /* La etiqueta con el mismo margen lateral que el texto del cuadro, para que los dos empiecen (o acaben, con
    `is-end`) en el mismo sitio (pedido del desarrollador, 2026-12-02: «CA» quedaba a la izquierda de «12»). */
+/* Su estilo es «Etiquetas de cuadro» (`appearance.boxLabel`), aparte de «Etiquetas» desde el 2026-12-06 (pedido del
+   desarrollador): sin cambiar, pequeña y en versalitas. */
 .strakes-stat-boxed-label {
 	padding: 0 var(--size-4-2);
-	font-size: var(--font-smallest);
-	font-variant: var(--sb-label-variant, small-caps);
-	font-family: var(--sb-label-font, var(--font-text));
-	font-weight: var(--sb-label-weight);
-	font-style: var(--sb-label-style, normal);
-	color: var(--sb-label-color, var(--text-normal));
+	font-family: var(--sb-boxLabel-font, var(--font-text));
+	font-size: var(--sb-boxLabel-size, var(--font-smallest));
+	font-weight: var(--sb-boxLabel-weight);
+	font-variant: var(--sb-boxLabel-variant, small-caps);
+	font-style: var(--sb-boxLabel-style, normal);
+	color: var(--sb-boxLabel-color, var(--text-normal));
 }
 .strakes-stat-boxed-value {
 	background-color: var(--sb-box-background, var(--background-secondary));
@@ -2333,6 +2335,19 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-icon svg {
 	fill: currentColor;
 }
+/* El nombre de una entrada («Nombres de entrada», `appearance.entryName`, 2026-12-06): es el `em`/`strong` del Markdown
+   («***Multiataque:***»), así que el estilo va en los dos. Por su cuenta, como las etiquetas (pedido del desarrollador el
+   2026-12-06: con el texto en rojo, el nombre sigue en el color del tema): sin cambiar, lo del tema en negrita y
+   cursiva, no lo del texto de la entrada. */
+.strakes-stat-entry-name,
+.strakes-stat-entry-name :is(strong, em) {
+	font-family: var(--sb-entryName-font, var(--font-text));
+	font-size: var(--sb-entryName-size, var(--sb-base-size));
+	font-weight: var(--sb-entryName-weight, var(--bold-weight));
+	font-variant: var(--sb-entryName-variant, normal);
+	font-style: var(--sb-entryName-style, italic);
+	color: var(--sb-entryName-color, var(--text-normal));
+}
 .strakes-stat-entry .strakes-stat-icon {
 	margin-inline: var(--size-2-2);
 	vertical-align: middle;
@@ -2412,6 +2427,14 @@ input[type="number"].strakes-fog-size-number {
 	font-style: var(--sb-label-style, normal);
 	color: var(--sb-label-color, var(--text-normal));
 }
+.strakes-statblock .strakes-stat-as-boxLabel {
+	font-family: var(--sb-boxLabel-font, var(--font-text));
+	font-size: var(--sb-boxLabel-size, var(--font-smallest));
+	font-weight: var(--sb-boxLabel-weight);
+	font-variant: var(--sb-boxLabel-variant, small-caps);
+	font-style: var(--sb-boxLabel-style, normal);
+	color: var(--sb-boxLabel-color, var(--text-normal));
+}
 .strakes-statblock .strakes-stat-as-text {
 	font-family: var(--sb-text-font);
 	font-size: var(--sb-text-size);
@@ -2419,6 +2442,14 @@ input[type="number"].strakes-fog-size-number {
 	font-variant: var(--sb-text-variant);
 	font-style: var(--sb-text-style);
 	color: var(--sb-text-color);
+}
+.strakes-statblock .strakes-stat-as-entryName {
+	font-family: var(--sb-entryName-font, var(--font-text));
+	font-size: var(--sb-entryName-size, var(--sb-base-size));
+	font-weight: var(--sb-entryName-weight, var(--bold-weight));
+	font-variant: var(--sb-entryName-variant, normal);
+	font-style: var(--sb-entryName-style, italic);
+	color: var(--sb-entryName-color, var(--text-normal));
 }
 .strakes-statblock .strakes-stat-as-value {
 	font-family: var(--sb-value-font);

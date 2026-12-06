@@ -121,7 +121,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */
-const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "value", "text", "highlight", "large"] as const;
+const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "boxLabel", "value", "text", "entryName", "highlight", "large"] as const;
 const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 

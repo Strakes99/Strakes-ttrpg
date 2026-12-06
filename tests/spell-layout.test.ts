@@ -109,6 +109,8 @@ t("ataque, salvación, daño y curación", [
 	val({ save: ["str", "dex"] }, "save"),
 	val({ damage: [{ parts: [{ type: "acid" }] }, { parts: [{ type: "cold" }] }] }, "damage"),
 	val({ damage: [{ parts: [{ dice: "1d10", type: "force", mod: true }, { dice: "2d6", type: "radiant" }] }] }, "damage"),
+	val({ damage: [{ parts: [{ dice: "10d6", bonus: 40, type: "force" }, { dice: "1d4", bonus: -1, mod: true }] }] }, "damage"),
+	val({ damage: [{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3 }] }, { parts: [{ dice: "2d6", type: "fire", count: 3 }] }] }, "damage"),
 	val({ healing: { dice: "2d8", mod: true } }, "healing"),
 	val({ healing: { dice: 70 } }, "healing"),
 ], [
@@ -116,6 +118,8 @@ t("ataque, salvación, daño y curación", [
 	"Salvación: Fuerza o Destreza",
 	"Daño: de ácido o de frío",
 	"Daño: 1d10 + mod. de fuerza más 2d6 radiante",
+	"Daño: 10d6 + 40 de fuerza más 1d4 − 1 + mod.",
+	"Daño: 3 × (1d4 + 1) de fuerza o 3 × 2d6 de fuego",
 	"Curación: 2d8 + mod.",
 	"Curación: 70",
 ]);

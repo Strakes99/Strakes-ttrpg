@@ -8,19 +8,58 @@ import { bookLabel, convertMonster, crLabel, isMonster, LegendaryGroup, legendar
 import { cleanDraft, collapseProperties, ensureFolder, freeNotePath } from "./notes";
 
 /**
- * Comando «Importar statblocks» (1.4, paso 5): elegir archivos JSON (formato 5etools, sin nombrarlo en la
- * interfaz), escoger las criaturas en una lista con buscador y casillas, y crear sus notas en la carpeta de
- * los statblocks. La conversión está en `import5e.ts`.
+ * Importar desde archivos JSON (formato 5etools, sin nombrarlo en la interfaz): elegir los archivos, escoger en una
+ * lista con buscador y casillas, y crear las notas. El diálogo es el mismo para los statblocks (comando «Importar
+ * statblocks», 1.4, paso 5; conversión en `import5e.ts`) y los conjuros (1.8, paso 3; `spells/importUi.ts`): lo que
+ * cambia va en un `ImportKind` (leer el JSON, los textos, la línea de cada elemento, la nota repetida y cómo se crea).
  */
 
 type Obj = Record<string, unknown>;
 
-interface Candidate {
-	monster: Obj;
+/**
+ * Un elemento de la lista: su nombre y libro (sin repetir los dos), el libro como se ve (`book`), lo que se ve detrás del
+ * nombre y el texto en el que se busca (en minúsculas).
+ */
+export interface ImportItem {
 	name: string;
 	source: string;
-	cr: string;
-	type: string;
+	book: string;
+	meta: string;
+	search: string;
+}
+
+/** Los textos del diálogo. */
+export interface ImportTexts {
+	title: string;
+	empty: string;
+	search: string;
+	selectVisible: string;
+	selectNone: string;
+	selectAll: string;
+	noMatches: string;
+	count: (selected: number, total: number) => string;
+	button: (count: number) => string;
+	progress: (done: number, total: number) => string;
+	done: (count: number) => string;
+	doneWithErrors: (count: number, failed: string) => string;
+	duplicatesTitle: string;
+	duplicatesDesc: (count: number) => string;
+}
+
+/** Lo propio de cada importación. */
+export interface ImportKind<C extends ImportItem> {
+	texts: () => ImportTexts;
+	/** Los elementos de un archivo leído. */
+	read: (data: unknown) => C[];
+	/** Tras leer más archivos (los statblocks rehacen el índice de grupos legendarios). */
+	afterRead?: () => void;
+	/** Un aviso sobre los elementos marcados (vacío: ninguno). */
+	warning?: (selected: C[]) => string;
+	folder: () => string;
+	/** La nota que ya existe y por la que hay que preguntar antes de importar este elemento (null: ninguna). */
+	duplicateOf: (c: C) => TFile | null;
+	/** Crea la nota en `folder`. */
+	create: (c: C, folder: string) => Promise<TFile>;
 }
 
 /** Abre el selector de archivos del sistema (oculto en el documento activo, como «Importar SVG…»). */
@@ -34,39 +73,16 @@ function pickJsonFiles(onFiles: (files: File[]) => void): void {
 	input.click();
 }
 
-/** Lee los archivos: criaturas (`monster`, o una lista o una criatura sueltas) y grupos legendarios. */
-async function readFiles(files: File[]): Promise<{ monsters: Obj[]; groups: unknown[]; failed: string[] }> {
-	const monsters: Obj[] = [];
-	const groups: unknown[] = [];
-	const failed: string[] = [];
-	for (const f of files) {
-		try {
-			const data: unknown = JSON.parse(await f.text());
-			if (Array.isArray(data)) monsters.push(...data.filter(isMonster));
-			else if (data && typeof data === "object") {
-				const o = data as Obj;
-				if (Array.isArray(o.monster)) monsters.push(...o.monster.filter(isMonster));
-				if (Array.isArray(o.legendaryGroup)) groups.push(...(o.legendaryGroup as unknown[]));
-				if (!Array.isArray(o.monster) && !Array.isArray(o.legendaryGroup) && isMonster(o)) monsters.push(o);
-			}
-		} catch {
-			failed.push(f.name);
-		}
-	}
-	return { monsters, groups, failed };
+/** Abre el selector de archivos y, con ellos, el diálogo de importación. */
+export function openImport<C extends ImportItem>(plugin: StrakesTTRPG, kind: ImportKind<C>): void {
+	pickJsonFiles((files) => void new ImportModal(plugin.app, plugin, kind).addFiles(files).then((m) => m.open()));
 }
 
-/** Comando «Importar statblocks». */
-export function importStatblocks(plugin: StrakesTTRPG): void {
-	pickJsonFiles((files) => void new ImportModal(plugin.app, plugin).addFiles(files).then((m) => m.open()));
-}
-
-class ImportModal extends Modal {
-	private candidates: Candidate[] = [];
-	private rawGroups: unknown[] = [];
-	private groups = new Map<string, LegendaryGroup>();
-	private selected = new Set<Candidate>();
+class ImportModal<C extends ImportItem> extends Modal {
+	private candidates: C[] = [];
+	private selected = new Set<C>();
 	private query = "";
+	private texts: ImportTexts;
 	private listEl!: HTMLElement;
 	private countEl!: HTMLElement;
 	private warnEl!: HTMLElement;
@@ -76,40 +92,47 @@ class ImportModal extends Modal {
 	constructor(
 		app: App,
 		private plugin: StrakesTTRPG,
+		private kind: ImportKind<C>,
 	) {
 		super(app);
+		this.texts = kind.texts();
 	}
 
-	/** Añade criaturas y grupos de más archivos (sin repetir criaturas: mismo nombre y libro). */
+	/** Añade los elementos de más archivos (sin repetir: mismo nombre y libro). */
 	async addFiles(files: File[]): Promise<this> {
-		const { monsters, groups, failed } = await readFiles(files);
-		if (failed.length) notify(T("sbImport.unreadable", { files: failed.join(", ") }));
+		const failed: string[] = [];
 		const seen = new Set(this.candidates.map((c) => `${c.name}|${c.source}`));
-		for (const m of monsters) {
-			const name = String(m.name).trim();
-			const source = typeof m.source === "string" ? m.source : "";
-			if (seen.has(`${name}|${source}`)) continue;
-			seen.add(`${name}|${source}`);
-			const t = m.type;
-			const type = typeof t === "string" ? t : t && typeof t === "object" && typeof (t as Obj).type === "string" ? String((t as Obj).type) : "";
-			this.candidates.push({ monster: m, name, source, cr: crLabel(m), type });
+		for (const f of files) {
+			let items: C[];
+			try {
+				items = this.kind.read(JSON.parse(await f.text()));
+			} catch {
+				failed.push(f.name);
+				continue;
+			}
+			for (const c of items) {
+				if (seen.has(`${c.name}|${c.source}`)) continue;
+				seen.add(`${c.name}|${c.source}`);
+				this.candidates.push(c);
+			}
 		}
+		if (failed.length) notify(T("sbImport.unreadable", { files: failed.join(", ") }));
 		this.candidates.sort((a, b) => a.name.localeCompare(b.name) || a.source.localeCompare(b.source));
-		this.rawGroups.push(...groups);
-		this.groups = legendaryGroupIndex(this.rawGroups);
+		this.kind.afterRead?.();
 		if (this.listEl) this.renderList();
 		return this;
 	}
 
 	onOpen(): void {
 		const { contentEl } = this;
-		this.titleEl.setText(T("sbImport.title"));
+		const tx = this.texts;
+		this.titleEl.setText(tx.title);
 		contentEl.addClass("strakes-import");
 		if (!this.candidates.length) {
-			contentEl.createEl("p", { text: T("sbImport.noCreatures") });
+			contentEl.createEl("p", { text: tx.empty });
 		}
 		const bar = contentEl.createDiv("strakes-import-bar");
-		const search = bar.createEl("input", { type: "search", cls: "strakes-import-search", attr: { placeholder: T("sbImport.search") } });
+		const search = bar.createEl("input", { type: "search", cls: "strakes-import-search", attr: { placeholder: tx.search } });
 		search.addEventListener("input", () => {
 			this.query = search.value.trim().toLowerCase();
 			this.renderList();
@@ -118,11 +141,11 @@ class ImportModal extends Modal {
 			const b = bar.createEl("button", { text });
 			b.addEventListener("click", run);
 		};
-		button(T("sbImport.selectVisible"), () => {
+		button(tx.selectVisible, () => {
 			for (const c of this.visible()) this.selected.add(c);
 			this.renderList();
 		});
-		button(T("sbImport.selectNone"), () => {
+		button(tx.selectNone, () => {
 			this.selected.clear();
 			this.renderList();
 		});
@@ -140,9 +163,9 @@ class ImportModal extends Modal {
 		search.focus();
 	}
 
-	private visible(): Candidate[] {
+	private visible(): C[] {
 		const q = this.query;
-		return q ? this.candidates.filter((c) => c.name.toLowerCase().includes(q) || c.source.toLowerCase().includes(q) || c.type.toLowerCase().includes(q)) : this.candidates;
+		return q ? this.candidates.filter((c) => c.search.includes(q)) : this.candidates;
 	}
 
 	private renderList(): void {
@@ -158,54 +181,52 @@ class ImportModal extends Modal {
 				this.updateCount();
 			});
 			row.createSpan({ cls: "strakes-import-name", text: c.name });
-			row.createSpan({ cls: "strakes-import-meta", text: [bookLabel(c.source), c.cr ? `${TC("statblock.cr")} ${c.cr}` : "", c.type].filter(Boolean).join(" · ") });
+			row.createSpan({ cls: "strakes-import-meta", text: c.meta });
 		}
-		if (!visible.length && this.candidates.length) this.listEl.createDiv({ cls: "strakes-import-empty", text: T("sbImport.noMatches") });
+		if (!visible.length && this.candidates.length) this.listEl.createDiv({ cls: "strakes-import-empty", text: this.texts.noMatches });
 		this.updateCount();
 	}
 
 	private updateCount(): void {
-		this.countEl.setText(T("sbImport.count", { selected: this.selected.size, total: this.candidates.length }));
+		this.countEl.setText(this.texts.count(this.selected.size, this.candidates.length));
 		if (this.importButton) {
-			this.importButton.setText(T("sbImport.import", { count: this.selected.size }));
+			this.importButton.setText(this.texts.button(this.selected.size));
 			this.importButton.disabled = this.busy || this.selected.size === 0;
 		}
-		// Criaturas con acciones de guarida o efectos regionales en un archivo que no se ha cargado.
-		const missing = [...this.selected].filter((c) => missingGroup(c.monster, this.groups)).length;
-		this.warnEl.setText(missing ? T("sbImport.missingGroups", { count: missing }) : "");
-		this.warnEl.toggleClass("is-hidden", !missing);
+		const warning = this.kind.warning?.([...this.selected]) ?? "";
+		this.warnEl.setText(warning);
+		this.warnEl.toggleClass("is-hidden", !warning);
 	}
 
 	private async runImport(): Promise<void> {
 		if (this.busy || !this.selected.size) return;
 		let list = this.candidates.filter((c) => this.selected.has(c));
-		// Las que ya tienen nota con su nombre: se pregunta cuáles importar igualmente (con el libro en el nombre).
-		const duplicates = list.filter((c) => existingNote(this.plugin, c.name));
+		// Los que ya tienen nota: se pregunta cuáles importar igualmente (con el libro en el nombre).
+		const duplicates = list.filter((c) => this.kind.duplicateOf(c));
 		if (duplicates.length) {
-			const keep = await confirmDuplicates(this.app, this.plugin, duplicates);
+			const keep = await confirmDuplicates(this.app, this.kind, this.texts, duplicates);
 			if (!keep) return;
 			list = list.filter((c) => !duplicates.includes(c) || keep.has(c));
 			if (!list.length) return;
 		}
 		this.busy = true;
 		this.updateCount();
-		const progress = notify(T("sbImport.progress", { done: 0, total: list.length }), 0, false);
-		const ctx = { groups: this.groups, headings: { regionalEffects: TC("statblock.regionalEffects") } };
-		const folder = await ensureFolder(this.plugin, this.plugin.settings.statblockFolder);
+		const progress = notify(this.texts.progress(0, list.length), 0, false);
+		const folder = await ensureFolder(this.plugin, this.kind.folder());
 		let done = 0;
 		const failed: string[] = [];
 		for (const c of list) {
 			try {
-				await createImportedNote(this.plugin, folder, convertMonster(c.monster, ctx));
+				await this.kind.create(c, folder);
 				done++;
 			} catch (e) {
 				console.error("Strakes TTRPG: could not import", c.name, e);
 				failed.push(c.name);
 			}
-			if ((done + failed.length) % 10 === 0) progress.setMessage(T("sbImport.progress", { done: done + failed.length, total: list.length }));
+			if ((done + failed.length) % 10 === 0) progress.setMessage(this.texts.progress(done + failed.length, list.length));
 		}
 		progress.hide();
-		notify(failed.length ? T("sbImport.doneWithErrors", { count: done, failed: failed.join(", ") }) : T("sbImport.done", { count: done }));
+		notify(failed.length ? this.texts.doneWithErrors(done, failed.join(", ")) : this.texts.done(done));
 		this.busy = false;
 		this.close();
 	}
@@ -216,47 +237,38 @@ class ImportModal extends Modal {
 }
 
 /**
- * Crea la nota de una criatura importada: propiedades (limpias y en su orden), el bloque que la dibuja y,
- * debajo, lo que va en el cuerpo (variantes, efectos regionales). Si ya hay una nota con su nombre, se le
- * añade el libro («ST-Aboleth (MM'24)»); si también existe, un número. Nunca se sobrescribe nada.
+ * El nombre de la nota de un elemento importado: el suyo con el prefijo y el sufijo o, si ya hay una nota con ese nombre
+ * en la carpeta, con `label` (el libro) detrás («ST-Aboleth (MM'24)», «SP-Fireball (XPHB)»); si también existe, con un
+ * número. Nunca se sobrescribe nada.
  */
-async function createImportedNote(plugin: StrakesTTRPG, folder: string, c: ReturnType<typeof convertMonster>): Promise<TFile> {
-	const s = plugin.settings;
-	const base = `${s.statblockPrefix}${c.name}${s.statblockSuffix}`;
-	const at = (name: string) => normalizePath(folder ? `${folder}/${name}.md` : `${name}.md`);
+export function importedNotePath(plugin: StrakesTTRPG, folder: string, prefix: string, name: string, suffix: string, label: string): string {
+	const base = `${prefix}${name}${suffix}`;
 	const clean = base.replace(/[\\/:*?"<>|#^[\]]/g, "").trim();
-	const labelled = `${s.statblockPrefix}${c.name} (${bookLabel(c.source)})${s.statblockSuffix}`;
-	const path = !plugin.app.vault.getAbstractFileByPath(at(clean)) || !c.source ? freeNotePath(plugin, folder, base) : freeNotePath(plugin, folder, labelled);
-	const yaml = stringifyYaml(cleanDraft(c.data));
-	const content = `---\n${yaml}---\n\`\`\`${STATBLOCK_BLOCK}\n\`\`\`\n${c.body ? `\n${c.body}\n` : ""}`;
-	const file = await plugin.app.vault.create(path, content);
-	collapseProperties(plugin, file, content);
-	return file;
+	const at = normalizePath(folder ? `${folder}/${clean}.md` : `${clean}.md`);
+	return !plugin.app.vault.getAbstractFileByPath(at) || !label ? freeNotePath(plugin, folder, base) : freeNotePath(plugin, folder, `${prefix}${name} (${label})${suffix}`);
 }
 
-/** La nota que ya existe con el nombre de esta criatura (prefijo + nombre + sufijo, en la carpeta de statblocks), si la hay. */
-function existingNote(plugin: StrakesTTRPG, name: string): TFile | null {
-	const s = plugin.settings;
-	const folder = normalizePath(s.statblockFolder.trim() || "/");
-	const base = `${s.statblockPrefix}${name}${s.statblockSuffix}`.replace(/[\\/:*?"<>|#^[\]]/g, "").trim();
-	const f = plugin.app.vault.getAbstractFileByPath(normalizePath(folder === "/" ? `${base}.md` : `${folder}/${base}.md`));
+/** La nota que ya existe con este nombre (prefijo + nombre + sufijo, en `folder`), si la hay. */
+export function existingNote(plugin: StrakesTTRPG, folder: string, prefix: string, name: string, suffix: string): TFile | null {
+	const dir = normalizePath(folder.trim() || "/");
+	const base = `${prefix}${name}${suffix}`.replace(/[\\/:*?"<>|#^[\]]/g, "").trim();
+	const f = plugin.app.vault.getAbstractFileByPath(normalizePath(dir === "/" ? `${base}.md` : `${dir}/${base}.md`));
 	return f instanceof TFile ? f : null;
 }
 
 /**
- * Segunda lista: las criaturas que ya tienen nota (pedido del desarrollador). Nada marcado al abrir; las
- * marcadas se importan igualmente, con el libro en el nombre. Devuelve las marcadas, o null si se vuelve
- * atrás. (En el paso 7, también las que el plugin ya incluye.)
+ * Segunda lista: los elementos que ya tienen nota (pedido del desarrollador). Nada marcado al abrir; los marcados se
+ * importan igualmente, con el libro en el nombre. Devuelve los marcados, o null si se vuelve atrás.
  */
-function confirmDuplicates(app: App, plugin: StrakesTTRPG, list: Candidate[]): Promise<Set<Candidate> | null> {
+function confirmDuplicates<C extends ImportItem>(app: App, kind: ImportKind<C>, tx: ImportTexts, list: C[]): Promise<Set<C> | null> {
 	return new Promise((resolve) => {
-		const keep = new Set<Candidate>();
+		const keep = new Set<C>();
 		let done = false;
 		const modal = new (class extends Modal {
 			onOpen(): void {
-				this.titleEl.setText(T("sbImport.duplicatesTitle"));
+				this.titleEl.setText(tx.duplicatesTitle);
 				this.contentEl.addClass("strakes-import");
-				this.contentEl.createEl("p", { text: T("sbImport.duplicatesDesc", { count: list.length }) });
+				this.contentEl.createEl("p", { text: tx.duplicatesDesc(list.length) });
 				// «Seleccionar todas» y «Ninguna» (pedido del desarrollador, 2026-11-25: al importar un segundo bestiario son cientos).
 				const boxes: HTMLInputElement[] = [];
 				const bar = this.contentEl.createDiv("strakes-import-bar");
@@ -265,8 +277,8 @@ function confirmDuplicates(app: App, plugin: StrakesTTRPG, list: Candidate[]): P
 					if (on) for (const c of list) keep.add(c);
 					for (const cb of boxes) cb.checked = on;
 				};
-				bar.createEl("button", { text: T("sbImport.selectAll") }).addEventListener("click", () => setAll(true));
-				bar.createEl("button", { text: T("sbImport.selectNone") }).addEventListener("click", () => setAll(false));
+				bar.createEl("button", { text: tx.selectAll }).addEventListener("click", () => setAll(true));
+				bar.createEl("button", { text: tx.selectNone }).addEventListener("click", () => setAll(false));
 				const listEl = this.contentEl.createDiv("strakes-import-list");
 				for (const c of list) {
 					const row = listEl.createEl("label", { cls: "strakes-import-row" });
@@ -274,8 +286,8 @@ function confirmDuplicates(app: App, plugin: StrakesTTRPG, list: Candidate[]): P
 					boxes.push(cb);
 					cb.addEventListener("change", () => (cb.checked ? keep.add(c) : keep.delete(c)));
 					row.createSpan({ cls: "strakes-import-name", text: c.name });
-					const existing = existingNote(plugin, c.name);
-					row.createSpan({ cls: "strakes-import-meta", text: [bookLabel(c.source), existing ? T("sbImport.existingNote", { note: existing.basename }) : ""].filter(Boolean).join(" · ") });
+					const existing = kind.duplicateOf(c);
+					row.createSpan({ cls: "strakes-import-meta", text: [c.book, existing ? T("sbImport.existingNote", { note: existing.basename }) : ""].filter(Boolean).join(" · ") });
 				}
 				modalFooter(this)
 					.addButton((b) => b.setButtonText(T("sbImport.back")).onClick(() => this.close()))
@@ -295,5 +307,72 @@ function confirmDuplicates(app: App, plugin: StrakesTTRPG, list: Candidate[]): P
 			}
 		})(app);
 		modal.open();
+	});
+}
+
+// ================================================================ statblocks
+
+interface Creature extends ImportItem {
+	monster: Obj;
+}
+
+/** Comando «Importar statblocks». */
+export function importStatblocks(plugin: StrakesTTRPG): void {
+	const rawGroups: unknown[] = [];
+	let groups = new Map<string, LegendaryGroup>();
+	const s = plugin.settings;
+	openImport<Creature>(plugin, {
+		texts: () => ({
+			title: T("sbImport.title"),
+			empty: T("sbImport.noCreatures"),
+			search: T("sbImport.search"),
+			selectVisible: T("sbImport.selectVisible"),
+			selectNone: T("sbImport.selectNone"),
+			selectAll: T("sbImport.selectAll"),
+			noMatches: T("sbImport.noMatches"),
+			count: (selected, total) => T("sbImport.count", { selected, total }),
+			button: (count) => T("sbImport.import", { count }),
+			progress: (done, total) => T("sbImport.progress", { done, total }),
+			done: (count) => T("sbImport.done", { count }),
+			doneWithErrors: (count, failed) => T("sbImport.doneWithErrors", { count, failed }),
+			duplicatesTitle: T("sbImport.duplicatesTitle"),
+			duplicatesDesc: (count) => T("sbImport.duplicatesDesc", { count }),
+		}),
+		// Criaturas (`monster`, o una lista o una criatura sueltas) y grupos legendarios.
+		read: (data) => {
+			const monsters: Obj[] = [];
+			if (Array.isArray(data)) monsters.push(...data.filter(isMonster));
+			else if (data && typeof data === "object") {
+				const o = data as Obj;
+				if (Array.isArray(o.monster)) monsters.push(...o.monster.filter(isMonster));
+				if (Array.isArray(o.legendaryGroup)) rawGroups.push(...(o.legendaryGroup as unknown[]));
+				if (!Array.isArray(o.monster) && !Array.isArray(o.legendaryGroup) && isMonster(o)) monsters.push(o);
+			}
+			return monsters.map((m) => {
+				const name = String(m.name).trim();
+				const source = typeof m.source === "string" ? m.source : "";
+				const t = m.type;
+				const type = typeof t === "string" ? t : t && typeof t === "object" && typeof (t as Obj).type === "string" ? String((t as Obj).type) : "";
+				const cr = crLabel(m);
+				return { monster: m, name, source, book: bookLabel(source), meta: [bookLabel(source), cr ? `${TC("statblock.cr")} ${cr}` : "", type].filter(Boolean).join(" · "), search: `${name}\n${source}\n${type}`.toLowerCase() };
+			});
+		},
+		afterRead: () => (groups = legendaryGroupIndex(rawGroups)),
+		// Criaturas con acciones de guarida o efectos regionales en un archivo que no se ha cargado.
+		warning: (selected) => {
+			const missing = selected.filter((c) => missingGroup(c.monster, groups)).length;
+			return missing ? T("sbImport.missingGroups", { count: missing }) : "";
+		},
+		folder: () => s.statblockFolder,
+		duplicateOf: (c) => existingNote(plugin, s.statblockFolder, s.statblockPrefix, c.name, s.statblockSuffix),
+		// Propiedades (limpias y en su orden), el bloque que la dibuja y, debajo, lo que va en el cuerpo (variantes, efectos regionales).
+		create: async (c, folder) => {
+			const conv = convertMonster(c.monster, { groups, headings: { regionalEffects: TC("statblock.regionalEffects") } });
+			const path = importedNotePath(plugin, folder, s.statblockPrefix, conv.name, s.statblockSuffix, conv.source ? bookLabel(conv.source) : "");
+			const content = `---\n${stringifyYaml(cleanDraft(conv.data))}---\n\`\`\`${STATBLOCK_BLOCK}\n\`\`\`\n${conv.body ? `\n${conv.body}\n` : ""}`;
+			const file = await plugin.app.vault.create(path, content);
+			collapseProperties(plugin, file, content);
+			return file;
+		},
 	});
 }

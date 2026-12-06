@@ -36,8 +36,20 @@ export interface TemplateAppearance {
 	heading?: TextAppearance & { lineBelow?: boolean };
 	/** Las etiquetas («CA», «Sentidos») y las abreviaturas de la tabla de características. */
 	label?: TextAppearance;
+	/**
+	 * Las etiquetas de los valores con estilo «Cuadro» (encima del cuadro: «CA», «Tamaño» en la tarjeta). Separadas de
+	 * `label` el 2026-12-06 (pedido del desarrollador, para poder cambiarlas por su cuenta). Sin cambiar, pequeñas y en
+	 * versalitas.
+	 */
+	boxLabel?: TextAppearance;
 	/** Los valores y el texto de las entradas (todo lo demás). */
 	text?: TextAppearance;
+	/**
+	 * El nombre de cada entrada (rasgos, acciones, conjuros…), delante de su texto: «***Multiataque:***». Pedido por el
+	 * desarrollador el 2026-12-06, para cambiarlo por su cuenta. Solo el nombre que pone el dibujo, no las negritas
+	 * cursivas de dentro del texto. Por su cuenta: sin cambiar, lo del tema en negrita y cursiva, no lo del texto.
+	 */
+	entryName?: TextAppearance;
 	/**
 	 * Paso 4c: los valores de las propiedades y de las tablas (no el texto de las entradas), para que la cabecera de 2014
 	 * vaya en rojo y las entradas en el color del texto. Sin él, los de `text`.
@@ -105,13 +117,15 @@ const FONT_FALLBACK: Record<TextPart, string> = {
 	subtitle: "var(--font-text)",
 	heading: "var(--h4-font)",
 	label: "var(--font-text)",
+	boxLabel: "var(--font-text)",
 	text: "var(--font-text)",
+	entryName: "var(--font-text)",
 	value: "var(--font-text)",
 	highlight: "var(--font-text)",
 	large: "var(--sb-title-font, var(--h2-font))",
 };
-export type TextPart = "title" | "subtitle" | "heading" | "label" | "text" | "value" | "highlight" | "large";
-export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "text", "value", "highlight", "large"];
+export type TextPart = "title" | "subtitle" | "heading" | "label" | "boxLabel" | "text" | "entryName" | "value" | "highlight" | "large";
+export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "boxLabel", "text", "entryName", "value", "highlight", "large"];
 
 /** Las variables de CSS (`--sb-…`) y las clases del statblock para una apariencia. */
 export function appearanceCss(a: TemplateAppearance | undefined): { props: Record<string, string>; classes: string[] } {

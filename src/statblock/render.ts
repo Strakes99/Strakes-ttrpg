@@ -499,7 +499,7 @@ function renderAllSkills(grid: HTMLElement, skills: LabelValue[], columns: 1 | 2
 
 /**
  * Una entrada: su Markdown y, detrás del nombre (el primer `strong`/`em` del primer párrafo), sus
- * casillas. Los bloques de conjuros añaden la CD, las listas (con sus casillas) y el texto final.
+ * casillas. El nombre lleva la clase `strakes-stat-entry-name` («Nombres de entrada» de «Apariencia», 2026-12-06). Los bloques de conjuros añaden la CD, las listas (con sus casillas) y el texto final.
  */
 async function renderEntry(
 	el: HTMLElement,
@@ -513,9 +513,12 @@ async function renderEntry(
 	await markdown(body, e.markdown);
 	// Detrás del nombre (el primer `strong`/`em` del primer párrafo): las casillas y, si se da, el icono de acción.
 	const extras = [e.boxes ? renderBoxes(e.boxes, onUse) : null, icon ?? null].filter((x): x is HTMLElement => x !== null);
+	const first = body.querySelector("p")?.firstElementChild;
+	const title = first && (first.tagName === "STRONG" || first.tagName === "EM") ? first : null;
+	// Solo si la entrada tiene nombre (sin él, el texto puede empezar por una negrita suya).
+	if (title && e.name !== undefined) title.addClass("strakes-stat-entry-name");
 	if (extras.length) {
-		const title = body.querySelector("p")?.firstElementChild;
-		if (title && (title.tagName === "STRONG" || title.tagName === "EM")) title.after(...extras);
+		if (title) title.after(...extras);
 		else body.prepend(...extras);
 	}
 	if (!e.spell) return;

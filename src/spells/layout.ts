@@ -1,5 +1,6 @@
 import { contentLanguage, TC, TranslationKey } from "../i18n";
 import type { ConditionCatalog } from "../initiative/conditions";
+import { signed } from "../statblock/compute";
 import { DAMAGE_TYPES } from "../statblock/data";
 import { conditionName, distance, feetText, keepLinks, LabelValue, listOr, StatblockLayout } from "../statblock/layout";
 import { FeetStyle, PropertyBlock, propertyBlock, SpellFieldId, StatblockTemplate } from "../statblock/template";
@@ -123,8 +124,17 @@ function durationValue(d: Duration | undefined): string {
 }
 
 const damageType = (t: string) => ((DAMAGE_TYPES as readonly string[]).includes(t) ? tk(`sbAttack.dtype.${t}`) : t);
-/** «8d6 de fuego», «1d10 + mod. de fuerza», «2d8 + mod.»: los dados, el modificador y el tipo. */
-const effectPart = (p: SpellDamagePart | Healing) => [p.dice ?? "", p.mod ? tk("spell.plusMod") : "", "type" in p && p.type ? damageType(p.type) : ""].filter(Boolean).join(" ");
+/**
+ * «8d6 de fuego», «10d6 + 40 de fuerza», «1d10 + mod. de fuerza», «2d8 + mod.»: los dados, el bono, el modificador y el
+ * tipo. Varias veces (`count`), delante y con paréntesis si se suma algo: «3 × (1d4 + 1) de fuerza», «3 × 2d6 de fuego».
+ */
+const effectPart = (p: SpellDamagePart | Healing) => {
+	// El bono con espacios a los lados del signo («+ 40», «− 2»), como el «+ mod.».
+	const bonus = "bonus" in p && p.bonus ? signed(p.bonus).replace(/^(.)/, "$1 ") : "";
+	let roll = [p.dice ?? "", bonus, p.mod ? tk("spell.plusMod") : ""].filter(Boolean).join(" ");
+	if ("count" in p && p.count && roll) roll = `${p.count} × ${bonus || p.mod ? `(${roll})` : roll}`;
+	return [roll, "type" in p && p.type ? damageType(p.type) : ""].filter(Boolean).join(" ");
+};
 
 /** El valor de cada campo de conjuro con su etiqueta. Los vacíos no están. Las opciones salen del primer bloque del campo. */
 export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<SpellFieldId, LabelValue>> {

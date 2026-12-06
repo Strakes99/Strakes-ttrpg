@@ -1,4 +1,4 @@
-import { ABILITIES, Ability, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, DAMAGE_TYPES } from "../statblock/data";
+import { ABILITIES, Ability, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, DAMAGE_TYPES, parseDice } from "../statblock/data";
 
 /**
  * Conjuros (1.8, paso 1): el formato de la nota y su lectura. Como los statblocks, las propiedades llevan los datos y
@@ -83,14 +83,19 @@ export interface Duration {
 
 /**
  * Una parte del daño, como las de los ataques de los statblocks pero con los dados opcionales (un conjuro importado
- * puede traer solo el tipo) y sin bono ni texto: `mod`, suma el modificador de la característica para lanzar
- * conjuros; `per_level`, lo que sube por cada nivel de espacio por encima del suyo (en un truco, en los niveles 5, 11 y
- * 17). Lleva dados o tipo.
+ * puede traer solo el tipo) y sin texto: `bonus`, lo que se suma a los dados («10d6 + 40», *Desintegrar*; pedido del
+ * desarrollador el 2026-12-06; «10d6+40» en `dice` también vale, como en los statblocks); `mod`, suma el modificador de
+ * la característica para lanzar conjuros; `count`, cuántas veces se hace ese daño (los dardos de *Proyectil Mágico*, los
+ * rayos de *Rayo Abrasador*: «3 × (1d4 + 1) de fuerza»; de 2 en adelante y solo con dados; pedido del desarrollador el
+ * 2026-12-06); `per_level`, lo que sube por cada nivel de espacio por encima del suyo (en un truco, en los niveles 5, 11
+ * y 17), con bono si hace falta («1d4+1»: un dardo más). Lleva dados o tipo.
  */
 export interface SpellDamagePart {
 	dice?: string;
+	bonus?: number;
 	type?: string;
 	mod?: boolean;
+	count?: number;
 	per_level?: string;
 }
 /** Una opción del daño: sus partes, unidas por «más». Las opciones, unidas por «o». */
@@ -206,11 +211,16 @@ function clean<T extends object>(o: T): T {
 	return o;
 }
 
-/** Dados («8d6») o un número fijo («70»), sin espacios; lo demás no vale. */
-const DICE = /^\d+(?:d\d+)?$/;
+/** Dados («8d6») o un número fijo («70»), sin nada sumado detrás (lo lee `parseDice`, el de los statblocks); lo demás no vale. */
 const dice = (v: unknown): string | undefined => {
-	const s = str(v).replace(/\s+/g, "").toLowerCase();
-	return DICE.test(s) ? s : undefined;
+	const d = parseDice(v);
+	return d && !d.bonus ? d.dice : undefined;
+};
+/** Dados con lo que se les suma, juntos y sin espacios («1d4+1», «2d6-1», «8d6»), para `per_level` del daño. */
+const diceBonus = (v: unknown): string | undefined => {
+	const d = parseDice(v);
+	if (!d) return undefined;
+	return d.bonus ? `${d.dice}${d.bonus > 0 ? "+" : "-"}${Math.abs(d.bonus)}` : d.dice;
 };
 
 function readCastingTime(v: unknown): CastingTime | undefined {
@@ -273,7 +283,19 @@ function readDamagePart(v: unknown): SpellDamagePart | undefined {
 	if (!isObj(v)) return undefined;
 	const type = str(v.type);
 	const known = (DAMAGE_TYPES as readonly string[]).includes(type.toLowerCase());
-	const part = clean({ dice: dice(v.dice), type: type ? (known ? type.toLowerCase() : type) : undefined, mod: bool(v.mod) || undefined, per_level: dice(v.per_level) });
+	// Lo que se suma a los dados («10d6+40» o `bonus`), como en los statblocks. Sin dados no hay bono.
+	const d = parseDice(v.dice);
+	const extra = num(v.bonus);
+	const bonus = d ? (extra !== undefined ? Math.round(extra) : 0) + d.bonus : 0;
+	const count = num(v.count);
+	const part = clean({
+		dice: d?.dice,
+		bonus: bonus || undefined,
+		type: type ? (known ? type.toLowerCase() : type) : undefined,
+		mod: bool(v.mod) || undefined,
+		count: d && count !== undefined && Number.isInteger(count) && count > 1 ? count : undefined,
+		per_level: diceBonus(v.per_level),
+	});
 	return part.dice || part.type ? part : undefined;
 }
 

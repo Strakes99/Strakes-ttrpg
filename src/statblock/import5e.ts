@@ -31,6 +31,11 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined |
 /** Libros de 2024 (sus criaturas son `dnd5e-2024`); el resto, `dnd5e-2014`. */
 const SOURCES_2024 = new Set(["XMM", "XPHB", "XDMG"]);
 
+/** ¿Es de 2024? Por su libro o por sus marcas de las reglas de 2024 (`srd52`, `basicRules2024`). También para los conjuros (1.8). */
+export function isSource2024(source: string, o: Obj): boolean {
+	return SOURCES_2024.has(source) || !!o.srd52 || !!o.basicRules2024;
+}
+
 /** Etiqueta del libro para distinguir notas con el mismo nombre («ST-Aboleth (MM'14)»; decisión del desarrollador). */
 export function bookLabel(source: string): string {
 	return ({ MM: "MM'14", XMM: "MM'24", XPHB: "PHB'24", XDMG: "DMG'24" } as Record<string, string>)[source] ?? source;
@@ -1246,7 +1251,7 @@ export function isMonster(v: unknown): v is Obj {
 /** Convierte una criatura de 5etools. */
 export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 	const source = str(m.source);
-	const is2024 = SOURCES_2024.has(source) || !!m.srd52 || !!m.basicRules2024;
+	const is2024 = isSource2024(source, m);
 	const data: Obj = { statblock: is2024 ? "dnd5e-2024" : "dnd5e-2014", name: str(m.name).trim() };
 	if (m.isNamedCreature) data.named = true;
 	if (typeof m.shortName === "string") data.short_name = m.shortName;

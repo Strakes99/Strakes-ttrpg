@@ -8,6 +8,7 @@ import { allConditions, CC_BY_URL, customInfo, SRD_URL } from "./initiative/cond
 import { decimalInput, parseDecimal } from "./ui/dom";
 import { unitOptions } from "./map/mapData";
 import { importStatblocks } from "./statblock/importUi";
+import { importSpells } from "./spells/importUi";
 import { createBestiaryBase } from "./statblock/bestiary";
 import { allSpellTemplates, allTemplates, defaultSpellTemplate, defaultTemplate } from "./statblock/template";
 import { openTemplateEditor } from "./statblock/TemplateEditorView";
@@ -394,6 +395,13 @@ export class StrakesSettingTab extends PluginSettingTab {
 				{
 					type: "group",
 					items: [
+						{
+							name: T("settings.importSpells"),
+							desc: T("settings.importSpellsDesc"),
+							render: (setting: Setting) => {
+								setting.addButton((b) => b.setButtonText(T("settings.importStatblocksButton")).onClick(() => importSpells(this.plugin)));
+							},
+						},
 						{ name: T("settings.spellFolder"), desc: T("settings.spellFolderDesc"), control: { type: "text", key: "spellFolder", placeholder: "Spells" } },
 						{ name: T("settings.spellPrefix"), desc: T("settings.spellPrefixDesc"), control: { type: "text", key: "spellPrefix", placeholder: "SP-" } },
 						{ name: T("settings.spellSuffix"), desc: T("settings.spellSuffixDesc"), control: { type: "text", key: "spellSuffix" } },

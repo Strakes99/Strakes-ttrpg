@@ -5,6 +5,7 @@ import type StrakesTTRPG from "../main";
 import { promptText } from "../ui/modals";
 import { isStatblock, nameFromNote } from "./data";
 import { createStatblockNote, draftFromFrontmatter } from "./notes";
+import { importStatblocks } from "./importUi";
 import { openStatblockEditor } from "./StatblockEditorView";
 
 /**
@@ -14,7 +15,11 @@ import { openStatblockEditor } from "./StatblockEditorView";
 
 /** Pide el nombre de la criatura, crea la nota (en `folder` o en la carpeta de los ajustes) y abre el formulario. */
 export async function newStatblock(plugin: StrakesTTRPG, folder?: string): Promise<void> {
-	const name = await promptText(plugin.app, T("sbForm.newTitle"), { placeholder: T("sbForm.newPlaceholder"), description: T("sbForm.newDesc") });
+	const name = await promptText(plugin.app, T("sbForm.newTitle"), {
+		placeholder: T("sbForm.newPlaceholder"),
+		description: T("sbForm.newDesc"),
+		extra: { text: T("modals.import"), onClick: () => importStatblocks(plugin) },
+	});
 	if (!name?.trim()) return;
 	const file = await createStatblockNote(plugin, name.trim(), {}, folder);
 	await openStatblockEditor(plugin, file);

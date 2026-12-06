@@ -94,6 +94,16 @@ t(
 	r({ damage: [{ parts: [{ type: "acid" }] }, { parts: [{ type: "cold" }] }, { parts: [{ dice: "1d10", type: "force", mod: true }, { dice: "x" }] }] }).damage,
 	[{ parts: [{ type: "acid" }] }, { parts: [{ type: "cold" }] }, { parts: [{ dice: "1d10", type: "force", mod: true }] }],
 );
+t(
+	"daño: el bono, en «dice» («10d6 + 40») o en «bonus», se suman; sin dados, ninguno",
+	r({ damage: [{ parts: [{ dice: "10d6 + 40", type: "force" }, { dice: "1d6", bonus: 2 }, { dice: "2d4−1", bonus: "3" }, { bonus: 5, type: "fire" }] }] }).damage,
+	[{ parts: [{ dice: "10d6", bonus: 40, type: "force" }, { dice: "1d6", bonus: 2 }, { dice: "2d4", bonus: 2 }, { type: "fire" }] }],
+);
+t(
+	"daño: las veces (2 o más, solo con dados) y lo que sube con bono",
+	r({ damage: [{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3, per_level: "1d4 + 1" }, { dice: "1d6", count: 1 }, { type: "fire", count: 2 }, { dice: "2d6", count: 2.5, per_level: "x" }] }] }).damage,
+	[{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3, per_level: "1d4+1" }, { dice: "1d6" }, { type: "fire" }, { dice: "2d6" }] }],
+);
 t("curación: dados o número, +caract. y lo que sube; vacía, nada", [r({ healing: { dice: "2d8", mod: true, per_level: "2d8" } }).healing, r({ healing: { dice: 70, per_level: 10 } }).healing, r({ healing: {} }).healing], [
 	{ dice: "2d8", mod: true, per_level: "2d8" },
 	{ dice: "70", per_level: "10" },

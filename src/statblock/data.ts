@@ -509,22 +509,27 @@ function clean<T extends object>(o: T): T {
 	return o;
 }
 
-/** Los dados de una parte del daño: «NdM» o un número fijo. */
 /**
  * Los dados de una parte: «NdM» o un número fijo, y lo que se sume detrás («1d6+3», «1d6 − 1»), que va al extra
  * (pedido del desarrollador tras la revisión de la 1.5.2: escribirlo así no debe hacer desaparecer la parte).
  */
 const DICE = /^(\d+(?:d\d+)?)([+-]\d+)?$/;
 
+/** Unos dados escritos («2d6», «1d6+3», «10d6 − 40», «70»): los dados y lo que se suma detrás; sin dados válidos, nada. También para el daño de los conjuros (1.8). */
+export function parseDice(v: unknown): { dice: string; bonus: number } | undefined {
+	const m = DICE.exec(str(v).replace(/\s+/g, "").replace(/−/g, "-").toLowerCase());
+	return m ? { dice: m[1], bonus: m[2] ? Number(m[2]) : 0 } : undefined;
+}
+
 /** Una parte del daño leída de la nota (o del formulario); sin dados válidos, ninguna. */
 export function readDamagePart(v: unknown): DamagePart | undefined {
 	if (!isObj(v)) return undefined;
-	const m = DICE.exec(str(v.dice).replace(/\s+/g, "").replace(/−/g, "-").toLowerCase());
+	const m = parseDice(v.dice);
 	if (!m) return undefined;
-	const bonus = (int(v.bonus) ?? 0) + (m[2] ? Number(m[2]) : 0);
+	const bonus = (int(v.bonus) ?? 0) + m.bonus;
 	const type = str(v.type);
 	const known = (DAMAGE_TYPES as readonly string[]).includes(type.toLowerCase());
-	return clean({ dice: m[1], mod: bool(v.mod) || undefined, bonus: bonus || undefined, type: type ? (known ? type.toLowerCase() : type) : undefined, average: int(v.average), text: opt(v.text) });
+	return clean({ dice: m.dice, mod: bool(v.mod) || undefined, bonus: bonus || undefined, type: type ? (known ? type.toLowerCase() : type) : undefined, average: int(v.average), text: opt(v.text) });
 }
 
 function readDamage(v: unknown): DamageOption[] {

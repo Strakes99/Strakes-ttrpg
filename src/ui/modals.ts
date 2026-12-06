@@ -89,11 +89,15 @@ class IconConflictModal extends Modal {
 }
 
 /** Pide un texto al usuario. Resuelve null si se cancela. */
-export function promptText(
-	app: App,
-	title: string,
-	opts: { placeholder?: string; value?: string; description?: string } = {},
-): Promise<string | null> {
+/** Opciones de `promptText`. `extra`: otro botón, a la izquierda, que cierra el diálogo (sin valor) y hace lo suyo. */
+export interface PromptOptions {
+	placeholder?: string;
+	value?: string;
+	description?: string;
+	extra?: { text: string; onClick: () => void };
+}
+
+export function promptText(app: App, title: string, opts: PromptOptions = {}): Promise<string | null> {
 	return new Promise((resolve) => {
 		const modal = new PromptModal(app, title, opts, resolve);
 		modal.open();
@@ -107,7 +111,7 @@ class PromptModal extends Modal {
 	constructor(
 		app: App,
 		private title: string,
-		private opts: { placeholder?: string; value?: string; description?: string },
+		private opts: PromptOptions,
 		private resolve: (v: string | null) => void,
 	) {
 		super(app);
@@ -130,7 +134,17 @@ class PromptModal extends Modal {
 				this.submit();
 			}
 		});
-		new Setting(this.contentEl)
+		const extra = this.opts.extra;
+		const buttons = new Setting(this.contentEl);
+		// Otro camino (1.8: «Importar…» en «Crear statblock» y «Crear conjuro»): cierra este diálogo y abre el suyo.
+		if (extra)
+			buttons.addButton((b) =>
+				b.setButtonText(extra.text).onClick(() => {
+					this.close();
+					extra.onClick();
+				}),
+			);
+		buttons
 			.addButton((b) => b.setButtonText(T("modals.ok")).setCta().onClick(() => this.submit()))
 			.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => this.close()));
 		window.setTimeout(() => {

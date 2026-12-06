@@ -4,6 +4,7 @@ import type StrakesTTRPG from "../main";
 import { collapseProperties, ensureFolder, freeNotePath } from "../statblock/notes";
 import { promptText } from "../ui/modals";
 import { DEFAULT_SPELL_SYSTEM, SPELL_BLOCK } from "./data";
+import { importSpells } from "./importUi";
 
 /**
  * Crea la nota de un conjuro (1.8, paso 1) en la carpeta de los ajustes, con su prefijo y sufijo, sin sobrescribir
@@ -24,11 +25,15 @@ export async function createSpellNote(plugin: StrakesTTRPG, name: string, folder
 }
 
 /**
- * «Crear conjuro»: pide el nombre y crea la nota. Hasta que exista el formulario de conjuros (paso 5), abre la nota en
+ * «Crear conjuro»: pide el nombre y crea la nota (o, con «Importar…», abre el importador). Hasta que exista el formulario de conjuros (paso 5), abre la nota en
  * una pestaña nueva.
  */
 export async function newSpell(plugin: StrakesTTRPG): Promise<void> {
-	const name = await promptText(plugin.app, T("spell.newTitle"), { placeholder: T("spell.newPlaceholder"), description: T("spell.newDesc") });
+	const name = await promptText(plugin.app, T("spell.newTitle"), {
+		placeholder: T("spell.newPlaceholder"),
+		description: T("spell.newDesc"),
+		extra: { text: T("modals.import"), onClick: () => importSpells(plugin) },
+	});
 	if (!name?.trim()) return;
 	const file = await createSpellNote(plugin, name.trim());
 	await plugin.app.workspace.getLeaf("tab").openFile(file);
