@@ -14,7 +14,8 @@ export interface Weapon {
 	ranged?: boolean;
 	/** «1d6», o «1» (la cerbatana). */
 	dice: string;
-	type: "bludgeoning" | "piercing" | "slashing";
+	/** Id de `DAMAGE_TYPES` (las integradas: contundente, perforante o cortante). */
+	type: string;
 	/** Ids de `WEAPON_PROPERTIES` (sin `range`, que va dentro de Munición o Arrojadiza), en el orden del SRD. */
 	properties: string[];
 	/** Rango normal/largo, en pies: el de la propiedad Munición o Arrojadiza. */

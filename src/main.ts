@@ -196,6 +196,18 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings.collapsedMapSections = Array.isArray(loaded.collapsedMapSections) ? [...loaded.collapsedMapSections] : [];
 		this.settings.customConditions = Array.isArray(loaded.customConditions) ? [...loaded.customConditions] : [];
 		this.settings.conditionOverrides = loaded.conditionOverrides && typeof loaded.conditionOverrides === "object" ? { ...loaded.conditionOverrides } : {};
+		// Armas, armaduras, maestrías y propiedades (1.7, paso 2): copias propias; las propias sin id o sin nombre se descartan.
+		const record = <V>(v: unknown): Record<string, V> => (v && typeof v === "object" && !Array.isArray(v) ? { ...(v as Record<string, V>) } : {});
+		const named = <V extends { id: string; name: string }>(v: unknown): V[] =>
+			Array.isArray(v) ? (v as V[]).filter((x) => x && typeof x.id === "string" && typeof x.name === "string" && x.name.trim() !== "") : [];
+		this.settings.weaponOverrides = record(loaded.weaponOverrides);
+		this.settings.customWeapons = named(loaded.customWeapons);
+		this.settings.armorOverrides = record(loaded.armorOverrides);
+		this.settings.customArmors = named(loaded.customArmors);
+		this.settings.masteryOverrides = record(loaded.masteryOverrides);
+		this.settings.customMasteries = named(loaded.customMasteries);
+		this.settings.propertyOverrides = record(loaded.propertyOverrides);
+		this.settings.customProperties = named(loaded.customProperties);
 		// Unidad de los mapas nuevos: lo que no sea una de las opciones (el antiguo «Las de cada mapa»,
 		// leguas…) pasa a km (si no, el desplegable saldría vacío).
 		if (!unitOptions().some((o) => o.value === this.settings.displayUnit)) this.settings.displayUnit = "km";

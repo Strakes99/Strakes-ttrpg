@@ -1184,6 +1184,35 @@ input.strakes-portrait-zoom-num {
 	color: var(--interactive-accent);
 	font-weight: 700;
 }
+/* Armas y armaduras (1.7, paso 2): la misma cuadrícula, más ancha para los nombres largos («Armadura de Cuero Tachonado»). */
+.strakes-builtin-cond-grid.is-wide {
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.strakes-builtin-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* Diálogos de arma y armadura: campos cortos (dados, rango, CA) y sus etiquetas dentro de la fila. */
+.strakes-equipment-modal .strakes-equipment-short {
+	width: 5em;
+}
+.strakes-equipment-modal .setting-item-control {
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+.strakes-equipment-label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+/* Las casillas de propiedades van entre filas de ajustes: como una fila más (raya arriba, la de la fila siguiente debajo),
+   sin su raya inferior propia, que junto a la de la fila siguiente dejaba dos rayas con un hueco vacío en medio. */
+.strakes-equipment-modal .strakes-cond-implies {
+	padding: var(--size-4-4) 0;
+	margin-bottom: 0;
+	border-bottom: none;
+	border-top: var(--border-width) solid var(--background-modifier-border);
+}
 .strakes-custom-cond-row .setting-item-name {
 	display: flex;
 	align-items: center;

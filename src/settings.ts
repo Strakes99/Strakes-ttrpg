@@ -1,6 +1,6 @@
 import { App, PluginSettingTab, Setting, SettingDefinitionItem, SettingDefinitionPage, setIcon, setTooltip } from "obsidian";
 import { notify } from "./ui/notify";
-import { setTranslateContent, T, TranslationKey } from "./i18n";
+import { setTranslateContent, T, TC, TranslationKey } from "./i18n";
 import type StrakesTTRPG from "./main";
 import type { EncounterGroupIgnore } from "./types";
 import { ConditionModal, deleteCustomCondition, renderConditionIcon } from "./initiative/conditionUi";
@@ -11,6 +11,9 @@ import { importStatblocks } from "./statblock/importUi";
 import { createBestiaryBase } from "./statblock/bestiary";
 import { allTemplates, defaultTemplate } from "./statblock/template";
 import { openTemplateEditor } from "./statblock/TemplateEditorView";
+import { armorAcText } from "./statblock/armor";
+import { allArmors, allMasteries, allProperties, allWeapons } from "./statblock/equipment";
+import { ArmorModal, deleteFromList, renderBuiltinGrid, RuleModal, WeaponModal } from "./statblock/equipmentUi";
 
 /** Claves de «Ignorar al agrupar los iguales»: `groupIgnore:<campo>` (`encounterGroupIgnore`). */
 const GROUP_IGNORE: (keyof EncounterGroupIgnore)[] = ["statblock", "isPlayer", "hidden", "hp", "maxHp", "tempHp", "initiative", "conditions", "used", "unmarked"];
@@ -229,6 +232,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 					})),
 				}],
 			},
+			this.equipmentPage(),
 			{
 				type: "page",
 				name: T("settings.maps"),
@@ -401,6 +405,81 @@ export class StrakesSettingTab extends PluginSettingTab {
 						},
 					],
 				},
+			],
+		};
+	}
+
+	/**
+	 * Página «Armas y armaduras» (1.7, paso 2), como la de Condiciones: por cada tipo, la cuadrícula de las integradas
+	 * (un clic abre su diálogo), el botón para crear una propia y la lista de las propias (lápiz y papelera).
+	 */
+	private equipmentPage(): SettingDefinitionItem<string> {
+		const s = this.plugin.settings;
+		type Kind = "weapon" | "armor" | "mastery" | "property";
+		const open = (kind: Kind, target: { kind: "builtin"; id: string } | { kind: "custom"; id: string | null }) => {
+			if (kind === "weapon") new WeaponModal(this.app, this.plugin, target.kind === "builtin" ? target : { kind: "custom", item: s.customWeapons.find((w) => w.id === target.id) ?? null }).open();
+			else if (kind === "armor") new ArmorModal(this.app, this.plugin, target.kind === "builtin" ? target : { kind: "custom", item: s.customArmors.find((a) => a.id === target.id) ?? null }).open();
+			else {
+				const list = kind === "mastery" ? s.customMasteries : s.customProperties;
+				new RuleModal(this.app, this.plugin, kind, target.kind === "builtin" ? target : { kind: "custom", item: list.find((r) => r.id === target.id) ?? null }).open();
+			}
+		};
+		const section = (kind: Kind, heading: TranslationKey, builtinDesc: TranslationKey, ownDesc: TranslationKey, newText: TranslationKey, all: (opts: { includeHidden: true }) => { id: string; name: string; custom: boolean; hidden: boolean; modified: boolean }[], desc: (id: string) => string): SettingDefinitionItem<string>[] => {
+			const own = all({ includeHidden: true }).filter((x) => x.custom);
+			return [
+				{
+					type: "group",
+					heading: T(heading),
+					items: [
+						{
+							name: T("equipment.builtin"),
+							desc: T(builtinDesc),
+							render: (setting) => renderBuiltinGrid(setting, all({ includeHidden: true }).filter((x) => !x.custom), (id) => open(kind, { kind: "builtin", id })),
+						},
+						{
+							name: T("equipment.own"),
+							desc: T(ownDesc),
+							render: (setting) => void setting.addButton((b) => b.setButtonText(T(newText)).setCta().onClick(() => open(kind, { kind: "custom", id: null }))),
+						},
+					],
+				},
+				{
+					type: "list",
+					visible: () => own.length > 0,
+					onDelete: (index) => void deleteFromList(this.plugin, kind, own[index].id),
+					items: own.map((x) => ({
+						name: x.name,
+						desc: desc(x.id),
+						render: (setting: Setting) =>
+							void setting.addExtraButton((b) =>
+								b
+									.setIcon("pencil")
+									.setTooltip(T("settings.edit"))
+									.onClick(() => open(kind, { kind: "custom", id: x.id })),
+							),
+					})),
+				},
+			];
+		};
+		const weapons = (o: { includeHidden: true }) => allWeapons(s, o);
+		const armors = (o: { includeHidden: true }) => allArmors(s, o);
+		const masteries = (o: { includeHidden: true }) => allMasteries(s, o);
+		const properties = (o: { includeHidden: true }) => allProperties(s, o);
+		return {
+			type: "page",
+			name: T("settings.equipment"),
+			desc: T("settings.equipmentPageDesc"),
+			items: [
+				...section("weapon", "equipment.heading.weapon", "equipment.builtinDesc", "equipment.ownDesc.weapon", "equipment.newButton.weapon", weapons, (id) => {
+					const w = weapons({ includeHidden: true }).find((x) => x.id === id);
+					return w ? `${T(w.category === "martial" ? "equipment.martial" : "equipment.simple")} · ${w.dice} ${TC(`statblock.damage.${w.type}` as TranslationKey)}` : "";
+				}),
+				...section("armor", "equipment.heading.armor", "equipment.builtinDesc", "equipment.ownDesc.armor", "equipment.newButton.armor", armors, (id) => {
+					const a = armors({ includeHidden: true }).find((x) => x.id === id);
+					return a ? `${T("equipment.ac")} ${armorAcText(a)}` : "";
+				}),
+				...section("mastery", "equipment.heading.mastery", "equipment.builtinDesc", "equipment.ownDesc.mastery", "equipment.newButton.mastery", masteries, (id) => firstLine(masteries({ includeHidden: true }).find((x) => x.id === id)?.text ?? "")),
+				...section("property", "equipment.heading.property", "equipment.builtinDesc", "equipment.ownDesc.property", "equipment.newButton.property", properties, (id) => firstLine(properties({ includeHidden: true }).find((x) => x.id === id)?.text ?? "")),
 			],
 		};
 	}

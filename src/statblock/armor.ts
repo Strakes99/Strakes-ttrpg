@@ -59,3 +59,11 @@ export function armorId(text: string): string | undefined {
 	if (!low) return undefined;
 	return ARMOR_IDS.find((id) => [id, tk(`statblock.armorName.${id}`), english(`statblock.armorName.${id}`)].some((n) => n.toLowerCase() === low));
 }
+
+/** La CA de una armadura como texto, en el idioma del contenido: «16», «11 + mod. de Des», «14 + mod. de Des (máx. 2)», «+2». */
+export function armorAcText(a: Armor): string {
+	if (a.adds) return TC("statblock.armorAc.adds", { ac: a.ac });
+	if (a.dex === true) return TC("statblock.armorAc.dex", { ac: a.ac });
+	if (typeof a.dex === "number") return TC("statblock.armorAc.dexMax", { ac: a.ac, max: a.dex });
+	return String(a.ac);
+}

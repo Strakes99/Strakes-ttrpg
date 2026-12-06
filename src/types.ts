@@ -1,4 +1,6 @@
 // Tipos y valores por defecto compartidos por todo el plugin.
+import type { Armor } from "./statblock/armor";
+import type { Weapon } from "./statblock/weapons";
 
 export const uid = (): string =>
 	Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -181,6 +183,40 @@ export interface CustomCondition {
 	/** Acumulativa: nivel máximo (2 o más). Sin definir = no acumulativa. */
 	maxLevel?: number;
 	rules?: ConditionRules;
+}
+
+// ---------- Armas y armaduras (1.7, paso 2) ----------
+
+/**
+ * Cambios a un arma o armadura integrada: `name`, un solo nombre (el de los dos idiomas deja de valer); `data`, todos
+ * sus datos si cambió alguno (como las reglas de una condición); `hidden`, no sale en ningún sitio.
+ */
+export interface EquipmentOverride<D> {
+	name?: string;
+	data?: D;
+	hidden?: boolean;
+}
+/** Arma propia: `id` `custom-<uid>` y un solo nombre. */
+export interface CustomWeapon extends Weapon {
+	id: string;
+	name: string;
+}
+/** Armadura propia: `id` `custom-<uid>` y un solo nombre. */
+export interface CustomArmor extends Armor {
+	id: string;
+	name: string;
+}
+/** Cambios a una maestría o propiedad integrada: su nombre, su texto (Markdown) y si está oculta. */
+export interface RuleOverride {
+	name?: string;
+	text?: string;
+	hidden?: boolean;
+}
+/** Maestría o propiedad propia: `id` `custom-<uid>`, nombre y texto (Markdown). Sin efecto en el relleno de ataques. */
+export interface CustomRule {
+	id: string;
+	name: string;
+	text: string;
 }
 
 /**
@@ -386,6 +422,18 @@ export interface StrakesSettings {
 	customConditions: CustomCondition[];
 	/** Icono/color cambiados por el usuario en las condiciones integradas (por id). */
 	conditionOverrides: Record<string, ConditionOverride>;
+	/**
+	 * Armas, armaduras, maestrías y propiedades (1.7, paso 2; página «Armas y armaduras»), como las condiciones: los
+	 * cambios a las integradas (por id) y las propias.
+	 */
+	weaponOverrides: Record<string, EquipmentOverride<Weapon>>;
+	customWeapons: CustomWeapon[];
+	armorOverrides: Record<string, EquipmentOverride<Armor>>;
+	customArmors: CustomArmor[];
+	masteryOverrides: Record<string, RuleOverride>;
+	customMasteries: CustomRule[];
+	propertyOverrides: Record<string, RuleOverride>;
+	customProperties: CustomRule[];
 	/** Secciones plegadas del panel lateral del mapa ("layers", "pins", "routes", "zones"). */
 	collapsedMapSections: string[];
 	combat: CombatState;
@@ -474,6 +522,14 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	collapsedMapSections: [],
 	customConditions: [],
 	conditionOverrides: {},
+	weaponOverrides: {},
+	customWeapons: [],
+	armorOverrides: {},
+	customArmors: [],
+	masteryOverrides: {},
+	customMasteries: [],
+	propertyOverrides: {},
+	customProperties: [],
 	travelPace: "normal",
 	combat: { combatants: [], currentId: null, round: 1 },
 	encounterSave: { hp: false, maxHp: false, tempHp: false, initiative: false, conditions: false, used: false, turn: false, players: false },
