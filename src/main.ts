@@ -42,6 +42,7 @@ import { statblockAt } from "./initiative/statblockPicker";
 import { addLinkAsItems } from "./links/linkMenu";
 import { wrapLinkTag } from "./links/linkTags";
 import { newStatblock, statblockFrontmatter } from "./statblock/actions";
+import { newSpell } from "./spells/notes";
 import { collapseOpenProperties, migratePresetProperty } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
@@ -309,6 +310,7 @@ export default class StrakesTTRPG extends Plugin {
 		});
 		this.addCommand({ id: "create-map", name: T("main.createNewMapFromAn"), callback: () => this.pickImageForMap() });
 		this.addCommand({ id: "create-statblock", name: T("main.createStatblock"), callback: () => void newStatblock(this) });
+		this.addCommand({ id: "create-spell", name: T("main.createSpell"), callback: () => void newSpell(this) });
 		this.addCommand({ id: "import-statblocks", name: T("main.importStatblocks"), callback: () => importStatblocks(this) });
 		this.addCommand({ id: "open-template-editor", name: T("main.openTemplateEditor"), callback: () => void openTemplateEditor(this) });
 		this.addCommand({

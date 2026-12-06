@@ -1,0 +1,336 @@
+import { ABILITIES, Ability, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, DAMAGE_TYPES } from "../statblock/data";
+
+/**
+ * Conjuros (1.8, paso 1): el formato de la nota y su lectura. Como los statblocks, las propiedades llevan los datos y
+ * un bloque vacío (`strakes-spell`) los dibuja. Formato aprobado por el desarrollador el 2026-12-06 (maqueta final:
+ * `Maquetas/Conjuros/Maqueta de conjuros final.md`, sección 1). Los nombres de las propiedades van en inglés y los
+ * valores fijos se guardan por su id en inglés (`transmutation`, `fire`, `con`), que se traduce al dibujarlos.
+ */
+
+export const SPELL_BLOCK = "strakes-spell";
+
+/** Valor de `spell` de las notas nuevas. Con dos conjuros del mismo nombre, el enlace abre el de 2024. */
+export const DEFAULT_SPELL_SYSTEM = "dnd5e-2024";
+
+export const SCHOOLS = ["abjuration", "conjuration", "divination", "enchantment", "evocation", "illusion", "necromancy", "transmutation"] as const;
+export type School = (typeof SCHOOLS)[number];
+
+/** Unidades del tiempo de lanzamiento. */
+export const CAST_UNITS = ["action", "bonus_action", "reaction", "minute", "hour"] as const;
+export type CastUnit = (typeof CAST_UNITS)[number];
+
+/** Tipos de alcance: con `distance`, un número y una unidad. */
+export const RANGE_TYPES = ["self", "touch", "distance", "sight", "unlimited", "special"] as const;
+export type RangeType = (typeof RANGE_TYPES)[number];
+
+export const DISTANCE_UNITS = ["feet", "miles"] as const;
+export type DistanceUnit = (typeof DISTANCE_UNITS)[number];
+
+export const DURATION_TYPES = ["instant", "timed", "permanent", "special"] as const;
+export type DurationType = (typeof DURATION_TYPES)[number];
+
+export const DURATION_UNITS = ["round", "minute", "hour", "day"] as const;
+export type DurationUnit = (typeof DURATION_UNITS)[number];
+
+/** Cómo termina una duración permanente: al disiparse, al desencadenarse, o las dos. */
+export const DURATION_ENDS = ["dispel", "trigger"] as const;
+export type DurationEnd = (typeof DURATION_ENDS)[number];
+
+export const COMPONENTS = ["v", "s", "m"] as const;
+export type SpellComponent = (typeof COMPONENTS)[number];
+
+/** Un tiempo de lanzamiento: «1 acción», «8 horas». */
+export interface CastingTime {
+	amount: number;
+	unit: CastUnit;
+}
+
+/** El alcance: `amount` y `unit` solo con `distance`. */
+export interface SpellRange {
+	type: RangeType;
+	amount?: number;
+	unit?: DistanceUnit;
+}
+
+/** El área: las formas de 2024, en pies (por defecto) o en millas; `width`, el ancho de una línea. Admite decimales. */
+export interface SpellArea {
+	shape: AreaShape;
+	size?: number;
+	width?: number;
+	unit?: "miles";
+}
+
+/** Un material: su texto, su coste en piezas de cobre y si el conjuro lo consume. */
+export interface Material {
+	text: string;
+	cost?: number;
+	consumed?: boolean;
+}
+
+/**
+ * La duración. Con `timed`: `amount` y `unit` (sin ellos y con concentración, «Concentración» a secas),
+ * `concentration` y `up_to` (el «hasta» sin concentración; con concentración siempre es «hasta»). Con `permanent`:
+ * `ends`.
+ */
+export interface Duration {
+	type: DurationType;
+	amount?: number;
+	unit?: DurationUnit;
+	concentration?: boolean;
+	up_to?: boolean;
+	ends?: DurationEnd[];
+}
+
+/**
+ * Una parte del daño, como las de los ataques de los statblocks pero con los dados opcionales (un conjuro importado
+ * puede traer solo el tipo) y sin bono ni texto: `mod`, suma el modificador de la característica para lanzar
+ * conjuros; `per_level`, lo que sube por cada nivel de espacio por encima del suyo (en un truco, en los niveles 5, 11 y
+ * 17). Lleva dados o tipo.
+ */
+export interface SpellDamagePart {
+	dice?: string;
+	type?: string;
+	mod?: boolean;
+	per_level?: string;
+}
+/** Una opción del daño: sus partes, unidas por «más». Las opciones, unidas por «o». */
+export interface SpellDamageOption {
+	parts: SpellDamagePart[];
+}
+
+/** La curación: como una parte de daño sin tipo. `dice` admite un número fijo (*Sanar*: 70). */
+export interface Healing {
+	dice?: string;
+	mod?: boolean;
+	per_level?: string;
+}
+
+export interface Spell {
+	/** `spell`: `dnd5e-2024` o `dnd5e-2014`. */
+	system: string;
+	name: string;
+	/** La plantilla (por nombre), si no es la de por defecto. */
+	layout?: string;
+	/** Columnas del conjuro dibujado, si no son las de la plantilla. */
+	columns?: 1 | 2;
+	/** De 0 a 9; el 0 es un truco. Sin él, no se sabe. */
+	level?: number;
+	school?: School;
+	ritual: boolean;
+	/** Uno o dos tiempos, unidos por «o» (*Crecimiento Vegetal*). */
+	casting_time: CastingTime[];
+	/** El desencadenante de una reacción o una acción adicional. */
+	trigger?: string;
+	range?: SpellRange;
+	area?: SpellArea;
+	components: SpellComponent[];
+	materials: Material[];
+	duration?: Duration;
+	/** Markdown. */
+	description: string;
+	/** Markdown, sin su título (lo pone la plantilla). */
+	higher_level: string;
+	attack?: AttackKind;
+	save: Ability[];
+	damage: SpellDamageOption[];
+	healing?: Healing;
+	conditions: string[];
+	origin: string[];
+	source?: string;
+	page?: number | string;
+}
+
+/**
+ * Propiedades de un conjuro, en el orden en que se escriben en la nota. Al guardar se reescriben estas claves en este
+ * orden y quedan detrás las demás propiedades de la nota (etiquetas, alias…), sin tocarlas.
+ */
+export const SPELL_KEYS = [
+	"spell",
+	"layout",
+	"columns",
+	"name",
+	"level",
+	"school",
+	"ritual",
+	"casting_time",
+	"trigger",
+	"range",
+	"area",
+	"components",
+	"materials",
+	"duration",
+	"description",
+	"higher_level",
+	"attack",
+	"save",
+	"damage",
+	"healing",
+	"conditions",
+	"origin",
+	"source",
+	"page",
+] as const;
+
+// ---------------------------------------------------------------- lectura
+
+type Raw = Record<string, unknown>;
+
+const isObj = (v: unknown): v is Raw => !!v && typeof v === "object" && !Array.isArray(v);
+const str = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+/** Número finito, o undefined. Acepta un texto con un número («12», «0,5»). */
+const num = (v: unknown): number | undefined => {
+	if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
+	if (typeof v === "string" && /^[+-]?\d+([.,]\d+)?$/.test(v.trim())) return Number(v.trim().replace(",", "."));
+	return undefined;
+};
+/** Un número mayor que cero, o undefined. */
+const positive = (v: unknown): number | undefined => {
+	const n = num(v);
+	return n !== undefined && n > 0 ? n : undefined;
+};
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : str(v) ? [str(v)] : []);
+const bool = (v: unknown): boolean => v === true || v === "true" || v === "yes";
+const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined => {
+	const s = str(v).toLowerCase();
+	return (allowed as readonly string[]).includes(s) ? (s as T) : undefined;
+};
+/** Los de `allowed` que estén en la lista, sin repetir y en su orden. */
+const picks = <T extends string>(v: unknown, allowed: readonly T[]): T[] => {
+	const have = new Set(list(v).map((x) => x.toLowerCase()));
+	return allowed.filter((x) => have.has(x));
+};
+const opt = (v: unknown): string | undefined => str(v) || undefined;
+/** Quita las claves sin valor. */
+function clean<T extends object>(o: T): T {
+	for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined) delete o[k];
+	return o;
+}
+
+/** Dados («8d6») o un número fijo («70»), sin espacios; lo demás no vale. */
+const DICE = /^\d+(?:d\d+)?$/;
+const dice = (v: unknown): string | undefined => {
+	const s = str(v).replace(/\s+/g, "").toLowerCase();
+	return DICE.test(s) ? s : undefined;
+};
+
+function readCastingTime(v: unknown): CastingTime | undefined {
+	if (!isObj(v)) return undefined;
+	const unit = pick(v.unit, CAST_UNITS);
+	if (!unit) return undefined;
+	const amount = positive(v.amount);
+	return { amount: amount !== undefined ? Math.round(amount) : 1, unit };
+}
+
+function readRange(v: unknown): SpellRange | undefined {
+	if (!isObj(v)) return undefined;
+	const type = pick(v.type, RANGE_TYPES);
+	if (!type) return undefined;
+	if (type !== "distance") return { type };
+	return clean({ type, amount: positive(v.amount), unit: pick(v.unit, DISTANCE_UNITS) ?? "feet" });
+}
+
+function readArea(v: unknown): SpellArea | undefined {
+	if (!isObj(v)) return undefined;
+	const shape = pick(v.shape, AREA_SHAPES);
+	if (!shape) return undefined;
+	return clean({ shape, size: positive(v.size), width: positive(v.width), unit: pick(v.unit, DISTANCE_UNITS) === "miles" ? ("miles" as const) : undefined });
+}
+
+function readMaterials(v: unknown): Material[] {
+	const items: unknown[] = Array.isArray(v) ? v : isObj(v) || typeof v === "string" ? [v] : [];
+	const out: Material[] = [];
+	for (const x of items) {
+		// Un texto suelto es un material sin coste.
+		const m: unknown = typeof x === "string" ? { text: x } : x;
+		if (!isObj(m)) continue;
+		const text = str(m.text);
+		if (!text) continue;
+		const cost = num(m.cost);
+		out.push(clean({ text, cost: cost !== undefined && cost > 0 ? Math.round(cost) : undefined, consumed: bool(m.consumed) || undefined }));
+	}
+	return out;
+}
+
+function readDuration(v: unknown): Duration | undefined {
+	if (!isObj(v)) return undefined;
+	const type = pick(v.type, DURATION_TYPES);
+	if (!type) return undefined;
+	if (type === "timed") {
+		const amount = positive(v.amount);
+		const unit = pick(v.unit, DURATION_UNITS);
+		const concentration = bool(v.concentration) || undefined;
+		// Con concentración, el «hasta» va siempre: no se guarda aparte.
+		return clean({ type, amount: amount !== undefined && unit ? Math.round(amount) : undefined, unit: amount !== undefined ? unit : undefined, concentration, up_to: (!concentration && bool(v.up_to)) || undefined });
+	}
+	if (type === "permanent") {
+		const ends = picks(v.ends, DURATION_ENDS);
+		return clean({ type, ends: ends.length ? ends : undefined });
+	}
+	return { type };
+}
+
+function readDamagePart(v: unknown): SpellDamagePart | undefined {
+	if (!isObj(v)) return undefined;
+	const type = str(v.type);
+	const known = (DAMAGE_TYPES as readonly string[]).includes(type.toLowerCase());
+	const part = clean({ dice: dice(v.dice), type: type ? (known ? type.toLowerCase() : type) : undefined, mod: bool(v.mod) || undefined, per_level: dice(v.per_level) });
+	return part.dice || part.type ? part : undefined;
+}
+
+function readDamage(v: unknown): SpellDamageOption[] {
+	const items = Array.isArray(v) ? v : isObj(v) ? [v] : [];
+	const out: SpellDamageOption[] = [];
+	for (const x of items) {
+		if (!isObj(x)) continue;
+		const parts = (Array.isArray(x.parts) ? x.parts : []).map(readDamagePart).filter((p): p is SpellDamagePart => !!p);
+		if (parts.length) out.push({ parts });
+	}
+	return out;
+}
+
+function readHealing(v: unknown): Healing | undefined {
+	if (!isObj(v)) return undefined;
+	const h = clean({ dice: dice(v.dice), mod: bool(v.mod) || undefined, per_level: dice(v.per_level) });
+	return Object.keys(h).length ? h : undefined;
+}
+
+/** ¿Las propiedades de la nota son de un conjuro? (tienen `spell`). */
+export function isSpell(fm: unknown): boolean {
+	return isObj(fm) && !!str(fm.spell);
+}
+
+/**
+ * Lee el conjuro de las propiedades de una nota. `fallbackName` es el nombre de la nota sin prefijo ni sufijo, para
+ * cuando `name` está vacío. Lo que no vale se ignora.
+ */
+export function readSpell(fm: Raw, fallbackName: string): Spell {
+	const level = num(fm.level);
+	const times = (Array.isArray(fm.casting_time) ? fm.casting_time : [fm.casting_time]).map(readCastingTime).filter((t): t is CastingTime => !!t);
+	const page = num(fm.page) ?? opt(fm.page);
+	return clean({
+		system: str(fm.spell),
+		name: str(fm.name) || fallbackName,
+		layout: opt(fm.layout),
+		columns: num(fm.columns) === 1 ? 1 : num(fm.columns) === 2 ? 2 : undefined,
+		level: level !== undefined && Number.isInteger(level) && level >= 0 && level <= 9 ? level : undefined,
+		school: pick(fm.school, SCHOOLS),
+		ritual: bool(fm.ritual),
+		casting_time: times.slice(0, 2),
+		trigger: opt(fm.trigger),
+		range: readRange(fm.range),
+		area: readArea(fm.area),
+		components: picks(fm.components, COMPONENTS),
+		materials: readMaterials(fm.materials),
+		duration: readDuration(fm.duration),
+		description: typeof fm.description === "string" ? fm.description.trim() : "",
+		higher_level: typeof fm.higher_level === "string" ? fm.higher_level.trim() : "",
+		attack: pick(fm.attack, ATTACK_KINDS),
+		save: picks(fm.save, ABILITIES),
+		damage: readDamage(fm.damage),
+		healing: readHealing(fm.healing),
+		conditions: list(fm.conditions),
+		origin: list(fm.origin),
+		source: opt(fm.source),
+		page,
+	});
+}

@@ -457,6 +457,10 @@ export interface StrakesSettings {
 	statblockSuffix: string;
 	/** Statblocks: carpeta de las notas nuevas (se crea si no existe). Vacío = la raíz de la bóveda. */
 	statblockFolder: string;
+	/** Conjuros (1.8): prefijo y sufijo del nombre de sus notas y carpeta de las nuevas, como los de los statblocks. */
+	spellPrefix: string;
+	spellSuffix: string;
+	spellFolder: string;
 	/** Tracker (1.5): en una ventana aparte, ancho del tracker (px); el resto, para el statblock del turno. */
 	trackerPopoutWidth: number;
 	/** Tracker (1.5): en la ventana principal, el statblock del turno en una ficha flotante (botón de su cabecera). */
@@ -541,6 +545,9 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockPrefix: "ST-",
 	statblockSuffix: "",
 	statblockFolder: "Statblocks",
+	spellPrefix: "SP-",
+	spellSuffix: "",
+	spellFolder: "Spells",
 	trackerPopoutWidth: 360,
 	turnStatblockFloat: false,
 	popoverColumns: {},

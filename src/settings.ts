@@ -56,7 +56,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 			await this.save();
 			return;
 		}
-		if ((key === "mapFolder" || key === "statblockFolder") && typeof value === "string") value = value.trim().replace(/\/+$/, "");
+		if ((key === "mapFolder" || key === "statblockFolder" || key === "spellFolder") && typeof value === "string") value = value.trim().replace(/\/+$/, "");
 		(this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
 		if (key === "translateContent") setTranslateContent(value === true);
 		await this.save();
@@ -362,6 +362,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 					this.templatesPage(),
 				] }],
 			},
+			this.spellsPage(),
 			// Generales (afectan a varias páginas), debajo de las páginas (pedido del desarrollador, 2026-11-28).
 			{
 				type: "group",
@@ -376,6 +377,28 @@ export class StrakesSettingTab extends PluginSettingTab {
 			// Atribución del SRD 5.2 (exigida por su licencia), al final de todo: habrá más datos del SRD.
 			{ type: "group", heading: T("settings.srdAttribution"), items: [{ name: "SRD 5.2", desc: srdAttribution() }] },
 		];
+	}
+
+	/**
+	 * «Conjuros» (1.8, paso 1; maqueta final de conjuros, sección 6): carpeta, prefijo y sufijo de las notas de conjuro.
+	 * La plantilla por defecto llega con las plantillas de conjuro (paso 2) y la Base de conjuros, en el paso 7.
+	 */
+	private spellsPage(): SettingDefinitionPage<string> {
+		return {
+			type: "page",
+			name: T("settings.spells"),
+			desc: T("settings.spellsPageDesc"),
+			items: [
+				{
+					type: "group",
+					items: [
+						{ name: T("settings.spellFolder"), desc: T("settings.spellFolderDesc"), control: { type: "text", key: "spellFolder", placeholder: "Spells" } },
+						{ name: T("settings.spellPrefix"), desc: T("settings.spellPrefixDesc"), control: { type: "text", key: "spellPrefix", placeholder: "SP-" } },
+						{ name: T("settings.spellSuffix"), desc: T("settings.spellSuffixDesc"), control: { type: "text", key: "spellSuffix" } },
+					],
+				},
+			],
+		};
 	}
 
 	/**
