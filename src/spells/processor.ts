@@ -1,4 +1,4 @@
-import { Component, MarkdownPostProcessorContext, MarkdownRenderChild, TFile } from "obsidian";
+import { Component, Keymap, MarkdownPostProcessorContext, MarkdownRenderChild, TFile } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { linkifyElement } from "../links/linkify";
@@ -7,12 +7,14 @@ import { renderStatblock } from "../statblock/render";
 import { spellTemplateFor } from "../statblock/template";
 import { isSpell, readSpell, SPELL_BLOCK } from "./data";
 import { spellLayout } from "./layout";
+import { actionButton, noteLeaf } from "../statblock/processor";
+import { openSpellEditor } from "./SpellEditorView";
 
 /**
  * Bloque ` ```strakes-spell``` ` (1.8, paso 2): dibuja el conjuro guardado en las propiedades de la nota que lo contiene,
  * con su plantilla (la de su `layout` o la de por defecto de los ajustes; `spells/layout.ts` y `statblock/render.ts`).
- * Como el de los statblocks, funciona en modo lectura, en Live Preview, en notas incrustadas y en las vistas previas. Sin
- * botones por ahora: el de Editar llega con el formulario (paso 5).
+ * Como el de los statblocks, funciona en modo lectura, en Live Preview, en notas incrustadas y en las vistas previas.
+ * Debajo, el botón Editar (paso 5), que abre el formulario como el de los statblocks.
  */
 export function registerSpellBlock(plugin: StrakesTTRPG): void {
 	plugin.registerMarkdownCodeBlockProcessor(SPELL_BLOCK, (_source, el, ctx) => {
@@ -70,6 +72,11 @@ class SpellRender extends MarkdownRenderChild {
 			this.containerEl.createDiv({ cls: "strakes-statblock-empty", text: T("spell.unsupportedSystem", { system: sp.system }) });
 			return;
 		}
-		await renderStatblock(app, this.containerEl, layout, this.ctx.sourcePath, this.content, columns, undefined, false, (el) => linkifyElement(this.plugin, el));
+		const wrap = await renderStatblock(app, this.containerEl, layout, this.ctx.sourcePath, this.content, columns, undefined, false, (el) => linkifyElement(this.plugin, el));
+		// El formulario sustituye a la nota en su pestaña (con Ctrl+clic, en otra; incrustado o en una vista previa, en una nueva).
+		if (file instanceof TFile) {
+			const bar = wrap.createDiv("strakes-statblock-actions");
+			actionButton(bar, "pencil", T("spellForm.edit"), (e, b) => void openSpellEditor(this.plugin, file, Keymap.isModEvent(e) || noteLeaf(this.plugin, this.ctx.sourcePath, b) || "tab"));
+		}
 	}
 }

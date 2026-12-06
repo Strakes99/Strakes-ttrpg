@@ -2750,7 +2750,8 @@ strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
 		flex-direction: column;
 	}
 }
-.workspace-leaf-content[data-type="strakes-statblock-editor"] {
+.workspace-leaf-content[data-type="strakes-statblock-editor"],
+.workspace-leaf-content[data-type="strakes-spell-editor"] {
 	container-type: inline-size;
 }
 @media (max-width: 800px) {
@@ -3058,6 +3059,10 @@ strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
 .strakes-sb-input.is-tiny {
 	width: 4.5em;
 }
+/* Las veces del daño de un conjuro (un número de una o dos cifras): más corto, para que quitar quepa en la fila. */
+.strakes-sb-input.is-mini {
+	width: 2.5em;
+}
 .strakes-sb-kind {
 	align-self: flex-start;
 }
@@ -3228,12 +3233,24 @@ strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
 .is-placeholder {
 	visibility: hidden;
 }
-/* Velocidades y sentidos: en columnas que coinciden de una fila a otra. */
+/* Velocidades y sentidos: en columnas que coinciden de una fila a otra. Una rejilla (2026-12-06): con el formulario
+   estrecho, las columnas encogen (las etiquetas largas pasan a dos líneas y los campos se estrechan) en lugar de saltar
+   la última a la línea siguiente, que descolocaba las filas (visto por el desarrollador). */
+.strakes-sb-line.is-columns {
+	display: grid;
+	grid-template-columns: 8em repeat(3, minmax(0, 15em));
+}
 .strakes-sb-line.is-columns > .strakes-sb-slot:not(:first-child) {
-	width: 15em;
+	flex-wrap: nowrap;
+	min-width: 0;
 }
 .strakes-sb-line.is-columns > .strakes-sb-slot:not(:first-child) > .strakes-sb-label {
+	flex: 0 1 auto;
 	min-width: 6.5em;
+}
+.strakes-sb-line.is-columns > .strakes-sb-slot:not(:first-child) > .strakes-sb-input {
+	flex: 0 1 5.5em;
+	min-width: 3em;
 }
 .strakes-sb-alignment-preview {
 	font-size: var(--font-ui-small);
@@ -3316,6 +3333,13 @@ strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
 }
 .strakes-sb-add {
 	align-self: flex-start;
+}
+/* Formulario de conjuros (1.8, paso 5): lo que no aplica en bloque (los materiales sin M), desactivado en su sitio. */
+.strakes-sb-disabled {
+	opacity: 0.5;
+}
+.strakes-sb-spell-materials {
+	flex: 1 1 100%;
 }
 /* Vista previa del formulario: cada parte lleva a su campo con un clic. El campo se resalta un momento. */
 .strakes-sb-preview [data-sb-target] {

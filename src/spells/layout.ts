@@ -182,7 +182,10 @@ const effectWithLevel = (p: SpellDamagePart | Healing, withLevel: boolean, cantr
 	return up && text ? `${text} (${up})` : text;
 };
 
-/** El valor de cada campo de conjuro con su etiqueta. Los vacíos no están. Las opciones salen del primer bloque del campo. */
+/**
+ * El valor de cada campo de conjuro con su etiqueta. Los vacíos no están, salvo con `ifMissing` o `hideEmpty: false`. Las
+ * opciones salen del primer bloque del campo.
+ */
 export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<SpellFieldId, LabelValue>> {
 	const { blocks, metric, longLabels } = opts.template;
 	const feet = opts.template.feet ?? "word";
@@ -211,7 +214,8 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 		range: lv("range", rangeValue(sp, block("range"), metric, feet)),
 		area: lv("area", sp.area ? capitalize(areaText(sp.area, metric, feet)) : ""),
 		components: componentsLv(),
-		materials: lv("materials", materialsText(sp, block("materials"))),
+		// Sin M no hay materiales (2026-12-06: lo escrito se conserva en la nota, pero no se dibuja).
+		materials: lv("materials", sp.components.includes("m") ? materialsText(sp, block("materials")) : ""),
 		duration: lv("duration", durationValue(sp.duration, block("duration"))),
 		concentration: lv("concentration", yes(sp.duration?.concentration === true)),
 		attack: lv("attack", sp.attack ? tk(`sbForm.kind.${sp.attack}`) : ""),
@@ -222,7 +226,15 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 		origin: lv("origin", sp.origin.join(", ")),
 		book: lv("book", book),
 	};
-	return Object.fromEntries(Object.entries(values).filter(([, v]) => v));
+	// Vacío: el texto de `ifMissing` o, con «Ocultar si está vacío» desactivado, «—» (como en los statblocks; 2026-12-06).
+	const out: Partial<Record<SpellFieldId, LabelValue>> = {};
+	for (const [field, v] of Object.entries(values) as [SpellFieldId, LabelValue | undefined][]) {
+		const b = block(field);
+		const missing = b?.ifMissing || (b?.hideEmpty === false ? "—" : undefined);
+		if (v) out[field] = v;
+		else if (missing) out[field] = { label: label(field), value: missing, field };
+	}
+	return out;
 }
 
 const CAST_ICONS: Partial<Record<CastingTime["unit"], "actions" | "bonus_actions" | "reactions">> = { action: "actions", bonus_action: "bonus_actions", reaction: "reactions" };

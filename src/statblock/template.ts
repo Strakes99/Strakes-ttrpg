@@ -318,10 +318,11 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
 			type: "group",
 			keepTogether: true,
 			blocks: [
-				{ type: "inline", blocks: [{ type: "title", field: "name" }, { type: "vline" }, prop("challenge", { style: "large", align: "end", xp: false, xpLair: false })] },
+				{ type: "inline", blocks: [{ type: "title", field: "name" }, { type: "vline" }, prop("challenge", { style: "large", align: "end", xp: false, xpLair: false, hideEmpty: false })] },
 				{ type: "line" },
 				{ type: "abilities", rowLabels: false, saves: false },
-				{ type: "inline", blocks: [prop("ac", { style: "box" }), prop("size", { style: "box" }), prop("speed", { style: "box", align: "end" })] },
+				// 2026-12-06: la cabecera, siempre igual (sin «Ocultar si está vacío»; lo vacío, «—»).
+				{ type: "inline", blocks: [prop("ac", { style: "box", hideEmpty: false }), prop("size", { style: "box", hideEmpty: false }), prop("speed", { style: "box", align: "end", hideEmpty: false })] },
 			],
 		},
 		{ type: "line" },
@@ -473,7 +474,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 					type: "group",
 					keepTogether: true,
 					blocks: [
-						{ type: "inline", blocks: [title, { type: "vline" }, prop("level", { style: "large", align: "end" })] },
+						{ type: "inline", blocks: [title, { type: "vline" }, prop("level", { style: "large", align: "end", hideEmpty: false })] },
 						{ type: "line" },
 						{
 							type: "grid",
@@ -481,12 +482,13 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 							columnLines: true,
 							widths: [2, 3, "auto"],
 							blocks: [
-								prop("range", { style: "box", shortArea: true, withoutSelf: true }),
-								prop("castingTime", { style: "box", withTrigger: false, withIcon: true }),
-								prop("ritual", { style: "check" }),
-								prop("components", { style: "box", withMaterials: false, withCircles: true }),
-								prop("duration", { style: "box", withoutConcentration: true }),
-								prop("concentration", { style: "check" }),
+								// 2026-12-06: la cabecera, siempre igual (sin «Ocultar si está vacío»; lo vacío, «—»).
+								prop("range", { style: "box", shortArea: true, withoutSelf: true, hideEmpty: false }),
+								prop("castingTime", { style: "box", withTrigger: false, withIcon: true, hideEmpty: false }),
+								prop("ritual", { style: "check", hideEmpty: false }),
+								prop("components", { style: "box", withMaterials: false, withCircles: true, hideEmpty: false }),
+								prop("duration", { style: "box", withoutConcentration: true, hideEmpty: false }),
+								prop("concentration", { style: "check", hideEmpty: false }),
 							],
 						},
 						{ type: "line" },

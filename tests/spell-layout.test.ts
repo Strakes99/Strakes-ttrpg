@@ -237,3 +237,27 @@ t("las de serie de conjuro no se pueden guardar como del usuario", [isBuiltinTem
 		{ type: "description", lineAfter: true },
 	]);
 }
+
+// 2026-12-06 (prueba del paso 5): sin M, los materiales no se dibujan (lo escrito se conserva); «Ocultar si está vacío»
+// desactivado (la cabecera de las Tarjetas) escribe «—», como en los statblocks.
+{
+	const card = builtinSpellTemplates().find((x) => x.id === "spell-card") as StatblockTemplate;
+	const prop = (field: string, extra: Record<string, unknown>) => ({ ...T2024, blocks: [{ type: "property" as const, field: field as "range", ...extra }] });
+	t(
+		"materiales: solo con M",
+		[val({ components: ["v", "m"], materials: [{ text: "un rubí" }] }, "materials", card), val({ components: ["v"], materials: [{ text: "un rubí" }] }, "materials", card)],
+		["Material: un rubí", undefined],
+	);
+	t("hideEmpty: false, «—»; ifMissing manda; por defecto, nada", [val({}, "range", prop("range", { hideEmpty: false })), val({}, "range", prop("range", { ifMissing: "Ninguno" })), val({}, "range", prop("range", {}))], [
+		"Alcance: —",
+		"Alcance: Ninguno",
+		undefined,
+	]);
+	t("la cabecera de la Tarjeta: sin ocultar lo vacío", ["level", "range", "castingTime", "components", "duration"].map((f) => val({}, f, card)), [
+		"Nivel: —",
+		"Alcance: —",
+		"Lanzamiento: —",
+		"Componentes: —",
+		"Duración: —",
+	]);
+}

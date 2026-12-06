@@ -7,6 +7,14 @@ import { DEFAULT_SPELL_SYSTEM, isSpell, readSpell, SPELL_BLOCK } from "./data";
 import type { StatblockChoice } from "../initiative/statblockPicker";
 import { nameFromNote } from "../statblock/data";
 import { importSpells } from "./importUi";
+import { openSpellEditor } from "./SpellEditorView";
+
+/** Las propiedades de una nota de conjuro (con `spell`), o null si no lo es. */
+export function spellFrontmatter(plugin: StrakesTTRPG, file: TFile | null): Record<string, unknown> | null {
+	if (!file || file.extension !== "md") return null;
+	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+	return isSpell(fm) ? (fm as Record<string, unknown>) : null;
+}
 
 /**
  * Crea la nota de un conjuro (1.8, paso 1) en la carpeta de los ajustes, con su prefijo y sufijo, sin sobrescribir
@@ -43,10 +51,7 @@ export function spellChoices(plugin: StrakesTTRPG): StatblockChoice[] {
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/**
- * «Crear conjuro»: pide el nombre y crea la nota (o, con «Importar…», abre el importador). Hasta que exista el formulario de conjuros (paso 5), abre la nota en
- * una pestaña nueva.
- */
+/** «Nuevo conjuro»: pide el nombre, crea la nota y abre su formulario (o, con «Importar…», abre el importador). */
 export async function newSpell(plugin: StrakesTTRPG): Promise<void> {
 	const name = await promptText(plugin.app, T("spell.newTitle"), {
 		placeholder: T("spell.newPlaceholder"),
@@ -55,5 +60,5 @@ export async function newSpell(plugin: StrakesTTRPG): Promise<void> {
 	});
 	if (!name?.trim()) return;
 	const file = await createSpellNote(plugin, name.trim());
-	await plugin.app.workspace.getLeaf("tab").openFile(file);
+	await openSpellEditor(plugin, file);
 }

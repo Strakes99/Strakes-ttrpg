@@ -89,50 +89,57 @@ class StatblockRender extends MarkdownRenderChild {
 	}
 
 	/**
-	 * La pestaña de la nota de este statblock, si es la que lo muestra. Si está incrustado en otra nota
-	 * (la pestaña muestra otro archivo) o en una vista previa flotante, null: el formulario va a una
-	 * pestaña nueva y no sustituye a la otra nota (pedido del desarrollador).
-	 */
-	private leaf(button: HTMLElement): WorkspaceLeaf | null {
-		// Fuera de la nota (incrustado en otra o en una vista previa flotante): pestaña nueva.
-		if (button.closest(".internal-embed, .hover-popover, .markdown-embed")) return null;
-		const { workspace } = this.plugin.app;
-		const isNoteLeaf = (l: WorkspaceLeaf) => l.view instanceof FileView && l.view.file?.path === this.ctx.sourcePath;
-		// La pestaña que contiene el botón pulsado. Antes se buscaba con el contenedor de este statblock
-		// (`this.containerEl`), y si Obsidian lo había vuelto a dibujar ya no estaba en la pestaña: el formulario
-		// se abría en otra y, con «Abrir la nota», se acababa con varias copias de la nota (visto el 2026-11-26).
-		let found: WorkspaceLeaf | null = null;
-		workspace.iterateAllLeaves((l) => {
-			if (!found && isNoteLeaf(l) && l.view.containerEl.contains(button)) found = l;
-		});
-		if (found) return found;
-		// Respaldo: el clic deja activa la pestaña donde está el botón; si muestra esta nota, es esa.
-		const active = workspace.getMostRecentLeaf();
-		return active && isNoteLeaf(active) ? active : null;
-	}
-
-	/**
 	 * Botones bajo el statblock: Editar (abre el formulario) y Copiar a nuevo statblock. En Live Preview,
 	 * un clic en el bloque entraría a editar su código: se para el evento. En un statblock incrustado en
 	 * otra nota ni en la vista previa flotante no se ven (CSS: `.internal-embed` y `.hover-popover`).
 	 */
 	private addActions(wrap: HTMLElement, file: TFile, withReset: boolean): void {
 		const bar = wrap.createDiv("strakes-statblock-actions");
-		const button = (icon: string, label: string, run: (e: MouseEvent, b: HTMLElement) => void) => {
-			const b = bar.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
-			setIcon(b, icon);
-			b.addEventListener("mousedown", (e) => e.stopPropagation());
-			b.addEventListener("click", (e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				run(e, b);
-			});
-		};
+		const button = (icon: string, label: string, run: (e: MouseEvent, b: HTMLElement) => void) => actionButton(bar, icon, label, run);
 		// El formulario sustituye a la nota en su pestaña (con Ctrl+clic, como en Obsidian, va a otra). Si el
 		// statblock está incrustado en otra nota o en una vista previa flotante, se abre en una pestaña nueva.
-		button("pencil", T("sbForm.edit"), (e, b) => void openStatblockEditor(this.plugin, file, Keymap.isModEvent(e) || this.leaf(b) || "tab"));
+		button("pencil", T("sbForm.edit"), (e, b) => void openStatblockEditor(this.plugin, file, Keymap.isModEvent(e) || noteLeaf(this.plugin, this.ctx.sourcePath, b) || "tab"));
 		button("copy", T("sbForm.copyToNew"), () => void copyStatblock(this.plugin, file));
 		// Vacía todas las casillas (p. ej. tras un descanso largo).
 		if (withReset) button("rotate-ccw", T("sbForm.resetUses"), () => void resetUses(this.plugin.app, file));
 	}
+}
+
+/**
+ * Un botón de la barra de debajo de un statblock o un conjuro. En Live Preview, un clic en el bloque entraría a editar
+ * su código: se para el evento.
+ */
+export function actionButton(bar: HTMLElement, icon: string, label: string, run: (e: MouseEvent, b: HTMLElement) => void): HTMLElement {
+	const b = bar.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
+	setIcon(b, icon);
+	b.addEventListener("mousedown", (e) => e.stopPropagation());
+	b.addEventListener("click", (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		run(e, b);
+	});
+	return b;
+}
+
+/**
+ * La pestaña de la nota `sourcePath`, si es la que muestra el bloque del botón pulsado. Si está incrustado en otra nota
+ * (la pestaña muestra otro archivo) o en una vista previa flotante, null: el formulario va a una pestaña nueva y no
+ * sustituye a la otra nota (pedido del desarrollador).
+ */
+export function noteLeaf(plugin: StrakesTTRPG, sourcePath: string, button: HTMLElement): WorkspaceLeaf | null {
+	// Fuera de la nota (incrustado en otra o en una vista previa flotante): pestaña nueva.
+	if (button.closest(".internal-embed, .hover-popover, .markdown-embed")) return null;
+	const { workspace } = plugin.app;
+	const isNoteLeaf = (l: WorkspaceLeaf) => l.view instanceof FileView && l.view.file?.path === sourcePath;
+	// La pestaña que contiene el botón pulsado. Antes se buscaba con el contenedor del bloque, y si Obsidian lo había
+	// vuelto a dibujar ya no estaba en la pestaña: el formulario se abría en otra y, con «Abrir la nota», se acababa con
+	// varias copias de la nota (visto el 2026-11-26).
+	let found: WorkspaceLeaf | null = null;
+	workspace.iterateAllLeaves((l) => {
+		if (!found && isNoteLeaf(l) && l.view.containerEl.contains(button)) found = l;
+	});
+	if (found) return found;
+	// Respaldo: el clic deja activa la pestaña donde está el botón; si muestra esta nota, es esa.
+	const active = workspace.getMostRecentLeaf();
+	return active && isNoteLeaf(active) ? active : null;
 }

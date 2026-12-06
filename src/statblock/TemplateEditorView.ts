@@ -294,6 +294,13 @@ export class TemplateEditorView extends ItemView {
 		return everyTemplate(this.plugin.settings).find((t) => t.id === this.selected) ?? BUILTIN_TEMPLATE;
 	}
 
+	/** Si la plantilla elegida no es de este tipo, elige la de por defecto de ese tipo (el botón de Ajustes → Conjuros). */
+	showKind(kind: TemplateKind): void {
+		if (this.kind() === kind) return;
+		const s = this.plugin.settings;
+		this.select((kind === "spell" ? spellTemplateFor(s, undefined) : templateFor(s, undefined)).id);
+	}
+
 	/** El tipo de la plantilla elegida. */
 	private kind(): TemplateKind {
 		return templateKind(this.template());
@@ -1035,21 +1042,23 @@ class ExportModal extends Modal {
  * statblock o un conjuro (y la plantilla elegida, la suya); si no, la última de la sesión de cada tipo. Si el editor ya
  * está abierto, lo trae al frente (con la nota activa en la vista previa, si es un statblock o un conjuro).
  */
-export async function openTemplateEditor(plugin: StrakesTTRPG): Promise<void> {
+export async function openTemplateEditor(plugin: StrakesTTRPG, prefer?: TemplateKind): Promise<void> {
 	const { workspace } = plugin.app;
 	const active = workspace.getActiveFile();
 	const sbFm = statblockFrontmatter(plugin, active);
 	const activeFm: unknown = active ? plugin.app.metadataCache.getFileCache(active)?.frontmatter : undefined;
 	const spFm = !sbFm && isSpell(activeFm) ? (activeFm as Record<string, unknown>) : null;
 	const fm = sbFm ?? spFm;
-	const kind: TemplateKind = spFm ? "spell" : "statblock";
+	// Sin una nota de statblock o de conjuro abierta, `prefer` (desde Ajustes → Conjuros, las de conjuro).
+	const kind: TemplateKind = spFm ? "spell" : sbFm ? "statblock" : (prefer ?? "statblock");
 	const layout = fm && typeof fm.layout === "string" ? fm.layout : undefined;
-	const template = (spFm ? spellTemplateFor(plugin.settings, layout) : templateFor(plugin.settings, layout)).id;
+	const template = (kind === "spell" ? spellTemplateFor(plugin.settings, layout) : templateFor(plugin.settings, layout)).id;
 	const existing = workspace.getLeavesOfType(VIEW_TYPE_TEMPLATE_EDITOR)[0];
 	// Desde los ajustes: se cierran, para que se vea el editor (`app.setting` no es pública: si falta, quedan abiertos).
 	(plugin.app as unknown as { setting?: { close?: () => void } }).setting?.close?.();
 	if (existing) {
 		if (fm && active && existing.view instanceof TemplateEditorView) existing.view.setPreview(active.path, kind, template);
+		else if (prefer && existing.view instanceof TemplateEditorView) existing.view.showKind(prefer);
 		await workspace.revealLeaf(existing);
 		return;
 	}

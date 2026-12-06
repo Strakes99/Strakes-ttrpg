@@ -43,7 +43,8 @@ import { statblockAt } from "./initiative/statblockPicker";
 import { addLinkAsItems } from "./links/linkMenu";
 import { wrapLinkTag } from "./links/linkTags";
 import { newStatblock, statblockFrontmatter } from "./statblock/actions";
-import { newSpell } from "./spells/notes";
+import { newSpell, spellFrontmatter } from "./spells/notes";
+import { openSpellEditor, SpellEditorView, VIEW_TYPE_SPELL } from "./spells/SpellEditorView";
 import { importSpells } from "./spells/importUi";
 import { collapseOpenProperties, migratePresetProperty } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
@@ -131,6 +132,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerView(VIEW_TYPE_INITIATIVE, (leaf) => new InitiativeView(leaf, this));
 		this.registerView(VIEW_TYPE_MAP, (leaf) => new MapView(leaf, this));
 		this.registerView(VIEW_TYPE_STATBLOCK, (leaf) => new StatblockEditorView(leaf, this));
+		this.registerView(VIEW_TYPE_SPELL, (leaf) => new SpellEditorView(leaf, this));
 		this.registerView(VIEW_TYPE_TEMPLATE_EDITOR, (leaf) => new TemplateEditorView(leaf, this));
 		// La ventana Encuentros, si está abierta, se cierra con el plugin.
 		// Al cerrar Obsidian o el plugin, los cambios sin guardar de un encuentro se descartan (sin preguntar).
@@ -157,10 +159,16 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerEvent(this.app.vault.on("create", invalidate));
 		this.registerHoverLinkSource("strakes-ttrpg", { display: T("main.strakesTtrpgMaps"), defaultMod: true });
 
-		this.addRibbonIcon("monitor", T("main.openPlayerScreen"), () => this.openPlayerScreen(true));
-		this.addRibbonIcon("swords", T("main.openInitiativeTracker"), () => this.openInitiative());
-		this.addRibbonIcon("map", T("main.createNewMap"), () => this.pickImageForMap());
-		this.addRibbonIcon("scroll-text", T("main.createStatblock"), () => void newStatblock(this));
+		// Los botones de la barra lateral, cuando Obsidian ha cargado todos los plugins: así salen por defecto al final de
+		// la barra (2026-12-06, pedido del desarrollador; antes quedaban delante de los de los plugins que cargan después).
+		// Obsidian no tiene otra forma de ordenarlos; si el usuario los reordena, manda su orden.
+		this.app.workspace.onLayoutReady(() => {
+			this.addRibbonIcon("monitor", T("main.openPlayerScreen"), () => this.openPlayerScreen(true));
+			this.addRibbonIcon("swords", T("main.openInitiativeTracker"), () => this.openInitiative());
+			this.addRibbonIcon("map", T("main.createNewMap"), () => this.pickImageForMap());
+			this.addRibbonIcon("scroll-text", T("main.createStatblock"), () => void newStatblock(this));
+			this.addRibbonIcon("wand-sparkles", T("main.createSpell"), () => void newSpell(this));
+		});
 
 		this.registerCommands();
 		this.registerMenus();
@@ -329,6 +337,17 @@ export default class StrakesTTRPG extends Plugin {
 				return true;
 			},
 		});
+		// 1.8, paso 5: el formulario de conjuros, como el de statblocks.
+		this.addCommand({
+			id: "edit-spell",
+			name: T("main.editSpell"),
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				if (!file || !spellFrontmatter(this, file)) return false;
+				if (!checking) void openSpellEditor(this, file, this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? "tab");
+				return true;
+			},
+		});
 	}
 
 	/**
@@ -369,6 +388,15 @@ export default class StrakesTTRPG extends Plugin {
 							.onClick(() => void newStatblock(this, file.path)),
 					);
 				if (!(file instanceof TFile)) return;
+				// Menú de una nota de conjuro (maqueta final de conjuros, 6): abre su formulario.
+				if (spellFrontmatter(this, file))
+					menu.addItem((i) =>
+						i
+							.setTitle(T("spellForm.edit"))
+							.setIcon("pencil")
+							.setSection("action")
+							.onClick(() => void openSpellEditor(this, file)),
+					);
 				const content = this.contentForFile(file);
 				if (content)
 					menu.addItem((i) =>

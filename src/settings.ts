@@ -410,6 +410,12 @@ export class StrakesSettingTab extends PluginSettingTab {
 							desc: T("settings.spellTemplateDesc"),
 							control: { type: "dropdown", key: "spellTemplate", options: Object.fromEntries(allSpellTemplates(s).map((t) => [t.id, t.name])) },
 						},
+						// 2026-12-06 (pedido del desarrollador): el editor también desde aquí, con las plantillas de conjuro.
+						{
+							name: T("main.openTemplateEditor"),
+							desc: T("settings.templateEditorDesc"),
+							render: (setting: Setting) => void setting.addButton((b) => b.setButtonText(T("settings.templateEditorButton")).onClick(() => void openTemplateEditor(this.plugin, "spell"))),
+						},
 					],
 				},
 			],

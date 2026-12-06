@@ -1,4 +1,4 @@
-import { AnyFieldId, Block, innerBlocks, SectionId, StatblockTemplate } from "./template";
+import { AnyFieldId, Block, innerBlocks, propertyBlock, SectionId, StatblockTemplate } from "./template";
 
 /**
  * Qué campos del formulario muestra una plantilla (1.6, paso 7; maqueta final del formulario, regla 6): los que la
@@ -115,6 +115,100 @@ export function shownBy(u: TemplateUsage, vis: FormVis): boolean {
 			return u.sections.has("legendary_actions");
 		case "lair":
 			return u.sections.has("lair_actions");
+		default:
+			return f(vis);
+	}
+}
+
+// ---------------------------------------------------------------- conjuros
+
+/**
+ * Los grupos del formulario de conjuros (1.8, paso 5; maqueta final de conjuros, 4): como en los statblocks, lo que la
+ * plantilla no dibuja va a «No se muestran en esta plantilla». `always`: la configuración y el nombre.
+ */
+export type SpellFormVis =
+	| "always"
+	| "level"
+	| "school"
+	| "ritual"
+	| "castingTime"
+	| "trigger"
+	| "range"
+	| "area"
+	| "components"
+	| "materials"
+	| "duration"
+	| "concentration"
+	| "description"
+	| "higherLevel"
+	| "attack"
+	| "save"
+	| "damage"
+	| "healing"
+	| "conditions"
+	| "origin"
+	| "book";
+
+/** Lo que usa una plantilla de conjuro: sus campos, sus bloques de conjuro y las opciones que sacan otros datos en un campo. */
+export interface SpellUsage {
+	fields: Set<AnyFieldId>;
+	/** La línea de nivel (nivel y escuela) y si lleva «(ritual)». */
+	levelLine: boolean;
+	levelRitual: boolean;
+	description: boolean;
+	higherLevel: boolean;
+	/** Opciones del primer bloque de su campo (las que usa la maqueta, `spells/layout.ts`), con sus valores por defecto. */
+	castRitual: boolean;
+	castTrigger: boolean;
+	rangeArea: boolean;
+	componentsMaterials: boolean;
+}
+
+export function spellTemplateUsage(template: Pick<StatblockTemplate, "blocks">): SpellUsage {
+	const { fields } = templateUsage(template);
+	const u: SpellUsage = { fields, levelLine: false, levelRitual: false, description: false, higherLevel: false, castRitual: false, castTrigger: false, rangeArea: false, componentsMaterials: false };
+	const walk = (blocks: readonly Block[]) => {
+		for (const b of blocks) {
+			if (b.type === "levelLine") {
+				u.levelLine = true;
+				u.levelRitual ||= b.withRitual === true;
+			} else if (b.type === "description") u.description = true;
+			else if (b.type === "higherLevel") u.higherLevel = true;
+			walk(innerBlocks(b));
+		}
+	};
+	walk(template.blocks);
+	const opt = (f: AnyFieldId) => propertyBlock(template.blocks, f);
+	u.castRitual = fields.has("castingTime") && opt("castingTime")?.withRitual === true;
+	u.castTrigger = fields.has("castingTime") && opt("castingTime")?.withTrigger !== false;
+	u.rangeArea = fields.has("range") && opt("range")?.withArea !== false;
+	u.componentsMaterials = fields.has("components") && opt("components")?.withMaterials !== false;
+	return u;
+}
+
+/** ¿Muestra la plantilla de conjuro los datos de este grupo del formulario? */
+export function spellShownBy(u: SpellUsage, vis: SpellFormVis): boolean {
+	const f = (id: AnyFieldId) => u.fields.has(id);
+	switch (vis) {
+		case "always":
+			return true;
+		case "level":
+		case "school":
+			return u.levelLine || f(vis);
+		case "ritual":
+			return u.levelRitual || u.castRitual || f("ritual");
+		case "trigger":
+			return u.castTrigger || f("trigger");
+		case "area":
+			return u.rangeArea || f("area");
+		case "materials":
+			return u.componentsMaterials || f("materials");
+		case "concentration":
+			return f("concentration") || f("duration");
+		case "description":
+			return u.description;
+		case "higherLevel":
+			return u.higherLevel;
 		default:
 			return f(vis);
 	}

@@ -157,10 +157,13 @@ export function cleanValue(v: unknown, key?: string): unknown {
 	return v;
 }
 
-/** Las propiedades de statblock del borrador, limpias y en el orden de `STATBLOCK_KEYS`. */
-export function cleanDraft(draft: Draft): Draft {
+/**
+ * Las propiedades del borrador, limpias y en el orden de `keys`: las de statblock (`STATBLOCK_KEYS`) o, en el formulario de
+ * conjuros (1.8, paso 5), las de conjuro (`SPELL_KEYS`).
+ */
+export function cleanDraft(draft: Draft, keys: readonly string[] = STATBLOCK_KEYS): Draft {
 	const out: Draft = {};
-	for (const k of STATBLOCK_KEYS) {
+	for (const k of keys) {
 		let v = cleanValue(draft[k], k);
 		if (k === "initiative_proficiency" && v === "none") v = undefined;
 		if (v !== undefined) out[k] = v;
@@ -169,10 +172,10 @@ export function cleanDraft(draft: Draft): Draft {
 }
 
 /** Las propiedades de statblock de una nota (copia, para editarla sin tocar la caché de Obsidian). */
-export function draftFromFrontmatter(fm: Record<string, unknown> | undefined): Draft {
+export function draftFromFrontmatter(fm: Record<string, unknown> | undefined, keys: readonly string[] = STATBLOCK_KEYS): Draft {
 	const out: Draft = {};
 	if (!fm) return out;
-	for (const k of STATBLOCK_KEYS) if (fm[k] !== undefined) out[k] = structuredClone(fm[k]);
+	for (const k of keys) if (fm[k] !== undefined) out[k] = structuredClone(fm[k]);
 	return out;
 }
 
@@ -273,10 +276,10 @@ export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<stri
 }
 
 /** Escribe el borrador en las propiedades de la nota: las de statblock en su orden y, detrás, las demás. */
-export async function writeDraft(plugin: StrakesTTRPG, file: TFile, draft: Draft): Promise<void> {
-	const clean = cleanDraft(draft);
+export async function writeDraft(plugin: StrakesTTRPG, file: TFile, draft: Draft, keys: readonly string[] = STATBLOCK_KEYS): Promise<void> {
+	const clean = cleanDraft(draft, keys);
 	await plugin.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-		const others: [string, unknown][] = Object.entries(fm).filter(([k]) => !(STATBLOCK_KEYS as readonly string[]).includes(k));
+		const others: [string, unknown][] = Object.entries(fm).filter(([k]) => !keys.includes(k));
 		for (const k of Object.keys(fm)) delete fm[k];
 		Object.assign(fm, clean);
 		for (const [k, v] of others) fm[k] = v;

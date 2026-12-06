@@ -1,0 +1,638 @@
+import { AbstractInputSuggest, App, Menu, setIcon } from "obsidian";
+import { notify } from "../ui/notify";
+import { T, TC, TranslationKey } from "../i18n";
+import { DAMAGE_TYPES } from "./data";
+import { LinkKind, wrapLinkTag } from "../links/linkTags";
+import { addLinkAsItems } from "../links/linkMenu";
+import { IndexMove, removeMove, swapMove } from "./uses";
+
+/**
+ * Las piezas de los formularios de notas (1.8, paso 5): las del formulario de statblocks (1.4; rehecho en el paso 7 de la
+ * 1.6), sacadas de `form.ts` para que el de conjuros (`spells/form.ts`) use las mismas (pedido del desarrollador:
+ * reutilizar el formulario de statblocks, sin código duplicado). Cada campo está ligado a una propiedad del borrador (las
+ * propiedades de la nota tal cual) y la cambia al escribir; `changed()` avisa a la vista y recalcula los placeholders.
+ *
+ * Visibilidad por campo (regla 6 de la maqueta del formulario): lo que la plantilla no dibuja deja su hueco, invisible, y
+ * va a la sección plegada «No se muestran en esta plantilla», en la misma posición de su fila (`renderSections`).
+ */
+
+export type Obj = Record<string, unknown>;
+
+/** Valores del contenido (tipos de daño, condiciones…), en el idioma del contenido. */
+export const tk = (key: string, vars?: Record<string, string | number>) => TC(key as TranslationKey, vars);
+
+export const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** El objeto `obj[key]`, creándolo si no lo es (p. ej. `speed`). */
+export function objAt(obj: Obj, key: string): Obj {
+	if (!isObj(obj[key])) obj[key] = {};
+	return obj[key] as Obj;
+}
+
+/** La lista `obj[key]` (creándola si no lo es), solo con objetos. Un objeto suelto cuenta como lista de uno. */
+export function listAt(obj: Obj, key: string): Obj[] {
+	const v = obj[key];
+	const list = Array.isArray(v) ? (v as unknown[]).filter(isObj) : isObj(v) ? [v] : [];
+	obj[key] = list;
+	return list;
+}
+
+/** Lista de textos `obj[key]`; un texto suelto cuenta como lista de uno. */
+export function stringsAt(obj: Obj, key: string): string[] {
+	const v = obj[key];
+	const list = Array.isArray(v) ? v.map((x) => (typeof x === "string" || typeof x === "number" ? String(x) : "")).filter(Boolean) : typeof v === "string" && v ? [v] : [];
+	obj[key] = list;
+	return list;
+}
+
+export const display = (v: unknown): string => (typeof v === "string" || typeof v === "number" ? String(v) : "");
+
+/** Un número entero, o `undefined` si el texto no lo es. */
+export function parseIntOrUndefined(text: string): number | undefined {
+	const t = text.trim().replace(/^−/, "-");
+	return /^[+-]?\d+$/.test(t) ? Number(t) : undefined;
+}
+
+/** Número si el texto lo es («+9» → 9, «12» → 12); si no, el texto. */
+export function numOrText(text: string): number | string {
+	const t = text.trim().replace(/^−/, "-");
+	return /^[+-]?\d+(\.\d+)?$/.test(t) ? Number(t) : text.trim();
+}
+
+/** Sugerencias para un campo de texto: una lista de opciones con su etiqueta. */
+export class OptionSuggest extends AbstractInputSuggest<{ value: string; label: string }> {
+	constructor(
+		app: App,
+		private input: HTMLInputElement,
+		private options: () => { value: string; label: string }[],
+		private onPick: (value: string, label: string) => void,
+	) {
+		super(app, input);
+	}
+
+	getSuggestions(query: string): { value: string; label: string }[] {
+		const q = query.trim().toLowerCase();
+		return this.options().filter((o) => !q || o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q));
+	}
+
+	renderSuggestion(o: { value: string; label: string }, el: HTMLElement): void {
+		el.setText(o.label);
+	}
+
+	selectSuggestion(o: { value: string; label: string }): void {
+		this.input.value = o.label;
+		this.onPick(o.value, o.label);
+		this.close();
+	}
+}
+
+/**
+ * Botón de enlaces de un cuadro de texto (§10.2): con texto seleccionado, Condición, Criatura, Conjuro, Arma o Armadura
+ * lo envuelve en su marca (`{@condition texto}`…; sin selección, un aviso). **Nombre de la criatura** (2026-11-26, solo
+ * con `withName`: los statblocks) pone `{@name}` en el cursor o en lugar de lo seleccionado (ver `nameTags.ts`), y
+ * `{@Name}` si va al principio de una frase o lo seleccionado empieza en mayúscula.
+ */
+function linkButton(wrap: HTMLElement, el: HTMLTextAreaElement, withName: boolean): void {
+	const b = wrap.createEl("button", { cls: "clickable-icon strakes-sb-link-button", attr: { "aria-label": T("sbForm.link") } });
+	setIcon(b, "link");
+	b.addEventListener("click", (evt) => {
+		evt.preventDefault();
+		const s = textSelection(el);
+		const menu = new Menu();
+		const add = (label: string, kind: LinkKind) =>
+			menu.addItem((i) =>
+				i.setTitle(label).onClick(() => {
+					if (!s.selected.trim()) {
+						notify(T("sbForm.selectToLink"));
+						return;
+					}
+					s.insert(wrapLinkTag(s.selected, kind));
+				}),
+			);
+		add(T("sbForm.linkCondition"), "condition");
+		add(T("sbForm.linkCreature"), "creature");
+		add(T("sbForm.linkSpell"), "spell");
+		add(T("sbForm.linkWeapon"), "weapon");
+		add(T("sbForm.linkArmor"), "armor");
+		if (withName) {
+			menu.addSeparator();
+			menu.addItem((i) => i.setTitle(T("sbForm.linkName")).onClick(() => s.insert(nameTagFor(s))));
+		}
+		menu.showAtMouseEvent(evt);
+	});
+
+	/**
+	 * Clic derecho en el cuadro de texto (2026-11-26): «Enlazar como» con su submenú (`linkMenu.ts`) y Nombre
+	 * de la criatura. El menú propio sustituye al del sistema, que no se puede ampliar. Sin Cortar, Copiar ni
+	 * Pegar: usaban el portapapeles y la revisión de la tienda de la 1.4.3 lo señalaba («Clipboard Access»);
+	 * se quitaron a petición del desarrollador (siguen Ctrl+X, Ctrl+C y Ctrl+V).
+	 */
+	el.addEventListener("contextmenu", (evt) => {
+		evt.preventDefault();
+		const s = textSelection(el);
+		const menu = new Menu();
+		addLinkAsItems(menu, s.selected.trim() !== "", (kind) => s.insert(wrapLinkTag(s.selected, kind)));
+		if (withName) menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon("user").onClick(() => s.insert(nameTagFor(s))));
+		menu.showAtMouseEvent(evt);
+	});
+}
+
+/** La selección de un cuadro de texto al abrir un menú, y cómo cambiarla luego por otro texto. */
+function textSelection(el: HTMLTextAreaElement): { selected: string; before: string; insert: (text: string) => void } {
+	const { selectionStart: start, selectionEnd: end, value } = el;
+	return {
+		selected: value.slice(start, end),
+		before: value.slice(0, start),
+		insert: (text) => {
+			el.setRangeText(text, start, end, "end");
+			el.dispatchEvent(new Event("input"));
+			el.focus();
+		},
+	};
+}
+
+/**
+ * La marca del nombre para «Nombre de la criatura»: `{@Name}` al principio de una frase o si lo seleccionado
+ * empieza en mayúscula; si no, `{@name}`. Los espacios de los bordes de la selección se quedan.
+ */
+function nameTagFor(s: { selected: string; before: string }): string {
+	const has = s.selected.trim() !== "";
+	const capital = has ? /^\s*\p{Lu}/u.test(s.selected) : sentenceStart(s.before);
+	const tag = capital ? "{@Name}" : "{@name}";
+	return has ? `${/^\s*/.exec(s.selected)?.[0] ?? ""}${tag}${/\s*$/.exec(s.selected)?.[0] ?? ""}` : tag;
+}
+
+/** ¿Empieza una frase lo que va detrás de este texto? (al principio, o tras «.», «!», «?» o un salto de línea). */
+function sentenceStart(before: string): boolean {
+	return /(^|[.!?\n])\s*$/.test(before);
+}
+
+/** Un hueco de la fila: su campo (o campos), de qué depende que se vea y, si lo tiene, el destino de los clics de la vista previa. */
+export interface Slot<V extends string = string> {
+	vis: V;
+	build: (el: HTMLElement) => void;
+	cls?: string;
+	target?: string;
+}
+
+/** Dónde se dibuja una sección: en su sitio o, con los campos que la plantilla no muestra, en «No se muestran». */
+export interface Host<V extends string = string> {
+	/** Una fila de huecos; los que no son de esta parte del formulario se dibujan invisibles. Sin ninguno que sí, no hay fila. */
+	line(slots: Slot<V>[], cls?: string): void;
+	/** Filas agrupadas y marcadas (la línea de tipo, la velocidad, los sentidos), para los clics de la vista previa. */
+	group(target: string, fn: () => void, nofocus?: boolean): void;
+	/** Un trozo con forma propia (la tabla de características): `real(v)`, si lo de `v` es de esta parte del formulario. */
+	area(vises: V[], build: (el: HTMLElement, real: (v: V) => boolean) => void): void;
+}
+
+/** Una sección del formulario: su título (clave de `TC`), su destino y si está vacía (sale plegada). */
+export interface FormSection<V extends string = string> {
+	key: string;
+	target: string;
+	empty?: boolean;
+	build: (h: Host<V>) => void;
+}
+
+/** Hace invisible e inerte un campo que deja su hueco (y sin destino de los clics de la vista previa). */
+export function placeholder(el: HTMLElement): void {
+	el.addClass("is-placeholder");
+	el.setAttr("inert", "");
+	el.setAttr("aria-hidden", "true");
+	el.removeAttribute("data-sb-target");
+	for (const x of Array.from(el.querySelectorAll("[data-sb-target]"))) x.removeAttribute("data-sb-target");
+}
+
+/** Lo que un formulario da a sus piezas. `A`: lo que reciben los placeholders calculados (el statblock leído…). */
+export interface KitContext<A extends unknown[]> {
+	app: App;
+	container: HTMLElement;
+	/** Tras cualquier cambio de un valor. */
+	changed(): void;
+	/** Tras un cambio de estructura (añadir, quitar o mover algo): vuelve a dibujar el formulario. */
+	rerender(): void;
+	/** Secciones abiertas o cerradas a mano (por su `target`): ver `FormContext.openSections`. */
+	openSections: Map<string, boolean>;
+	/** Al mover o quitar algo de la lista `list` de la nota: que lo gastado siga a su elemento (los statblocks). */
+	remapUsed?(list: string, move: IndexMove): void;
+	/** Lo que reciben los placeholders calculados, leído del borrador tras cada cambio. */
+	compute(): A;
+	/** «Nombre de la criatura» en el botón de enlaces de los cuadros de texto (los statblocks). */
+	linkName?: boolean;
+}
+
+export type FormKit<A extends unknown[]> = ReturnType<typeof createFormKit<A>>;
+
+/** Las piezas de un formulario, ligadas a su contenedor (que se vacía) y a su vista. */
+export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
+	const { app, container } = ctx;
+	const refreshers: ((...args: A) => void)[] = [];
+	const refresh = () => {
+		const args = ctx.compute();
+		for (const r of refreshers) r(...args);
+	};
+	const changed = () => {
+		ctx.changed();
+		refresh();
+	};
+	const rerender = () => ctx.rerender();
+	container.empty();
+	container.addClass("strakes-sb-form");
+
+	/** Campos de texto de cada propiedad (para los que salen dos veces: en su sitio y su hueco). */
+	const peers = new WeakMap<Obj, Map<string, HTMLInputElement[]>>();
+	/** Marca un campo con el destino de los clics de la vista previa (`data-sb-target`). */
+	const mark = <E extends HTMLElement>(el: E, target: string): E => {
+		el.setAttr("data-sb-target", target);
+		return el;
+	};
+	/**
+	 * Una sección plegable. Por defecto sale abierta, salvo las vacías (`empty`; pedido del desarrollador, 2026-11-26, al
+	 * crear y al editar) y «No se muestran». Lo que el usuario abra o cierre se recuerda (`ctx.openSections`) aunque el
+	 * formulario se vuelva a dibujar.
+	 */
+	const section = (key: string, target: string, empty = false): HTMLElement => {
+		const det = mark(container.createEl("details", { cls: "strakes-sb-section" }), `section:${target}`);
+		const byDefault = !empty;
+		det.open = ctx.openSections.get(target) ?? byDefault;
+		// Solo se guarda lo distinto del valor por defecto (el evento también salta al abrirla aquí).
+		det.addEventListener("toggle", () => (det.open === byDefault ? ctx.openSections.delete(target) : ctx.openSections.set(target, det.open)));
+		det.createEl("summary", { text: tk(key) });
+		return det.createDiv("strakes-sb-section-body");
+	};
+	/** Una fila suelta (dentro de las tarjetas de entradas, conjuros y materiales). */
+	const fieldRow = (parent: HTMLElement, cls = ""): HTMLElement => parent.createDiv(`strakes-sb-field ${cls}`.trim());
+	const lab = (parent: HTMLElement, text: string): HTMLElement => parent.createSpan({ cls: "strakes-sb-label", text });
+
+	/**
+	 * Campo de texto ligado a `obj[key]`. `kind`: `text` (texto), `int` (entero; otra cosa no se guarda y
+	 * el campo se marca), `numOrText` (número si lo es, si no el texto). `computed` da el placeholder.
+	 */
+	const input = (
+		parent: HTMLElement,
+		obj: Obj,
+		key: string,
+		opts: { kind?: "text" | "int" | "numOrText"; placeholder?: string; computed?: (...args: A) => string; cls?: string } = {},
+	): HTMLInputElement => {
+		const el = parent.createEl("input", { type: "text", cls: `strakes-sb-input ${opts.cls ?? ""}`.trim() });
+		el.value = display(obj[key]);
+		if (opts.placeholder) el.placeholder = opts.placeholder;
+		// Si el mismo campo sale en dos sitios (en su sitio y, invisible, su hueco), lo escrito en uno pasa al otro.
+		let byKey = peers.get(obj);
+		if (!byKey) peers.set(obj, (byKey = new Map<string, HTMLInputElement[]>()));
+		const same = byKey.get(key) ?? [];
+		byKey.set(key, same);
+		same.push(el);
+		el.addEventListener("input", () => {
+			for (const other of same) if (other !== el) other.value = el.value;
+			const text = el.value;
+			const kind = opts.kind ?? "text";
+			el.removeClass("is-invalid");
+			if (!text.trim()) delete obj[key];
+			else if (kind === "int") {
+				const n = parseIntOrUndefined(text);
+				if (n === undefined) {
+					el.addClass("is-invalid");
+					delete obj[key];
+				} else obj[key] = n;
+			} else if (kind === "numOrText") obj[key] = numOrText(text);
+			else obj[key] = text;
+			changed();
+		});
+		const computed = opts.computed;
+		if (computed) refreshers.push((...args) => (el.placeholder = computed(...args)));
+		return el;
+	};
+	const textarea = (parent: HTMLElement, obj: Obj, key: string, placeholder?: (...args: A) => string): HTMLTextAreaElement => {
+		const wrap = parent.createDiv("strakes-sb-textarea-wrap");
+		const el = wrap.createEl("textarea", { cls: "strakes-sb-textarea" });
+		linkButton(wrap, el, ctx.linkName === true);
+		el.value = display(obj[key]);
+		el.rows = 3;
+		el.addEventListener("input", () => {
+			if (el.value.trim()) obj[key] = el.value;
+			else delete obj[key];
+			changed();
+		});
+		if (placeholder) refreshers.push((...args) => (el.placeholder = placeholder(...args)));
+		return el;
+	};
+	const check = (parent: HTMLElement, label: string, get: () => boolean, set: (v: boolean) => void, after?: () => void): HTMLInputElement => {
+		const l = parent.createEl("label", { cls: "strakes-sb-check" });
+		const cb = l.createEl("input", { type: "checkbox" });
+		cb.checked = get();
+		l.appendText(label);
+		cb.addEventListener("change", () => {
+			set(cb.checked);
+			changed();
+			after?.();
+		});
+		return cb;
+	};
+	const boolCheck = (parent: HTMLElement, label: string, obj: Obj, key: string, after?: () => void) =>
+		check(parent, label, () => obj[key] === true, (v) => (v ? (obj[key] = true) : delete obj[key]), after);
+	const select = (parent: HTMLElement, options: [string, string][], get: () => string, set: (v: string) => void): HTMLSelectElement => {
+		const el = parent.createEl("select", { cls: "dropdown strakes-sb-select" });
+		for (const [value, label] of options) el.createEl("option", { value, text: label });
+		el.value = get();
+		el.addEventListener("change", () => {
+			set(el.value);
+			changed();
+		});
+		return el;
+	};
+	/** Un desplegable ligado a `obj[key]`; el valor vacío borra la clave. */
+	const keySelect = (parent: HTMLElement, obj: Obj, key: string, options: [string, string][], after?: () => void) => {
+		const el = select(parent, options, () => display(obj[key]), (v) => (v ? (obj[key] = v) : delete obj[key]));
+		if (after) el.addEventListener("change", after);
+		return el;
+	};
+	const intField = (parent: HTMLElement, obj: Obj, key: string, placeholder = "") => input(parent, obj, key, { kind: "int", cls: "is-tiny", placeholder });
+
+	/** Botones que alternan valores de una lista (daños, condiciones, armaduras, armas, salvaciones). */
+	const toggles = (parent: HTMLElement, list: () => string[], save: (l: string[]) => void, options: [string, string][]) => {
+		const wrap = parent.createDiv("strakes-sb-toggles");
+		for (const [value, label] of options) {
+			const b = wrap.createEl("button", { cls: "strakes-sb-toggle", text: label });
+			const on = () => list().some((x) => x.toLowerCase() === value.toLowerCase());
+			b.toggleClass("is-active", on());
+			b.addEventListener("click", (e) => {
+				e.preventDefault();
+				const l = list();
+				save(on() ? l.filter((x) => x.toLowerCase() !== value.toLowerCase()) : [...l, value]);
+				b.toggleClass("is-active", on());
+				changed();
+			});
+		}
+		return wrap;
+	};
+
+	/**
+	 * Etiquetas (tamaño, tipo, subtipos, idiomas, equipo, origen…; regla 2 de la maqueta, conjunto abierto): cada una con
+	 * su ×; se añaden con Intro, al elegir una sugerencia o al salir del campo. `only` filtra cuáles se muestran (las demás
+	 * de la lista se conservan); `label` traduce las conocidas; `suggest` ofrece opciones (sin las que ya están); `strict`,
+	 * solo las sugeridas (lo demás se marca y no se añade).
+	 */
+	const tags = (
+		parent: HTMLElement,
+		obj: Obj,
+		key: string,
+		opts: {
+			only?: (x: string) => boolean;
+			label?: (x: string) => string;
+			suggest?: () => { value: string; label: string }[];
+			strict?: boolean;
+			placeholder?: string;
+			/** Cómo se guarda lo escrito (p. ej. con la marca de conjuro). */
+			toValue?: (x: string) => string;
+		} = {},
+	) => {
+		const wrap = parent.createDiv("strakes-sb-tags");
+		const chips = wrap.createDiv("strakes-sb-tag-list");
+		const field = wrap.createEl("input", { type: "text", cls: "strakes-sb-input strakes-sb-tag-input", placeholder: opts.placeholder ?? "" });
+		const draw = () => {
+			chips.empty();
+			for (const x of stringsAt(obj, key)) {
+				if (opts.only && !opts.only(x)) continue;
+				const chip = chips.createSpan({ cls: "strakes-sb-tag", text: opts.label ? opts.label(x) : x });
+				const rm = chip.createSpan({ cls: "strakes-sb-tag-remove", attr: { "aria-label": T("sbForm.remove") } });
+				setIcon(rm, "x");
+				rm.addEventListener("click", () => {
+					obj[key] = stringsAt(obj, key).filter((y) => y !== x);
+					draw();
+					changed();
+				});
+			}
+		};
+		const options = () => {
+			const have = stringsAt(obj, key).map((x) => x.toLowerCase());
+			return (opts.suggest?.() ?? []).filter((o) => !have.includes(o.value.toLowerCase()));
+		};
+		const add = (value: string) => {
+			let v = value.trim();
+			if (!v) return;
+			// Escrito con su nombre traducido («Infraoscuridad») o su valor: se guarda su valor («underdark»).
+			const match = opts.suggest?.().find((o) => o.label.toLowerCase() === v.toLowerCase() || o.value.toLowerCase() === v.toLowerCase());
+			if (match) v = match.value;
+			else if (opts.strict) {
+				field.addClass("is-invalid");
+				return;
+			} else if (opts.toValue) v = opts.toValue(v);
+			const list = stringsAt(obj, key);
+			if (!list.some((x) => x.toLowerCase() === v.toLowerCase())) obj[key] = [...list, v];
+			field.value = "";
+			draw();
+			changed();
+		};
+		field.addEventListener("input", () => field.removeClass("is-invalid"));
+		field.addEventListener("keydown", (e) => {
+			if (e.key !== "Enter") return;
+			e.preventDefault();
+			add(field.value);
+		});
+		// Al salir del campo se añade lo escrito, con un retraso: si se eligió una sugerencia con el ratón,
+		// ya se añadió ella y el campo está vacío.
+		field.addEventListener("blur", () => window.setTimeout(() => add(field.value), 200));
+		if (opts.suggest) new OptionSuggest(app, field, options, (value) => add(value));
+		draw();
+		return wrap;
+	};
+
+	/**
+	 * Un campo de texto con sugerencias que guarda un id si lo escrito es una de ellas (por su nombre o su id) y, si no, el
+	 * texto (el tipo de daño de un ataque, «qué» de los objetivos).
+	 */
+	const suggestField = (parent: HTMLElement, obj: Obj, key: string, options: { value: string; label: string }[], cls = "is-short", placeholderText = "") => {
+		const el = parent.createEl("input", { type: "text", cls: `strakes-sb-input ${cls}`, placeholder: placeholderText });
+		const known = (text: string) => options.find((o) => o.label.toLowerCase() === text.toLowerCase() || o.value.toLowerCase() === text.toLowerCase());
+		el.value = known(display(obj[key]))?.label ?? display(obj[key]);
+		const set = (text: string) => {
+			const t = text.trim();
+			if (!t) delete obj[key];
+			else obj[key] = known(t)?.value ?? t;
+			changed();
+		};
+		el.addEventListener("input", () => set(el.value));
+		new OptionSuggest(app, el, () => options, (_v, label) => set(label));
+		return el;
+	};
+
+	/** Mover y quitar. `path` es la lista en las claves de lo gastado (`entries`, `spellcasting.0.levels`…), si lo tiene. */
+	const cardButtons = (card: HTMLElement, list: Obj[], i: number, path?: string) => {
+		const bar = card.createDiv("strakes-sb-card-buttons");
+		const btn = (icon: string, label: string, disabled: boolean, move: IndexMove, run: () => void) => {
+			const b = bar.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
+			setIcon(b, icon);
+			if (disabled) b.disabled = true;
+			b.addEventListener("click", (e) => {
+				e.preventDefault();
+				run();
+				if (path !== undefined) ctx.remapUsed?.(path, move);
+				changed();
+				rerender();
+			});
+		};
+		btn("arrow-up", T("sbForm.moveUp"), i === 0, swapMove(i, i - 1), () => list.splice(i - 1, 0, ...list.splice(i, 1)));
+		btn("arrow-down", T("sbForm.moveDown"), i === list.length - 1, swapMove(i, i + 1), () => list.splice(i + 1, 0, ...list.splice(i, 1)));
+		btn("trash-2", T("sbForm.remove"), false, removeMove(i), () => list.splice(i, 1));
+		return bar;
+	};
+	const addButton = (parent: HTMLElement, label: string, run: () => void) => {
+		const b = parent.createEl("button", { cls: "strakes-sb-add", text: label });
+		b.addEventListener("click", (e) => {
+			e.preventDefault();
+			run();
+			changed();
+			rerender();
+		});
+		return b;
+	};
+	/** Botón de quitar (una parte del daño, una herramienta, el bonificador alternativo, un tiempo…). */
+	const iconRemove = (parent: HTMLElement, run: () => void) => {
+		const b = parent.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.remove") } });
+		setIcon(b, "x");
+		b.addEventListener("click", (e) => {
+			e.preventDefault();
+			run();
+			changed();
+			rerender();
+		});
+		return b;
+	};
+
+	/**
+	 * El daño (`obj[key]`): opciones unidas por «o» (cada una, un daño alternativo) y en cada una sus partes, unidas por
+	 * «más». Cada parte: lo de `lead` (el promedio de los ataques), dados (lo que `validDice` no entiende se marca), «+
+	 * característica» (`mod`), extra (`bonus`), tipo (se escribe o se elige), lo de `tail` (el texto de detrás de los
+	 * ataques; las veces y lo que sube de los conjuros) y quitar. Sin partes, un daño alternativo desaparece entero.
+	 */
+	const damageEditor = (
+		parent: HTMLElement,
+		obj: Obj,
+		key: string,
+		o: { validDice: (text: string) => boolean; mod: boolean; lead?: (row: HTMLElement, part: Obj) => void; tail?: (row: HTMLElement, part: Obj) => void },
+	) => {
+		const options = listAt(obj, key);
+		if (!options.length) options.push({ parts: [] });
+		const box = parent.createDiv("strakes-sb-damage");
+		const damageTypes = DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) }));
+		options.forEach((opt, oi) => {
+			const optEl = box.createDiv("strakes-sb-damage-option");
+			const parts = listAt(opt, "parts");
+			const first = oi === 0 ? T("sbForm.damage") : T("sbForm.orOption");
+			parts.forEach((p, pi) => {
+				const pr = fieldRow(optEl, "strakes-sb-damage-part");
+				lab(pr, pi === 0 ? first : T("sbForm.plus"));
+				o.lead?.(pr, p);
+				// «NdM» o un número, y lo que se sume detrás («1d6+3») cuenta como extra; lo que no se entiende se marca.
+				const dice = input(pr, p, "dice", { placeholder: "1d6", cls: "is-tiny" });
+				const checkDice = () => dice.toggleClass("is-invalid", !!dice.value.trim() && !o.validDice(dice.value));
+				checkDice();
+				dice.addEventListener("input", checkDice);
+				if (o.mod) check(pr, `+${T("sbForm.abilityShort")}`, () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod));
+				lab(pr, T("sbForm.extra"));
+				intField(pr, p, "bonus");
+				suggestField(pr, p, "type", damageTypes, "is-damage-type", T("sbForm.damageTypePlaceholder"));
+				o.tail?.(pr, p);
+				iconRemove(pr, () => {
+					parts.splice(pi, 1);
+					if (!parts.length && options.length > 1) options.splice(oi, 1);
+				});
+			});
+			const tail = fieldRow(optEl);
+			if (!parts.length) lab(tail, first);
+			addButton(tail, T("sbForm.addPart"), () => parts.push({ dice: "" }));
+		});
+		addButton(fieldRow(box), T("sbForm.addOption"), () => options.push({ parts: [{ dice: "" }] }));
+	};
+
+	/**
+	 * Dibuja las secciones: cada una en su sitio y, sin `showAll`, lo que la plantilla no muestra (`shown`) en la sección
+	 * plegada «No se muestran en esta plantilla», con el título de cada sección encima de lo suyo. Al acabar, los
+	 * placeholders calculados.
+	 */
+	const renderSections = <V extends string>(sections: FormSection<V>[], shown: (v: V) => boolean, showAll: boolean) => {
+		const makeHost = (root: () => HTMLElement, hidden: boolean): Host<V> => {
+			const real = (v: V) => (showAll || shown(v)) !== hidden;
+			const parents: (() => HTMLElement)[] = [root];
+			const parent = () => parents[parents.length - 1]();
+			return {
+				line(slots, cls = "") {
+					if (!slots.some((s) => real(s.vis))) return;
+					const r = parent().createDiv(`strakes-sb-line ${cls}`.trim());
+					for (const s of slots) {
+						const el = r.createDiv(`strakes-sb-slot ${s.cls ?? ""}`.trim());
+						if (s.target) mark(el, s.target);
+						s.build(el);
+						if (!real(s.vis)) placeholder(el);
+					}
+				},
+				group(target, fn, nofocus = false) {
+					const outer = parents[parents.length - 1];
+					let g: HTMLElement | undefined;
+					parents.push(() => {
+						if (!g) {
+							g = mark(outer().createDiv("strakes-sb-subgroup"), target);
+							if (nofocus) g.setAttr("data-sb-nofocus", "");
+						}
+						return g;
+					});
+					fn();
+					parents.pop();
+				},
+				area(vises, build) {
+					if (vises.some(real)) build(parent().createDiv("strakes-sb-area"), real);
+				},
+			};
+		};
+
+		for (const s of sections) {
+			let body: HTMLElement | undefined;
+			s.build(makeHost(() => (body ??= section(s.key, s.target, s.empty)), false));
+		}
+		if (!showAll) {
+			let hiddenBody: HTMLElement | undefined;
+			for (const s of sections) {
+				let sub: HTMLElement | undefined;
+				s.build(
+					makeHost(() => {
+						if (!sub) {
+							hiddenBody ??= section("sbForm.section.hidden", "hidden", true);
+							const group = hiddenBody.createDiv("strakes-sb-hidden-group");
+							group.createDiv({ cls: "strakes-sb-hidden-title", text: tk(s.key) });
+							sub = group.createDiv("strakes-sb-section-body");
+						}
+						return sub;
+					}, true),
+				);
+			}
+		}
+		refresh();
+	};
+
+	return {
+		refreshers,
+		peers,
+		refresh,
+		changed,
+		rerender,
+		mark,
+		section,
+		fieldRow,
+		lab,
+		input,
+		textarea,
+		check,
+		boolCheck,
+		select,
+		keySelect,
+		intField,
+		toggles,
+		tags,
+		suggestField,
+		cardButtons,
+		addButton,
+		iconRemove,
+		damageEditor,
+		renderSections,
+	};
+}
