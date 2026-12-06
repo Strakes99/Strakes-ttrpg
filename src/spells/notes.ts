@@ -3,7 +3,9 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { collapseProperties, ensureFolder, freeNotePath } from "../statblock/notes";
 import { promptText } from "../ui/modals";
-import { DEFAULT_SPELL_SYSTEM, SPELL_BLOCK } from "./data";
+import { DEFAULT_SPELL_SYSTEM, isSpell, readSpell, SPELL_BLOCK } from "./data";
+import type { StatblockChoice } from "../initiative/statblockPicker";
+import { nameFromNote } from "../statblock/data";
 import { importSpells } from "./importUi";
 
 /**
@@ -22,6 +24,23 @@ export async function createSpellNote(plugin: StrakesTTRPG, name: string, folder
 	});
 	collapseProperties(plugin, file, await plugin.app.vault.read(file));
 	return file;
+}
+
+/**
+ * Las notas de conjuro para elegir una (la vista previa del editor de plantillas, 1.8, paso 4): el nombre del conjuro y,
+ * debajo, la nota con su libro. Por nombre.
+ */
+export function spellChoices(plugin: StrakesTTRPG): StatblockChoice[] {
+	const s = plugin.settings;
+	return plugin.app.vault
+		.getMarkdownFiles()
+		.flatMap((file) => {
+			const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+			if (!isSpell(fm)) return [];
+			const sp = readSpell(fm as Record<string, unknown>, nameFromNote(file.basename, s.spellPrefix, s.spellSuffix));
+			return [{ file, name: sp.name || file.basename, detail: sp.source ? `${file.basename} · ${sp.source}` : file.basename }];
+		})
+		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

@@ -7,23 +7,33 @@ import { StatblockPickerModal } from "../initiative/statblockPicker";
 import { linkifyElement } from "../links/linkify";
 import { statblockFrontmatter } from "./actions";
 import { isStatblock, nameFromNote, readStatblock } from "./data";
+import { isSpell, readSpell } from "../spells/data";
+import { spellLayout } from "../spells/layout";
+import { spellChoices } from "../spells/notes";
 import { plainTags, StatblockLayout, statblockLayout } from "./layout";
 import { notesWithLayout, renameLayout } from "./notes";
 import { renderStatblock } from "./render";
 import { applyUsed, readUsed } from "./uses";
 import {
+	allSpellTemplates,
 	allTemplates,
 	Block,
 	BUILTIN_TEMPLATE,
 	copyTemplate,
+	everyTemplate,
 	exportTemplate,
 	freeTemplateName,
 	importTemplate,
 	isBuiltinTemplate,
 	newTemplate,
 	SectionId,
+	SPELL_TEMPLATE_2024,
+	spellTemplateFor,
 	StatblockTemplate,
 	templateFor,
+	TemplateKind,
+	templateKind,
+	templatesOfKind,
 } from "./template";
 import {
 	blockAt,
@@ -56,12 +66,22 @@ const TABS: [Tab, TranslationKey][] = [
 	["appearance", "templateEditor.tabAppearance"],
 ];
 
-/** «Añadir bloque», por grupos (aprobado con las maquetas el 2026-12-02). */
-const ADD_GROUPS: [TranslationKey, BlockType[]][] = [
-	["templateEditor.addStructure", ["group", "inline", "grid", "collapsible"]],
-	["templateEditor.addText", ["title", "subtitle", "text", "compound", "line", "vline", "space"]],
-	["templateEditor.addData", ["property", "abilities", "section", "entry"]],
-];
+/**
+ * «Añadir bloque», por grupos (aprobado con las maquetas el 2026-12-02). En una plantilla de conjuro (1.8, paso 4;
+ * maqueta final de conjuros, 5.3), sus bloques y sin los de statblock (características, secciones, entradas y línea de tipo).
+ */
+const ADD_GROUPS: Record<TemplateKind, [TranslationKey, BlockType[]][]> = {
+	statblock: [
+		["templateEditor.addStructure", ["group", "inline", "grid", "collapsible"]],
+		["templateEditor.addText", ["title", "subtitle", "text", "compound", "line", "vline", "space"]],
+		["templateEditor.addData", ["property", "abilities", "section", "entry"]],
+	],
+	spell: [
+		["templateEditor.addStructure", ["group", "grid", "inline", "collapsible", "line", "vline", "space"]],
+		["templateEditor.addText", ["text", "compound"]],
+		["templateEditor.addData", ["title", "levelLine", "property", "description", "higherLevel"]],
+	],
+};
 /** «Meter en…» del menú de un bloque, con su icono. */
 const WRAPS: [ContainerType, string][] = [
 	["group", "square-dashed"],
@@ -84,8 +104,11 @@ interface Step {
 	general?: boolean;
 }
 
-/** La nota de la última vista previa (en esta sesión), para abrir el editor sin un statblock delante. */
-let lastPreview: string | null = null;
+/**
+ * La nota de la última vista previa de cada tipo (en esta sesión), para abrir el editor sin un statblock (o un
+ * conjuro) delante.
+ */
+const lastPreview: Record<TemplateKind, string | null> = { statblock: null, spell: null };
 
 /**
  * El editor de plantillas (1.6, paso 5; maquetas aprobadas por el desarrollador el 2026-12-02, disposición B): una
@@ -110,10 +133,15 @@ let lastPreview: string | null = null;
  *
  * - **General y Apariencia** (paso 5c, `templateLook.ts`): columnas, metros, pies y etiquetas largas; fuentes, tamaños,
  *   colores, marco, medidas y otros, todo «Del tema» por defecto.
+ * - **Tipos de plantilla** (1.8, paso 4; maqueta final de conjuros, 5.1): cada plantilla es de statblock o de conjuro.
+ *   La lista las agrupa por tipo; ＋ pregunta el tipo; la vista previa usa una nota del tipo de la plantilla (cada tipo
+ *   recuerda la suya); «Añadir bloque», los campos y la Apariencia son los del tipo; cada tipo tiene su plantilla por
+ *   defecto (la de conjuros, en la página Conjuros de los ajustes).
  */
 export class TemplateEditorView extends ItemView {
 	private selected: string = BUILTIN_TEMPLATE.id;
-	private previewPath: string | null = null;
+	/** La nota de la vista previa de cada tipo de plantilla. */
+	private previewPaths: Record<TemplateKind, string | null> = { statblock: null, spell: null };
 	private tab: Tab = "blocks";
 	private history: Step[] = [];
 	private historyIndex = -1;
@@ -161,16 +189,34 @@ export class TemplateEditorView extends ItemView {
 	}
 
 	getState(): Record<string, unknown> {
-		return { template: this.selected, preview: this.previewPath };
+		return { template: this.selected, preview: this.previewPaths.statblock, spellPreview: this.previewPaths.spell };
 	}
 
 	async setState(state: unknown, result: ViewStateResult): Promise<void> {
-		const st = state && typeof state === "object" ? (state as { template?: unknown; preview?: unknown }) : {};
+		const st = state && typeof state === "object" ? (state as { template?: unknown; preview?: unknown; spellPreview?: unknown }) : {};
 		if (typeof st.template === "string") this.selected = st.template;
-		if (typeof st.preview === "string" || st.preview === null) this.previewPath = st.preview;
-		if (this.previewPath) lastPreview = this.previewPath;
+		const read = (kind: TemplateKind, v: unknown) => {
+			if (typeof v !== "string" && v !== null) return;
+			this.previewPaths[kind] = v;
+			if (v) lastPreview[kind] = v;
+		};
+		read("statblock", st.preview);
+		read("spell", st.spellPreview);
 		this.select(this.selected);
 		await super.setState(state, result);
+	}
+
+	/** La nota de la vista previa de la plantilla elegida (la de su tipo). */
+	private get previewPath(): string | null {
+		return this.previewPaths[this.kind()];
+	}
+
+	/** Cambia la nota de la vista previa de un tipo (y la última de la sesión). */
+	private setPreviewPath(kind: TemplateKind, path: string | null): void {
+		this.previewPaths[kind] = path;
+		if (path) lastPreview[kind] = path;
+		else if (lastPreview[kind] && !this.app.vault.getAbstractFileByPath(lastPreview[kind])) lastPreview[kind] = null;
+		this.app.workspace.requestSaveLayout();
 	}
 
 	async onOpen(): Promise<void> {
@@ -203,6 +249,8 @@ export class TemplateEditorView extends ItemView {
 				if (file.path === this.previewPath) this.schedulePreview();
 			}),
 		);
+		// La nota de la vista previa de cada tipo sigue a su archivo al renombrarlo y se olvida al borrarlo.
+		const kinds: TemplateKind[] = ["statblock", "spell"];
 		this.registerEvent(
 			this.app.metadataCache.on("resolved", () => {
 				if (this.previewPending) this.schedulePreview();
@@ -210,18 +258,18 @@ export class TemplateEditorView extends ItemView {
 		);
 		this.registerEvent(
 			this.app.vault.on("rename", (file, oldPath) => {
-				if (oldPath !== this.previewPath) return;
-				this.previewPath = lastPreview = file.path;
-				this.app.workspace.requestSaveLayout();
+				for (const kind of kinds) if (oldPath === this.previewPaths[kind]) this.setPreviewPath(kind, file.path);
 				this.renderPreviewHead();
 			}),
 		);
 		this.registerEvent(
 			this.app.vault.on("delete", (file) => {
-				if (file.path !== this.previewPath) return;
-				this.previewPath = null;
-				if (lastPreview === file.path) lastPreview = null;
-				this.app.workspace.requestSaveLayout();
+				const gone = kinds.filter((kind) => file.path === this.previewPaths[kind]);
+				if (!gone.length) return;
+				for (const kind of gone) {
+					if (lastPreview[kind] === file.path) lastPreview[kind] = null;
+					this.setPreviewPath(kind, null);
+				}
 				this.renderPreviewHead();
 				this.schedulePreview();
 			}),
@@ -243,7 +291,12 @@ export class TemplateEditorView extends ItemView {
 
 	/** La plantilla elegida (si ya no existe, «D&D 2024»). */
 	private template(): StatblockTemplate {
-		return allTemplates(this.plugin.settings).find((t) => t.id === this.selected) ?? BUILTIN_TEMPLATE;
+		return everyTemplate(this.plugin.settings).find((t) => t.id === this.selected) ?? BUILTIN_TEMPLATE;
+	}
+
+	/** El tipo de la plantilla elegida. */
+	private kind(): TemplateKind {
+		return templateKind(this.template());
 	}
 
 	/** La plantilla elegida, si es del usuario (las de serie no se cambian). */
@@ -254,12 +307,12 @@ export class TemplateEditorView extends ItemView {
 	/** Lo que guarda un paso de deshacer. */
 	private data(): string {
 		const s = this.plugin.settings;
-		return JSON.stringify({ templates: s.statblockTemplates, general: s.statblockTemplate });
+		return JSON.stringify({ templates: s.statblockTemplates, general: s.statblockTemplate, spellGeneral: s.spellTemplate });
 	}
 
 	/** Elige una plantilla (sin paso de deshacer). Una que ya no existe, «D&D 2024». */
 	private select(id: string): void {
-		const next = allTemplates(this.plugin.settings).some((t) => t.id === id) ? id : BUILTIN_TEMPLATE.id;
+		const next = everyTemplate(this.plugin.settings).some((t) => t.id === id) ? id : BUILTIN_TEMPLATE.id;
 		if (next !== this.selected) this.block = null;
 		this.selected = next;
 		const step = this.history[this.historyIndex];
@@ -279,7 +332,8 @@ export class TemplateEditorView extends ItemView {
 		const data = this.data();
 		const prev = this.history[this.historyIndex];
 		if (data !== prev?.data) {
-			const general = !!prev && (JSON.parse(prev.data) as { general: string }).general !== this.plugin.settings.statblockTemplate;
+			const before = prev ? (JSON.parse(prev.data) as { general: string; spellGeneral?: string }) : null;
+			const general = !!before && (before.general !== this.plugin.settings.statblockTemplate || before.spellGeneral !== this.plugin.settings.spellTemplate);
 			this.history = this.history.slice(0, this.historyIndex + 1);
 			this.history.push({ data, selected: this.selected, ...(general ? { general } : {}) });
 			this.historyIndex = this.history.length - 1;
@@ -317,7 +371,7 @@ export class TemplateEditorView extends ItemView {
 		if (this.ownTrigger) return;
 		const step = this.history[this.historyIndex];
 		if (step && step.data !== this.data()) step.data = this.data();
-		if (!allTemplates(this.plugin.settings).some((t) => t.id === this.selected)) {
+		if (!everyTemplate(this.plugin.settings).some((t) => t.id === this.selected)) {
 			this.selected = BUILTIN_TEMPLATE.id;
 			this.block = null;
 		}
@@ -334,10 +388,10 @@ export class TemplateEditorView extends ItemView {
 		if (to < 0 || to >= this.history.length || to === this.historyIndex) return;
 		const s = this.plugin.settings;
 		const step = this.history[to];
-		const target = JSON.parse(step.data) as { templates: StatblockTemplate[]; general: string };
+		const target = JSON.parse(step.data) as { templates: StatblockTemplate[]; general: string; spellGeneral?: string };
 		const renames = target.templates.flatMap((t) => {
 			const now = s.statblockTemplates.find((x) => x.id === t.id);
-			return now && now.name !== t.name ? [[now.name, t.name] as const] : [];
+			return now && now.name !== t.name ? [[now.name, t.name, templateKind(t)] as const] : [];
 		});
 		const blockPath = this.block ? findPath(this.template().blocks, this.block) : null;
 		const before = this.selected;
@@ -347,20 +401,29 @@ export class TemplateEditorView extends ItemView {
 		s.statblockTemplates = target.templates;
 		const exists = (id: string) => isBuiltinTemplate(id) || target.templates.some((t) => t.id === id);
 		if (editorGeneral || !exists(s.statblockTemplate)) s.statblockTemplate = target.general;
-		this.selected = allTemplates(s).some((t) => t.id === step.selected) ? step.selected : BUILTIN_TEMPLATE.id;
+		if (target.spellGeneral !== undefined && (editorGeneral || !exists(s.spellTemplate))) s.spellTemplate = target.spellGeneral;
+		this.selected = everyTemplate(s).some((t) => t.id === step.selected) ? step.selected : BUILTIN_TEMPLATE.id;
 		this.block = blockPath && this.selected === before ? blockAt(this.template().blocks, blockPath) : null;
 		await this.saveSettings();
 		this.app.workspace.requestSaveLayout();
 		this.renderAll();
 		let count = 0;
-		for (const [from, toName] of renames) count += await renameLayout(this.plugin, from, toName);
+		for (const [from, toName, kind] of renames) count += await renameLayout(this.plugin, from, toName, kind);
 		if (count) notify(T("templateEditor.renamedNotes", { count }));
 	}
 
 	// ------------------------------------------------------------ acciones de plantilla
 
-	private async create(): Promise<void> {
-		const t = newTemplate(this.plugin.settings, T("templateEditor.newName"));
+	/** «＋»: pregunta el tipo (1.8, paso 4) y crea la plantilla. */
+	private createMenu(evt: MouseEvent): void {
+		const menu = new Menu();
+		menu.addItem((item) => item.setTitle(T("templateEditor.newStatblock")).setIcon("skull").onClick(() => void this.create("statblock")));
+		menu.addItem((item) => item.setTitle(T("templateEditor.newSpell")).setIcon("wand-sparkles").onClick(() => void this.create("spell")));
+		menu.showAtMouseEvent(evt);
+	}
+
+	private async create(kind: TemplateKind): Promise<void> {
+		const t = newTemplate(this.plugin.settings, T("templateEditor.newName"), kind);
 		this.block = null;
 		await this.commit(() => this.plugin.settings.statblockTemplates.push(t), { select: t.id });
 	}
@@ -384,9 +447,10 @@ export class TemplateEditorView extends ItemView {
 		const wanted = value?.trim();
 		if (!wanted || wanted === t.name) return;
 		const old = t.name;
-		const name = freeTemplateName(this.plugin.settings, wanted, t.id);
+		const kind = templateKind(t);
+		const name = freeTemplateName(this.plugin.settings, wanted, t.id, kind);
 		await this.commit(() => (t.name = name));
-		const count = await renameLayout(this.plugin, old, name);
+		const count = await renameLayout(this.plugin, old, name, kind);
 		if (count) notify(T("templateEditor.renamedNotes", { count }));
 	}
 
@@ -394,19 +458,24 @@ export class TemplateEditorView extends ItemView {
 	private async remove(): Promise<void> {
 		const t = this.ownTemplate();
 		if (!t) return;
-		const users = notesWithLayout(this.plugin, t.name).length;
+		const kind = templateKind(t);
+		const users = notesWithLayout(this.plugin, t.name, kind).length;
 		const message = users ? T("templateEditor.deleteConfirmUsed", { name: t.name, count: users }) : T("templateEditor.deleteConfirm", { name: t.name });
 		if (!(await confirmDialog(this.app, T("templateEditor.deleteTitle"), message))) return;
 		const s = this.plugin.settings;
 		const list = s.statblockTemplates;
 		const i = list.indexOf(t);
 		if (i < 0) return;
-		const next = list[i + 1] ?? list[i - 1] ?? BUILTIN_TEMPLATE;
+		// La siguiente de su tipo (o la anterior); si no hay, la de serie por defecto de su tipo.
+		const same = list.filter((x) => templateKind(x) === kind);
+		const j = same.indexOf(t);
+		const next = same[j + 1] ?? same[j - 1] ?? templatesOfKind(s, kind)[0];
 		this.block = null;
 		await this.commit(
 			() => {
 				list.splice(i, 1);
 				if (s.statblockTemplate === t.id) s.statblockTemplate = BUILTIN_TEMPLATE.id;
+				if (s.spellTemplate === t.id) s.spellTemplate = SPELL_TEMPLATE_2024;
 			},
 			{ select: next.id },
 		);
@@ -431,20 +500,26 @@ export class TemplateEditorView extends ItemView {
 		}).open();
 	}
 
+	/** Elegir la nota de la vista previa: un statblock o, en una plantilla de conjuro, un conjuro. */
 	private pickPreview(): void {
-		new StatblockPickerModal(this.app, this.plugin, (choice) => {
-			this.previewPath = lastPreview = choice.file.path;
-			this.app.workspace.requestSaveLayout();
+		const kind = this.kind();
+		const pick = (choice: { file: TFile }) => {
+			this.setPreviewPath(kind, choice.file.path);
 			this.renderPreviewHead();
 			this.schedulePreview();
-		}).open();
+		};
+		if (kind === "spell") new StatblockPickerModal(this.app, this.plugin, pick, () => spellChoices(this.plugin), T("templateEditor.chooseSpellPlaceholder")).open();
+		else new StatblockPickerModal(this.app, this.plugin, pick).open();
 	}
 
-	/** Pasa a mostrar en la vista previa otra nota (al volver a abrir el editor desde un statblock). */
-	setPreview(path: string): void {
-		if (path === this.previewPath) return;
-		this.previewPath = lastPreview = path;
-		this.app.workspace.requestSaveLayout();
+	/**
+	 * Pasa a mostrar en la vista previa otra nota (al volver a abrir el editor desde un statblock o un conjuro). Si la
+	 * plantilla elegida es de otro tipo, elige la de la nota (`template`).
+	 */
+	setPreview(path: string, kind: TemplateKind, template: string): void {
+		if (this.kind() !== kind) this.select(template);
+		if (path === this.previewPaths[kind]) return;
+		this.setPreviewPath(kind, path);
 		this.renderPreviewHead();
 		this.schedulePreview();
 	}
@@ -466,7 +541,7 @@ export class TemplateEditorView extends ItemView {
 	 */
 	private addBlock(type: BlockType): void {
 		this.editBlocks((root) => {
-			const b = newBlock(type, root, type === "collapsible" ? T("templateEditor.block.collapsible") : "");
+			const b = newBlock(type, root, type === "collapsible" ? T("templateEditor.block.collapsible") : "", this.kind());
 			const path = this.block ? findPath(root, this.block) : null;
 			if (path && this.block && isContainer(this.block)) insertBlock(root, path, b);
 			else if (path) insertBlock(root, path.slice(0, -1), b, path[path.length - 1] + 1);
@@ -477,7 +552,7 @@ export class TemplateEditorView extends ItemView {
 
 	private addMenu(evt: MouseEvent): void {
 		const menu = new Menu();
-		ADD_GROUPS.forEach(([label, types], i) => {
+		ADD_GROUPS[this.kind()].forEach(([label, types], i) => {
 			if (i) menu.addSeparator();
 			menu.addItem((item) => item.setTitle(T(label)).setIsLabel(true));
 			for (const type of types) menu.addItem((item) => item.setTitle(T(`templateEditor.block.${type}` as TranslationKey)).onClick(() => this.addBlock(type)));
@@ -597,17 +672,29 @@ export class TemplateEditorView extends ItemView {
 		const builtin = isBuiltinTemplate(this.selected);
 		const dropdown = new DropdownComponent(bar);
 		dropdown.selectEl.addClass("strakes-tpl-select");
-		for (const t of allTemplates(s)) dropdown.addOption(t.id, t.name);
+		// Agrupadas por tipo (1.8, paso 4): dos plantillas de distinto tipo pueden llamarse igual. Cada grupo empieza con
+		// su nombre como opción desactivada, no con `optgroup`: con él, al pasar el ratón por las plantillas se quedaban
+		// resaltados los nombres de los grupos (lo vio el desarrollador el 2026-12-06).
+		const groups: [TranslationKey, StatblockTemplate[]][] = [
+			["templateEditor.kindStatblock", allTemplates(s)],
+			["templateEditor.kindSpell", allSpellTemplates(s)],
+		];
+		for (const [label, list] of groups) {
+			dropdown.selectEl.createEl("option", { cls: "strakes-tpl-select-group", text: T(label), attr: { disabled: "" } });
+			// Las plantillas, sangradas con espacios (el desarrollador lo pidió así para ver dónde empieza cada grupo; el
+			// CSS no sangra las opciones de una lista nativa).
+			for (const t of list) dropdown.addOption(t.id, `    ${t.name}`);
+		}
 		dropdown.setValue(this.selected).onChange((id) => this.select(id));
-		const icon = (name: string, label: string, run: () => unknown, disabled = false) => {
+		const icon = (name: string, label: string, run: (evt: MouseEvent) => unknown, disabled = false) => {
 			const el = bar.createDiv({ cls: "clickable-icon strakes-tpl-icon", attr: { "aria-label": label, role: "button" } });
 			setIcon(el, name);
 			if (disabled) {
 				el.addClass("is-disabled");
 				el.setAttr("aria-disabled", "true");
-			} else el.addEventListener("click", () => void run());
+			} else el.addEventListener("click", (evt) => void run(evt));
 		};
-		icon("plus", T("templateEditor.new"), () => this.create());
+		icon("plus", T("templateEditor.new"), (evt) => this.createMenu(evt));
 		icon("copy", T("templateEditor.duplicate"), () => this.duplicate());
 		icon("pencil", T("templateEditor.rename"), () => this.rename(), builtin);
 		icon("trash-2", T("templateEditor.delete"), () => this.remove(), builtin);
@@ -738,6 +825,7 @@ export class TemplateEditorView extends ItemView {
 			},
 			done: () => void this.commit(() => {}, { redraw: false }),
 			entryNames: (section) => this.entryNames(section),
+			kind: this.kind(),
 		});
 	}
 
@@ -766,7 +854,8 @@ export class TemplateEditorView extends ItemView {
 		head.empty();
 		head.createSpan({ cls: "strakes-tpl-preview-label", text: T("templateEditor.preview") });
 		const file = this.previewPath ? this.app.vault.getAbstractFileByPath(this.previewPath) : null;
-		new ButtonComponent(head).setButtonText(file instanceof TFile ? file.basename : T("templateEditor.choosePreview")).onClick(() => this.pickPreview());
+		const choose = this.kind() === "spell" ? T("templateEditor.chooseSpell") : T("templateEditor.choosePreview");
+		new ButtonComponent(head).setButtonText(file instanceof TFile ? file.basename : choose).onClick(() => this.pickPreview());
 	}
 
 	private schedulePreview(): void {
@@ -798,14 +887,24 @@ export class TemplateEditorView extends ItemView {
 			this.previewEl.createDiv({ cls: "strakes-tpl-hint", text });
 		};
 		this.previewPending = file instanceof TFile && !fm;
-		if (!(file instanceof TFile)) return hint(T("templateEditor.noPreview"));
-		if (!isStatblock(fm)) return hint(this.previewPending ? "" : T("templateEditor.notStatblock"));
-		const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, s.statblockPrefix, s.statblockSuffix));
-		if (!/^dnd5e(-|$)/i.test(sb.system)) return hint(T("statblock.unsupportedSystem", { system: sb.system }));
-		applyUsed(sb, await readUsed(this.app, file));
-		if (run !== this.previewRun) return;
 		const template = this.template();
-		const layout = statblockLayout(sb, { template, catalog: s });
+		const spell = templateKind(template) === "spell";
+		if (!(file instanceof TFile)) return hint(T(spell ? "templateEditor.noSpellPreview" : "templateEditor.noPreview"));
+		let layout: StatblockLayout;
+		if (spell) {
+			// Un conjuro (1.8, paso 4), con la plantilla elegida.
+			if (!isSpell(fm)) return hint(this.previewPending ? "" : T("templateEditor.notSpell"));
+			const sp = readSpell(fm as Record<string, unknown>, nameFromNote(file.basename, s.spellPrefix, s.spellSuffix));
+			if (!/^dnd5e(-|$)/i.test(sp.system)) return hint(T("spell.unsupportedSystem", { system: sp.system }));
+			layout = spellLayout(sp, { template, catalog: s });
+		} else {
+			if (!isStatblock(fm)) return hint(this.previewPending ? "" : T("templateEditor.notStatblock"));
+			const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, s.statblockPrefix, s.statblockSuffix));
+			if (!/^dnd5e(-|$)/i.test(sb.system)) return hint(T("statblock.unsupportedSystem", { system: sb.system }));
+			applyUsed(sb, await readUsed(this.app, file));
+			if (run !== this.previewRun) return;
+			layout = statblockLayout(sb, { template, catalog: s });
+		}
 		const component = new Component();
 		component.load();
 		const holder = createDiv();
@@ -836,7 +935,7 @@ export class TemplateEditorView extends ItemView {
 		const top = this.previewEl.parentElement?.scrollTop ?? 0;
 		this.previewComponent?.unload();
 		this.previewComponent = component;
-		this.previewLayout = layout;
+		this.previewLayout = spell ? null : layout;
 		this.blockEls = blockEls;
 		this.elBlocks = elBlocks;
 		this.previewEl.empty();
@@ -932,25 +1031,34 @@ class ExportModal extends Modal {
 
 /**
  * Abre el editor de plantillas (comando y botón de los ajustes). La vista previa, con la nota activa si es un
- * statblock (y la plantilla elegida, la suya); si no, la última de la sesión. Si el editor ya está abierto, lo trae al
- * frente (con la nota activa en la vista previa, si es un statblock).
+ * statblock o un conjuro (y la plantilla elegida, la suya); si no, la última de la sesión de cada tipo. Si el editor ya
+ * está abierto, lo trae al frente (con la nota activa en la vista previa, si es un statblock o un conjuro).
  */
 export async function openTemplateEditor(plugin: StrakesTTRPG): Promise<void> {
 	const { workspace } = plugin.app;
 	const active = workspace.getActiveFile();
-	const fm = statblockFrontmatter(plugin, active);
+	const sbFm = statblockFrontmatter(plugin, active);
+	const activeFm: unknown = active ? plugin.app.metadataCache.getFileCache(active)?.frontmatter : undefined;
+	const spFm = !sbFm && isSpell(activeFm) ? (activeFm as Record<string, unknown>) : null;
+	const fm = sbFm ?? spFm;
+	const kind: TemplateKind = spFm ? "spell" : "statblock";
+	const layout = fm && typeof fm.layout === "string" ? fm.layout : undefined;
+	const template = (spFm ? spellTemplateFor(plugin.settings, layout) : templateFor(plugin.settings, layout)).id;
 	const existing = workspace.getLeavesOfType(VIEW_TYPE_TEMPLATE_EDITOR)[0];
 	// Desde los ajustes: se cierran, para que se vea el editor (`app.setting` no es pública: si falta, quedan abiertos).
 	(plugin.app as unknown as { setting?: { close?: () => void } }).setting?.close?.();
 	if (existing) {
-		if (fm && active && existing.view instanceof TemplateEditorView) existing.view.setPreview(active.path);
+		if (fm && active && existing.view instanceof TemplateEditorView) existing.view.setPreview(active.path, kind, template);
 		await workspace.revealLeaf(existing);
 		return;
 	}
-	const last = lastPreview && plugin.app.vault.getAbstractFileByPath(lastPreview) instanceof TFile ? lastPreview : null;
-	const preview = fm && active ? active.path : last;
-	const layout = fm && typeof fm.layout === "string" ? fm.layout : undefined;
+	const last = (k: TemplateKind) => {
+		const p = lastPreview[k];
+		return p && plugin.app.vault.getAbstractFileByPath(p) instanceof TFile ? p : null;
+	};
+	const preview = fm && active && kind === "statblock" ? active.path : last("statblock");
+	const spellPreview = fm && active && kind === "spell" ? active.path : last("spell");
 	const leaf = workspace.getLeaf("tab");
-	await leaf.setViewState({ type: VIEW_TYPE_TEMPLATE_EDITOR, state: { template: templateFor(plugin.settings, layout).id, preview }, active: true });
+	await leaf.setViewState({ type: VIEW_TYPE_TEMPLATE_EDITOR, state: { template, preview, spellPreview }, active: true });
 	await workspace.revealLeaf(leaf);
 }

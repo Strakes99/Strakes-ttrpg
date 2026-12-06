@@ -1,8 +1,8 @@
 import { AbstractInputSuggest, App, Setting } from "obsidian";
-import { T, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, FIELD_IDS, FieldId, SectionId, SPELL_FIELD_IDS } from "./template";
+import { T, TC, TranslationKey } from "../i18n";
+import { AnyFieldId, Block, CompoundPart, SectionId, SPELL_FIELD_IDS, TemplateKind } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
-import { SECTION_IDS } from "./templateEdit";
+import { fieldsOfKind, SECTION_IDS } from "./templateEdit";
 
 /**
  * Las opciones de un bloque en el editor de plantillas (1.6, paso 5b), debajo de su fila del árbol. Una opción que
@@ -20,7 +20,19 @@ export interface OptionsContext {
 	done: () => void;
 	/** Los nombres de las entradas de una sección en el statblock de la vista previa (para el bloque «entrada»). */
 	entryNames: (section: SectionId) => string[];
+	/** El tipo de la plantilla (1.8, paso 4): los campos de «Propiedad» y de los textos compuestos son los suyos. */
+	kind: TemplateKind;
 }
+
+/**
+ * El nombre de un texto de «Apariencia» en el editor: en una plantilla de conjuro (1.8, paso 4; maqueta final, 5.5),
+ * la línea de tipo es la «Línea de nivel».
+ */
+export const partName = (p: TextPart, kind: TemplateKind): string =>
+	T(kind === "spell" && p === "subtitle" ? "templateEditor.look.part.levelLine" : (`templateEditor.look.part.${p}` as TranslationKey));
+
+/** Los textos de «Apariencia» de un tipo de plantilla: los conjuros no tienen títulos de sección (maqueta final, 5.5). */
+export const partsOfKind = (kind: TemplateKind): readonly TextPart[] => (kind === "spell" ? TEXT_PARTS.filter((p) => p !== "heading") : TEXT_PARTS);
 
 /** Los campos con su nombre en el editor: el largo si lo tiene («Clase de Armadura»), si no, el corto. */
 export const FIELD_LABELS: Record<AnyFieldId, TranslationKey> = {
@@ -116,11 +128,13 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 	const hint = (key: string) => el.createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
 	/** El texto de «Apariencia» con el que se ve el bloque (2026-12-05); `def`, el de por defecto, va primero. */
 	const textStyle = (def: TextPart) =>
-		dropdown(opt("textStyle"), "style", [def, ...TEXT_PARTS.filter((p) => p !== def)].map((p): [string, string] => [p, T(`templateEditor.look.part.${p}` as TranslationKey)]));
+		dropdown(opt("textStyle"), "style", [def, ...partsOfKind(ctx.kind).filter((p) => p !== def)].map((p): [string, string] => [p, partName(p, ctx.kind)]));
+	const fields = fieldsOfKind(ctx.kind);
 
 	switch (b.type) {
 		case "group":
 			toggle(opt("keepTogether"), "keepTogether", false, opt("keepTogetherDesc"));
+			toggle(opt("labelColumn"), "labelColumn", false, opt("labelColumnDesc"));
 			return;
 		case "grid":
 			row(opt("columns")).addDropdown((d) => {
@@ -140,10 +154,10 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			return;
 		case "property": {
 			row(opt("field")).addDropdown((d) => {
-				for (const f of FIELD_IDS) d.addOption(f, T(FIELD_LABELS[f]));
+				for (const f of fields) d.addOption(f, T(FIELD_LABELS[f]));
 				d.setValue(b.field)
 					.setDisabled(readOnly)
-					.onChange((v) => ctx.commit(() => (b.field = v as FieldId)));
+					.onChange((v) => ctx.commit(() => (b.field = v as AnyFieldId)));
 			});
 			text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]), opt("labelDesc"));
 			dropdown(opt("style"), "style", [
@@ -176,6 +190,14 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 					["2014", opt("xpStyle2014")],
 				]);
 			}
+			// Los de conjuro (1.8, paso 2; en el editor desde el paso 4; maqueta final, 5.4).
+			if (b.field === "castingTime") {
+				toggle(opt("withNumber"), "withNumber", false, opt("withNumberDesc"));
+				toggle(opt("withRitual"), "withRitual", false, opt("withRitualDesc"));
+				toggle(opt("withTrigger"), "withTrigger", true, opt("withTriggerDesc"));
+			}
+			if (b.field === "components") toggle(opt("withMaterials"), "withMaterials", true, opt("withMaterialsDesc"));
+			if (b.field === "range") toggle(opt("withArea"), "withArea", true, opt("withAreaDesc"));
 			text(opt("ifMissing"), "ifMissing", "—", opt("ifMissingDesc"));
 			toggle(opt("hideEmpty"), "hideEmpty", true, opt("hideEmptyDesc"));
 			toggle(opt("lineAfter"), "lineAfter", false);
@@ -222,6 +244,14 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			return;
 		case "vline":
 			hint("vlineHint");
+			return;
+		case "levelLine":
+			toggle(opt("ordinal"), "ordinal", false, opt("ordinalDesc"));
+			toggle(opt("levelWithRitual"), "withRitual", false, opt("levelWithRitualDesc"));
+			return;
+		case "higherLevel":
+			text(opt("higherTitle"), "title", TC("spell.higherLevelTitle"), opt("higherTitleDesc"));
+			text(opt("higherCantripTitle"), "cantripTitle", TC("spell.cantripUpgrade"), opt("higherTitleDesc"));
 			return;
 		case "collapsible":
 			text(opt("collapsibleTitle"), "title", "", undefined, false, true);
@@ -271,10 +301,10 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 		} else {
 			s.setName(opt("partField"))
 				.addDropdown((d) => {
-					for (const f of FIELD_IDS) d.addOption(f, T(FIELD_LABELS[f]));
+					for (const f of fieldsOfKind(ctx.kind)) d.addOption(f, T(FIELD_LABELS[f]));
 					d.setValue(p.field)
 						.setDisabled(readOnly)
-						.onChange((v) => ctx.commit(() => (p.field = v as FieldId)));
+						.onChange((v) => ctx.commit(() => (p.field = v as AnyFieldId)));
 				})
 				.addToggle((t) =>
 					t
@@ -292,7 +322,7 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 	if (readOnly) return;
 	const add = (part: CompoundPart) => ctx.commit(() => b.parts.push(part));
 	new Setting(el)
-		.addButton((x) => x.setButtonText(opt("addField")).onClick(() => add({ field: "ac", label: true })))
+		.addButton((x) => x.setButtonText(opt("addField")).onClick(() => add({ field: fieldsOfKind(ctx.kind)[0], label: true })))
 		.addButton((x) => x.setButtonText(opt("addText")).onClick(() => add({ text: " · " })));
 }
 

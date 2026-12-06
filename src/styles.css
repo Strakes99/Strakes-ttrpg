@@ -2761,6 +2761,10 @@ input[type="number"].strakes-fog-size-number {
 	padding: var(--size-4-2) var(--size-4-3);
 	border-bottom: 1px solid var(--background-modifier-border);
 }
+/* El nombre de cada grupo de la lista de plantillas (Statblocks, Conjuros): una opción desactivada. */
+.strakes-tpl-select-group {
+	font-weight: var(--font-semibold);
+}
 .strakes-tpl-select {
 	max-width: 16em;
 }

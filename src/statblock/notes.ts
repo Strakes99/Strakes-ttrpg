@@ -3,6 +3,8 @@ import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { ABILITIES, defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
 import { weaponId } from "./weapons";
+import { isSpell } from "../spells/data";
+import type { TemplateKind } from "./template";
 
 /**
  * Pliega el bloque de propiedades de una nota recién creada (pedido del desarrollador: los statblocks se ven
@@ -344,11 +346,13 @@ export async function migratePresetProperty(plugin: StrakesTTRPG): Promise<numbe
  * 1.6, paso 5: las notas de statblock cuya propiedad `layout` es este nombre de plantilla (sin distinguir mayúsculas,
  * como `templateFor`). Para avisar al eliminarla y para renombrarla en las notas.
  */
-export function notesWithLayout(plugin: StrakesTTRPG, name: string): TFile[] {
+export function notesWithLayout(plugin: StrakesTTRPG, name: string, kind: TemplateKind = "statblock"): TFile[] {
 	const wanted = name.trim().toLowerCase();
+	// Las notas del tipo de la plantilla (1.8, paso 4): una de conjuro solo la usan los conjuros.
+	const ofKind = kind === "spell" ? isSpell : isStatblock;
 	return plugin.app.vault.getMarkdownFiles().filter((file) => {
 		const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
-		if (!fm || !isStatblock(fm)) return false;
+		if (!fm || !ofKind(fm)) return false;
 		const layout = (fm as Record<string, unknown>).layout;
 		return typeof layout === "string" && layout.trim().toLowerCase() === wanted;
 	});
@@ -358,8 +362,8 @@ export function notesWithLayout(plugin: StrakesTTRPG, name: string): TFile[] {
  * Al renombrar una plantilla (decidido el 2026-12-02): las notas que usaban el nombre anterior pasan a tener el nuevo
  * en `layout`. Devuelve cuántas cambió.
  */
-export async function renameLayout(plugin: StrakesTTRPG, oldName: string, newName: string): Promise<number> {
-	const files = notesWithLayout(plugin, oldName);
+export async function renameLayout(plugin: StrakesTTRPG, oldName: string, newName: string, kind: TemplateKind = "statblock"): Promise<number> {
+	const files = notesWithLayout(plugin, oldName, kind);
 	for (const file of files)
 		await plugin.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
 			fm.layout = newName;

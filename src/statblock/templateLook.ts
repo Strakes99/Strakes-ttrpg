@@ -1,7 +1,7 @@
 import { Setting } from "obsidian";
 import { numberLocale, T, TranslationKey } from "../i18n";
 import { appearanceValue, setAppearanceValue } from "./appearance";
-import { FeetStyle, StatblockTemplate } from "./template";
+import { FeetStyle, StatblockTemplate, templateKind } from "./template";
 
 /**
  * Las pestañas «General» y «Apariencia» del editor de plantillas (1.6, paso 5c; maqueta aprobada el 2026-12-02).
@@ -189,8 +189,12 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	};
 
 	// ---------------------------------------------------------------- textos
+	// En una plantilla de conjuro (1.8, paso 4; maqueta final, 5.5), la línea de tipo es la «Línea de nivel» y no hay
+	// títulos de sección.
+	const spell = templateKind(t) === "spell";
 	for (const part of TEXT_GROUPS) {
-		const body = group(part, L(`part.${part}`), L(`part.${part}Desc`));
+		if (spell && part === "heading") continue;
+		const body = spell && part === "subtitle" ? group(part, L("part.levelLine"), L("part.levelLineDesc")) : group(part, L(`part.${part}`), L(`part.${part}Desc`));
 		const font = (get([part, "font"]) as string | undefined) ?? "";
 		new Setting(body)
 			.setName(L("font"))

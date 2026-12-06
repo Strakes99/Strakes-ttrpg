@@ -81,6 +81,7 @@ const outline = (blocks: readonly Block[]): string => blocks.map((b) => ("blocks
 {
 	const blocks = BUILTIN_TEMPLATE.blocks;
 	t("nuevo: la propiedad, con el primer campo que la plantilla no tiene", newBlock("property", blocks), { type: "property", field: "size" });
+	t("nuevo en una de conjuro: la propiedad, con el primer campo de conjuro que no tiene", [newBlock("property", [], "", "spell"), newBlock("property", [{ type: "property", field: "level" }], "", "spell")], [{ type: "property", field: "level" }, { type: "property", field: "school" }]);
 	t("nuevo: la sección, con la primera que no tiene; si las tiene todas, Rasgos", [newBlock("section", []), newBlock("section", blocks)], [
 		{ type: "section", field: "traits" },
 		{ type: "section", field: "traits" },

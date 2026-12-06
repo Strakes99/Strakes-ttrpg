@@ -411,6 +411,8 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 			...base,
 			id: "spell-compact",
 			name: "Compacta",
+			// Ancho de columna 40 (pedido del desarrollador el 2026-12-06).
+			appearance: { ...base.appearance, columnWidth: 40 },
 			blocks: [
 				{ type: "group", keepTogether: true, blocks: [{ type: "inline", blocks: [title, prop("book", { style: "value", align: "end" })] }, { type: "levelLine" }] },
 				{ type: "line" },
@@ -486,6 +488,19 @@ export function defaultSpellTemplate(s: SpellTemplateSettings): StatblockTemplat
 	return all.find((t) => t.id === s.spellTemplate) ?? all[0];
 }
 
+/** El tipo de una plantilla (sin `kind`, de statblock). */
+export const templateKind = (t: Readonly<StatblockTemplate>): TemplateKind => (t.kind === "spell" ? "spell" : "statblock");
+
+/** Las de un tipo (1.8, paso 4): las de serie y las del usuario, por este orden. */
+export function templatesOfKind(s: TemplateSettings, kind: TemplateKind): StatblockTemplate[] {
+	return kind === "spell" ? allSpellTemplates(s) : allTemplates(s);
+}
+
+/** Todas, de statblock y de conjuro (el editor de plantillas, 1.8, paso 4). */
+export function everyTemplate(s: TemplateSettings): StatblockTemplate[] {
+	return [...allTemplates(s), ...allSpellTemplates(s)];
+}
+
 /** La plantilla de un conjuro: la de su propiedad `layout` (por nombre, entre las de conjuro) o la de por defecto. */
 export function spellTemplateFor(s: SpellTemplateSettings, name: string | undefined): StatblockTemplate {
 	return (name?.trim() ? allSpellTemplates(s).find((t) => sameTemplateName(t.name, name)) : undefined) ?? defaultSpellTemplate(s);
@@ -504,9 +519,12 @@ export function templateFor(s: TemplateSettings, name: string | undefined): Stat
 	return (name?.trim() ? allTemplates(s).find((t) => sameTemplateName(t.name, name)) : undefined) ?? defaultTemplate(s);
 }
 
-/** Un nombre que no tenga ninguna otra plantilla: el mismo o con un número detrás («Compacta (2)»). */
-export function freeTemplateName(s: TemplateSettings, base: string, exceptId?: string): string {
-	const taken = (n: string) => allTemplates(s).some((t) => t.id !== exceptId && sameTemplateName(t.name, n));
+/**
+ * Un nombre que no tenga ninguna otra plantilla de su tipo: el mismo o con un número detrás («Compacta (2)»). Dos de
+ * distinto tipo pueden llamarse igual (1.8, paso 4; maqueta final de conjuros, 5.1).
+ */
+export function freeTemplateName(s: TemplateSettings, base: string, exceptId?: string, kind: TemplateKind = "statblock"): string {
+	const taken = (n: string) => templatesOfKind(s, kind).some((t) => t.id !== exceptId && sameTemplateName(t.name, n));
 	const clean = base.trim() || "Template";
 	if (!taken(clean)) return clean;
 	let n = 2;
@@ -525,17 +543,22 @@ function freeTemplateId(s: TemplateSettings): string {
 /** Copia de una plantilla con otro id y un nombre libre, sin compartir nada con ella («Duplicar», importar). */
 export function copyTemplate(s: TemplateSettings, from: Readonly<StatblockTemplate>, name: string): StatblockTemplate {
 	const copy = JSON.parse(JSON.stringify(from)) as StatblockTemplate;
-	return { ...copy, id: freeTemplateId(s), name: freeTemplateName(s, name) };
+	return { ...copy, id: freeTemplateId(s), name: freeTemplateName(s, name, undefined, templateKind(from)) };
 }
 
-/** Una plantilla nueva: solo el nombre y la línea de tipo, en un grupo que no se parte. */
-export function newTemplate(s: TemplateSettings, name: string): StatblockTemplate {
+/**
+ * Una plantilla nueva: el nombre y la línea de tipo (de conjuro, 1.8, paso 4: la línea de nivel), en un grupo que no
+ * se parte.
+ */
+export function newTemplate(s: TemplateSettings, name: string, kind: TemplateKind = "statblock"): StatblockTemplate {
+	const second: Block = kind === "spell" ? { type: "levelLine" } : { type: "subtitle", field: "typeLine" };
 	return {
 		id: freeTemplateId(s),
-		name: freeTemplateName(s, name),
+		name: freeTemplateName(s, name, undefined, kind),
+		...(kind === "spell" ? { kind: "spell" as const } : {}),
 		columns: 1,
 		metric: false,
-		blocks: [{ type: "group", keepTogether: true, blocks: [{ type: "title", field: "name" }, { type: "subtitle", field: "typeLine" }] }],
+		blocks: [{ type: "group", keepTogether: true, blocks: [{ type: "title", field: "name" }, second] }],
 	};
 }
 
@@ -687,6 +710,6 @@ export function importTemplate(s: TemplateSettings, json: string): StatblockTemp
 	}
 	const t = normalizeTemplate(raw, freeTemplateId(s));
 	if (!t) return null;
-	t.name = freeTemplateName(s, t.name);
+	t.name = freeTemplateName(s, t.name, undefined, templateKind(t));
 	return t;
 }

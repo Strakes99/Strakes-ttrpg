@@ -1,5 +1,5 @@
 import { ENTRY_SECTIONS } from "./data";
-import { AnyFieldId, Block, FIELD_IDS, SectionId } from "./template";
+import { AnyFieldId, Block, FIELD_IDS, SectionId, SPELL_FIELD_IDS, TemplateKind } from "./template";
 
 /**
  * Cambios en el árbol de bloques de una plantilla (1.6, paso 5b), sin DOM: los usa el editor de plantillas
@@ -153,11 +153,14 @@ function usedSections(blocks: readonly Block[], out = new Set<SectionId>()): Set
 	return out;
 }
 
+/** Los campos de «Propiedad» de una plantilla de un tipo (1.8, paso 4). */
+export const fieldsOfKind = (kind: TemplateKind): readonly AnyFieldId[] => (kind === "spell" ? SPELL_FIELD_IDS : FIELD_IDS);
+
 /**
- * Un bloque nuevo de `type` («Añadir bloque»). Una propiedad, con el primer campo que la plantilla aún no tiene; una
- * sección, con la primera sección que no tiene; un plegable, con `title`.
+ * Un bloque nuevo de `type` («Añadir bloque»). Una propiedad, con el primer campo de su tipo de plantilla que aún no
+ * tiene; una sección, con la primera sección que no tiene; un plegable, con `title`.
  */
-export function newBlock(type: BlockType, blocks: readonly Block[], title = ""): Block {
+export function newBlock(type: BlockType, blocks: readonly Block[], title = "", kind: TemplateKind = "statblock"): Block {
 	switch (type) {
 		case "group":
 		case "inline":
@@ -176,7 +179,8 @@ export function newBlock(type: BlockType, blocks: readonly Block[], title = ""):
 			return { type, parts: [] };
 		case "property": {
 			const used = usedFields(blocks);
-			return { type, field: FIELD_IDS.find((f) => !used.has(f)) ?? "ac" };
+			const fields = fieldsOfKind(kind);
+			return { type, field: fields.find((f) => !used.has(f)) ?? fields[0] };
 		}
 		case "section": {
 			const used = usedSections(blocks);

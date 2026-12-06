@@ -58,19 +58,24 @@ export class StatblockSuggest extends AbstractInputSuggest<StatblockChoice> {
 	}
 }
 
-/** La ventana del botón de pergamino: buscar y elegir un statblock. */
+/**
+ * La ventana del botón de pergamino: buscar y elegir un statblock. Con `items` y `placeholder`, otras notas (los
+ * conjuros de la vista previa del editor de plantillas, 1.8, paso 4).
+ */
 export class StatblockPickerModal extends FuzzySuggestModal<StatblockChoice> {
 	constructor(
 		app: App,
 		private plugin: StrakesTTRPG,
 		private onPick: (choice: StatblockChoice) => void,
+		private items?: () => StatblockChoice[],
+		placeholder?: string,
 	) {
 		super(app);
-		this.setPlaceholder(T("initiativeView.chooseStatblockPlaceholder"));
+		this.setPlaceholder(placeholder ?? T("initiativeView.chooseStatblockPlaceholder"));
 	}
 
 	getItems(): StatblockChoice[] {
-		return statblockChoices(this.plugin);
+		return this.items ? this.items() : statblockChoices(this.plugin);
 	}
 
 	getItemText(c: StatblockChoice): string {

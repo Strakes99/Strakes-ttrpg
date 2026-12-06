@@ -13,6 +13,7 @@ import {
 	BUILTIN_TEMPLATE,
 	copyTemplate,
 	defaultTemplate,
+	everyTemplate,
 	exportTemplate,
 	freeTemplateName,
 	importTemplate,
@@ -22,6 +23,7 @@ import {
 	normalizeUserTemplates,
 	StatblockTemplate,
 	templateFor,
+	templatesOfKind,
 	TemplateSettings,
 } from "../src/statblock/template";
 import { setLocale, t } from "./helpers";
@@ -112,6 +114,25 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 	]);
 	const fresh = newTemplate(s, "Compacta");
 	t("nueva: nombre libre, una columna, solo el nombre y la línea de tipo", [fresh.name, fresh.columns, outline(fresh.blocks)], ["Compacta (2)", 1, ["group:title,subtitle"]]);
+}
+
+// ---------- Tipos de plantilla en el editor (1.8, paso 4) ----------
+{
+	const spellOwn = own({ id: "sp", name: "Compacta", kind: "spell" });
+	const s = { ...settings([own({}), spellOwn]), spellTemplate: "spell-dnd5e-2024" };
+	t("nombres: dos de distinto tipo pueden llamarse igual; dentro del tipo, con «(n)»", [freeTemplateName(s, "Compacta"), freeTemplateName(s, "Compacta", undefined, "spell"), freeTemplateName(s, "Tarjeta", undefined, "spell"), freeTemplateName(s, "Nueva", undefined, "spell")], [
+		"Compacta (2)",
+		"Compacta (2)",
+		"Tarjeta",
+		"Nueva",
+	]);
+	const fresh = newTemplate(s, "Mía", "spell");
+	t("nueva de conjuro: con su tipo, el nombre y la línea de nivel en un grupo que no se parte", [fresh.kind, fresh.name, fresh.blocks], ["spell", "Mía", [{ type: "group", keepTogether: true, blocks: [{ type: "title", field: "name" }, { type: "levelLine" }] }]]);
+	const copy = copyTemplate(s, spellOwn, "D&D 2024");
+	t("copia de una de conjuro: sigue siendo de conjuro, con nombre libre entre las de conjuro", [copy.kind, copy.name], ["spell", "D&D 2024 (2)"]);
+	const imported = importTemplate(s, exportTemplate(spellOwn));
+	t("exportar e importar con el tipo", [imported?.kind, imported?.name], ["spell", "Compacta (2)"]);
+	t("todas, agrupadas: statblocks y luego conjuros", [templatesOfKind(s, "spell").map((x) => x.name), everyTemplate(s).length], [["D&D 2024", "D&D 2014", "Compacta", "Compacta"], 8]);
 }
 
 // ---------- Leer (ajustes e «Importar») ----------
