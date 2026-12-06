@@ -125,7 +125,14 @@ export function weaponProficient(id: string, proficiencies: readonly string[]): 
  */
 export function fillWeaponAttack(attack: Obj, id: string, scores: Partial<Record<Ability, number>>, proficiencies: readonly string[]): void {
 	const w = WEAPONS[id];
-	if (!w) return;
+	if (w) fillAttackFrom(attack, w, scores, weaponProficient(id, proficiencies));
+}
+
+/**
+ * Como `fillWeaponAttack`, con los datos del arma (1.7, paso 4: las propias y las integradas cambiadas, del catálogo) y si
+ * es competente con ella. Una propiedad oculta sigue teniendo su efecto (decidido el 2026-12-06).
+ */
+export function fillAttackFrom(attack: Obj, w: Weapon, scores: Partial<Record<Ability, number>>, proficient: boolean): void {
 	const str = scores.str ?? 10;
 	const dex = scores.dex ?? 10;
 	attack.kind = w.ranged ? "ranged" : w.range ? "both" : "melee";
@@ -134,7 +141,7 @@ export function fillWeaponAttack(attack: Obj, id: string, scores: Partial<Record
 	attack.range = w.ranged ? w.range : w.range ? `${reach}, ${w.range}` : reach;
 	const part = (dice: string, text?: string): Obj => ({ dice, mod: true, type: w.type, ...(text ? { text } : {}) });
 	attack.damage = [{ parts: [part(w.dice)] }, ...(w.versatile ? [{ parts: [part(w.versatile, tk("statblock.twoHands"))] }] : [])];
-	if (weaponProficient(id, proficiencies)) delete attack.proficient;
+	if (proficient) delete attack.proficient;
 	else attack.proficient = false;
 	delete attack.to_hit;
 	delete attack.spell;

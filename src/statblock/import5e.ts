@@ -3,6 +3,7 @@ import { abilityMod, averageHp, pbForCr, xpForCr } from "./compute";
 import { ABILITIES, DEFENSE_PHRASES, defensePhrase, SKILLS } from "./data";
 import { findNameRef, insertNameTags } from "./nameTags";
 import { weaponId } from "./weapons";
+import { armorId } from "./armor";
 
 /**
  * Importar statblocks (1.4, paso 5): convierte una criatura en el formato JSON de 5etools en las
@@ -272,6 +273,20 @@ function typeFields(t: unknown): { type: string[]; subtype: string[]; swarm?: st
 	return { type, subtype, ...(t.swarmSize ? { swarm: SIZE[str(t.swarmSize)] } : {}) };
 }
 
+/**
+ * Lo que da la CA en un bestiario (`from`, 2014): una armadura del SRD pasa a su marca (1.7, paso 4; decisión F),
+ * `{@item plate armor|phb}` o «plate armor» → `{@armor Plate Armor}`; lo demás («natural armor», una armadura mágica),
+ * su texto. La marca va sin texto propio, para que se vea con el nombre del idioma del contenido.
+ */
+function acSource(x: unknown): string {
+	const raw = str(x);
+	const item = /^\s*\{@item\s+([^|{}]+)[^{}]*\}\s*$/i.exec(raw);
+	// Otra marca (`{@spell shield}`): su texto, aunque se llame como una armadura (revisión de la 1.7).
+	if (!item && raw.includes("{@")) return plainText(raw);
+	const name = (item ? item[1] : plainText(raw)).trim();
+	return armorId(name) ? `{@armor ${titleCase(name)}}` : plainText(raw);
+}
+
 function acFields(ac: unknown): { ac?: number | string; ac_note?: string } {
 	const list = arr(ac);
 	if (!list.length) return {};
@@ -282,13 +297,13 @@ function acFields(ac: unknown): { ac?: number | string; ac_note?: string } {
 	else if (isObj(first)) {
 		if (first.special !== undefined) value = plainText(str(first.special));
 		else value = Number(first.ac);
-		if (Array.isArray(first.from)) notes.push(first.from.map((x) => plainText(str(x))).join(", "));
+		if (Array.isArray(first.from)) notes.push(first.from.map(acSource).join(", "));
 		if (first.condition) notes.push(plainText(str(first.condition)));
 	}
 	// Las demás: CA alternativas («15 with mage armor», «11 while prone»).
 	for (const x of list.slice(1)) {
 		if (typeof x === "number") notes.push(String(x));
-		else if (isObj(x)) notes.push([str(x.ac), x.from ? `(${arr(x.from).map((f) => plainText(str(f))).join(", ")})` : "", x.condition ? plainText(str(x.condition)) : ""].filter(Boolean).join(" "));
+		else if (isObj(x)) notes.push([str(x.ac), x.from ? `(${arr(x.from).map(acSource).join(", ")})` : "", x.condition ? plainText(str(x.condition)) : ""].filter(Boolean).join(" "));
 	}
 	const note = notes.filter(Boolean).join(", ");
 	return { ...(value !== undefined && value !== "" ? { ac: value } : {}), ...(note ? { ac_note: note } : {}) };
@@ -467,12 +482,17 @@ const SMALL_WORDS = new Set("a an the of and or in on with for to de del la el l
 const titleCase = (s: string) =>
 	s.replace(/[\p{L}\p{M}'’]+/gu, (word: string, at: number) => (at > 0 && SMALL_WORDS.has(word.toLowerCase()) ? word.toLowerCase() : word.charAt(0).toUpperCase() + word.slice(1)));
 
+/**
+ * El equipo (2024): cada objeto con su cantidad detrás. Un arma o una armadura del SRD pasa a su marca (1.7, paso 4;
+ * decisión F): «{@weapon Javelin} (6)», «{@armor Chain Mail}».
+ */
 function gearList(v: unknown): string[] {
+	const mark = (name: string) => (weaponId(name) ? `{@weapon ${name}}` : armorId(name) ? `{@armor ${name}}` : name);
 	return arr(v)
 		.map((x) => {
-			if (typeof x === "string") return titleCase(plainText(x.split("|")[0]));
+			if (typeof x === "string") return mark(titleCase(plainText(x.split("|")[0])));
 			if (isObj(x)) {
-				const name = titleCase(plainText(str(x.item).split("|")[0]));
+				const name = mark(titleCase(plainText(str(x.item).split("|")[0])));
 				return typeof x.quantity === "number" && x.quantity > 1 ? `${name} (${x.quantity})` : name;
 			}
 			return "";

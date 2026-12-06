@@ -104,11 +104,11 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 	]);
 	t("sentidos: distancia, o texto con su nota", d.senses, { darkvision: 60, blindsight: "10 ft. (blind beyond this radius)", truesight: "120 ft. (unimpeded by magical Darkness)" });
 	t("idiomas: frases partidas unidas y telepatía aparte", d.languages, ["Common", "Elvish, and Sylvan but can't speak them", "Infernal", "telepathy 60 ft."]);
-	t("equipo: sin el libro, con cantidad", d.gear, ["Longbow", "Javelin (6)"]);
+	t("equipo: sin el libro, con cantidad; las armas, con su marca (1.7)", d.gear, ["{@weapon Longbow}", "{@weapon Javelin} (6)"]);
 	const g = conv({ gear: ["bastón|xphb", "smith's tools|xphb", { item: "óleo sagrado", quantity: 2 }, "half-plate armor"] }).data;
-	t("equipo: mayúsculas con tildes y apóstrofos", g.gear, ["Bastón", "Smith's Tools", "Óleo Sagrado (2)", "Half-Plate Armor"]);
+	t("equipo: mayúsculas con tildes y apóstrofos", g.gear, ["{@weapon Bastón}", "Smith's Tools", "Óleo Sagrado (2)", "Half-Plate Armor"]);
 	const small = conv({ gear: ["potion of healing|xphb", "cota de malla", "a bag of holding", "herramientas de ladrón"] }).data;
-	t("equipo: artículos y preposiciones en minúscula, salvo al principio", small.gear, ["Potion of Healing", "Cota de Malla", "A Bag of Holding", "Herramientas de Ladrón"]);
+	t("equipo: artículos y preposiciones en minúscula, salvo al principio", small.gear, ["Potion of Healing", "{@armor Cota de Malla}", "A Bag of Holding", "Herramientas de Ladrón"]);
 	const kraken = conv({ languages: ["understands Abyssal", "Celestial", "Infernal", "and Primordial but can't speak; telepathy 120 ft."] }).data;
 	t("idiomas: la telepatía tras «;» va aparte aunque la frase se una a la anterior", kraken.languages, ["understands Abyssal", "Celestial", "Infernal, and Primordial but can't speak", "telepathy 120 ft."]);
 }

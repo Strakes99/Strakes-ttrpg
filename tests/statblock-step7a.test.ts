@@ -43,7 +43,7 @@ setTranslateContent(true);
 	});
 	t("pericia en salvaciones: dos veces el BC, en la línea de salvaciones", l.values.saves?.value, "Des +8, Con +3");
 	t("herramientas: con pericia, con valor escrito y sin característica", l.values.tools?.value, "Herramientas de ladrón +8, Laúd +5, Dados");
-	t("armaduras y armas: las conocidas traducidas, lo demás tal cual", [l.values.armorProficiencies?.value, l.values.weaponProficiencies?.value], ["Ligeras, Escudos, Escudos de torre", "Sencillas, Espadas cortas"]);
+	t("armaduras y armas: las conocidas traducidas, lo demás tal cual", [l.values.armorProficiencies?.value, l.values.weaponProficiencies?.value], ["Ligeras, Escudos, Escudos de torre", "Sencillas, {@weapon shortsword|Espadas Cortas}"]);
 	t("campos nuevos: sus etiquetas", [l.values.tools?.label, l.values.armorProficiencies?.label, l.values.weaponProficiencies?.label], ["Herramientas", "Armaduras", "Armas"]);
 }
 

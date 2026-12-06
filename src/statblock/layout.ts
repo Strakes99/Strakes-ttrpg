@@ -8,6 +8,7 @@ import { Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, Sect
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
+import { armorClass, EquipmentCatalog, equipmentOf, gearArmors, weaponProficiencyMark } from "./equipment";
 import {
 	ABILITIES,
 	Ability,
@@ -46,8 +47,11 @@ import {
 export interface StatblockOptions {
 	/** Qué se muestra, dónde y con qué opciones, y los metros (`template.ts`). */
 	template: StatblockTemplate;
-	/** Para dar el nombre traducido de las inmunidades a condiciones del SRD. */
-	catalog: ConditionCatalog;
+	/**
+	 * Para dar el nombre traducido de las inmunidades a condiciones del SRD y, desde la 1.7 (paso 4), las armas y armaduras
+	 * (la CA y su nota desde el equipo, las competencias con armas como enlaces). Lo que falte del catálogo de armas, vacío.
+	 */
+	catalog: ConditionCatalog & Partial<EquipmentCatalog>;
 }
 
 /** Textos de contenido: en el idioma del contenido (ajuste «Traducir el contenido»). */
@@ -390,6 +394,8 @@ export function rangeText(range: string, metric: boolean, feet: FeetStyle = "wor
 	const normal = Number(n);
 	if (!n || !Number.isFinite(normal)) return range;
 	const long = l ? Number(l) : NaN;
+	// «30/120 ft», «80/abc»: tal cual (revisión de la 1.7; antes se perdía el rango largo).
+	if (l && !Number.isFinite(long)) return range;
 	return Number.isFinite(long) ? distancePair(normal, long, metric, feet) : distance(normal, metric, feet);
 }
 
@@ -590,8 +596,15 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 	const xp2014 = propertyBlock(blocks, "challenge")?.xpStyle === "2014";
 	const xpAfter =
 		d.xp === undefined || !option("challenge", "xp") ? "" : lair ? tk("statblock.xpLairAfter", { xp: val(d.xp), lair: val(d.xpLair as NumOrText) }) : tk("statblock.xpAfter", { xp: val(d.xp) });
+	// La CA y su nota (1.7, paso 4; decisión E): vacías y con armaduras en el equipo, la CA se calcula y la nota las nombra
+	// como enlaces. Lo escrito manda: con la CA escrita, la nota solo sale si también está escrita (como las criaturas de 2024
+	// importadas, que traen la CA y no la nota; decisión del desarrollador el 2026-12-05).
+	const equipment = equipmentOf(opts.catalog);
+	const armors = gearArmors(sb.gear, equipment);
+	const ac = sb.ac ?? armorClass(armors.map((a) => a.armor), sb.scores.dex);
+	const acNote = sb.ac_note ? knownPhrases(sb.ac_note, ARMOR, "statblock.armor") : sb.ac === undefined ? armors.map((a) => a.mark).join(", ") || undefined : undefined;
 	const values: Record<FieldId, LabelValue | undefined> = {
-		ac: sb.ac !== undefined ? lvParts("statblock.ac", val(sb.ac), sb.ac_note ? knownPhrases(sb.ac_note, ARMOR, "statblock.armor") : undefined) : undefined,
+		ac: ac !== undefined ? lvParts("statblock.ac", val(ac), acNote) : undefined,
 		initiative:
 			d.initiative === undefined ? undefined : typeof d.initiative === "number" ? lvParts("statblock.initiative", signed(d.initiative), String(10 + d.initiative)) : lv("statblock.initiative", d.initiative),
 		hp: lvParts("statblock.hp", d.hp !== undefined ? val(d.hp) : undefined, sb.hp_formula || undefined),
@@ -625,7 +638,14 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		// Paso 7a: «Herramientas Herramientas de ladrón +4», «Armaduras Ligeras, Escudos», «Armas Sencillas, Espadas cortas».
 		tools: lv("statblock.tools", d.tools.map((t) => (t.value !== undefined ? `${keepLinks(toolName(t.name))} ${signedValue(t.value)}` : keepLinks(toolName(t.name)))).join(", ")),
 		armorProficiencies: lv("statblock.armorProficiencies", sb.armor_proficiencies.map(listName("statblock.armorProf", ARMOR_TRAINING)).map(keepLinks).join(", ")),
-		weaponProficiencies: lv("statblock.weaponProficiencies", sb.weapon_proficiencies.map(listName("statblock.weaponProf", [...WEAPON_TRAINING, ...WEAPON_IDS])).map(keepLinks).join(", ")),
+		// Las armas, como enlaces con su nombre en plural (1.7, paso 4); «Sencillas» y «Marciales», no (no tienen ficha).
+		weaponProficiencies: lv(
+			"statblock.weaponProficiencies",
+			sb.weapon_proficiencies
+				.map((p) => ((WEAPON_TRAINING as readonly string[]).includes(p.toLowerCase()) ? listName("statblock.weaponProf", WEAPON_TRAINING)(p) : (weaponProficiencyMark(p, equipment) ?? listName("statblock.weaponProf", WEAPON_IDS)(p))))
+				.map(keepLinks)
+				.join(", "),
+		),
 		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».
@@ -691,9 +711,12 @@ function entryTitle(name: string, extra: string[]): string {
 	return `***${entryHeading(name, extra)}:***`;
 }
 
-/** El nombre de una entrada con su paréntesis, sin formato: «Aliento de fuego (Recarga 5–6)». */
+/**
+ * El nombre de una entrada con su paréntesis, sin formato: «Aliento de fuego (Recarga 5–6)». Conserva las marcas de
+ * enlace (1.7, paso 4: `{@weapon Espada Larga}` en el nombre de un ataque es un enlace; el dibujo las convierte).
+ */
 function entryHeading(name: string, extra: string[]): string {
-	const { base, own } = splitName(plainTags(name));
+	const { base, own } = splitName(keepLinks(name));
 	const paren = [own, ...extra].filter(Boolean).join("; ");
 	return `${base}${paren ? ` (${paren})` : ""}`;
 }

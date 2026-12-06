@@ -1,3 +1,4 @@
+import { EquipmentCatalog, findWeapon, gearMark } from "./equipment";
 import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { ABILITIES, defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
@@ -211,10 +212,12 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
  * - el `value` del bonificador alternativo de los ataques pasa a `to_hit`;
  * - en las competencias con armas, las armas del SRD escritas con su nombre («Espadas cortas») pasan a su id (paso 7b);
  * - las salvaciones, habilidades y secciones escritas con mayúsculas pasan a minúsculas, y las herramientas escritas
- *   como texto, a objetos con su nombre (revisión del paso 8).
+ *   como texto, a objetos con su nombre (revisión del paso 8);
+ * - con `catalog` (1.7, paso 4), cada etiqueta del equipo que es exactamente un arma o una armadura, con o sin cantidad,
+ *   pasa a su marca (`gearMark`: «Jabalina (6)» → «{@weapon Jabalina} (6)»).
  * Devuelve las claves de lo gastado de antes y su clave nueva (ver `uses.ts`, `renameKeys`).
  */
-export function convertDraft(draft: Draft): Map<string, string> {
+export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<string, string> {
 	const keys = convertEntries(draft);
 	if (Array.isArray(draft.spellcasting))
 		draft.spellcasting.forEach((b, i) => {
@@ -250,7 +253,13 @@ export function convertDraft(draft: Draft): Map<string, string> {
 	if (Array.isArray(draft.entries)) for (const e of draft.entries) if (isRecord(e) && e.kind !== undefined) e.kind = lowerKnown(e.kind, ENTRY_SECTIONS);
 	// Una herramienta escrita como texto pasa a ser una con ese nombre.
 	if (Array.isArray(draft.tools)) draft.tools = (draft.tools as unknown[]).map((x): unknown => (typeof x === "string" && x.trim() ? { name: x.trim() } : x));
-	if (Array.isArray(draft.weapon_proficiencies)) draft.weapon_proficiencies = (draft.weapon_proficiencies as unknown[]).map((x): unknown => (typeof x === "string" ? (weaponId(x) ?? x) : x));
+	if (catalog && Array.isArray(draft.gear)) draft.gear = (draft.gear as unknown[]).map((x): unknown => (typeof x === "string" ? gearMark(x, catalog) : x));
+	// Con el catálogo, un arma propia se queda con su nombre (aunque se llame como una integrada oculta).
+	const weaponValue = (x: string): string => {
+		const hit = catalog ? findWeapon(x, catalog) : null;
+		return hit ? (hit.info.custom ? hit.info.name : hit.info.id) : (weaponId(x) ?? x);
+	};
+	if (Array.isArray(draft.weapon_proficiencies)) draft.weapon_proficiencies = (draft.weapon_proficiencies as unknown[]).map((x): unknown => (typeof x === "string" ? weaponValue(x) : x));
 	if (Array.isArray(draft.entries))
 		for (const e of draft.entries) {
 			const alt = isRecord(e) && isRecord(e.attack) ? e.attack.to_hit_alt : undefined;

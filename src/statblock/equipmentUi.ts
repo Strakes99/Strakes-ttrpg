@@ -6,7 +6,7 @@ import { confirmDialog, modalFooter } from "../ui/modals";
 import { notify } from "../ui/notify";
 import { Armor, ARMOR_CATEGORIES, armorCategoryName, armorName, ARMORS } from "./armor";
 import { DAMAGE_TYPES } from "./data";
-import { allMasteries, allProperties, forgetRule } from "./equipment";
+import { allMasteries, allProperties, forgetRule, sameData } from "./equipment";
 import { AMMO, ammoName, masteryName, masteryText, propertyName, propertyText, Weapon, weaponName, WEAPONS } from "./weapons";
 
 /**
@@ -16,14 +16,6 @@ import { AMMO, ammoName, masteryName, masteryText, propertyName, propertyText, W
  */
 
 type Target<C> = { kind: "builtin"; id: string } | { kind: "custom"; item: C | null };
-type Obj = Record<string, unknown>;
-
-/** El mismo JSON sin importar el orden de las claves (para guardar solo lo que cambia). */
-function sameData(a: unknown, b: unknown): boolean {
-	const sort = (v: unknown): unknown =>
-		Array.isArray(v) ? v.map(sort) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Obj).sort(([x], [y]) => x.localeCompare(y)).map(([k, x]) => [k, sort(x)])) : v;
-	return JSON.stringify(sort(a)) === JSON.stringify(sort(b));
-}
 
 async function saveAll(plugin: StrakesTTRPG): Promise<void> {
 	await plugin.saveSettings();
@@ -94,8 +86,11 @@ abstract class EquipmentModal extends Modal {
 					.setDestructive()
 					.setTooltip(this.hidden ? T("equipment.showTip") : T(rule ? "equipment.hideRuleTip" : "equipment.hideTip"))
 					.onClick(() => {
+						// Si no se guarda (algo no vale), vuelve a como estaba (revisión de la 1.7).
 						this.hidden = !this.hidden;
-						void this.trySave(false);
+						void this.trySave(false).then((saved) => {
+							if (!saved) this.hidden = !this.hidden;
+						});
 					}),
 			);
 		else if (!this.isNew) buttons.addButton((b) => b.setButtonText(T("conditionUi.delete")).setDestructive().onClick(() => void this.remove()));
@@ -104,17 +99,19 @@ abstract class EquipmentModal extends Modal {
 		buttons.addButton((b) => b.setButtonText(T("conditionUi.save")).setCta().onClick(() => void this.trySave(false)));
 	}
 
-	private async trySave(reset: boolean): Promise<void> {
+	/** Guarda y cierra; false si algo no vale (y lo avisa). */
+	private async trySave(reset: boolean): Promise<boolean> {
 		if (!reset) {
 			const problem = this.name.trim() ? this.check() : T("equipment.needName");
 			if (problem) {
 				notify(problem);
-				return;
+				return false;
 			}
 		}
 		this.store(reset);
 		await saveAll(this.plugin);
 		this.close();
+		return true;
 	}
 
 	private async remove(): Promise<void> {

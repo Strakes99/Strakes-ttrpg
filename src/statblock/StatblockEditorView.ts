@@ -178,7 +178,7 @@ export class StatblockEditorView extends ItemView {
 
 	/** Carga el borrador de la nota. `reset`: empieza el historial de deshacer de cero. */
 	private loadFromNote(reset: boolean, draft: Draft = this.noteDraft()): void {
-		this.pendingKeys = convertDraft(draft);
+		this.pendingKeys = convertDraft(draft, this.plugin.settings);
 		this.draft = draft;
 		this.lastSaved = JSON.stringify(cleanDraft(this.draft));
 		if (reset) {
@@ -196,7 +196,7 @@ export class StatblockEditorView extends ItemView {
 		if (Date.now() - this.lastWrite < 1500) return; // eco de nuestro propio guardado
 		if (this.formEl?.contains(this.formEl.doc.activeElement)) return; // se está escribiendo aquí
 		const note = this.noteDraft();
-		convertDraft(note);
+		convertDraft(note, this.plugin.settings);
 		const now = JSON.stringify(cleanDraft(note));
 		if (now === this.lastSaved) return; // es lo que acabamos de guardar
 		this.loadFromNote(false);

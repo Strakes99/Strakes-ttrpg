@@ -1,6 +1,7 @@
 import type { CustomArmor, CustomRule, CustomWeapon, EquipmentOverride, RuleOverride } from "../types";
 import { Armor, ARMOR_IDS, armorName, ARMORS } from "./armor";
-import { TC } from "../i18n";
+import { TC, TranslationKey, translationsOf } from "../i18n";
+import { normalizeName } from "../links/linkTags";
 import { ammoName, masteryName, masteryText, propertyName, propertyText, Weapon, WEAPON_IDS, WEAPON_MASTERIES, WEAPON_PROPERTIES, weaponName, WEAPONS } from "./weapons";
 
 /**
@@ -98,8 +99,21 @@ export function forgetRule(c: EquipmentCatalog, kind: "mastery" | "property", id
 		}
 	};
 	for (const w of c.customWeapons) clean(w);
-	for (const ov of Object.values(c.weaponOverrides)) if (ov.data) clean(ov.data);
+	for (const [id, ov] of Object.entries(c.weaponOverrides)) {
+		if (!ov.data) continue;
+		clean(ov.data);
+		// Si el cambio era solo esa regla, el arma vuelve a ser la de la tabla (sin su punto; revisión de la 1.7).
+		if (WEAPONS[id] && sameData(ov.data, WEAPONS[id])) delete ov.data;
+		if (ov.name === undefined && ov.data === undefined && !ov.hidden) delete c.weaponOverrides[id];
+	}
 	return n;
+}
+
+/** ¿Los mismos datos? Sin importar el orden de las claves. */
+export function sameData(a: unknown, b: unknown): boolean {
+	const sort = (v: unknown): unknown =>
+		Array.isArray(v) ? v.map(sort) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([x], [y]) => x.localeCompare(y)).map(([k, x]) => [k, sort(x)])) : v;
+	return JSON.stringify(sort(a)) === JSON.stringify(sort(b));
 }
 
 /**
@@ -114,4 +128,163 @@ export function weaponPropertyDetail(w: Weapon, p: string, range: (r: string) =>
 	if (p === "versatile") return w.versatile ?? null;
 	if (p === "two_handed" && w.unlessMounted) return TC("statblock.unlessMounted");
 	return null;
+}
+
+// ---------------------------------------------------------------- buscar por nombre (1.7, paso 3)
+
+/**
+ * Primero, una visible por su nombre actual (revisión de la 1.7: con la integrada oculta y una propia con su mismo nombre,
+ * manda la propia; así se cambia una del SRD por una de la mesa). Después, como siempre.
+ */
+function visibleByName<T extends { name: string; hidden: boolean }>(list: T[], n: string): T | undefined {
+	return list.find((x) => !x.hidden && normalizeName(x.name) === n);
+}
+
+/** Un arma encontrada y si el enlace la nombró en plural («Espadas Largas»: las competencias con armas). */
+export interface WeaponHit {
+	info: WeaponInfo;
+	plural: boolean;
+}
+
+/**
+ * El arma de un enlace (1.7): por su id, su nombre actual (el cambiado por el usuario o el de una propia) o el nombre
+ * de una integrada en cualquier idioma, en singular o en plural («Longsword», «Espada Larga», «Espadas Largas»). Las
+ * ocultas también, como las condiciones.
+ */
+export function findWeapon(name: string, catalog: EquipmentCatalog): WeaponHit | null {
+	const n = normalizeName(name);
+	const all = allWeapons(catalog, { includeHidden: true });
+	const visible = visibleByName(all, n);
+	if (visible) return { info: visible, plural: false };
+	for (const info of all) {
+		const singular = [info.id, info.name, ...(info.custom ? [] : translationsOf(`statblock.weapon.${info.id}`))];
+		if (singular.some((x) => normalizeName(x) === n)) return { info, plural: false };
+		if (!info.custom && translationsOf(`statblock.weaponProf.${info.id}`).some((x) => normalizeName(x) === n)) return { info, plural: true };
+	}
+	return null;
+}
+
+/**
+ * Lo que muestra el enlace de un arma sin texto propio con «Traducir el contenido» (ver \`linkLabel\`): su nombre; en
+ * plural, el plural en el idioma del contenido, salvo si el usuario le cambió el nombre (no tiene plural).
+ */
+export function weaponLinkName(hit: WeaponHit, catalog: EquipmentCatalog): string | undefined {
+	if (!hit.plural) return hit.info.name;
+	return catalog.weaponOverrides[hit.info.id]?.name === undefined ? TC(`statblock.weaponProf.${hit.info.id}` as TranslationKey) : undefined;
+}
+
+/**
+ * La armadura de un enlace (1.7): por su id, su nombre actual o el de una integrada en cualquier idioma (también la
+ * frase de la nota de la CA, «Plate Armor», que suele ser el mismo). Las ocultas también.
+ */
+export function findArmor(name: string, catalog: EquipmentCatalog): ArmorInfo | null {
+	const n = normalizeName(name);
+	const all = allArmors(catalog, { includeHidden: true });
+	const visible = visibleByName(all, n);
+	if (visible) return visible;
+	for (const info of all) {
+		const names = [info.id, info.name, ...(info.custom ? [] : [...translationsOf(`statblock.armorName.${info.id}`), ...translationsOf(`statblock.armor.${info.id}`)])];
+		if (names.some((x) => normalizeName(x) === n)) return info;
+	}
+	return null;
+}
+
+/** La maestría o propiedad de un enlace de la ficha de un arma (1.7): por su id o su nombre, en cualquier idioma. */
+export function findRule(kind: "mastery" | "property", name: string, catalog: EquipmentCatalog): RuleInfo | null {
+	const n = normalizeName(name);
+	const list = kind === "mastery" ? allMasteries(catalog, { includeHidden: true }) : allProperties(catalog, { includeHidden: true });
+	const key = kind === "mastery" ? "statblock.weaponMastery" : "statblock.weaponProperty";
+	const visible = visibleByName(list, n);
+	if (visible) return visible;
+	for (const info of list) {
+		const names = [info.id, info.name, ...(info.custom ? [] : translationsOf(`${key}.${info.id}`))];
+		if (names.some((x) => normalizeName(x) === n)) return info;
+	}
+	return null;
+}
+
+// ---------------------------------------------------------------- en los statblocks (1.7, paso 4)
+
+/**
+ * El catálogo de unos ajustes que quizá no lo tengan entero (los tests de los statblocks solo pasan las condiciones):
+ * lo que falte, vacío.
+ */
+export function equipmentOf(c: Partial<EquipmentCatalog>): EquipmentCatalog {
+	return {
+		weaponOverrides: c.weaponOverrides ?? {},
+		customWeapons: c.customWeapons ?? [],
+		armorOverrides: c.armorOverrides ?? {},
+		customArmors: c.customArmors ?? [],
+		masteryOverrides: c.masteryOverrides ?? {},
+		customMasteries: c.customMasteries ?? [],
+		propertyOverrides: c.propertyOverrides ?? {},
+		customProperties: c.customProperties ?? [],
+	};
+}
+
+/** Una etiqueta del equipo que empieza por la marca de un arma o una armadura: su tipo, su nombre y la marca. */
+const GEAR_MARK = /^\s*(\{@(weapon|armor)\s+([^{}|]+?)(?:\|[^{}]*)?\})/i;
+
+/**
+ * Las armaduras del equipo de un statblock (las etiquetas con la marca `{@armor}`, maqueta 3.1), en su orden, con su
+ * marca; sin las que no se encuentran.
+ */
+export function gearArmors(gear: readonly string[], c: EquipmentCatalog): { mark: string; armor: ArmorInfo }[] {
+	return gear.flatMap((x) => {
+		const m = GEAR_MARK.exec(x);
+		const armor = m && m[2].toLowerCase() === "armor" ? findArmor(m[3], c) : null;
+		return armor && m ? [{ mark: m[1], armor }] : [];
+	});
+}
+
+/**
+ * La CA con unas armaduras puestas (decisión E de la 1.7): la de la primera que no se suma (la armadura) más la Destreza
+ * según su campo (toda, hasta su máximo o nada), o 10 + Destreza sin ella; más lo que suman las demás (el escudo). Sin
+ * armaduras, undefined.
+ */
+export function armorClass(armors: readonly Armor[], dexScore: number | undefined): number | undefined {
+	if (!armors.length) return undefined;
+	const mod = Math.floor(((dexScore ?? 10) - 10) / 2);
+	const body = armors.find((a) => !a.adds);
+	const dex = (d: Armor["dex"]) => (d === true ? mod : typeof d === "number" ? Math.min(mod, d) : 0);
+	const base = body ? body.ac + dex(body.dex) : 10 + mod;
+	return base + armors.filter((a) => a.adds).reduce((sum, a) => sum + a.ac, 0);
+}
+
+/**
+ * Una etiqueta del equipo escrita a mano (maqueta 3.2): si es exactamente un arma o una armadura, con o sin cantidad,
+ * pasa a su marca, con el nombre tal como se escribió («Jabalina (6)» → «{@weapon Jabalina} (6)»). Lo demás, tal cual.
+ */
+export function gearMark(text: string, c: EquipmentCatalog): string {
+	const t = text.trim();
+	if (t.includes("{@")) return text;
+	const m = /^(.*?)\s*(\(\s*\d+\s*\))?$/.exec(t);
+	const name = (m?.[1] ?? t).trim();
+	const qty = m?.[2] ? ` ${m[2].replace(/\s+/g, "")}` : "";
+	if (!name) return text;
+	if (findWeapon(name, c)) return `{@weapon ${name}}${qty}`;
+	if (findArmor(name, c)) return `{@armor ${name}}${qty}`;
+	return text;
+}
+
+/**
+ * ¿Es competente con un arma? Por su categoría o por el arma (por id o nombre, en cualquier idioma, también en plural);
+ * sin ninguna competencia con armas apuntada, sí (paso 7b de la 1.6, ahora con las armas propias).
+ */
+export function weaponProficientIn(w: WeaponInfo, proficiencies: readonly string[], c: EquipmentCatalog): boolean {
+	if (!proficiencies.length) return true;
+	return proficiencies.some((p) => p.toLowerCase() === w.category || findWeapon(p, c)?.info.id === w.id);
+}
+
+/**
+ * Una competencia con armas como se dibuja (maqueta 4): un arma, como enlace con su nombre en plural (el de una propia,
+ * o el cambiado por el usuario, tal cual); lo demás, undefined.
+ */
+export function weaponProficiencyMark(p: string, c: EquipmentCatalog): string | undefined {
+	const hit = findWeapon(p, c);
+	if (!hit) return undefined;
+	const { info } = hit;
+	if (info.custom) return `{@weapon ${info.name}}`;
+	const plural = c.weaponOverrides[info.id]?.name ?? TC(`statblock.weaponProf.${info.id}` as TranslationKey);
+	return `{@weapon ${info.id}|${plural}}`;
 }

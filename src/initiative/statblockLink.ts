@@ -1,3 +1,4 @@
+import { armorClass, EquipmentCatalog, gearArmors } from "../statblock/equipment";
 import { derive } from "../statblock/compute";
 import { readStatblock, Statblock } from "../statblock/data";
 import { damageList, plainTags } from "../statblock/layout";
@@ -21,14 +22,16 @@ export interface StatblockStats {
 	ac?: number;
 }
 
-export function statblockStats(fm: Record<string, unknown>, fallbackName: string): StatblockStats {
+export function statblockStats(fm: Record<string, unknown>, fallbackName: string, catalog?: EquipmentCatalog): StatblockStats {
 	const sb = readStatblock(fm, fallbackName);
 	const d = derive(sb);
+	// Sin CA escrita, la de las armaduras del equipo (1.7, paso 4), como en el statblock dibujado.
+	const ac = sb.ac ?? (catalog ? armorClass(gearArmors(sb.gear, catalog).map((a) => a.armor), sb.scores.dex) : undefined);
 	return {
 		name: sb.name,
 		...(typeof d.hp === "number" ? { hp: d.hp } : {}),
 		...(typeof d.initiative === "number" ? { initiative: d.initiative } : {}),
-		...acOf(sb.ac),
+		...acOf(ac),
 	};
 }
 

@@ -6,7 +6,8 @@ A toolkit for game masters who run tabletop RPGs from Obsidian:
 - **Player screen** — a separate window for your second monitor or projector that shows notes, sections, selections, images and maps to your players.
 - **Initiative tracker** — turns, rounds, hit points (including temporary HP), conditions with durations and saves, combatants linked to their statblocks, saved encounters, undo for everything, and a portrait "cards" view for the player screen.
 - **Statblocks** — D&D 5e creature statblocks as notes, drawn with templates you can edit (2024, 2014 and card styles built in), with a form editor, use checkboxes and JSON import.
-- **Links** — `{@condition Grappled}`, `{@creature Goblin}`, `{@spell Fireball}` and `{@weapon Longsword}` in any note, with a preview of the condition or the creature's statblock.
+- **Weapons and armor** — the SRD 5.2 weapons and armor with their properties and masteries, editable and extendable in the settings, with cards, and armor that sets a statblock's AC.
+- **Links** — `{@condition Grappled}`, `{@creature Goblin}`, `{@spell Fireball}`, `{@weapon Longsword}` and `{@armor Chain Mail}` in any note, with a preview card of the condition, weapon or armor, or the creature's statblock.
 
 > The interface is available in **English** and **Spanish** and follows Obsidian's display language: Spanish when Obsidian is set to Spanish, English for every other language. Want it in your language? See [Translations](#translations).
 
@@ -141,7 +142,7 @@ A statblock is a note: the creature's data lives in the note's properties, and a
 - **Edit** in a form: the pencil under the statblock or the command *Edit the active note's statblock*. The form replaces the note in its tab (Escape goes back) and shows a live preview: click any part of it to jump to its field. Changes are saved as you type, with undo and redo. Proficiency bonus, modifiers, saves, skills, tools, initiative, passive Perception, average HP, XP and spell save DC and attack are calculated; type a value to override one.
 - **The form follows the template**: fields the statblock's template doesn't show go to a collapsed *Not shown by this template* section at the end, so the form only shows what you'll see (a setting shows every field in place). Alignment is picked with two selectors (or typed), abilities are laid out like the template's table, skills can be listed by ability or alphabetically, and there are fields for tools, armor and weapon proficiencies, gear and the non-magical damage resistances.
 - **Traits and actions** are one list, in the order you want: each entry picks the section it goes in (traits, actions, bonus actions, reactions, legendary or lair actions) or none, so a template can place it anywhere.
-- **Attacks and saving throws**: in the form, each trait or action can be *Text*, *Attack* or *Saving throw*. Attacks take their kind, ability, reach or range, targets and damage (several parts joined by "plus", options joined by "or", each with its own text after it), and can end in a saving throw; saving throws take their ability, DC, who they affect (with an area such as a cone or a line), and what happens on a failure and on a success. The statblock writes the sentence in the 2024 style, in the statblock's language, with the attack bonus, the DC and the damage averages calculated and the bonus, damage, DC and area highlighted. The entry's text goes after the sentence. In an attack, the name suggests the SRD 5.2 weapons: picking one fills in the attack's kind, ability (the higher of Strength and Dexterity for finesse weapons), reach and range, damage (and two-handed damage for versatile weapons) and proficiency.
+- **Attacks and saving throws**: in the form, each trait or action can be *Text*, *Attack* or *Saving throw*. Attacks take their kind, ability, reach or range, targets and damage (several parts joined by "plus", options joined by "or", each with its own text after it), and can end in a saving throw; saving throws take their ability, DC, who they affect (with an area such as a cone or a line), and what happens on a failure and on a success. The statblock writes the sentence in the 2024 style, in the statblock's language, with the attack bonus, the DC and the damage averages calculated and the bonus, damage, DC and area highlighted. The entry's text goes after the sentence. In an attack, the name suggests your weapons (see [Weapons and armor](#weapons-and-armor)): picking one fills in the attack's kind, ability (the higher of Strength and Dexterity for finesse weapons), reach and range, damage (and two-handed damage for versatile weapons) and proficiency, and turns the attack's name into a link to the weapon's card.
 - **Copy** a statblock to a new note with the copy button under it.
 - **Use checkboxes** for uses per day or per rest (and extra uses in the creature's lair), recharges, per-day spell lists, spell slots and legendary action uses. Ticked boxes are written as plain text inside the note's code block, not in its properties, so they survive restarts. A button under the statblock clears them all. Moving or removing an entry in the form keeps its ticked boxes with it.
 - **Import** creatures from JSON bestiary files (files with a `monster` list): the command *Import statblocks* or the button in the settings. Pick the creatures from a searchable list; the ones that already have a note are listed apart so you can confirm them. Uses, recharges, spellcasting, legendary and lair actions are converted; regional effects go into the note's body. Attacks and saving throws written in the usual way (2024 and 2014, in English or translated to Spanish) become attack and saving throw fields; anything else stays as text.
@@ -149,17 +150,27 @@ A statblock is a note: the creature's data lives in the note's properties, and a
 - **Bestiary base**: a button in the settings creates an Obsidian base with a table of every statblock note (name, CR, type, size, alignment, habitat, source), sorted by CR.
 - **Embedding**: `![[ST-Goblin]]` shows the statblock in another note, such as your session notes, with working checkboxes.
 
-## Links to conditions, creatures, spells and weapons
+## Weapons and armor
 
-Write `{@condition Grappled}`, `{@creature Goblin}`, `{@spell Fireball}` or `{@weapon Longsword}` in any note. In reading view and Live Preview they become links:
+The plugin includes the 38 weapons and 13 armors of the SRD 5.2, with their weapon properties and masteries and their rules text.
+
+- **Settings → Weapons and armor**: weapons, armor, masteries and properties, each with its built-in ones and your own. Click a built-in one to change it (*Reset* brings back the original) or hide it; add your own with their own name and data. Changed built-ins show a dot; hidden ones are dimmed.
+- **Cards**: `{@weapon Longsword}` and `{@armor Chain Mail}` are links with a card, like conditions. A weapon card shows its category, damage, properties (with range, ammunition and two-handed damage) and mastery; properties and masteries are links to their own cards, which list the weapons that have them. An armor card shows its category, AC, minimum Strength and Stealth disadvantage. Distances follow the default template's meters option.
+- **In statblocks**: the *Gear* field suggests weapons and armor and stores them as links; typing one's exact name (with or without a quantity, like "Javelin (6)") does the same. With the AC empty, the AC is calculated from the armor in the gear (the armor's AC plus Dexterity up to its limit, plus a shield), shown greyed out in the form and also used by the initiative tracker; with the armor note empty, the armor is listed there as links. Anything typed by hand wins. Weapon proficiencies are shown as links, and the attack name's weapon suggestions include your own weapons.
+- **Import**: weapons and armor in a creature's gear, and the armor behind its AC, become links.
+
+## Links to conditions, creatures, spells, weapons and armor
+
+Write `{@condition Grappled}`, `{@creature Goblin}`, `{@spell Fireball}`, `{@weapon Longsword}` or `{@armor Chain Mail}` in any note. In reading view and Live Preview they become links:
 
 - **Conditions**: Ctrl/Cmd+hover shows the condition's card; clicking pins it.
 - Cards can be dragged by their header (a setting pins them when moved), and statblock cards can be resized from their bottom edge (the height is remembered) and switched between one and two columns. Floating cards always fit inside the window: on a short screen they move up or shrink so their bottom edge stays reachable.
 - **Creatures**: Ctrl/Cmd+hover shows the creature's statblock, with working checkboxes; clicking opens its note (Ctrl/Cmd+click, in a new tab). A creature is found by its note name (without the prefix and suffix) or its `name` property.
+- **Weapons and armor**: Ctrl/Cmd+hover shows the card; clicking pins it (see [Weapons and armor](#weapons-and-armor)). Names work in English or Spanish, and weapons also in plural.
+- **Cards inside cards**: a link opened from an unpinned card opens a second card next to it without closing the first (a condition from a creature's statblock, a property from a weapon). Both close when the mouse leaves them; pinning the second one keeps it open, and Escape closes the last one opened.
 - **Spells**: shown in italics for now.
-- **Weapons**: shown as plain text for now.
 - `{@condition Prone|knocked down}` shows other text, as in `[[note|alias]]`. An optional third part names the book, to pick between creatures with the same name: `{@creature Aboleth||MM}` goes to the Aboleth note whose `source` property is MM. Links that aren't found are dimmed. Nothing is converted inside code.
-- **Right-click** selected text in the editor (source mode or Live Preview) or in a statblock form text box → *Link as* → *Spell*, *Creature*, *Condition* or *Weapon*. The statblock form also has a link button next to each text box.
+- **Right-click** selected text in the editor (source mode or Live Preview) or in a statblock form text box → *Link as* → *Spell*, *Creature*, *Condition*, *Weapon* or *Armor*. The statblock form also has a link button next to each text box.
 
 ## Translations
 
@@ -171,13 +182,13 @@ The interface text lives in one file per language, in [`src/i18n/locales/`](src/
 4. Register the file in [`src/i18n/index.ts`](src/i18n/index.ts): import it and add it to `LOCALES`.
 5. Run `npm test`. It checks that your file only uses existing keys and keeps the same `{{…}}` values.
 
-Anything you leave out is shown in English, so a partial translation works. The setting *Translate content* (at the top of the settings) decides whether content, that is statblocks and the SRD condition texts, follows the interface language or stays in English. The `srd.*` keys are the condition texts from the SRD 5.2: a translation of them is a derivative of that material and keeps its CC-BY-4.0 license (see [Attribution](#attribution)). A few words the plugin recognizes when you type them (unit names like `km` or `miles`, durations) are matched in English and Spanish only; they're in `src/map/mapData.ts` if you want to add yours.
+Anything you leave out is shown in English, so a partial translation works. The setting *Translate content* (at the top of the settings) decides whether content, that is statblocks, the SRD condition texts and the weapon and armor cards, follows the interface language or stays in English. The `srd.*` keys are the condition texts from the SRD 5.2: a translation of them is a derivative of that material and keeps its CC-BY-4.0 license (see [Attribution](#attribution)). A few words the plugin recognizes when you type them (unit names like `km` or `miles`, durations) are matched in English and Spanish only; they're in `src/map/mapData.ts` if you want to add yours.
 
 ## Data and files
 
 - **Maps** are plain JSON files with the `.smap` extension, stored in your vault.
 - **Statblocks** are Markdown notes: the creature in the note's properties and a `strakes-statblock` code block that draws it. Ticked use checkboxes are lines like `entries.1: 2` inside that code block.
-- **Settings, the current combat, custom conditions, statblock templates and remembered portraits** are stored in the plugin's `data.json`. Each combatant keeps its own ticked statblock checkboxes there.
+- **Settings, the current combat, custom conditions, custom weapons and armor, statblock templates and remembered portraits** are stored in the plugin's `data.json`. Each combatant keeps its own ticked statblock checkboxes there.
 - **Saved encounters** are JSON files in `<vault>/.obsidian/plugins/strakes-ttrpg/encounters/`. Like the icons folder, plugin updates don't touch it, but uninstalling the plugin deletes it.
 - **Not saved**: labels, laser and pen drawings, the live view, undo history and the notice history only last while Obsidian is open.
 - **Custom SVG icons** live in `<vault>/.obsidian/plugins/strakes-ttrpg/icons/`. Plugin updates don't touch this folder, but uninstalling the plugin deletes it.
@@ -198,7 +209,7 @@ Anything you leave out is shown in English, so a partial translation works. The 
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
 
-The Spanish translations of the SRD 5.2 condition texts and weapon names are a derivative of that material and are shared under the same license.
+The Spanish translations of the SRD 5.2 condition texts, weapon and armor names, and weapon property and mastery texts are a derivative of that material and are shared under the same license.
 
 Bundled library: [Leaflet](https://leafletjs.com/) (BSD 2-Clause License).
 

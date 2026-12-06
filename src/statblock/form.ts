@@ -43,6 +43,7 @@ import {
 	DEFAULT_LEGENDARY_USES,
 	legendaryIntro,
 	parseAlignment,
+	plainTags,
 	spellItemFromInput,
 	spellItemLabel,
 	toolFromInput,
@@ -55,7 +56,8 @@ import { IndexMove, removeMove, swapMove } from "./uses";
 import { allTemplates, defaultTemplate, templateFor } from "./template";
 import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
 import { FormVis, shownBy, templateUsage } from "./formVisibility";
-import { fillWeaponAttack, WEAPON_IDS, weaponId, weaponName } from "./weapons";
+import { fillAttackFrom, WEAPON_IDS, weaponId } from "./weapons";
+import { allArmors, allWeapons, armorClass, findWeapon, gearArmors, gearMark, weaponProficientIn } from "./equipment";
 
 /**
  * Formulario de un statblock (1.4, §10.2; rehecho en el paso 7 de la 1.6 con la maqueta final del formulario). Cada campo
@@ -908,9 +910,12 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				cls: "is-grow",
 				build: (el) => {
 					lab(el, tk("statblock.ac"));
-					input(el, draft, "ac", { kind: "numOrText", cls: "is-tiny" });
+					// 1.7, paso 4 (maqueta 3.1): vacías, la CA y la nota salen de las armaduras del equipo, en gris. Con la CA
+					// escrita, la nota no se calcula.
+					const armors = (sb: Statblock) => gearArmors(sb.gear, settings);
+					input(el, draft, "ac", { kind: "numOrText", cls: "is-tiny", computed: (sb) => String(armorClass(armors(sb).map((a) => a.armor), sb.scores.dex) ?? "") });
 					lab(el, T("sbForm.acNote"));
-					input(el, draft, "ac_note", { cls: "is-wide" });
+					input(el, draft, "ac_note", { cls: "is-wide", computed: (sb) => (sb.ac === undefined ? armors(sb).map((a) => a.armor.name).join(", ") : "") });
 				},
 			},
 			{
@@ -1170,13 +1175,17 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			},
 		});
 		h.line([training("armor_proficiencies", "armorProficiencies", ARMOR_TRAINING, "statblock.armorProf")]);
-		// «Otra» en Armas (paso 7b): sugiere las armas del SRD, en plural («Espadas cortas»); se guardan por su id.
+		// «Otra» en Armas (paso 7b): sugiere las armas del SRD, en plural («Espadas cortas»); se guardan por su id. Desde la
+		// 1.7, también las propias, por su nombre (no tienen plural), sin las ocultas.
 		const weaponPlural = (id: string) => tk(`statblock.weaponProf.${id}`);
 		h.line([
 			training("weapon_proficiencies", "weaponProficiencies", WEAPON_TRAINING, "statblock.weaponProf", {
 				label: (x) => (WEAPON_IDS.includes(x.toLowerCase()) ? weaponPlural(x.toLowerCase()) : x),
-				suggest: () => WEAPON_IDS.map((id) => ({ value: id, label: weaponPlural(id) })),
-				toValue: (x) => weaponId(x) ?? x,
+				suggest: () => allWeapons(settings).map((w) => (w.custom ? { value: w.name, label: w.name } : { value: w.id, label: weaponPlural(w.id) })),
+				toValue: (x) => {
+					const hit = findWeapon(x, settings);
+					return hit ? (hit.info.custom ? hit.info.name : hit.info.id) : (weaponId(x) ?? x);
+				},
 			}),
 		]);
 		h.line([{ vis: "tools", target: "tools", cls: "is-grow is-column", build: toolsEditor }]);
@@ -1190,7 +1199,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				cls: "is-grow",
 				build: (el) => {
 					lab(el, tk("statblock.gear"));
-					tags(el, draft, "gear");
+					// 1.7, paso 4 (maqueta 3.2): sugiere las armas y armaduras (sin las ocultas); elegir una guarda su marca, y lo
+					// escrito que es exactamente una (con o sin cantidad, «Jabalina (6)») pasa a su marca. La etiqueta se ve sin la
+					// marca, como los conjuros de las listas («Jabalina (6)»; pedido del desarrollador el 2026-12-06).
+					tags(el, draft, "gear", {
+						label: plainTags,
+						suggest: () => [...allWeapons(settings).map((w) => ({ value: `{@weapon ${w.name}}`, label: w.name })), ...allArmors(settings).map((a) => ({ value: `{@armor ${a.name}}`, label: a.name }))],
+						toValue: (x) => gearMark(x, settings),
+					});
 				},
 			},
 		]);
@@ -1657,13 +1673,18 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const card = mark(body.createDiv("strakes-sb-card"), `entry:entries:${i}`);
 			const top = card.createDiv("strakes-sb-card-top");
 			const name = input(top, e, "name", { placeholder: T("sbForm.entryName"), cls: "is-wide" });
-			// En un ataque, el nombre sugiere las armas del SRD (paso 7b): elegir una rellena el ataque (escribir, no).
+			// En un ataque, el nombre sugiere las armas (paso 7b; desde la 1.7, también las propias y con sus cambios, sin las
+			// ocultas): elegir una rellena el ataque (escribir, no) y guarda el nombre como su marca, `{@weapon Espada Larga}`
+			// (maqueta 3.3): el nombre del ataque es un enlace a su ficha. Para quitar el vínculo, se borra la marca.
 			if (isObj(e.attack)) {
 				const attack = e.attack;
-				new OptionSuggest(app, name, () => WEAPON_IDS.map((id) => ({ value: id, label: weaponName(id) })), (id, label) => {
-					e.name = label;
+				const weapons = () => allWeapons(settings);
+				new OptionSuggest(app, name, () => weapons().map((w) => ({ value: w.id, label: w.name })), (id, label) => {
+					const w = weapons().find((x) => x.id === id);
+					if (!w) return;
+					e.name = `{@weapon ${label}}`;
 					const sb = readStatblock(draft, ctx.fallbackName);
-					fillWeaponAttack(attack, id, sb.scores, sb.weapon_proficiencies);
+					fillAttackFrom(attack, w, sb.scores, weaponProficientIn(w, sb.weapon_proficiencies, settings));
 					stashed.delete(attack);
 					changed();
 					rerender();

@@ -7,7 +7,7 @@ import { StatblockPickerModal } from "../initiative/statblockPicker";
 import { linkifyElement } from "../links/linkify";
 import { statblockFrontmatter } from "./actions";
 import { isStatblock, nameFromNote, readStatblock } from "./data";
-import { StatblockLayout, statblockLayout } from "./layout";
+import { plainTags, StatblockLayout, statblockLayout } from "./layout";
 import { notesWithLayout, renameLayout } from "./notes";
 import { renderStatblock } from "./render";
 import { applyUsed, readUsed } from "./uses";
@@ -744,20 +744,21 @@ export class TemplateEditorView extends ItemView {
 
 	/**
 	 * Los nombres de las entradas de una sección en el statblock de la vista previa (también las colocadas sueltas). En las
-	 * de un tipo, también las de ese tipo que van a «Entradas sueltas» (paso 6).
+	 * de un tipo, también las de ese tipo que van a «Entradas sueltas» (paso 6). Sin marcas (1.7: «{@weapon Espada Larga}»
+	 * → «Espada Larga», como las busca el bloque «entrada»).
 	 */
 	private entryNames(section: SectionId): string[] {
 		const l = this.previewLayout;
 		if (!l) return [];
 		const all = [...l.sections.flatMap((s) => s.entries.map((e) => ({ key: s.key, e }))), ...l.placed.map((p) => ({ key: p.section, e: p.entry }))];
 		const entries = all.filter((x) => x.key === section || x.e.kind?.id === section).map((x) => x.e);
-		return [...new Set(entries.map((e) => e.name ?? "").filter(Boolean))];
+		return [...new Set(entries.map((e) => plainTags(e.name ?? "")).filter(Boolean))];
 	}
 
 	/** Los nombres de las entradas que una sección dibuja en la vista previa (sin las colocadas sueltas). */
 	private sectionEntryNames(section: SectionId): string[] {
 		const entries = this.previewLayout?.sections.find((s) => s.key === section)?.entries ?? [];
-		return [...new Set(entries.map((e) => e.name ?? "").filter(Boolean))];
+		return [...new Set(entries.map((e) => plainTags(e.name ?? "")).filter(Boolean))];
 	}
 
 	private renderPreviewHead(): void {

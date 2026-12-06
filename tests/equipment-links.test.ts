@@ -1,8 +1,7 @@
 // 1.7, paso 3: enlaces {@weapon} y {@armor}, búsqueda de armas, armaduras, maestrías y propiedades, y el detalle de la ficha del arma.
 import { setTranslateContent } from "../src/i18n";
-import { findArmor, findRule, findWeapon, weaponLinkName } from "../src/links/linkResolve";
 import { linkLabel, splitLinkTags, wrapLinkTag } from "../src/links/linkTags";
-import { EquipmentCatalog, weaponPropertyDetail } from "../src/statblock/equipment";
+import { EquipmentCatalog, findArmor, findRule, findWeapon, forgetRule, weaponLinkName, weaponPropertyDetail } from "../src/statblock/equipment";
 import { keepLinks, plainTags, rangeText } from "../src/statblock/layout";
 import { WEAPONS } from "../src/statblock/weapons";
 import { setLocale, t } from "./helpers";
@@ -79,4 +78,15 @@ t("los textos del statblock la conservan; los nombres, solo su texto", [keepLink
 	]);
 	t("las demás, nada", [weaponPropertyDetail(WEAPONS.dagger, "finesse", feet), weaponPropertyDetail(WEAPONS.greatsword, "two_handed", feet)], [null, null]);
 	t("un rango de un solo número, o que no es un número", [rangeText("20", false), rangeText("a ojo", false)], ["20 pies", "a ojo"]);
+}
+
+// ---------- Revisión de la 1.7 ----------
+t("un rango largo que no es un número: tal cual", [rangeText("30/120 ft", false), rangeText("80/abc", false)], ["30/120 ft", "80/abc"]);
+{
+	const c = empty();
+	c.customProperties.push({ id: "custom-p", name: "Llameante", text: "Arde." });
+	c.weaponOverrides.dagger = { data: { ...structuredClone(WEAPONS.dagger), properties: [...WEAPONS.dagger.properties, "custom-p"] } };
+	c.weaponOverrides.club = { name: "Porra", data: { ...structuredClone(WEAPONS.club), properties: [...WEAPONS.club.properties, "custom-p"] } };
+	forgetRule(c, "property", "custom-p");
+	t("al eliminar una propiedad propia, el cambio que solo era eso se quita; el que tenía más, se queda", [c.weaponOverrides.dagger, c.weaponOverrides.club?.name, c.weaponOverrides.club?.data], [undefined, "Porra", undefined]);
 }

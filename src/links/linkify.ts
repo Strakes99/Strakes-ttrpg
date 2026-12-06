@@ -2,7 +2,8 @@ import { Keymap } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { showLinkPopover } from "./linkPopover";
-import { findArmor, findCondition, findRule, findWeapon, weaponLinkName } from "./linkResolve";
+import { findCondition } from "./linkResolve";
+import { findArmor, findRule, findWeapon, weaponLinkName } from "../statblock/equipment";
 import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
 
 /**
@@ -69,7 +70,14 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 	// Ctrl/Cmd con el ratón encima (o al pulsarlo con el ratón ya encima): la ficha flotante.
 	let over = false;
 	const onKey = (e: KeyboardEvent) => {
-		if (over && (e.key === "Control" || e.key === "Meta")) showLinkPopover(plugin, el, tag, false);
+		// Quitado con el ratón encima (su ficha flotante se cerró): no llega `mouseleave`, así que se deja de escuchar aquí
+		// (revisión de la 1.7: si no, cada Ctrl abría una ficha sin sitio). Con Ctrl mantenido, una sola vez.
+		if (!el.isConnected) {
+			over = false;
+			el.doc.removeEventListener("keydown", onKey);
+			return;
+		}
+		if (over && !e.repeat && (e.key === "Control" || e.key === "Meta")) showLinkPopover(plugin, el, tag, false);
 	};
 	el.addEventListener("mouseenter", (e) => {
 		over = true;

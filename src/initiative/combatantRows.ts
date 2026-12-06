@@ -36,7 +36,7 @@ export function statblockStatsAt(plugin: StrakesTTRPG, path: string | undefined)
 	if (!(file instanceof TFile)) return null;
 	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
 	const s = plugin.settings;
-	return statblockStats(fm && typeof fm === "object" ? (fm as Record<string, unknown>) : {}, nameFromNote(file.basename, s.statblockPrefix, s.statblockSuffix));
+	return statblockStats(fm && typeof fm === "object" ? (fm as Record<string, unknown>) : {}, nameFromNote(file.basename, s.statblockPrefix, s.statblockSuffix), s);
 }
 
 /**

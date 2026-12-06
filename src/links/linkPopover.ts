@@ -8,11 +8,11 @@ import { templateFor } from "../statblock/template";
 import { renderStatblock } from "../statblock/render";
 import { applyUsed, readUsed, setUsed, UseRef } from "../statblock/uses";
 import { createLinkEl, linkifyElement } from "./linkify";
-import { findArmor, findCondition, findRule, findWeapon } from "./linkResolve";
+import { findCondition } from "./linkResolve";
 import { LinkTag } from "./linkTags";
 import { TC, TranslationKey } from "../i18n";
 import { armorAcText, armorCategoryName } from "../statblock/armor";
-import { allMasteries, allProperties, allWeapons, RuleInfo, weaponPropertyDetail } from "../statblock/equipment";
+import { allMasteries, allProperties, allWeapons, findArmor, findRule, findWeapon, RuleInfo, weaponPropertyDetail } from "../statblock/equipment";
 import { rangeText } from "../statblock/layout";
 import { defaultTemplate } from "../statblock/template";
 import { fitInWindow, makeDraggable, makeResizableHeight } from "../ui/draggable";
@@ -379,7 +379,7 @@ class LinkPopover {
 			line.appendText(" ");
 			weapons.forEach((w, i) => {
 				if (i) line.appendText(", ");
-				this.subLink(line, { kind: "weapon", name: w.custom ? w.name : w.id, display: w.name, raw: "" });
+				this.subLink(line, { kind: "weapon", name: w.id, display: w.name, raw: "" });
 			});
 		}
 		const description = rule.text.trim();
@@ -516,6 +516,8 @@ class LinkPopover {
 	}
 
 	private setPinned(on: boolean, pin: HTMLElement): void {
+		// La familia de antes (revisión de la 1.7): al fijar una, la espera de las demás se había cancelado al entrar.
+		const oldRoot = this.root();
 		this.pinned = on;
 		this.el.toggleClass("is-pinned", on);
 		pin.toggleClass("is-active", on);
@@ -528,6 +530,10 @@ class LinkPopover {
 			// Fijar una hija la separa de su madre: se queda abierta aunque la madre se cierre.
 			if (this.parent?.child === this) this.parent.child = null;
 			this.parent = null;
+			// Las que quedan sin fijar (su madre y sus hijas) se cierran al salir de ellas, como siempre: la espera comprueba
+			// al final si el ratón está en alguna.
+			if (oldRoot !== this) oldRoot.scheduleHide();
+			this.child?.scheduleHide();
 		} else unpinnedOrder.push(this);
 	}
 
@@ -605,6 +611,8 @@ export function showLinkPopover(plugin: StrakesTTRPG, anchor: HTMLElement, tag: 
 	// Sin `instanceof`: en una ventana emergente, sus elementos son de otro `HTMLElement`.
 	const hostEl = anchor.closest<HTMLElement>(".strakes-link-popover");
 	const host = hostEl ? popoverOf.get(hostEl) : undefined;
+	// Un enlace que ya no está (su ficha se cerró): nada.
+	if (!anchor.isConnected || (host && !openPopovers.has(host))) return;
 	if (!pinned) {
 		if (host) host.child?.close();
 		else hovering?.close();

@@ -1,6 +1,5 @@
 import { TFile } from "obsidian";
-import { TC, TranslationKey, translationsOf } from "../i18n";
-import { allArmors, allMasteries, allProperties, allWeapons, ArmorInfo, EquipmentCatalog, RuleInfo, WeaponInfo } from "../statblock/equipment";
+import { translationsOf } from "../i18n";
 import { allConditions, ConditionCatalog, ConditionInfo } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
 import { isStatblock, nameFromNote } from "../statblock/data";
@@ -21,61 +20,6 @@ export function findCondition(name: string, catalog: ConditionCatalog): Conditio
 	const n = normalizeName(name);
 	for (const info of allConditions(catalog, { includeHidden: true })) {
 		const names = [info.id, info.name, ...(info.custom ? [] : translationsOf(`srd.condition.${info.id}.name`))];
-		if (names.some((x) => normalizeName(x) === n)) return info;
-	}
-	return null;
-}
-
-/** Un arma encontrada y si el enlace la nombró en plural («Espadas Largas»: las competencias con armas). */
-export interface WeaponHit {
-	info: WeaponInfo;
-	plural: boolean;
-}
-
-/**
- * El arma de un enlace (1.7): por su id, su nombre actual (el cambiado por el usuario o el de una propia) o el nombre
- * de una integrada en cualquier idioma, en singular o en plural («Longsword», «Espada Larga», «Espadas Largas»). Las
- * ocultas también, como las condiciones.
- */
-export function findWeapon(name: string, catalog: EquipmentCatalog): WeaponHit | null {
-	const n = normalizeName(name);
-	for (const info of allWeapons(catalog, { includeHidden: true })) {
-		const singular = [info.id, info.name, ...(info.custom ? [] : translationsOf(`statblock.weapon.${info.id}`))];
-		if (singular.some((x) => normalizeName(x) === n)) return { info, plural: false };
-		if (!info.custom && translationsOf(`statblock.weaponProf.${info.id}`).some((x) => normalizeName(x) === n)) return { info, plural: true };
-	}
-	return null;
-}
-
-/**
- * Lo que muestra el enlace de un arma sin texto propio con «Traducir el contenido» (ver \`linkLabel\`): su nombre; en
- * plural, el plural en el idioma del contenido, salvo si el usuario le cambió el nombre (no tiene plural).
- */
-export function weaponLinkName(hit: WeaponHit, catalog: EquipmentCatalog): string | undefined {
-	if (!hit.plural) return hit.info.name;
-	return catalog.weaponOverrides[hit.info.id]?.name === undefined ? TC(`statblock.weaponProf.${hit.info.id}` as TranslationKey) : undefined;
-}
-
-/**
- * La armadura de un enlace (1.7): por su id, su nombre actual o el de una integrada en cualquier idioma (también la
- * frase de la nota de la CA, «Plate Armor», que suele ser el mismo). Las ocultas también.
- */
-export function findArmor(name: string, catalog: EquipmentCatalog): ArmorInfo | null {
-	const n = normalizeName(name);
-	for (const info of allArmors(catalog, { includeHidden: true })) {
-		const names = [info.id, info.name, ...(info.custom ? [] : [...translationsOf(`statblock.armorName.${info.id}`), ...translationsOf(`statblock.armor.${info.id}`)])];
-		if (names.some((x) => normalizeName(x) === n)) return info;
-	}
-	return null;
-}
-
-/** La maestría o propiedad de un enlace de la ficha de un arma (1.7): por su id o su nombre, en cualquier idioma. */
-export function findRule(kind: "mastery" | "property", name: string, catalog: EquipmentCatalog): RuleInfo | null {
-	const n = normalizeName(name);
-	const list = kind === "mastery" ? allMasteries(catalog, { includeHidden: true }) : allProperties(catalog, { includeHidden: true });
-	const key = kind === "mastery" ? "statblock.weaponMastery" : "statblock.weaponProperty";
-	for (const info of list) {
-		const names = [info.id, info.name, ...(info.custom ? [] : translationsOf(`${key}.${info.id}`))];
 		if (names.some((x) => normalizeName(x) === n)) return info;
 	}
 	return null;
