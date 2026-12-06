@@ -2149,9 +2149,12 @@ input[type="number"].strakes-fog-size-number {
 	}
 }
 /* Marco de la plantilla (paso 3): con fondo, borde o barra, un margen interior; el borde (1 px si solo tiene color) y
-   la barra de arriba y de abajo (4 px si solo tiene color). */
+   la barra de arriba y de abajo (4 px si solo tiene color). El margen, por «Margen interior» de la apariencia
+   (`--sb-padding`, veces el de siempre; 2026-12-06: las Tarjetas, la mitad). */
 .strakes-statblock.has-frame {
-	padding: var(--size-4-3) var(--size-4-4);
+	--sb-pad-x: calc(var(--size-4-4) * var(--sb-padding, 1));
+	--sb-pad-y: calc(var(--size-4-3) * var(--sb-padding, 1));
+	padding: var(--sb-pad-y) var(--sb-pad-x);
 }
 .strakes-statblock.has-border {
 	border: var(--sb-border-width, 1px) solid var(--sb-border-color, var(--background-modifier-border));
@@ -2172,8 +2175,8 @@ input[type="number"].strakes-fog-size-number {
 	margin-top: auto;
 }
 /* Líneas separadoras de borde a borde (`lines.fullWidth`): por encima del margen interior del marco. */
-.strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
-	margin-inline: calc(-1 * var(--size-4-4));
+strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
+	margin-inline: calc(-1 * var(--sb-pad-x));
 }
 /* Valores en cuadros (paso 4): estilo «cuadro» de una propiedad, la esquina y la tabla de características en cuadros. */
 .strakes-stat-boxed {
@@ -2201,15 +2204,15 @@ input[type="number"].strakes-fog-size-number {
 	border-radius: var(--radius-s);
 	padding: 0 var(--size-4-2);
 }
-/* «Texto grande» (2026-12-04; antes «esquina»): su estilo (`appearance.large`) o, sin él, el del título; con `is-end`,
+/* «Texto grande» (2026-12-04; antes «esquina»): su estilo (`appearance.large`) o, sin él, el del encabezado 2 del tema (hasta el 2026-12-06, el del título); con `is-end`,
    al final de su fila. */
 .strakes-stat-large {
-	font-family: var(--sb-large-font, var(--sb-title-font, var(--h2-font)));
-	font-size: var(--sb-large-size, var(--sb-title-size, var(--h2-size)));
-	font-weight: var(--sb-large-weight, var(--sb-title-weight, var(--h2-weight)));
+	font-family: var(--sb-large-font, var(--h2-font));
+	font-size: var(--sb-large-size, var(--h2-size));
+	font-weight: var(--sb-large-weight, var(--h2-weight));
 	font-variant: var(--sb-large-variant);
 	font-style: var(--sb-large-style);
-	color: var(--sb-large-color, var(--sb-title-color, var(--h2-color)));
+	color: var(--sb-large-color, var(--h2-color));
 	line-height: var(--line-height-tight);
 }
 .strakes-stat-large.is-end {
@@ -2312,6 +2315,43 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-card-title.has-icon {
 	display: flex;
 	align-items: center;
+}
+/* Conjuros (1.8, paso 4b): el círculo de la «Casilla» (Ritual, Concentración) y de los componentes («V ● S ● M ○»).
+   Con «Casillas o círculos» en casillas, cuadrado como una casilla; en círculos, redondo. Relleno con el color del
+   texto si el conjuro lo tiene. */
+.strakes-stat-mark {
+	display: inline-block;
+	width: 0.8em;
+	height: 0.8em;
+	vertical-align: -0.05em;
+	border: 1.5px solid currentColor;
+	border-radius: var(--checkbox-radius, var(--radius-s));
+}
+.strakes-statblock.has-circles .strakes-stat-mark {
+	border-radius: 50%;
+}
+.strakes-stat-mark.is-on {
+	background-color: currentColor;
+}
+/* La «Casilla»: la letra arriba y el círculo debajo, centrados. */
+.strakes-stat-check {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--size-2-1);
+	break-inside: avoid;
+}
+.strakes-stat-check.is-end {
+	margin-inline-start: auto;
+}
+/* «En recuadro» (`boxed`, paso 4b; grupos de statblocks y conjuros): marco redondeado con el fondo de los cuadros. */
+.strakes-stat-head.is-boxed,
+.strakes-stat-lines.is-boxed {
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--sb-box-background, var(--background-secondary));
+	padding: var(--size-4-2) var(--size-4-3);
+	margin-block: var(--size-4-2);
 }
 /* Casillas como círculos (paso 4b, `appearance.counters: "circle"`): las de Obsidian, redondas y sin la marca. */
 .strakes-statblock.has-circles .strakes-stat-box {
@@ -2468,12 +2508,12 @@ input[type="number"].strakes-fog-size-number {
 	color: var(--sb-highlight-color, var(--text-accent));
 }
 .strakes-statblock .strakes-stat-as-large {
-	font-family: var(--sb-large-font, var(--sb-title-font, var(--h2-font)));
-	font-size: var(--sb-large-size, var(--sb-title-size, var(--h2-size)));
-	font-weight: var(--sb-large-weight, var(--sb-title-weight, var(--h2-weight)));
+	font-family: var(--sb-large-font, var(--h2-font));
+	font-size: var(--sb-large-size, var(--h2-size));
+	font-weight: var(--sb-large-weight, var(--h2-weight));
 	font-variant: var(--sb-large-variant);
 	font-style: var(--sb-large-style);
-	color: var(--sb-large-color, var(--sb-title-color, var(--h2-color)));
+	color: var(--sb-large-color, var(--h2-color));
 }
 /* «Entradas sueltas» (1.6, paso 6): no es un bloque, sino entradas seguidas; se parte entre columnas entre una y otra. */
 .strakes-stat-section.is-loose {
@@ -2487,38 +2527,6 @@ input[type="number"].strakes-fog-size-number {
 	font-variant: var(--sb-title-variant, small-caps);
 	font-style: var(--sb-title-style);
 	line-height: var(--line-height-tight);
-}
-/* Tamaño del título elegido en la plantilla (1.6, paso 2): el del encabezado del tema de ese nivel. La apariencia
-   (paso 3) manda sobre él. */
-.strakes-stat-name.is-h1 {
-	font-family: var(--sb-title-font, var(--h1-font));
-	font-size: var(--sb-title-size, var(--h1-size));
-	font-weight: var(--sb-title-weight, var(--h1-weight));
-	color: var(--sb-title-color, var(--h1-color));
-}
-.strakes-stat-name.is-h3 {
-	font-family: var(--sb-title-font, var(--h3-font));
-	font-size: var(--sb-title-size, var(--h3-size));
-	font-weight: var(--sb-title-weight, var(--h3-weight));
-	color: var(--sb-title-color, var(--h3-color));
-}
-.strakes-stat-name.is-h4 {
-	font-family: var(--sb-title-font, var(--h4-font));
-	font-size: var(--sb-title-size, var(--h4-size));
-	font-weight: var(--sb-title-weight, var(--h4-weight));
-	color: var(--sb-title-color, var(--h4-color));
-}
-.strakes-stat-name.is-h5 {
-	font-family: var(--sb-title-font, var(--h5-font));
-	font-size: var(--sb-title-size, var(--h5-size));
-	font-weight: var(--sb-title-weight, var(--h5-weight));
-	color: var(--sb-title-color, var(--h5-color));
-}
-.strakes-stat-name.is-h6 {
-	font-family: var(--sb-title-font, var(--h6-font));
-	font-size: var(--sb-title-size, var(--h6-size));
-	font-weight: var(--sb-title-weight, var(--h6-weight));
-	color: var(--sb-title-color, var(--h6-color));
 }
 .strakes-stat-subtitle {
 	font-family: var(--sb-subtitle-font);
@@ -2546,7 +2554,7 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-stat-top {
 	display: grid;
-	grid-template-columns: repeat(var(--sb-grid-columns, 2), 1fr);
+	grid-template-columns: var(--sb-grid-template, repeat(var(--sb-grid-columns, 2), 1fr));
 	column-gap: var(--size-4-4);
 }
 .strakes-stat-top-cell.is-wide {
@@ -2576,6 +2584,12 @@ input[type="number"].strakes-fog-size-number {
 	padding-bottom: var(--size-4-2);
 	margin-bottom: var(--size-4-2);
 	border-bottom: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+}
+/* «Línea antes» de una casilla (2026-12-06): solo sobre ella, en lo alto de su fila. */
+.strakes-stat-top-cell.has-rule-before {
+	padding-top: var(--size-4-2);
+	margin-top: var(--size-4-2);
+	border-top: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
 /* CD de salvación y bonificador de ataque de un bloque de conjuros, como CA e Iniciativa. */
 .strakes-stat-spell-stats {
@@ -2645,6 +2659,11 @@ input[type="number"].strakes-fog-size-number {
 /* Conjuros (1.8, paso 2): la descripción, larga, sí se parte entre columnas. */
 .strakes-stat-text.strakes-spell-description {
 	break-inside: auto;
+}
+/* «Sangría» de la descripción (2026-12-06; las Tarjetas de conjuro): la primera línea de cada párrafo, también la del
+   primero (pedido del desarrollador), del tamaño elegido (`--sb-indent`; por defecto, 1em). */
+.strakes-spell-description.is-indented p {
+	text-indent: var(--sb-indent, 1em);
 }
 /* Bloques de las plantillas (1.6, paso 2): fila de bloques, línea separadora (la del tema, o la de la apariencia de
    la plantilla) y plegable. */

@@ -42,17 +42,18 @@ export type SectionId = EntrySection | "spellcasting" | "loose";
  *   pasiva), `cr`, `xp` y `xpLair` (Desafío: el VD, los PX y los PX en la guarida), `ifMissing` (lo que se escribe
  *   si el campo está vacío: los Idiomas, «—») y `hideEmpty` (con «no», un campo vacío sin `ifMissing` se escribe
  *   con «—»);
- * - de cada bloque: `label` (una etiqueta propia, que no se traduce) y `lineAfter` (una línea separadora detrás);
+ * - de cada bloque: `label` (una etiqueta propia, que no se traduce), `lineAfter` (una línea separadora detrás) y
+ *   `lineBefore` (2026-12-06, delante);
  * - del dibujo (paso 4): `style` (`line`, «**CA** 17», el de siempre; `box`, la etiqueta pequeña encima y el valor en
  *   un cuadro; `value`, «Solo valor» (2026-12-04), el valor sin etiqueta, con el estilo de los demás valores; `large`,
- *   «Texto grande», el valor con su propio estilo (`appearance.large`; sin él, el del título) y, debajo, pequeño, el
+ *   «Texto grande», el valor con su propio estilo (`appearance.large`; sin él, el del encabezado 2 del tema; hasta el 2026-12-06, el del título) y, debajo, pequeño, el
  *   texto de detrás: el VD de una tarjeta; hasta el 2026-12-04 se llamaba `corner`, iba siempre al final de su fila y llevaba una raya a la
  *   izquierda, que ahora es el bloque `vline`) y `align` (`end`: un cuadro ocupa lo que queda de la fila, alineado a
  *   la derecha; un texto grande se va al final de la fila; en línea, desde el 2026-12-04, a la derecha, suelta o al final
  *   de su fila, y en una rejilla, a la derecha de su casilla);
  * - de Habilidades: `all` (todas las habilidades, en su tabla; del primer bloque del campo; hasta el 2026-12-04 era la
  *   propiedad `all_skills` de la nota) y `allColumns` (`1`: la tabla en una columna, Habilidad | Mod; por defecto, dos).
- * Las opciones de sí o no que no se escriben valen «sí», salvo `lineAfter` («no»).
+ * Las opciones de sí o no que no se escriben valen «sí», salvo `lineBefore` y `lineAfter` («no»).
  */
 export interface PropertyBlock {
 	type: "property";
@@ -64,8 +65,11 @@ export interface PropertyBlock {
 	ifMissing?: string;
 	hideEmpty?: boolean;
 	label?: string;
+	/** 2026-12-06: una línea separadora delante (como `lineAfter`, detrás). */
+	lineBefore?: boolean;
 	lineAfter?: boolean;
-	style?: "line" | "box" | "value" | "large";
+	/** `check` (1.8, paso 4b), «Casilla»: la letra («R», «C»; con etiquetas largas, la palabra) y debajo un círculo, relleno si el conjuro es ritual o de concentración. Solo Ritual y Concentración. */
+	style?: "line" | "box" | "value" | "large" | "check";
 	align?: "start" | "end";
 	all?: boolean;
 	allColumns?: 1 | 2;
@@ -82,13 +86,30 @@ export interface PropertyBlock {
 	 * Opciones de los campos de conjuro (1.8, paso 2; maqueta final, 5.4), del primer bloque del campo. Tiempo de
 	 * lanzamiento: `withNumber` («1 acción» en lugar de «Acción»; por defecto, no), `withRitual` («Acción o Ritual»;
 	 * no) y `withTrigger` («Reacción, que realizas cuando…»; sí). Componentes: `withMaterials` («V, S, M (…)»; sí).
-	 * Alcance: `withArea` («Personal (cono de 60 pies)», solo con alcance Personal; sí).
+	 * Alcance: `withArea` («Personal (cono de 60 pies)», solo con alcance Personal; sí) y `shortArea` (2026-12-06,
+	 * «Área abreviada»: «Personal (línea 120'×5')», con los pies de la plantilla; no; la Tarjeta, sí) y `withoutSelf`
+	 * (2026-12-06, «Sin “Personal”»: con área, solo ella, «Línea 120'×5'»; no; la Tarjeta, sí).
 	 */
 	withNumber?: boolean;
 	withRitual?: boolean;
 	withTrigger?: boolean;
 	withMaterials?: boolean;
 	withArea?: boolean;
+	shortArea?: boolean;
+	withoutSelf?: boolean;
+	/** Duración (2026-12-06, «Sin “Concentración”»): solo el tiempo, «1 minuto», sin «Concentración, hasta» (la Casilla de al lado ya lo dice); sin tiempo, «Concentración». No; la Tarjeta, sí. */
+	withoutConcentration?: boolean;
+	/**
+	 * 1.8, paso 4b (maqueta final, 5.4; por defecto, no): Tiempo de lanzamiento `withIcon` (el icono de acción de las
+	 * secciones detrás de Acción, Acción adicional o Reacción); Componentes `withCircles` («V ● S ● M ○», con la forma de
+	 * «Casillas o círculos» de la apariencia); Materiales `withCost` («(5 po)») y `withConsumed` («se consume»); Daño y
+	 * Curación `withPerLevel` («(+1d6 por nivel)»).
+	 */
+	withIcon?: boolean;
+	withCircles?: boolean;
+	withCost?: boolean;
+	withConsumed?: boolean;
+	withPerLevel?: boolean;
 }
 
 /**
@@ -101,6 +122,7 @@ export interface SectionBlock {
 	field: SectionId;
 	intro?: boolean;
 	label?: string;
+	lineBefore?: boolean;
 	lineAfter?: boolean;
 	atBottom?: boolean;
 	/** Paso 4b: cada entrada como su propia tarjeta (nombre arriba, con sus casillas e icono, y el texto debajo). */
@@ -147,7 +169,10 @@ export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: stri
  * - `space`: una casilla vacía en una rejilla (para no mover la de al lado);
  * - `line`: una línea separadora horizontal; `vline`: una vertical (2026-12-04), dentro de una fila (`inline`),
  *   del alto de la fila; justo antes de algo alineado al final (`align: "end"`), se va con ello;
- * - `grid`: `columnLines` (2026-12-04), una línea vertical entre sus columnas;
+ * - `grid`: `columnLines` (2026-12-04), una línea vertical entre sus columnas, y `widths` (2026-12-06, «Anchos de
+ *   columna»), el peso de cada columna (un número: su parte del ancho que queda; `auto`: lo que mida lo suyo); el reparto
+ *   es el mismo en todas las notas, sea cual sea el texto. Las columnas sin peso, como siempre (1, o lo suyo si son
+ *   solo Casillas);
  * - `text`: un texto fijo, en Markdown; `style` (2026-12-05): el texto de «Apariencia» con el que se ve (por defecto, «Texto»);
  * - `compound`: un texto compuesto (2026-12-05), una línea con valores de campos y textos fijos entre ellos (`parts`), con
  *   el texto de «Apariencia» que elija `style` (por defecto, «Valores»; las etiquetas, con el de «Etiquetas»). Un texto
@@ -166,13 +191,16 @@ export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: stri
  *   «3rd-level Evocation»; `withRitual`: «(ritual)» detrás), `description`, la descripción, y `higherLevel`, el
  *   texto de nivel superior con su título (`title` y `cantripTitle`, el de los trucos; vacíos, los del idioma).
  * Un grupo con `labelColumn` (1.8, paso 2) pone las etiquetas de sus propiedades en una columna, con los valores al
- * lado (la Compacta de conjuros, como la ficha del arma).
+ * lado (la Compacta de conjuros, como la ficha del arma). Con `boxed` (1.8, paso 4b, «En recuadro»; también en
+ * statblocks), un marco redondeado alrededor, con el fondo de los cuadros. La descripción, con `lineAfter` (paso 4b),
+ * lleva una línea detrás; con `lineBefore` (2026-12-06), delante; con `indent` (2026-12-06, «Sangría»; la Tarjeta, sí), la primera línea de cada párrafo va sangrada, `indentSize`
+ * veces la letra del texto (por defecto, 1). El nivel superior admite las dos.
  */
 export type Block =
-	| { type: "group"; keepTogether?: boolean; labelColumn?: boolean; blocks: Block[] }
-	| { type: "grid"; columns: number; columnLines?: boolean; blocks: Block[] }
+	| { type: "group"; keepTogether?: boolean; labelColumn?: boolean; boxed?: boolean; blocks: Block[] }
+	| { type: "grid"; columns: number; columnLines?: boolean; widths?: GridWidth[]; blocks: Block[] }
 	| { type: "inline"; blocks: Block[] }
-	| { type: "title"; field: "name"; size?: number }
+	| { type: "title"; field: "name" }
 	| ({ type: "subtitle"; field: "typeLine" } & TypeLineParts)
 	| PropertyBlock
 	| { type: "space" }
@@ -185,8 +213,11 @@ export type Block =
 	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] }
 	| EntryBlock
 	| { type: "levelLine"; ordinal?: boolean; withRitual?: boolean }
-	| { type: "description" }
-	| { type: "higherLevel"; title?: string; cantripTitle?: string };
+	| { type: "description"; lineBefore?: boolean; lineAfter?: boolean; indent?: boolean; indentSize?: number }
+	| { type: "higherLevel"; title?: string; cantripTitle?: string; lineBefore?: boolean; lineAfter?: boolean };
+
+/** El peso de una columna de rejilla (`widths`): una parte del ancho, o `auto`, lo que mida lo suyo. */
+export type GridWidth = number | "auto";
 
 /** Los bloques de dentro de un bloque (grupo, rejilla, fila o plegable). */
 export const innerBlocks = (b: Block): readonly Block[] => ("blocks" in b ? b.blocks : []);
@@ -272,9 +303,13 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
 	feet: "symbol",
 	appearance: {
 		title: { size: 1.3, weight: 700 },
+		// El VD, como el nombre (2026-12-06: el Texto grande ya no toma el estilo del nombre).
+		large: { size: 1.3, weight: 700 },
 		border: { width: 2, radius: 8 },
 		lines: { width: 2, fullWidth: true },
-		columnWidth: 24,
+		// 2026-12-06: 26 de ancho (27 con el margen entero) y la mitad del margen interior (pedido del desarrollador).
+		padding: 0.5,
+		columnWidth: 26,
 		minHeight: 34,
 		icons: true,
 	},
@@ -368,11 +403,11 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 
 /** La plantilla de conjuro por defecto (1.8, paso 2). */
 export const SPELL_TEMPLATE_2024 = "spell-dnd5e-2024";
-const SPELL_TEMPLATE_IDS: readonly string[] = [SPELL_TEMPLATE_2024, "spell-dnd5e-2014", "spell-compact"];
+const SPELL_TEMPLATE_IDS: readonly string[] = [SPELL_TEMPLATE_2024, "spell-dnd5e-2014", "spell-compact", "spell-card"];
 
 /**
- * Las plantillas de conjuro de serie (1.8, paso 2; maqueta final de conjuros, 2.1 a 2.3): «D&D 2024» (la de por defecto),
- * «D&D 2014» y «Compacta». La «Tarjeta» llega con el editor (paso 4). Ninguna muestra el origen, el ataque, la salvación,
+ * Las plantillas de conjuro de serie (1.8, paso 2; maqueta final de conjuros, 2.1 a 2.4): «D&D 2024» (la de por defecto),
+ * «D&D 2014», «Compacta» y, desde el paso 4b, «Tarjeta». Ninguna muestra el origen, el ataque, la salvación,
  * el daño, la curación, las condiciones ni el coste. Se hacen al pedirlas porque el título del nivel superior de la de
  * 2014 («A niveles superiores», también en los trucos) es un texto propio del bloque y sale del idioma del contenido.
  * Etiquetas largas en las tres («Tiempo de lanzamiento») y el nombre sin versalitas.
@@ -381,6 +416,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 	const base = { kind: "spell" as const, columns: 1 as const, metric: false, longLabels: true, appearance: { title: { smallCaps: false } } };
 	const title: Block = { type: "title", field: "name" };
 	const atHigher = TC("spell.atHigherLevels");
+	const cardHigher = TC("spell.cardHigherLevel");
 	return [
 		{
 			...base,
@@ -420,6 +456,45 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 				{ type: "line" },
 				{ type: "description" },
 				{ type: "higherLevel" },
+			],
+		},
+		{
+			// La Tarjeta (paso 4b; maqueta final, 2.4 y su árbol en 5.3): el nombre en versalitas con el nivel en su cuadro, dos
+			// filas de tres (Alcance, Lanzamiento, Ritual; Componentes, Duración, Concentración) y, con una línea detrás de cada
+			// una, el material, el desencadenante y la descripción. Etiquetas cortas y pies con «'», como la de statblocks.
+			...base,
+			id: "spell-card",
+			name: "Tarjeta",
+			longLabels: false,
+			feet: "symbol",
+			appearance: { title: { size: 1.3, weight: 700 }, large: { size: 1.3, weight: 700 }, border: { width: 2, radius: 8 }, lines: { width: 2, fullWidth: true }, padding: 0.5, columnWidth: 26, minHeight: 34, counters: "circle" },
+			blocks: [
+				{
+					type: "group",
+					keepTogether: true,
+					blocks: [
+						{ type: "inline", blocks: [title, { type: "vline" }, prop("level", { style: "large", align: "end" })] },
+						{ type: "line" },
+						{
+							type: "grid",
+							columns: 3,
+							columnLines: true,
+							widths: [2, 3, "auto"],
+							blocks: [
+								prop("range", { style: "box", shortArea: true, withoutSelf: true }),
+								prop("castingTime", { style: "box", withTrigger: false, withIcon: true }),
+								prop("ritual", { style: "check" }),
+								prop("components", { style: "box", withMaterials: false, withCircles: true }),
+								prop("duration", { style: "box", withoutConcentration: true }),
+								prop("concentration", { style: "check" }),
+							],
+						},
+						{ type: "line" },
+					],
+				},
+				{ type: "group", blocks: [prop("materials", { lineAfter: true }), prop("trigger", { lineAfter: true })] },
+				{ type: "description", indent: true },
+				{ type: "higherLevel", title: cardHigher, cantripTitle: cardHigher, lineBefore: true },
 			],
 		},
 	];
@@ -596,26 +671,28 @@ function normalizeBlock(raw: unknown): Block | null {
 	if (!isObj(raw)) return null;
 	switch (raw.type) {
 		case "group":
-			return pick<Block>(raw, { type: "group", blocks: normalizeBlocks(raw.blocks) }, { bools: ["keepTogether", "labelColumn"] });
+			return pick<Block>(raw, { type: "group", blocks: normalizeBlocks(raw.blocks) }, { bools: ["keepTogether", "labelColumn", "boxed"] });
 		case "grid": {
 			const columns = typeof raw.columns === "number" && Number.isInteger(raw.columns) && raw.columns >= 1 && raw.columns <= 6 ? raw.columns : 1;
-			return pick<Block>(raw, { type: "grid", columns, blocks: normalizeBlocks(raw.blocks) }, { bools: ["columnLines"] });
+			const g = pick<Extract<Block, { type: "grid" }>>(raw, { type: "grid", columns, blocks: normalizeBlocks(raw.blocks) }, { bools: ["columnLines"] });
+			const widths = Array.isArray(raw.widths) ? raw.widths.slice(0, 6).map((w): GridWidth => (w === "auto" ? "auto" : typeof w === "number" && w > 0 && w <= 100 ? w : 1)) : [];
+			if (widths.length) g.widths = widths;
+			return g;
 		}
 		case "inline":
 			return { type: "inline", blocks: normalizeBlocks(raw.blocks) };
-		case "title": {
-			const size = typeof raw.size === "number" && raw.size >= 1 && raw.size <= 6 ? Math.round(raw.size) : undefined;
-			return size === undefined ? { type: "title", field: "name" } : { type: "title", field: "name", size };
-		}
+		// Sin `size` desde el 2026-12-06 (el tamaño del encabezado del tema, que no se notaba): el tamaño es el de la Apariencia.
+		case "title":
+			return { type: "title", field: "name" };
 		case "subtitle":
 			return pick<Block>(raw, { type: "subtitle", field: "typeLine" }, { bools: ["withSize", "withType", "withSubtype", "withAlignment"] });
 		case "property": {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea"],
+				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "withConsumed", "withPerLevel"],
 				strings: ["ifMissing", "label"],
-				enums: { style: ["line", "box", "value", "large"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
+				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
 			});
 			if (raw.allColumns === 1 || raw.allColumns === 2) b.allColumns = raw.allColumns;
 			return b;
@@ -643,7 +720,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineAfter", "atBottom", "cards", "showTitle"], strings: ["label"] });
+			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle"], strings: ["label"] });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
@@ -654,10 +731,13 @@ function normalizeBlock(raw: unknown): Block | null {
 		}
 		case "levelLine":
 			return pick<Block>(raw, { type: "levelLine" }, { bools: ["ordinal", "withRitual"] });
-		case "description":
-			return { type: "description" };
+		case "description": {
+			const d = pick<Extract<Block, { type: "description" }>>(raw, { type: "description" }, { bools: ["lineBefore", "lineAfter", "indent"] });
+			if (typeof raw.indentSize === "number" && raw.indentSize > 0 && raw.indentSize <= 5) d.indentSize = raw.indentSize;
+			return d;
+		}
 		case "higherLevel":
-			return pick<Block>(raw, { type: "higherLevel" }, { strings: ["title", "cantripTitle"] });
+			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
 		default:
 			return null;
 	}

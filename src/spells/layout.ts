@@ -4,7 +4,8 @@ import { signed } from "../statblock/compute";
 import { DAMAGE_TYPES } from "../statblock/data";
 import { conditionName, distance, feetText, keepLinks, LabelValue, listOr, StatblockLayout } from "../statblock/layout";
 import { FeetStyle, PropertyBlock, propertyBlock, SpellFieldId, StatblockTemplate } from "../statblock/template";
-import { CastingTime, Duration, Healing, Spell, SpellArea, SpellDamagePart } from "./data";
+import { formatCoins } from "./coins";
+import { COMPONENTS, CastingTime, Duration, Healing, Material, Spell, SpellArea, SpellDamagePart } from "./data";
 
 /**
  * La maqueta de un conjuro (1.8, paso 2; maqueta final de conjuros, secciones 2 y 5): el valor de cada campo de las
@@ -82,6 +83,19 @@ function areaText(a: SpellArea, metric: boolean, feet: FeetStyle): string {
 	return text.includes("§") ? text.slice(text.indexOf("§") + 1) : text;
 }
 
+/**
+ * El área abreviada (`shortArea`, 2026-12-06): la forma y sus medidas, con los pies de la plantilla: «línea 120'×5'»,
+ * «cono 60'», «Line 120 ft × 5 ft». Sin espacios alrededor del «×» solo con el símbolo y sin metros.
+ */
+function shortAreaText(a: SpellArea, metric: boolean, feet: FeetStyle): string {
+	const shape = tk(`sbAttack.shapeOnly.${a.shape}`);
+	const name = shape.includes("§") ? shape.slice(shape.indexOf("§") + 1) : shape;
+	if (a.size === undefined) return name;
+	const length = (n: number) => lengthText(n, a.unit === "miles", metric, feet);
+	const by = feet === "symbol" && !metric ? "×" : " × ";
+	return `${name} ${length(a.size)}${a.width !== undefined ? by + length(a.width) : ""}`;
+}
+
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage()) + s.slice(1);
 
 /** El alcance: «Personal», «Toque», «150 pies»; con el área (`withArea`) y alcance Personal, «Personal (cono de 60 pies)». */
@@ -90,21 +104,34 @@ function rangeValue(sp: Spell, b: PropertyBlock | undefined, metric: boolean, fe
 	if (!r) return "";
 	if (r.type === "distance") return r.amount !== undefined ? lengthText(r.amount, r.unit === "miles", metric, feet) : "";
 	const text = tk(`spell.range.${r.type}`);
-	return r.type === "self" && sp.area && b?.withArea !== false ? `${text} (${areaText(sp.area, metric, feet)})` : text;
+	if (r.type !== "self" || !sp.area || b?.withArea === false) return text;
+	const area = b?.shortArea ? shortAreaText(sp.area, metric, feet) : areaText(sp.area, metric, feet);
+	// «Sin “Personal”» (`withoutSelf`, 2026-12-06): solo el área, «Línea 120'×5'».
+	return b?.withoutSelf ? capitalize(area) : `${text} (${area})`;
 }
 
-/** Los materiales, unidos por comas (sin el coste ni si se consumen: las plantillas de serie no los muestran). */
-const materialsText = (sp: Spell) => sp.materials.map((m) => keepLinks(m.text)).join(", ");
+/**
+ * Un material: su texto y, si se piden (paso 4b, `withCost` y `withConsumed` del bloque Materiales; las plantillas de
+ * serie no los muestran), entre paréntesis el coste y «se consume»: «un diamante (300 po, se consume)».
+ */
+function materialText(m: Material, b?: PropertyBlock): string {
+	const extra = [b?.withCost === true ? formatCoins(m.cost, (k) => tk(k)) : "", b?.withConsumed === true && m.consumed ? tk("spell.consumed") : ""].filter(Boolean);
+	const text = keepLinks(m.text);
+	return extra.length ? `${text} (${extra.join(", ")})` : text;
+}
+
+/** Los materiales, unidos por comas. */
+const materialsText = (sp: Spell, b?: PropertyBlock) => sp.materials.map((m) => materialText(m, b)).join(", ");
 
 /** «V, S, M» y, con los materiales (`withMaterials`), «V, S, M (un trozo de hierro y una llama)». */
-function componentsValue(sp: Spell, b: PropertyBlock | undefined): string {
+function componentsValue(sp: Spell, b: PropertyBlock | undefined): LabelValue["parts"] & { value: string } {
 	const text = sp.components.map((c) => tk(`spell.component.${c}`)).join(", ");
 	const materials = b?.withMaterials !== false && sp.components.includes("m") ? materialsText(sp) : "";
-	return text && materials ? `${text} (${materials})` : text;
+	return { value: text && materials ? `${text} (${materials})` : text, main: text, ...(materials ? { sub: materials } : {}) };
 }
 
 /** La duración: «Instantánea», «1 minuto», «Concentración, hasta 10 minutos», «Hasta 8 horas», «Hasta que se disipe»… */
-function durationValue(d: Duration | undefined): string {
+function durationValue(d: Duration | undefined, b?: PropertyBlock): string {
 	if (!d) return "";
 	switch (d.type) {
 		case "instant":
@@ -117,6 +144,8 @@ function durationValue(d: Duration | undefined): string {
 		}
 		case "timed": {
 			const time = d.amount !== undefined && d.unit ? tk(`spell.time.${d.unit}`, { count: d.amount, n: fmt(d.amount) }) : "";
+			// «Sin “Concentración”» (2026-12-06): solo el tiempo; el «hasta» también es de la concentración. Sin tiempo, la palabra.
+			if (d.concentration && time && b?.withoutConcentration) return time;
 			if (d.concentration) return time ? tk("spell.duration.concentrationUpTo", { time }) : tk("spell.duration.concentration");
 			return time && d.up_to ? tk("spell.duration.upTo", { time }) : time;
 		}
@@ -136,6 +165,23 @@ const effectPart = (p: SpellDamagePart | Healing) => {
 	return [roll, "type" in p && p.type ? damageType(p.type) : ""].filter(Boolean).join(" ");
 };
 
+/**
+ * Lo que sube, para `withPerLevel` (paso 4b): «+1d6 por nivel» o, en un truco, «+1d10 en los niveles 5, 11 y 17». Los
+ * dados con bono, con espacios: «+1d4 + 1 por nivel».
+ */
+function perLevelText(dice: string | undefined, cantrip: boolean): string {
+	if (!dice) return "";
+	const text = dice.replace(/([+-])(\d+)$/, (_m, sign: string, n: string) => ` ${sign === "-" ? "\u2212" : "+"} ${n}`);
+	return tk(cantrip ? "spell.perCantripLevel" : "spell.perLevel", { dice: text });
+}
+
+/** Una parte de daño o la curación con lo que sube detrás, entre paréntesis, si se pide. */
+const effectWithLevel = (p: SpellDamagePart | Healing, withLevel: boolean, cantrip: boolean) => {
+	const text = effectPart(p);
+	const up = withLevel ? perLevelText(p.per_level, cantrip) : "";
+	return up && text ? `${text} (${up})` : text;
+};
+
 /** El valor de cada campo de conjuro con su etiqueta. Los vacíos no están. Las opciones salen del primer bloque del campo. */
 export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<SpellFieldId, LabelValue>> {
 	const { blocks, metric, longLabels } = opts.template;
@@ -145,6 +191,16 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 	const label = (field: SpellFieldId) => tk(longLabels && field === "castingTime" ? "spell.labelLong.castingTime" : `spell.label.${field}`);
 	const lv = (field: SpellFieldId, value: string): LabelValue | undefined => (value ? { label: label(field), value, field } : undefined);
 	const yes = (on: boolean) => (on ? tk("spell.yes") : "");
+	const cantrip = sp.level === 0;
+	// Con círculos (paso 4b), en partes: las letras se dibujan con sus círculos y los materiales van detrás (o, en un
+	// cuadro, debajo).
+	const componentsLv = (): LabelValue | undefined => {
+		const b = block("components");
+		const c = componentsValue(sp, b);
+		const v = lv("components", c.value);
+		return v && b?.withCircles ? { ...v, parts: { main: c.main, ...(c.sub ? { sub: c.sub } : {}) } } : v;
+	};
+	const damageLevel = block("damage")?.withPerLevel === true;
 	const book = sp.source && sp.page !== undefined ? tk("spell.book", { source: sp.source, page: sp.page }) : sp.source ?? (sp.page !== undefined ? tk("spell.pageOnly", { page: sp.page }) : "");
 	const values: Record<SpellFieldId, LabelValue | undefined> = {
 		level: lv("level", sp.level === undefined ? "" : sp.level === 0 ? tk("spell.cantrip") : String(sp.level)),
@@ -154,14 +210,14 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 		ritual: lv("ritual", yes(sp.ritual)),
 		range: lv("range", rangeValue(sp, block("range"), metric, feet)),
 		area: lv("area", sp.area ? capitalize(areaText(sp.area, metric, feet)) : ""),
-		components: lv("components", componentsValue(sp, block("components"))),
-		materials: lv("materials", materialsText(sp)),
-		duration: lv("duration", durationValue(sp.duration)),
+		components: componentsLv(),
+		materials: lv("materials", materialsText(sp, block("materials"))),
+		duration: lv("duration", durationValue(sp.duration, block("duration"))),
 		concentration: lv("concentration", yes(sp.duration?.concentration === true)),
 		attack: lv("attack", sp.attack ? tk(`sbForm.kind.${sp.attack}`) : ""),
 		save: lv("save", sp.save.length ? listOr(sp.save.map((a) => tk(`sbAttack.ability.${a}`))) : ""),
-		damage: lv("damage", sp.damage.map((o) => o.parts.map(effectPart).join(tk("sbAttack.plus"))).join(` ${tk("spell.or")} `)),
-		healing: lv("healing", sp.healing ? effectPart(sp.healing) : ""),
+		damage: lv("damage", sp.damage.map((o) => o.parts.map((p) => effectWithLevel(p, damageLevel, cantrip)).join(tk("sbAttack.plus"))).join(` ${tk("spell.or")} `)),
+		healing: lv("healing", sp.healing ? effectWithLevel(sp.healing, block("healing")?.withPerLevel === true, cantrip) : ""),
 		conditions: lv("conditions", sp.conditions.map((c) => conditionName(c, opts.catalog)).join(", ")),
 		origin: lv("origin", sp.origin.join(", ")),
 		book: lv("book", book),
@@ -169,9 +225,15 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 	return Object.fromEntries(Object.entries(values).filter(([, v]) => v));
 }
 
+const CAST_ICONS: Partial<Record<CastingTime["unit"], "actions" | "bonus_actions" | "reactions">> = { action: "actions", bonus_action: "bonus_actions", reaction: "reactions" };
+
 /** La maqueta completa de un conjuro, para `renderStatblock`. */
 export function spellLayout(sp: Spell, opts: SpellOptions): StatblockLayout {
 	const { template } = opts;
+	// El icono del primer tiempo de lanzamiento, si es una acción, una acción adicional o una reacción (paso 4b).
+	const first = sp.casting_time[0];
+	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
+	const castIcon = iconKey ? { key: iconKey, label: tk(`spell.cast.${first.unit}`) } : undefined;
 	return {
 		name: sp.name,
 		subtitle: levelLine(sp),
@@ -183,6 +245,18 @@ export function spellLayout(sp: Spell, opts: SpellOptions): StatblockLayout {
 		blocks: template.blocks,
 		placed: [],
 		...(template.appearance ? { appearance: template.appearance } : {}),
-		spell: { levelLine: (o) => levelLine(sp, o), description: sp.description, higherLevel: sp.higher_level, cantrip: sp.level === 0 },
+		spell: {
+			levelLine: (o) => levelLine(sp, o),
+			description: sp.description,
+			higherLevel: sp.higher_level,
+			cantrip: sp.level === 0,
+			// Paso 4b: las Casillas, los círculos de los componentes y el icono del tiempo de lanzamiento.
+			flags: {
+				ritual: { label: tk(template.longLabels ? "spell.label.ritual" : "spell.flag.ritual"), on: sp.ritual },
+				concentration: { label: tk(template.longLabels ? "spell.label.concentration" : "spell.flag.concentration"), on: sp.duration?.concentration === true },
+			},
+			components: COMPONENTS.map((c) => ({ letter: tk(`spell.component.${c}`), on: sp.components.includes(c) })),
+			...(castIcon ? { castIcon } : {}),
+		},
 	};
 }

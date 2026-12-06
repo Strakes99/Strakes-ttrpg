@@ -683,7 +683,7 @@ export class TemplateEditorView extends ItemView {
 			dropdown.selectEl.createEl("option", { cls: "strakes-tpl-select-group", text: T(label), attr: { disabled: "" } });
 			// Las plantillas, sangradas con espacios (el desarrollador lo pidió así para ver dónde empieza cada grupo; el
 			// CSS no sangra las opciones de una lista nativa).
-			for (const t of list) dropdown.addOption(t.id, `    ${t.name}`);
+			for (const t of list) dropdown.addOption(t.id, `\u00a0\u00a0\u00a0\u00a0${t.name}`);
 		}
 		dropdown.setValue(this.selected).onChange((id) => this.select(id));
 		const icon = (name: string, label: string, run: (evt: MouseEvent) => unknown, disabled = false) => {
@@ -735,6 +735,7 @@ export class TemplateEditorView extends ItemView {
 			// General y Apariencia (paso 5c): cambian la plantilla elegida, si es del usuario.
 			const own = this.ownTemplate();
 			const look: LookContext = {
+				app: this.app,
 				readOnly,
 				commit: (apply) => void (own ? this.commit(apply) : undefined),
 				live: (apply) => {

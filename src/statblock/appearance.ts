@@ -57,7 +57,7 @@ export interface TemplateAppearance {
 	value?: TextAppearance;
 	/** Lo resaltado de los ataques y salvaciones (por defecto, el color de acento). */
 	highlight?: TextAppearance;
-	/** 2026-12-04: las propiedades con estilo «Texto grande» (el VD de la tarjeta). Sin él, las del título. */
+	/** 2026-12-04: las propiedades con estilo «Texto grande» (el VD de la tarjeta). Sin él, las del encabezado 2 del tema (hasta el 2026-12-06, las del título). */
 	large?: TextAppearance;
 	background?: string;
 	/** Grosor y redondeo en píxeles. */
@@ -71,6 +71,8 @@ export interface TemplateAppearance {
 	lines?: { color?: string; width?: number; fullWidth?: boolean };
 	/** Ancho de cada columna, en veces el tamaño de la letra de la nota. */
 	columnWidth?: number;
+	/** «Margen interior» (2026-12-06): el espacio entre el marco (fondo, borde o barra) y el texto, en veces el de siempre (12 × 16 px). Las Tarjetas, 0,5. */
+	padding?: number;
 	/** Altura mínima (paso 4), en veces el tamaño de la letra de la nota: una tarjeta que crece si no cabe. */
 	minHeight?: number;
 	/** Los cuadros de los valores (paso 4: estilo «cuadro» y tabla en cuadros): su fondo (por defecto, el gris del tema). */
@@ -122,10 +124,27 @@ const FONT_FALLBACK: Record<TextPart, string> = {
 	entryName: "var(--font-text)",
 	value: "var(--font-text)",
 	highlight: "var(--font-text)",
-	large: "var(--sb-title-font, var(--h2-font))",
+	large: "var(--h2-font)",
 };
 export type TextPart = "title" | "subtitle" | "heading" | "label" | "boxLabel" | "text" | "entryName" | "value" | "highlight" | "large";
 export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "boxLabel", "text", "entryName", "value", "highlight", "large"];
+
+/** Las familias genéricas de CSS: van sin comillas (entre comillas serían el nombre de una fuente que no existe). */
+const GENERIC_FONTS = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji", "fangsong"]);
+/**
+ * La fuente escrita en la apariencia, para CSS: sin comillas ni lo que rompería la regla, cada nombre de una lista
+ * («Georgia, serif», 2026-12-06; antes la lista entera era un solo nombre y no valía) entre comillas, y las familias
+ * genéricas sin ellas.
+ */
+function fontList(v: string): string {
+	return v
+		.replace(/["'\\;{}()]/g, "")
+		.split(",")
+		.map((x) => x.trim())
+		.filter((x) => x)
+		.map((x) => (GENERIC_FONTS.has(x.toLowerCase()) ? x.toLowerCase() : `"${x}"`))
+		.join(", ");
+}
 
 /** Las variables de CSS (`--sb-…`) y las clases del statblock para una apariencia. */
 export function appearanceCss(a: TemplateAppearance | undefined): { props: Record<string, string>; classes: string[] } {
@@ -135,8 +154,8 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 	for (const part of TEXT_PARTS) {
 		const t = a[part];
 		if (!t) continue;
-		const font = typeof t.font === "string" ? t.font.replace(/["'\\;{}]/g, "").trim() : "";
-		if (font) props[`--sb-${part}-font`] = `"${font}", ${FONT_FALLBACK[part]}`;
+		const font = typeof t.font === "string" ? fontList(t.font) : "";
+		if (font) props[`--sb-${part}-font`] = `${font}, ${FONT_FALLBACK[part]}`;
 		const size = num(t.size, 0.3, 5);
 		if (size !== undefined) props[`--sb-${part}-size`] = `calc(var(--sb-base-size) * ${css(size)})`;
 		const weight = num(t.weight, 100, 900);
@@ -177,6 +196,8 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 	if (boxes) props["--sb-box-background"] = boxes;
 	if (a.icons) classes.push("has-icons");
 	if (a.counters === "circle") classes.push("has-circles");
+	const padding = num(a.padding, 0, 5);
+	if (padding !== undefined) props["--sb-padding"] = css(padding);
 	const column = num(a.columnWidth, 5, 200);
 	if (column !== undefined) {
 		const w = css(column);
@@ -218,7 +239,7 @@ export function normalizeAppearance(raw: unknown): TemplateAppearance | undefine
 	if (boxes) out.boxes = boxes;
 	if (typeof a.background === "string") out.background = a.background;
 	if (typeof a.icons === "boolean") out.icons = a.icons;
-	for (const k of ["columnWidth", "minHeight"]) if (typeof a[k] === "number") out[k] = a[k];
+	for (const k of ["columnWidth", "minHeight", "padding"]) if (typeof a[k] === "number") out[k] = a[k];
 	if (a.counters === "checkbox" || a.counters === "circle") out.counters = a.counters;
 	return Object.keys(out).length ? out : undefined;
 }

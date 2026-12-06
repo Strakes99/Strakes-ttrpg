@@ -51,13 +51,13 @@ t("Bola de Fuego con D&D 2024", ["castingTime", "range", "components", "duration
 	"Componentes: V, S, M (una bola de guano de murciélago y azufre)",
 	"Duración: Instantánea",
 ]);
-t("con D&D 2014: «1 acción»; en la Compacta, el libro", [val(fireball, "castingTime", T2014), val(fireball, "book", COMPACT)], ["Tiempo de lanzamiento: 1 acción", "Libro: XPHB, p. 274"]);
+t("con D&D 2014: «1 Acción»; en la Compacta, el libro", [val(fireball, "castingTime", T2014), val(fireball, "book", COMPACT)], ["Tiempo de lanzamiento: 1 Acción", "Libro: XPHB, p. 274"]);
 t("tiempo: ritual en 2024 y no en 2014; dos tiempos con «u»; minutos siempre con número", [
 	val({ casting_time: { unit: "action" }, ritual: true }, "castingTime"),
 	val({ casting_time: { unit: "action" }, ritual: true }, "castingTime", T2014),
 	val({ casting_time: [{ unit: "action" }, { amount: 8, unit: "hour" }] }, "castingTime"),
 	val({ casting_time: { amount: 10, unit: "minute" } }, "castingTime"),
-], ["Tiempo de lanzamiento: Acción o Ritual", "Tiempo de lanzamiento: 1 acción", "Tiempo de lanzamiento: Acción u 8 horas", "Tiempo de lanzamiento: 10 minutos"]);
+], ["Tiempo de lanzamiento: Acción o Ritual", "Tiempo de lanzamiento: 1 Acción", "Tiempo de lanzamiento: Acción u 8 horas", "Tiempo de lanzamiento: 10 minutos"]);
 t("desencadenante detrás de la reacción (y en su campo)", [
 	val({ casting_time: { unit: "reaction" }, trigger: "que realizas cuando tú caes" }, "castingTime"),
 	val({ trigger: "que realizas cuando tú caes" }, "trigger"),
@@ -163,13 +163,77 @@ t("plantilla de conjuro leída: tipo, bloques y opciones nuevas", mine, {
 });
 const s = settings([mine, { id: "t2", name: "D&D 2024", columns: 1, metric: false, blocks: [] }]);
 t("las de conjuro y las de statblock, por separado", [allSpellTemplates(s).map((x) => x.name), allTemplates(s).map((x) => x.name)], [
-	["D&D 2024", "D&D 2014", "Compacta", "Mía"],
+	["D&D 2024", "D&D 2014", "Compacta", "Tarjeta", "Mía"],
 	["D&D 2024", "D&D 2014", "Tarjeta", "D&D 2024"],
 ]);
-t("la de un conjuro: por nombre entre las de conjuro; si no, la de por defecto", [spellTemplateFor(s, "mía").id, spellTemplateFor(s, "Tarjeta").id, spellTemplateFor(settings([], "spell-compact"), undefined).id, spellTemplateFor(settings([], "nada"), undefined).id], [
+t("la de un conjuro: por nombre entre las de conjuro (la Tarjeta de conjuro, no la de statblock); si no, la de por defecto", [spellTemplateFor(s, "mía").id, spellTemplateFor(s, "Tarjeta").id, spellTemplateFor(settings([], "spell-compact"), undefined).id, spellTemplateFor(settings([], "nada"), undefined).id], [
 	"t1",
-	"spell-dnd5e-2024",
+	"spell-card",
 	"spell-compact",
 	"spell-dnd5e-2024",
 ]);
 t("las de serie de conjuro no se pueden guardar como del usuario", [isBuiltinTemplate("spell-compact"), isBuiltinTemplate("t1")], [true, false]);
+
+// ---------- Paso 4b: opciones nuevas y la Tarjeta ----------
+{
+	const CARD = builtinSpellTemplates()[3];
+	const own = (blocks: StatblockTemplate["blocks"], over: Partial<StatblockTemplate> = {}): StatblockTemplate => ({ id: "o", name: "O", kind: "spell", columns: 1, metric: false, blocks, ...over });
+	const prop = (field: string, o: Record<string, unknown> = {}) => ({ type: "property" as const, field: field as "level", ...o });
+	const mats = { components: ["v", "m"], materials: [{ text: "un diamante", cost: 30000, consumed: true }, { text: "una llama" }] };
+	t("materiales: con el coste y con «se consume», cada uno por su cuenta", [
+		val(mats, "materials", own([prop("materials")])),
+		val(mats, "materials", own([prop("materials", { withCost: true })])),
+		val(mats, "materials", own([prop("materials", { withCost: true, withConsumed: true })])),
+		val(mats, "components", own([prop("materials", { withCost: true })])),
+	], ["Material: un diamante, una llama", "Material: un diamante (300 po), una llama", "Material: un diamante (300 po, se consume), una llama", "Componentes: V, M (un diamante, una llama)"]);
+	t("alcance con el área abreviada (2026-12-06), con los pies de la plantilla", [
+		val({ range: { type: "self" }, area: { shape: "line", size: 120, width: 5 } }, "range", own([prop("range", { shortArea: true })], { feet: "symbol" })),
+		val({ range: { type: "self" }, area: { shape: "line", size: 120, width: 5 } }, "range", own([prop("range", { shortArea: true })])),
+		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { shortArea: true })], { feet: "symbol", metric: true })),
+		val({ range: { type: "self" }, area: { shape: "sphere" } }, "range", own([prop("range", { shortArea: true })])),
+		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { shortArea: true, withArea: false })])),
+	], ["Alcance: Personal (línea 120'×5')", "Alcance: Personal (línea 120 pies × 5 pies)", "Alcance: Personal (cono 60' (18 m))", "Alcance: Personal (esfera)", "Alcance: Personal"]);
+	t("alcance sin «Personal» (2026-12-06): solo el área, con mayúscula; sin área o con otro alcance, como siempre", [
+		val({ range: { type: "self" }, area: { shape: "line", size: 120, width: 5 } }, "range", own([prop("range", { shortArea: true, withoutSelf: true })], { feet: "symbol" })),
+		val({ range: { type: "self" }, area: { shape: "sphere", size: 30 } }, "range", own([prop("range", { withoutSelf: true })])),
+		val({ range: { type: "self" } }, "range", own([prop("range", { withoutSelf: true })])),
+		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { withoutSelf: true, withArea: false })])),
+		val({ range: { type: "distance", amount: 60 }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { withoutSelf: true })])),
+	], ["Alcance: Línea 120'×5'", "Alcance: Esfera de 30 pies de radio", "Alcance: Personal", "Alcance: Personal", "Alcance: 60 pies"]);
+	t("duración sin «Concentración» (2026-12-06): solo el tiempo, sin «hasta»; sin tiempo, la palabra; sin concentración, como siempre", [
+		val({ duration: { type: "timed", amount: 1, unit: "minute", concentration: true } }, "duration", own([prop("duration", { withoutConcentration: true })])),
+		val({ duration: { type: "timed", concentration: true } }, "duration", own([prop("duration", { withoutConcentration: true })])),
+		val({ duration: { type: "timed", amount: 8, unit: "hour", up_to: true } }, "duration", own([prop("duration", { withoutConcentration: true })])),
+		val({ duration: { type: "timed", amount: 1, unit: "minute", concentration: true } }, "duration", own([prop("duration")])),
+	], ["Duración: 1 minuto", "Duración: Concentración", "Duración: Hasta 8 horas", "Duración: Concentración, hasta 1 minuto"]);
+	t("daño y curación con lo que sube: por nivel; en un truco, en los niveles 5, 11 y 17; con bono, con espacios", [
+		val({ level: 3, damage: [{ parts: [{ dice: "8d6", type: "fire", per_level: "1d6" }] }] }, "damage", own([prop("damage", { withPerLevel: true })])),
+		val({ level: 0, damage: [{ parts: [{ dice: "1d10", type: "fire", per_level: "1d10" }] }] }, "damage", own([prop("damage", { withPerLevel: true })])),
+		val({ level: 1, damage: [{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3, per_level: "1d4+1" }] }] }, "damage", own([prop("damage", { withPerLevel: true })])),
+		val({ level: 1, healing: { dice: "2d8", mod: true, per_level: "2d8" } }, "healing", own([prop("healing", { withPerLevel: true })])),
+		val({ level: 3, damage: [{ parts: [{ dice: "8d6", type: "fire", per_level: "1d6" }] }] }, "damage"),
+	], [
+		"Daño: 8d6 de fuego (+1d6 por nivel)",
+		"Daño: 1d10 de fuego (+1d10 en los niveles 5, 11 y 17)",
+		"Daño: 3 × (1d4 + 1) de fuerza (+1d4 + 1 por nivel)",
+		"Curación: 2d8 + mod. (+2d8 por nivel)",
+		"Daño: 8d6 de fuego",
+	]);
+	const card = spellLayout(sp({ level: 1, ritual: false, casting_time: { amount: 1, unit: "reaction" }, components: ["v", "m"], duration: { type: "timed", amount: 1, unit: "minute", concentration: true } }), { template: CARD, catalog });
+	t("Tarjeta: Casillas (letra y si lo es), componentes con círculos e icono de la reacción", [card.spell?.flags, card.spell?.components, card.spell?.castIcon, card.values.components?.parts], [
+		{ ritual: { label: "R", on: false }, concentration: { label: "C", on: true } },
+		[{ letter: "V", on: true }, { letter: "S", on: false }, { letter: "M", on: true }],
+		{ key: "reactions", label: "Reacción" },
+		{ main: "V, M" },
+	]);
+	t("Casillas con etiquetas largas: la palabra; minutos sin icono", [spellLayout(sp({ ritual: true, casting_time: { amount: 10, unit: "minute" } }), { template: T2024, catalog }).spell?.flags.ritual, spellLayout(sp({ casting_time: { amount: 10, unit: "minute" } }), { template: CARD, catalog }).spell?.castIcon], [
+		{ label: "Ritual", on: true },
+		undefined,
+	]);
+	t("Tarjeta: de serie, pies con «'», círculos y etiquetas cortas", [CARD.id, CARD.name, CARD.feet, CARD.longLabels, CARD.appearance?.counters, isBuiltinTemplate("spell-card")], ["spell-card", "Tarjeta", "symbol", false, "circle", true]);
+	const raw = { name: "R", kind: "spell", blocks: [{ type: "group", boxed: true, blocks: [prop("ritual", { style: "check", withIcon: "x" }), prop("castingTime", { withIcon: true }), prop("components", { withCircles: true }), prop("materials", { withCost: true, withConsumed: true }), prop("damage", { withPerLevel: true })] }, { type: "description", lineAfter: true }] };
+	t("leer: las opciones nuevas", normalizeTemplate(raw, "r")?.blocks, [
+		{ type: "group", blocks: [prop("ritual", { style: "check" }), prop("castingTime", { withIcon: true }), prop("components", { withCircles: true }), prop("materials", { withCost: true, withConsumed: true }), prop("damage", { withPerLevel: true })], boxed: true },
+		{ type: "description", lineAfter: true },
+	]);
+}

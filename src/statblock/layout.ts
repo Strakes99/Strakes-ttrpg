@@ -533,6 +533,15 @@ export interface SpellExtras {
 	/** Markdown, sin su título. */
 	higherLevel: string;
 	cantrip: boolean;
+	/**
+	 * Paso 4b: Ritual y Concentración para el estilo «Casilla» (`label`: la letra o, con etiquetas largas, la palabra;
+	 * `on`: si el conjuro lo es), que se dibujan aunque no lo sea.
+	 */
+	flags: Partial<Record<"ritual" | "concentration", { label: string; on: boolean }>>;
+	/** Paso 4b: los componentes con círculos («V ● S ● M ○»): cada letra y si el conjuro lo tiene. */
+	components: { letter: string; on: boolean }[];
+	/** Paso 4b: el icono de acción del tiempo de lanzamiento (Acción, Acción adicional o Reacción), su sección y su nombre. */
+	castIcon?: { key: "actions" | "bonus_actions" | "reactions"; label: string };
 }
 
 function abilityCells(sb: Statblock, d: Derived): AbilityCell[] | null {

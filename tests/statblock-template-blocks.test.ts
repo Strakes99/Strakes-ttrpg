@@ -7,7 +7,7 @@ import { MarkdownRenderer } from "obsidian";
 import { setTranslateContent } from "../src/i18n";
 import { readStatblock } from "../src/statblock/data";
 import { statblockLayout } from "../src/statblock/layout";
-import { Block, BUILTIN_TEMPLATE, FieldId, templateFor } from "../src/statblock/template";
+import { AnyFieldId, Block, BUILTIN_TEMPLATE, FieldId, templateFor } from "../src/statblock/template";
 import { setLocale } from "./helpers";
 
 type JsdomModule = { JSDOM: new (html: string) => { window: Window & typeof globalThis } };
@@ -165,17 +165,6 @@ void test("sección con título propio y línea detrás", async () => {
 	const sb = await draw([{ type: "section", field: "actions", label: "Lo que hace", lineAfter: true }]);
 	assert.deepEqual(kids(sb), [".strakes-stat-section", ".strakes-stat-rule"]);
 	assert.equal(text(sb.querySelector(".strakes-stat-section-title")), "Lo que hace");
-});
-
-void test("tamaño del título: clase del encabezado (el 2, sin clase)", async () => {
-	const classes = async (size?: number) => (await draw([{ type: "title", field: "name", ...(size !== undefined ? { size } : {}) }])).querySelector(".strakes-stat-name")?.className;
-	assert.deepEqual([await classes(), await classes(2), await classes(1), await classes(4), await classes(9)], [
-		"strakes-stat-name",
-		"strakes-stat-name",
-		"strakes-stat-name is-h1",
-		"strakes-stat-name is-h4",
-		"strakes-stat-name",
-	]);
 });
 
 /** Las filas de la tabla de características: la primera celda de cada una (abreviatura, puntuación, mod., salv.). */
@@ -529,4 +518,31 @@ void test("texto fijo con otro texto de «Apariencia»", async () => {
 void test("línea de tipo sin el alineamiento", async () => {
 	const sb = await draw([{ type: "subtitle", field: "typeLine", withAlignment: false }, { type: "subtitle", field: "typeLine" }], typed);
 	assert.deepEqual([...sb.querySelectorAll(".strakes-stat-subtitle")].map(text), ["Humanoide Mediano (Elfo)", "Humanoide Mediano (Elfo), Legal Bueno"]);
+});
+
+void test("«Línea antes» (2026-12-06): delante de una propiedad y de una sección, y no si están vacías", async () => {
+	const sb = await draw([{ type: "group", blocks: [{ type: "property", field: "ac", lineBefore: true }, { type: "property", field: "gear", lineBefore: true }] }]);
+	assert.deepEqual(kids(sb.children[0]), [".strakes-stat-rule", ".strakes-stat-line"]);
+	const sec = await draw([{ type: "section", field: "actions", lineBefore: true, lineAfter: true }]);
+	assert.deepEqual(kids(sec), [".strakes-stat-rule", ".strakes-stat-section", ".strakes-stat-rule"]);
+});
+
+void test("rejilla: «Línea antes» sobre su casilla (2026-12-06)", async () => {
+	const sb = await draw([{ type: "grid", columns: 2, blocks: [{ type: "property", field: "ac", lineBefore: true }, { type: "property", field: "hp" }] }]);
+	assert.deepEqual(kids(sb.querySelector(".strakes-stat-top") as Element), [".strakes-stat-top-cell.has-rule-before", ".strakes-stat-top-cell"]);
+});
+
+void test("rejilla: una columna de solo Casillas ocupa lo justo, y las demás el resto (2026-12-06, la Tarjeta)", async () => {
+	const p = (field: AnyFieldId, style?: "check"): Block => ({ type: "property", field, ...(style ? { style } : {}) });
+	const sb = await draw([{ type: "grid", columns: 3, blocks: [p("ac"), p("hp"), p("ritual", "check"), p("initiative"), p("speed"), p("concentration", "check")] }]);
+	assert.equal((sb.querySelector(".strakes-stat-top") as HTMLElement).style.getPropertyValue("--sb-grid-template"), "minmax(0, 1fr) minmax(0, 1fr) auto");
+	const mixed = await draw([{ type: "grid", columns: 3, blocks: [p("ac"), p("hp"), p("ritual", "check"), p("initiative"), p("speed"), p("challenge")] }]);
+	assert.equal((mixed.querySelector(".strakes-stat-top") as HTMLElement).style.getPropertyValue("--sb-grid-template"), "");
+});
+
+void test("rejilla: «Anchos de columna» (2026-12-06), con «auto»; las columnas sin peso, como siempre", async () => {
+	const p = (field: AnyFieldId, style?: "check"): Block => ({ type: "property", field, ...(style ? { style } : {}) });
+	const tpl = async (widths: Extract<Block, { type: "grid" }>["widths"]) =>
+		((await draw([{ type: "grid", columns: 3, ...(widths ? { widths } : {}), blocks: [p("ac"), p("hp"), p("ritual", "check")] }])).querySelector(".strakes-stat-top") as HTMLElement).style.getPropertyValue("--sb-grid-template");
+	assert.deepEqual([await tpl([3, 2, "auto"]), await tpl([3]), await tpl([1.5, "auto", 1])], ["minmax(0, 3fr) minmax(0, 2fr) auto", "minmax(0, 3fr) minmax(0, 1fr) auto", "minmax(0, 1.5fr) auto minmax(0, 1fr)"]);
 });

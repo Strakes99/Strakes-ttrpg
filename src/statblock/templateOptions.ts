@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, SectionId, SPELL_FIELD_IDS, TemplateKind } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, SectionId, SPELL_FIELD_IDS, TemplateKind } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { fieldsOfKind, SECTION_IDS } from "./templateEdit";
 
@@ -82,6 +82,34 @@ function put(o: object, key: string, value: unknown): void {
 
 const opt = (key: string) => T(`templateEditor.opt.${key}` as TranslationKey);
 
+/**
+ * «Anchos de columna» de una rejilla (2026-12-06): los pesos separados por espacios («3 2 auto»); lo que no es un
+ * número ni «auto», 1. Vacío, se borra (todas las columnas como siempre).
+ */
+function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: OptionsContext): void {
+	s.addText((c) => {
+		c.setValue((g.widths ?? []).map((w) => (w === "auto" ? "auto" : String(w))).join(" "))
+			.setPlaceholder("1 1 auto")
+			.setDisabled(ctx.readOnly);
+		c.onChange((v) =>
+			ctx.live(() => {
+				const widths = v
+					.split(/[\s;·]+/)
+					.filter((x) => x)
+					.slice(0, 6)
+					.map((x): GridWidth => {
+						if (x.toLowerCase() === "auto") return "auto";
+						const n = Number(x.replace(",", "."));
+						return Number.isFinite(n) && n > 0 && n <= 100 ? n : 1;
+					});
+				if (widths.length) g.widths = widths;
+				else delete g.widths;
+			}),
+		);
+		c.inputEl.addEventListener("change", () => ctx.done());
+	});
+}
+
 export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void {
 	const { readOnly } = ctx;
 	const row = (name: string, desc?: string) => {
@@ -135,6 +163,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 		case "group":
 			toggle(opt("keepTogether"), "keepTogether", false, opt("keepTogetherDesc"));
 			toggle(opt("labelColumn"), "labelColumn", false, opt("labelColumnDesc"));
+			toggle(opt("boxed"), "boxed", false, opt("boxedDesc"));
 			return;
 		case "grid":
 			row(opt("columns")).addDropdown((d) => {
@@ -144,13 +173,8 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 					.onChange((v) => ctx.commit(() => (b.columns = Number(v))));
 			});
 			toggle(opt("columnLines"), "columnLines", false);
+			gridWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
 			hint("gridHint");
-			return;
-		case "title":
-			dropdown(opt("titleSize"), "size", [
-				["2", opt("titleSizeDefault")],
-				...[1, 3, 4, 5, 6].map((n): [string, string] => [String(n), T("templateEditor.opt.heading", { n })]),
-			], Number);
 			return;
 		case "property": {
 			row(opt("field")).addDropdown((d) => {
@@ -165,6 +189,8 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 				["box", opt("styleBox")],
 				["value", opt("styleValue")],
 				["large", opt("styleLarge")],
+				// «Casilla» (1.8, paso 4b): solo Ritual y Concentración.
+				...(b.field === "ritual" || b.field === "concentration" ? [["check", opt("styleCheck")] as [string, string]] : []),
 			]);
 			dropdown(opt("align"), "align", [
 				["start", opt("alignStart")],
@@ -195,11 +221,26 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 				toggle(opt("withNumber"), "withNumber", false, opt("withNumberDesc"));
 				toggle(opt("withRitual"), "withRitual", false, opt("withRitualDesc"));
 				toggle(opt("withTrigger"), "withTrigger", true, opt("withTriggerDesc"));
+				toggle(opt("withIcon"), "withIcon", false, opt("withIconDesc"));
 			}
-			if (b.field === "components") toggle(opt("withMaterials"), "withMaterials", true, opt("withMaterialsDesc"));
-			if (b.field === "range") toggle(opt("withArea"), "withArea", true, opt("withAreaDesc"));
+			if (b.field === "components") {
+				toggle(opt("withMaterials"), "withMaterials", true, opt("withMaterialsDesc"));
+				toggle(opt("withCircles"), "withCircles", false, opt("withCirclesDesc"));
+			}
+			if (b.field === "materials") {
+				toggle(opt("withCost"), "withCost", false, opt("withCostDesc"));
+				toggle(opt("withConsumed"), "withConsumed", false, opt("withConsumedDesc"));
+			}
+			if (b.field === "damage" || b.field === "healing") toggle(opt("withPerLevel"), "withPerLevel", false, opt("withPerLevelDesc"));
+			if (b.field === "range") {
+				toggle(opt("withArea"), "withArea", true, opt("withAreaDesc"));
+				toggle(opt("shortArea"), "shortArea", false, opt("shortAreaDesc"));
+				toggle(opt("withoutSelf"), "withoutSelf", false, opt("withoutSelfDesc"));
+			}
+			if (b.field === "duration") toggle(opt("withoutConcentration"), "withoutConcentration", false, opt("withoutConcentrationDesc"));
 			text(opt("ifMissing"), "ifMissing", "—", opt("ifMissingDesc"));
 			toggle(opt("hideEmpty"), "hideEmpty", true, opt("hideEmptyDesc"));
+			toggle(opt("lineBefore"), "lineBefore", false);
 			toggle(opt("lineAfter"), "lineAfter", false);
 			hint("firstBlockHint");
 			return;
@@ -239,6 +280,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			toggle(opt("showTitle"), "showTitle", true);
 			if (b.field === "legendary_actions") toggle(opt("intro"), "intro", true);
 			toggle(opt("cards"), "cards", false);
+			toggle(opt("lineBefore"), "lineBefore", false);
 			toggle(opt("lineAfter"), "lineAfter", false);
 			toggle(opt("atBottom"), "atBottom", false, opt("atBottomDesc"));
 			return;
@@ -249,9 +291,35 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			toggle(opt("ordinal"), "ordinal", false, opt("ordinalDesc"));
 			toggle(opt("levelWithRitual"), "withRitual", false, opt("levelWithRitualDesc"));
 			return;
+		case "description":
+			toggle(opt("indent"), "indent", false, opt("indentDesc"));
+			// Un número libre (pedido del desarrollador el 2026-12-06), en veces la letra; vacío o fuera de 0–5, el de por defecto (1).
+			if (b.indent)
+				row(opt("indentSize"), opt("indentSizeDesc")).addText((c) => {
+					c.inputEl.type = "number";
+					c.inputEl.min = "0";
+					c.inputEl.max = "5";
+					c.inputEl.step = "0.25";
+					c.setValue(b.indentSize === undefined ? "" : String(b.indentSize))
+						.setPlaceholder("1")
+						.setDisabled(readOnly);
+					c.onChange((v) =>
+						ctx.live(() => {
+							const n = Number(v.replace(",", "."));
+							if (v.trim() && Number.isFinite(n) && n > 0 && n <= 5 && n !== 1) b.indentSize = n;
+							else delete b.indentSize;
+						}),
+					);
+					c.inputEl.addEventListener("change", () => ctx.done());
+				});
+			toggle(opt("lineBefore"), "lineBefore", false);
+			toggle(opt("lineAfter"), "lineAfter", false);
+			return;
 		case "higherLevel":
 			text(opt("higherTitle"), "title", TC("spell.higherLevelTitle"), opt("higherTitleDesc"));
 			text(opt("higherCantripTitle"), "cantripTitle", TC("spell.cantripUpgrade"), opt("higherTitleDesc"));
+			toggle(opt("lineBefore"), "lineBefore", false);
+			toggle(opt("lineAfter"), "lineAfter", false);
 			return;
 		case "collapsible":
 			text(opt("collapsibleTitle"), "title", "", undefined, false, true);
@@ -327,19 +395,20 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 }
 
 /** Sugerencias para el nombre de una entrada: las de su sección en el statblock de la vista previa. */
-class NameSuggest extends AbstractInputSuggest<string> {
+export class NameSuggest extends AbstractInputSuggest<string> {
 	constructor(
 		app: App,
 		private input: HTMLInputElement,
-		private names: () => string[],
+		/** Los nombres; pueden llegar más tarde (las fuentes instaladas de la Apariencia, 2026-12-06). */
+		private names: () => string[] | Promise<string[]>,
 		private pick: (name: string) => void,
 	) {
 		super(app, input);
 	}
 
-	getSuggestions(query: string): string[] {
+	async getSuggestions(query: string): Promise<string[]> {
 		const q = query.trim().toLowerCase();
-		return this.names().filter((n) => n.toLowerCase().includes(q));
+		return (await this.names()).filter((n) => n.toLowerCase().includes(q));
 	}
 
 	renderSuggestion(name: string, el: HTMLElement): void {

@@ -123,7 +123,7 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 	t("nombres: dos de distinto tipo pueden llamarse igual; dentro del tipo, con «(n)»", [freeTemplateName(s, "Compacta"), freeTemplateName(s, "Compacta", undefined, "spell"), freeTemplateName(s, "Tarjeta", undefined, "spell"), freeTemplateName(s, "Nueva", undefined, "spell")], [
 		"Compacta (2)",
 		"Compacta (2)",
-		"Tarjeta",
+		"Tarjeta (2)",
 		"Nueva",
 	]);
 	const fresh = newTemplate(s, "Mía", "spell");
@@ -132,7 +132,7 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 	t("copia de una de conjuro: sigue siendo de conjuro, con nombre libre entre las de conjuro", [copy.kind, copy.name], ["spell", "D&D 2024 (2)"]);
 	const imported = importTemplate(s, exportTemplate(spellOwn));
 	t("exportar e importar con el tipo", [imported?.kind, imported?.name], ["spell", "Compacta (2)"]);
-	t("todas, agrupadas: statblocks y luego conjuros", [templatesOfKind(s, "spell").map((x) => x.name), everyTemplate(s).length], [["D&D 2024", "D&D 2014", "Compacta", "Compacta"], 8]);
+	t("todas, agrupadas: statblocks y luego conjuros", [templatesOfKind(s, "spell").map((x) => x.name), everyTemplate(s).length], [["D&D 2024", "D&D 2014", "Compacta", "Tarjeta", "Compacta"], 9]);
 }
 
 // ---------- Leer (ajustes e «Importar») ----------
@@ -174,6 +174,14 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 	]);
 	t("leer: la apariencia, solo lo conocido y de su tipo", n?.appearance, { title: { color: "red" }, heading: { lineBelow: true }, border: { width: 2 } });
 	t("leer: sin nombre o sin bloques, no vale", [normalizeTemplate({ name: " ", blocks: [] }), normalizeTemplate({ name: "A" }), normalizeTemplate("A"), normalizeTemplate(null)], [null, null, null, null]);
+	t("leer: anchos de columna (2026-12-06), lo que no vale a 1, como mucho 6; vacíos, nada", [
+		normalizeTemplate({ name: "A", blocks: [{ type: "grid", columns: 3, widths: [3, "auto", "x", 0, 2, 1, 1, 9], blocks: [] }] })?.blocks,
+		normalizeTemplate({ name: "A", blocks: [{ type: "grid", columns: 2, widths: [], blocks: [] }] })?.blocks,
+	], [[{ type: "grid", columns: 3, blocks: [], widths: [3, "auto", 1, 1, 2, 1] }], [{ type: "grid", columns: 2, blocks: [] }]]);
+	t("leer: sangría de la descripción (2026-12-06), con su tamaño si vale", [
+		normalizeTemplate({ name: "A", kind: "spell", blocks: [{ type: "description", indent: true, indentSize: 1.5 }] })?.blocks,
+		normalizeTemplate({ name: "A", kind: "spell", blocks: [{ type: "description", indent: true, indentSize: 9 }] })?.blocks,
+	], [[{ type: "description", indent: true, indentSize: 1.5 }], [{ type: "description", indent: true }]]);
 	t("leer: con lo mínimo, una columna y sin metros", normalizeTemplate({ name: "A", blocks: [] }), { id: "", name: "A", columns: 1, metric: false, blocks: [] });
 	t("apariencia vacía o que no es un objeto: nada", [normalizeAppearance({}), normalizeAppearance([]), normalizeAppearance({ title: { size: "x" } })], [undefined, undefined, undefined]);
 	t(

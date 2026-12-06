@@ -59,8 +59,8 @@ t("valores (paso 4c): su color, con la fuente del texto detrás", appearanceCss(
 	"--sb-value-font": '"Georgia", var(--font-text)',
 	"--sb-value-color": "var(--color-red)",
 });
-t("texto grande (2026-12-04): su estilo, con la fuente del título detrás", appearanceCss({ large: { font: "Mrs Eaves", size: 1.3, weight: 700 } }).props, {
-	"--sb-large-font": '"Mrs Eaves", var(--sb-title-font, var(--h2-font))',
+t("texto grande (2026-12-04): su estilo, con la fuente del tema detrás (2026-12-06: no la del título)", appearanceCss({ large: { font: "Mrs Eaves", size: 1.3, weight: 700 } }).props, {
+	"--sb-large-font": '"Mrs Eaves", var(--h2-font)',
 	"--sb-large-size": "calc(var(--sb-base-size) * 1.3)",
 	"--sb-large-weight": "700",
 });
@@ -77,3 +77,7 @@ t("texto grande (2026-12-04): su estilo, con la fuente del título detrás", app
 	setAppearanceValue(tpl, ["border", "width"], undefined);
 	t("editor: sin nada, sin apariencia", "appearance" in tpl, false);
 }
+t("fuente: una lista, cada nombre entre comillas y las genéricas sin ellas (2026-12-06)", appearanceCss({ text: { font: "Georgia, Serif ,, Book Antiqua" } }).props, {
+	"--sb-text-font": '"Georgia", serif, "Book Antiqua", var(--font-text)',
+});
+t("margen interior (2026-12-06): veces el de siempre; fuera de rango, nada", [appearanceCss({ padding: 0.5 }).props, appearanceCss({ padding: 9 }).props], [{ "--sb-padding": "0.5" }, {}]);

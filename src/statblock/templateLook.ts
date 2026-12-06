@@ -1,7 +1,8 @@
-import { Setting } from "obsidian";
+import { App, Setting } from "obsidian";
 import { numberLocale, T, TranslationKey } from "../i18n";
 import { appearanceValue, setAppearanceValue } from "./appearance";
 import { FeetStyle, StatblockTemplate, templateKind } from "./template";
+import { NameSuggest } from "./templateOptions";
 
 /**
  * Las pestañas «General» y «Apariencia» del editor de plantillas (1.6, paso 5c; maqueta aprobada el 2026-12-02).
@@ -10,6 +11,7 @@ import { FeetStyle, StatblockTemplate, templateKind } from "./template";
  * color), el marco y otros. Todo empieza «Del tema»: lo que vuelve a él se borra de la plantilla (`setAppearanceValue`).
  */
 export interface LookContext {
+	app: App;
 	/** Una plantilla de serie: se ve, pero no se cambia. */
 	readOnly: boolean;
 	/** Un cambio: se aplica, es un paso de deshacer y se redibuja el panel. */
@@ -20,6 +22,27 @@ export interface LookContext {
 	done: (redraw: boolean) => void;
 	/** Los grupos de «Apariencia» abiertos (se recuerdan al redibujar). */
 	open: Set<string>;
+}
+
+/**
+ * Las fuentes instaladas en el sistema, para sugerirlas en «Fuente» (2026-12-06), con `queryLocalFonts` de Chromium:
+ * se piden una vez, al escribir en el campo (necesita un gesto del usuario). Si no se puede, ninguna.
+ */
+let installedFonts: Promise<string[]> | undefined;
+function systemFonts(): Promise<string[]> {
+	if (installedFonts) return installedFonts;
+	const w = window as unknown as { queryLocalFonts?: () => Promise<{ family: string }[]> };
+	if (!w.queryLocalFonts) return Promise.resolve([]);
+	const fonts = w
+		.queryLocalFonts()
+		.then((list) => [...new Set(list.map((x) => x.family))].sort((x, y) => x.localeCompare(y)))
+		.catch((): string[] => {
+			// Sin permiso o sin gesto: se vuelve a intentar con la próxima tecla.
+			installedFonts = undefined;
+			return [];
+		});
+	installedFonts = fonts;
+	return fonts;
 }
 
 const L = (key: string, vars?: Record<string, string | number>) => T(`templateEditor.look.${key}` as TranslationKey, vars);
@@ -203,6 +226,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 				c.setValue(font).setPlaceholder(L("theme")).setDisabled(readOnly);
 				c.onChange((v) => ctx.live(() => put([part, "font"], v.trim() ? v.trim() : undefined)));
 				c.inputEl.addEventListener("change", () => ctx.done(false));
+				if (!readOnly) new NameSuggest(ctx.app, c.inputEl, systemFonts, (v) => ctx.commit(() => put([part, "font"], v)));
 			});
 		number(body, L("size"), [part, "size"], { min: 0.5, max: 3, step: 0.05, start: 1, unit: (n) => L("times", { n }) });
 		choice(
@@ -235,12 +259,13 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	color(frame, L("linesColor"), ["lines", "color"]);
 	number(frame, L("linesWidth"), ["lines", "width"], { min: 0, max: 6, step: 1, start: 1, unit: px });
 	toggle(frame, L("linesFull"), ["lines", "fullWidth"], L("linesFullDesc"));
+	number(frame, L("padding"), ["padding"], { min: 0, max: 2, step: 0.05, start: 1, unit: (n) => L("times", { n }) });
 
 	// ---------------------------------------------------------------- otros
 	const other = group("other", L("other"));
 	color(other, L("boxes"), ["boxes", "background"]);
 	toggle(other, L("icons"), ["icons"], L("iconsDesc"));
-	new Setting(other).setName(L("counters")).addDropdown((d) =>
+	new Setting(other).setName(L("counters")).setDesc(L("countersDesc")).addDropdown((d) =>
 		d
 			.addOption("checkbox", L("countersCheckbox"))
 			.addOption("circle", L("countersCircle"))
