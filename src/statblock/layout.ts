@@ -66,7 +66,7 @@ function listOr(items: string[]): string {
 }
 
 /** ¿Es una marca de enlace? (las demás son de los bestiarios: su texto va en la tercera parte). */
-const isLinkTag = (tag: string) => /^(condition|creature|spell|weapon)$/i.test(tag);
+const isLinkTag = (tag: string) => /^(condition|creature|spell|weapon|armor)$/i.test(tag);
 
 /**
  * Las marcas que queden en un texto: solo su texto (para nombres y conjuros de las listas). En las de enlace
@@ -81,7 +81,7 @@ export function plainTags(text: string): string {
 }
 
 /**
- * Como `plainTags`, pero **conserva las marcas de enlace** (`{@condition}`, `{@creature}`, `{@spell}`, `{@weapon}`): el
+ * Como `plainTags`, pero **conserva las marcas de enlace** (`{@condition}`, `{@creature}`, `{@spell}`, `{@weapon}`, `{@armor}`): el
  * dibujo las convierte en enlaces (paso 6). Para los textos de rasgos, acciones,
  * introducciones y líneas.
  */
@@ -379,6 +379,18 @@ function distancePair(normal: number, long: number, metric: boolean, style: Feet
 	const feet = feetText(`${fmt(normal)}/${fmt(long)}`, style);
 	const m = (v: number) => fmt(Math.round(v * 3) / 10);
 	return metric ? `${feet} (${tk("statblock.meters", { n: `${m(normal)}/${m(long)}` })})` : feet;
+}
+
+/**
+ * El rango de un arma («80/320» o «20») con la unidad de la plantilla y, si toca, metros: «80/320 pies (24/96 m)»
+ * (1.7, ficha del arma). Si no son números, tal cual.
+ */
+export function rangeText(range: string, metric: boolean, feet: FeetStyle = "word"): string {
+	const [n, l] = range.split("/").map((x) => x.trim());
+	const normal = Number(n);
+	if (!n || !Number.isFinite(normal)) return range;
+	const long = l ? Number(l) : NaN;
+	return Number.isFinite(long) ? distancePair(normal, long, metric, feet) : distance(normal, metric, feet);
 }
 
 /**

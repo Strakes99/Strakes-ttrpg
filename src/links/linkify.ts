@@ -2,7 +2,7 @@ import { Keymap } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { showLinkPopover } from "./linkPopover";
-import { findCondition } from "./linkResolve";
+import { findArmor, findCondition, findRule, findWeapon, weaponLinkName } from "./linkResolve";
 import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
 
 /**
@@ -10,12 +10,39 @@ import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
  * `{@spell …}` de un elemento en enlaces. Lo usan el posprocesador de Markdown (modo lectura, notas
  * incrustadas, vistas previas, y todo lo que dibuja `MarkdownRenderer`), el statblock dibujado, las fichas
  * de condición y Live Preview (con `createLinkEl`).
- *  - Condición y criatura: con Ctrl/Cmd y el ratón encima, su ficha flotante (`linkPopover.ts`). Clic: la ficha
- *    de la condición (fijada) o la nota de la criatura (Ctrl/Cmd+clic, en otra pestaña, como en Obsidian).
+ *  - Condición, criatura, arma y armadura (las dos, desde la 1.7), y maestría y propiedad (solo desde la ficha de un
+ *    arma): con Ctrl/Cmd y el ratón encima, su ficha flotante (`linkPopover.ts`). Clic: la ficha (fijada) o, en una
+ *    criatura, su nota (Ctrl/Cmd+clic, en otra pestaña, como en Obsidian).
  *  - Si no se encuentra, se ve atenuada y no hace nada.
- *  - Conjuro: hasta la 1.7 (hechizos), solo su nombre en cursiva.
- *  - Arma (1.6, paso 8): hasta la 1.7, solo su nombre, como texto normal.
+ *  - Conjuro: hasta la 1.8 (hechizos), solo su nombre en cursiva.
  */
+
+/**
+ * ¿Se encuentra lo que nombra el enlace? Y, en las condiciones, armas y armaduras, su nombre (el texto del enlace con
+ * «Traducir el contenido», `linkLabel`).
+ */
+function resolveLink(plugin: StrakesTTRPG, tag: LinkTag): { found: boolean; name?: string } {
+	const s = plugin.settings;
+	switch (tag.kind) {
+		case "condition": {
+			const c = findCondition(tag.name, s);
+			return { found: !!c, name: c?.name };
+		}
+		case "weapon": {
+			const w = findWeapon(tag.name, s);
+			return { found: !!w, name: w ? weaponLinkName(w, s) : undefined };
+		}
+		case "armor": {
+			const a = findArmor(tag.name, s);
+			return { found: !!a, name: a?.name };
+		}
+		case "mastery":
+		case "property":
+			return { found: !!findRule(tag.kind, tag.name, s) };
+		default:
+			return { found: !!plugin.creatures.find(tag.name, tag.source) };
+	}
+}
 
 /**
  * Los ayudantes de Obsidian (`createEl`, `createSpan`, `createFragment`) de la ventana del documento: cada
@@ -31,11 +58,9 @@ function helpers(doc: Document): typeof window {
 /** Elemento de un enlace. */
 export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document = activeDocument): HTMLElement {
 	if (tag.kind === "spell") return helpers(doc).createEl("em", { cls: "strakes-link-spell", text: tag.display });
-	if (tag.kind === "weapon") return helpers(doc).createSpan({ cls: "strakes-link-weapon", text: tag.display });
-	const condition = tag.kind === "condition" ? findCondition(tag.name, plugin.settings) : null;
-	const text = linkLabel(tag, condition?.name, plugin.settings.translateContent !== false);
+	const { found, name } = resolveLink(plugin, tag);
+	const text = linkLabel(tag, name, plugin.settings.translateContent !== false);
 	const el = helpers(doc).createSpan({ cls: ["strakes-link", `is-${tag.kind}`], text });
-	const found = tag.kind === "condition" ? !!condition : !!plugin.creatures.find(tag.name, tag.source);
 	if (!found) {
 		el.addClass("is-unresolved");
 		el.setAttr("aria-label", T("links.notFound", { name: tag.name }));
@@ -60,7 +85,7 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 	el.addEventListener("click", (e) => {
 		e.preventDefault();
 		e.stopPropagation();
-		if (tag.kind === "condition") showLinkPopover(plugin, el, tag, true);
+		if (tag.kind !== "creature") showLinkPopover(plugin, el, tag, true);
 		else {
 			const file = plugin.creatures.find(tag.name, tag.source);
 			if (file) void plugin.app.workspace.getLeaf(Keymap.isModEvent(e) || false).openFile(file);
@@ -70,7 +95,7 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 }
 
 /** Elementos donde no se buscan marcas (código, campos, enlaces ya hechos). */
-const SKIP = "code, pre, a, input, textarea, .strakes-link, .strakes-link-spell, .strakes-link-weapon, .cm-editor";
+const SKIP = "code, pre, a, input, textarea, .strakes-link, .strakes-link-spell, .cm-editor";
 
 /** Convierte las marcas de enlace de los textos de un elemento. */
 export function linkifyElement(plugin: StrakesTTRPG, root: HTMLElement): void {

@@ -4,7 +4,7 @@ import { LinkKind } from "./linkTags";
 
 /**
  * «Enlazar como» en los menús de clic derecho (pedido del desarrollador el 2026-11-26, opción A): una opción
- * con un **submenú** Conjuro / Criatura / Condición / Arma (1.6), que envuelve lo seleccionado en su marca. Va en el menú
+ * con un **submenú** Conjuro / Criatura / Condición / Arma (1.6) / Armadura (1.7), que envuelve lo seleccionado en su marca. Va en el menú
  * del editor de notas (modo fuente y Live Preview; `main.ts`) y en el de los cuadros de texto del formulario
  * de statblocks (`form.ts`). En modo lectura no, porque ese texto no se puede editar.
  *
@@ -19,6 +19,7 @@ const KINDS: [LinkKind, TranslationKey][] = [
 	["creature", "sbForm.linkCreature"],
 	["condition", "sbForm.linkCondition"],
 	["weapon", "sbForm.linkWeapon"],
+	["armor", "sbForm.linkArmor"],
 ];
 
 type WithSubmenu = { setSubmenu?: () => Menu };

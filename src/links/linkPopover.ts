@@ -7,9 +7,14 @@ import { statblockLayout } from "../statblock/layout";
 import { templateFor } from "../statblock/template";
 import { renderStatblock } from "../statblock/render";
 import { applyUsed, readUsed, setUsed, UseRef } from "../statblock/uses";
-import { linkifyElement } from "./linkify";
-import { findCondition } from "./linkResolve";
+import { createLinkEl, linkifyElement } from "./linkify";
+import { findArmor, findCondition, findRule, findWeapon } from "./linkResolve";
 import { LinkTag } from "./linkTags";
+import { TC, TranslationKey } from "../i18n";
+import { armorAcText, armorCategoryName } from "../statblock/armor";
+import { allMasteries, allProperties, allWeapons, RuleInfo, weaponPropertyDetail } from "../statblock/equipment";
+import { rangeText } from "../statblock/layout";
+import { defaultTemplate } from "../statblock/template";
 import { fitInWindow, makeDraggable, makeResizableHeight } from "../ui/draggable";
 import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/combatantStatblock";
 import type { InitiativeTracker } from "../initiative/tracker";
@@ -23,6 +28,15 @@ import { noticeHistory } from "../ui/notify";
  *    y de la ficha flotante (o con Escape); abrir otra la sustituye;
  *  - con la chincheta se fija: se queda hasta cerrarla con su ×, y se pueden tener varias.
  *  - Un clic en un enlace de condición la abre ya fijada.
+ *  - **Fichas hijas** (1.7, sección 1.5 de la maqueta de armas y armaduras): una sin fijar abierta desde un enlace de
+ *    otra ficha es su hija y no la cierra (statblock → condición, arma → propiedad). Una sola hija por ficha (otra la
+ *    sustituye). La familia sin fijar sigue abierta mientras el ratón esté en alguna de sus fichas (o en el enlace de la
+ *    primera) y se cierra entera al salir de todas. Fijar una hija la separa de su madre; cerrar la madre cierra sus
+ *    hijas sin fijar; Escape cierra la última abierta.
+ *
+ * Fichas de **arma, armadura, maestría y propiedad** (1.7, paso 3): sus datos del catálogo (\`equipment.ts\`), con las
+ * propiedades y la maestría de un arma como enlaces a sus fichas, y en las de maestría y propiedad, las armas que la
+ * tienen (calculadas al abrirla).
  *
  * También muestra **el statblock de un combatiente** del tracker (1.5, §11; botón de pergamino de su fila):
  * con las casillas **del combatiente** (`Combatant.used`), no las de la nota, y se vuelve a dibujar cuando
@@ -38,9 +52,16 @@ type PopoverContent = { kind: "tag"; tag: LinkTag } | { kind: "combatant"; id: s
 
 const HIDE_DELAY_MS = 300;
 
+/** La ficha flotante sin fijar abierta desde fuera de cualquier ficha (con sus hijas, si las tiene). */
 let hovering: LinkPopover | null = null;
 /** Las abiertas (para cerrar las de un encuentro al dejarlo: `closePopoversFor`). */
 const openPopovers = new Set<LinkPopover>();
+/** La ficha flotante de cada elemento (para saber si un enlace está dentro de una: fichas hijas, 1.7). */
+const popoverOf = new WeakMap<HTMLElement, LinkPopover>();
+/** Las sin fijar, en el orden en que se abrieron: Escape cierra la última (la hija más honda). */
+const unpinnedOrder: LinkPopover[] = [];
+/** Pulsaciones de Escape ya atendidas por una ficha (cada ficha escucha la suya). */
+const handledEscapes = new WeakSet<KeyboardEvent>();
 
 /**
  * Cierra las fichas flotantes con el statblock de un combatiente de `tracker` (paso 9, 2026-11-28): al dejar un
@@ -128,6 +149,9 @@ class LinkPopover {
 	private hideTimer: number | null = null;
 	private component = new Component();
 	private cleanup: (() => void)[] = [];
+	/** Fichas hijas (1.7): la ficha sin fijar de la que salió esta, y la hija sin fijar abierta desde esta. */
+	parent: LinkPopover | null = null;
+	child: LinkPopover | null = null;
 
 	constructor(
 		private plugin: StrakesTTRPG,
@@ -141,6 +165,8 @@ class LinkPopover {
 		openPopovers.add(this);
 		this.component.load();
 		this.el = doc.body.createDiv("strakes-link-popover");
+		popoverOf.set(this.el, this);
+		if (!pinned) unpinnedOrder.push(this);
 		const head = (this.head = this.el.createDiv("strakes-link-popover-head"));
 		const title = head.createDiv("strakes-link-popover-title");
 		const pin = (this.pinBtn = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("links.pin") } }));
@@ -156,24 +182,27 @@ class LinkPopover {
 			onStart: () => {
 				this.dragging = true;
 				this.moved = true;
-				this.cancelHide();
+				this.root().cancelHide();
 				if (this.plugin.settings.pinPopoverOnDrag && !this.pinned) this.setPinned(true, pin);
 			},
 			onEnd: () => {
 				this.dragging = false;
 				// Soltada sin fijar con el ratón fuera: se cierra como al salir de ella.
-				if (!this.el.matches(":hover")) this.scheduleHide();
+				if (!this.el.matches(":hover")) this.root().scheduleHide();
 			},
 		});
 
 		if (content.kind === "combatant") this.renderCombatant(title, body, content.id, content.tracker ?? this.plugin.tracker, content.readonly);
 		else if (content.kind === "notices") this.renderNotices(title, body);
 		else if (content.tag.kind === "condition") this.renderCondition(title, body, content.tag);
+		else if (content.tag.kind === "weapon") this.renderWeapon(title, body, content.tag);
+		else if (content.tag.kind === "armor") this.renderArmor(title, body, content.tag);
+		else if (content.tag.kind === "mastery" || content.tag.kind === "property") this.renderRule(title, body, content.tag, content.tag.kind);
 		else this.renderCreature(title, body, content.tag);
 
-		// Sin fijar: se cierra al salir del enlace y de la ficha flotante.
-		const enter = () => this.cancelHide();
-		const leave = () => this.scheduleHide();
+		// Sin fijar: se cierra al salir del enlace y de la ficha flotante (la familia entera, con sus hijas).
+		const enter = () => this.root().cancelHide();
+		const leave = () => this.root().scheduleHide();
 		for (const el of [this.anchor, this.el]) {
 			el.addEventListener("mouseenter", enter);
 			el.addEventListener("mouseleave", leave);
@@ -182,8 +211,13 @@ class LinkPopover {
 				el.removeEventListener("mouseleave", leave);
 			});
 		}
+		// Escape cierra solo la última sin fijar abierta en esta ventana (la hija más honda); la siguiente pulsación, su madre.
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape" && !this.pinned) this.close();
+			if (e.key !== "Escape" || this.pinned || handledEscapes.has(e)) return;
+			const last = unpinnedOrder.filter((p) => p.el.doc === doc).pop();
+			if (last !== this) return;
+			handledEscapes.add(e);
+			this.close();
 		};
 		doc.addEventListener("keydown", onKey, true);
 		this.cleanup.push(() => doc.removeEventListener("keydown", onKey, true));
@@ -249,6 +283,106 @@ class LinkPopover {
 		title.createSpan({ text: info.name });
 		const text = body.createDiv("strakes-cond-card-text");
 		const description = info.description.trim();
+		if (description)
+			void MarkdownRenderer.render(this.plugin.app, description, text, "", this.component).then(() => {
+				linkifyElement(this.plugin, text);
+				this.place();
+			});
+		else text.setText(T("conditionUi.noDescription"));
+	}
+
+	/** Cabecera de una ficha de arma, armadura, maestría o propiedad: su icono y su nombre. */
+	private equipTitle(title: HTMLElement, icon: string, name: string): void {
+		setIcon(title.createSpan("strakes-link-popover-icon"), icon);
+		title.createSpan({ text: name });
+	}
+
+	/** «No se encontró…», con lo escrito de título. */
+	private notFound(title: HTMLElement, body: HTMLElement, tag: LinkTag): void {
+		title.setText(tag.display);
+		body.createDiv({ cls: "strakes-link-popover-empty", text: T("links.notFound", { name: tag.name }) });
+	}
+
+	/** Una fila «Etiqueta  valor» de una ficha de arma o armadura; devuelve dónde va el valor. */
+	private equipRow(rows: HTMLElement, label: string, value?: string): HTMLElement {
+		rows.createDiv({ cls: "strakes-equip-card-label", text: label });
+		return rows.createDiv({ cls: "strakes-equip-card-value", text: value });
+	}
+
+	/** Enlace a otra ficha desde esta (se abre como hija). */
+	private subLink(parent: HTMLElement, tag: LinkTag): void {
+		parent.appendChild(createLinkEl(this.plugin, tag, parent.doc));
+	}
+
+	/**
+	 * Ficha de un arma (maqueta 1.1): «Marcial · Cuerpo a cuerpo»; Daño (con el versátil a dos manos); Propiedades, como
+	 * enlaces, con su detalle entre paréntesis (rango y munición, daño versátil, «salvo a caballo»); Maestría, como
+	 * enlace. Las propiedades y la maestría ocultas no salen. Las distancias, con los metros de la plantilla general.
+	 */
+	private renderWeapon(title: HTMLElement, body: HTMLElement, tag: LinkTag): void {
+		const s = this.plugin.settings;
+		const w = findWeapon(tag.name, s)?.info;
+		if (!w) return this.notFound(title, body, tag);
+		this.equipTitle(title, "sword", w.name);
+		const card = body.createDiv("strakes-equip-card");
+		card.createDiv({ cls: "strakes-equip-card-sub", text: `${TC(w.category === "martial" ? "equipCard.martial" : "equipCard.simple")} · ${TC(w.ranged ? "equipCard.ranged" : "equipCard.melee")}` });
+		const rows = card.createDiv("strakes-equip-card-rows");
+		const type = TC(`sbAttack.dtype.${w.type}` as TranslationKey);
+		this.equipRow(rows, TC("equipCard.damage"), [`${w.dice} ${type}`, ...(w.versatile ? [TC("equipCard.twoHanded", { dice: w.versatile })] : [])].join(" · "));
+
+		const template = defaultTemplate(s);
+		const detail = (p: string): string | null => weaponPropertyDetail(w, p, (r) => rangeText(r, template.metric, template.feet ?? "word"));
+		const props = new Map(allProperties(s).map((r) => [r.id, r]));
+		const shown = w.properties.map((p) => props.get(p)).filter((r): r is RuleInfo => !!r);
+		if (shown.length) {
+			const value = this.equipRow(rows, TC("equipCard.properties"));
+			shown.forEach((r, i) => {
+				if (i) value.appendText(", ");
+				this.subLink(value, { kind: "property", name: r.id, display: r.name, raw: "" });
+				const d = detail(r.id);
+				if (d) value.appendText(` (${d})`);
+			});
+		}
+		const mastery = w.mastery ? allMasteries(s).find((m) => m.id === w.mastery) : undefined;
+		if (mastery) this.subLink(this.equipRow(rows, TC("equipCard.mastery")), { kind: "mastery", name: mastery.id, display: mastery.name, raw: "" });
+	}
+
+	/** Ficha de una armadura (maqueta 1.2): su categoría; CA (escrita con sus campos), y Fuerza y Sigilo si los tiene. */
+	private renderArmor(title: HTMLElement, body: HTMLElement, tag: LinkTag): void {
+		const a = findArmor(tag.name, this.plugin.settings);
+		if (!a) return this.notFound(title, body, tag);
+		this.equipTitle(title, "shield", a.name);
+		const card = body.createDiv("strakes-equip-card");
+		card.createDiv({ cls: "strakes-equip-card-sub", text: armorCategoryName(a.category) });
+		const rows = card.createDiv("strakes-equip-card-rows");
+		this.equipRow(rows, TC("equipCard.ac"), armorAcText(a));
+		if (a.strength) this.equipRow(rows, TC("equipCard.strength"), String(a.strength));
+		if (a.stealth) this.equipRow(rows, TC("equipCard.stealth"), TC("equipCard.disadvantage"));
+	}
+
+	/**
+	 * Ficha de una maestría o propiedad (maqueta 1.3 y 1.4): «Maestría de arma» o «Propiedad de arma», su texto
+	 * (Markdown, con sus enlaces) y las armas que la tienen, como enlaces, calculadas al abrirla (sin las ocultas).
+	 */
+	private renderRule(title: HTMLElement, body: HTMLElement, tag: LinkTag, kind: "mastery" | "property"): void {
+		const s = this.plugin.settings;
+		const rule = findRule(kind, tag.name, s);
+		if (!rule) return this.notFound(title, body, tag);
+		this.equipTitle(title, kind === "mastery" ? "sparkles" : "diamond", rule.name);
+		const card = body.createDiv("strakes-equip-card");
+		card.createDiv({ cls: "strakes-equip-card-sub", text: TC(kind === "mastery" ? "equipCard.masteryKind" : "equipCard.propertyKind") });
+		const text = card.createDiv("strakes-cond-card-text");
+		const weapons = allWeapons(s).filter((w) => (kind === "mastery" ? w.mastery === rule.id : w.properties.includes(rule.id)));
+		if (weapons.length) {
+			const line = card.createDiv("strakes-equip-card-weapons");
+			line.createSpan({ cls: "strakes-equip-card-label", text: TC("equipCard.weapons") });
+			line.appendText(" ");
+			weapons.forEach((w, i) => {
+				if (i) line.appendText(", ");
+				this.subLink(line, { kind: "weapon", name: w.custom ? w.name : w.id, display: w.name, raw: "" });
+			});
+		}
+		const description = rule.text.trim();
 		if (description)
 			void MarkdownRenderer.render(this.plugin.app, description, text, "", this.component).then(() => {
 				linkifyElement(this.plugin, text);
@@ -386,10 +520,25 @@ class LinkPopover {
 		this.el.toggleClass("is-pinned", on);
 		pin.toggleClass("is-active", on);
 		pin.setAttr("aria-label", on ? T("links.unpin") : T("links.pin"));
+		const i = unpinnedOrder.indexOf(this);
+		if (i >= 0) unpinnedOrder.splice(i, 1);
 		if (on) {
 			this.cancelHide();
 			if (hovering === this) hovering = null;
-		}
+			// Fijar una hija la separa de su madre: se queda abierta aunque la madre se cierre.
+			if (this.parent?.child === this) this.parent.child = null;
+			this.parent = null;
+		} else unpinnedOrder.push(this);
+	}
+
+	/** La primera de su familia sin fijar: la que lleva la espera para cerrarse (con todas sus hijas). */
+	private root(): LinkPopover {
+		return this.parent && !this.parent.pinned ? this.parent.root() : this;
+	}
+
+	/** Ella y sus hijas abiertas, de madre a hija. */
+	private family(): LinkPopover[] {
+		return [this, ...(this.child ? this.child.family() : [])];
 	}
 
 	private cancelHide(): void {
@@ -397,13 +546,28 @@ class LinkPopover {
 		this.hideTimer = null;
 	}
 
+	/**
+	 * Cierra la familia (esta, la primera, con sus hijas) tras la espera, si para entonces el ratón no está en ninguna
+	 * de sus fichas ni en el enlace que abrió la primera. Se comprueba al final porque salir del enlace de una hija, que
+	 * está dentro de su madre, no es salir de la familia.
+	 */
 	private scheduleHide(): void {
-		if (this.pinned || this.dragging) return;
+		if (this.pinned) return;
 		this.cancelHide();
-		this.hideTimer = window.setTimeout(() => this.close(), HIDE_DELAY_MS);
+		this.hideTimer = window.setTimeout(() => {
+			this.hideTimer = null;
+			const members = this.family();
+			if (members.some((p) => p.dragging || p.el.matches(":hover")) || this.anchor.matches(":hover")) return;
+			this.close();
+		}, HIDE_DELAY_MS);
 	}
 
 	close(): void {
+		// Sus hijas sin fijar se cierran con ella.
+		this.child?.close();
+		if (this.parent?.child === this) this.parent.child = null;
+		const i = unpinnedOrder.indexOf(this);
+		if (i >= 0) unpinnedOrder.splice(i, 1);
 		openPopovers.delete(this);
 		this.cancelHide();
 		for (const c of this.cleanup) c();
@@ -421,11 +585,11 @@ class LinkPopover {
 				this.el,
 				() => {
 					this.dragging = true;
-					this.cancelHide();
+					this.root().cancelHide();
 				},
 				() => {
 					this.dragging = false;
-					if (!this.el.matches(":hover")) this.scheduleHide();
+					if (!this.el.matches(":hover")) this.root().scheduleHide();
 				},
 			),
 		);
@@ -433,12 +597,25 @@ class LinkPopover {
 	}
 }
 
-/** Abre la ficha flotante de un enlace. Sin fijar, sustituye a la que hubiera sin fijar. */
+/**
+ * Abre la ficha flotante de un enlace. Sin fijar: si el enlace está dentro de otra ficha, es su hija (sustituye a la
+ * hija que tuviera, 1.7); si no, sustituye a la que hubiera sin fijar (con sus hijas).
+ */
 export function showLinkPopover(plugin: StrakesTTRPG, anchor: HTMLElement, tag: LinkTag, pinned: boolean): void {
-	if (!pinned && hovering) hovering.close();
+	// Sin `instanceof`: en una ventana emergente, sus elementos son de otro `HTMLElement`.
+	const hostEl = anchor.closest<HTMLElement>(".strakes-link-popover");
+	const host = hostEl ? popoverOf.get(hostEl) : undefined;
+	if (!pinned) {
+		if (host) host.child?.close();
+		else hovering?.close();
+	}
 	const p = new LinkPopover(plugin, anchor, { kind: "tag", tag }, pinned);
 	if (tag.kind === "creature") p.markWide();
-	if (!pinned) hovering = p;
+	if (pinned) return;
+	if (host) {
+		p.parent = host;
+		host.child = p;
+	} else hovering = p;
 }
 
 /** La ficha flotante con el statblock de una nota (el pergamino del formulario de alta, 2026-11-28). */

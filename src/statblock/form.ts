@@ -233,6 +233,7 @@ function linkButton(wrap: HTMLElement, el: HTMLTextAreaElement): void {
 		add(T("sbForm.linkCreature"), "creature");
 		add(T("sbForm.linkSpell"), "spell");
 		add(T("sbForm.linkWeapon"), "weapon");
+		add(T("sbForm.linkArmor"), "armor");
 		menu.addSeparator();
 		menu.addItem((i) => i.setTitle(T("sbForm.linkName")).onClick(() => s.insert(nameTagFor(s))));
 		menu.showAtMouseEvent(evt);

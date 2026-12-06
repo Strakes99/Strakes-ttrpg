@@ -3389,6 +3389,24 @@ input[type="number"].strakes-fog-size-number {
 .strakes-link-popover-empty {
 	color: var(--text-muted);
 }
+/* Fichas de arma, armadura, maestría y propiedad (1.7, paso 3): la línea de debajo del título («Marcial · Cuerpo a
+   cuerpo»), las filas «Etiqueta  valor» y la línea «Armas:» de las maestrías y propiedades. */
+.strakes-equip-card-sub {
+	color: var(--text-muted);
+	font-style: italic;
+	margin-bottom: var(--size-4-2);
+}
+.strakes-equip-card-rows {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: var(--size-2-2) var(--size-4-3);
+}
+.strakes-equip-card-label {
+	font-weight: var(--font-semibold);
+}
+.strakes-equip-card-weapons {
+	margin-top: var(--size-4-2);
+}
 /* Formulario: botón de enlaces en la esquina de cada cuadro de texto. */
 .strakes-sb-textarea-wrap {
 	position: relative;
