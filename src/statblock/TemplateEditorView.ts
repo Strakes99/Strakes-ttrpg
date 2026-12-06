@@ -412,14 +412,13 @@ export class TemplateEditorView extends ItemView {
 		);
 	}
 
-	private async exportToClipboard(): Promise<void> {
+	/**
+	 * «Exportar»: un cuadro con el JSON de la plantilla, seleccionado, para copiarlo a mano. Sin `navigator.clipboard`:
+	 * la revisión de la tienda de la 1.6 lo señalaba («Clipboard Access»; pedido del desarrollador el 2026-12-05).
+	 */
+	private openExport(): void {
 		const t = this.template();
-		try {
-			await navigator.clipboard.writeText(exportTemplate(t));
-			notify(T("templateEditor.exported", { name: t.name }));
-		} catch {
-			notify(T("templateEditor.exportFailed"));
-		}
+		new ExportModal(this.app, t.name, exportTemplate(t)).open();
 	}
 
 	private openImport(): void {
@@ -613,7 +612,7 @@ export class TemplateEditorView extends ItemView {
 		icon("pencil", T("templateEditor.rename"), () => this.rename(), builtin);
 		icon("trash-2", T("templateEditor.delete"), () => this.remove(), builtin);
 		new ButtonComponent(bar).setButtonText(T("templateEditor.import")).onClick(() => this.openImport());
-		new ButtonComponent(bar).setButtonText(T("templateEditor.export")).onClick(() => void this.exportToClipboard());
+		new ButtonComponent(bar).setButtonText(T("templateEditor.export")).onClick(() => this.openExport());
 		bar.createDiv("strakes-tpl-spacer");
 		icon("undo-2", T("sbForm.undo"), () => this.goTo(this.historyIndex - 1), this.historyIndex <= 0);
 		icon("redo-2", T("sbForm.redo"), () => this.goTo(this.historyIndex + 1), this.historyIndex >= this.history.length - 1);
@@ -897,6 +896,33 @@ class ImportModal extends Modal {
 					}),
 			);
 		window.setTimeout(() => area.focus(), 10);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/** «Exportar»: el JSON de una plantilla en un cuadro de solo lectura, ya seleccionado, para copiarlo. */
+class ExportModal extends Modal {
+	constructor(
+		app: App,
+		private name: string,
+		private json: string,
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.titleEl.setText(T("templateEditor.exportTitle", { name: this.name }));
+		this.contentEl.createEl("p", { cls: "setting-item-description", text: T("templateEditor.exportDesc") });
+		const area = this.contentEl.createEl("textarea", { cls: "strakes-tpl-import", attr: { readonly: "", spellcheck: "false" } });
+		area.value = this.json;
+		modalFooter(this).addButton((b) => b.setButtonText(T("modals.ok")).setCta().onClick(() => this.close()));
+		window.setTimeout(() => {
+			area.focus();
+			area.select();
+		}, 10);
 	}
 
 	onClose(): void {
