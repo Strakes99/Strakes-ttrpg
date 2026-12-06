@@ -142,6 +142,8 @@ export interface SpellNote<F> extends CreatureNote<F> {
 	/** `spell`: `dnd5e-2024`, `dnd5e-2014`… */
 	system: string;
 	level?: number;
+	/** Con concentración (para las sugerencias del campo Hechizo del tracker, paso 7). */
+	concentration?: boolean;
 }
 
 /**
@@ -170,6 +172,23 @@ export function spellSuggestions<F>(notes: SpellNote<F>[], cantrip: string): { v
 		const level = n.level === undefined ? "" : n.level === 0 ? cantrip : String(n.level);
 		const withBook = repeated && !!n.source;
 		out.push({ value: withBook ? `{@spell ${name}||${n.source}}` : `{@spell ${name}}`, label: name, detail: [level, withBook ? n.source : ""].filter(Boolean).join(" · ") });
+	}
+	return out.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * Las sugerencias del campo Hechizo de la concentración en el tracker (1.8, paso 7; maqueta final de conjuros, 8): los
+ * conjuros con concentración, una vez cada nombre (el primero en el orden de búsqueda, el de 2024), con su nivel
+ * (`cantrip` para el 0). Se guarda el nombre, que se ve como enlace si hay nota. Por nombre.
+ */
+export function concentrationSuggestions<F>(notes: SpellNote<F>[], cantrip: string): { value: string; label: string; detail: string }[] {
+	const seen = new Set<string>();
+	const out: { value: string; label: string; detail: string }[] = [];
+	for (const n of [...notes].sort(spellNoteOrder)) {
+		const name = n.name || n.noteNames[0];
+		if (!n.concentration || !name || seen.has(normalizeName(name))) continue;
+		seen.add(normalizeName(name));
+		out.push({ value: name, label: name, detail: n.level === undefined ? "" : n.level === 0 ? cantrip : String(n.level) });
 	}
 	return out.sort((a, b) => a.label.localeCompare(b.label));
 }
@@ -216,6 +235,7 @@ export class SpellIndex {
 				source: sp.source ?? "",
 				system: sp.system,
 				...(sp.level !== undefined ? { level: sp.level } : {}),
+				...(sp.duration?.concentration ? { concentration: true } : {}),
 			});
 		}
 		this.list = notes.sort(spellNoteOrder);

@@ -9,6 +9,7 @@ import { decimalInput, parseDecimal } from "./ui/dom";
 import { unitOptions } from "./map/mapData";
 import { importStatblocks } from "./statblock/importUi";
 import { importSpells } from "./spells/importUi";
+import { createSpellBase } from "./spells/base";
 import { createBestiaryBase } from "./statblock/bestiary";
 import { allSpellTemplates, allTemplates, defaultSpellTemplate, defaultTemplate } from "./statblock/template";
 import { openTemplateEditor } from "./statblock/TemplateEditorView";
@@ -382,7 +383,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 
 	/**
 	 * «Conjuros» (1.8; maqueta final de conjuros, sección 6): carpeta, prefijo y sufijo de las notas de conjuro (paso 1) y
-	 * la plantilla por defecto (paso 2). La Base de conjuros llega en el paso 7.
+	 * la plantilla por defecto (paso 2) y la Base de conjuros (paso 7).
 	 */
 	private spellsPage(): SettingDefinitionPage<string> {
 		const s = this.plugin.settings;
@@ -415,6 +416,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 							name: T("main.openTemplateEditor"),
 							desc: T("settings.templateEditorDesc"),
 							render: (setting: Setting) => void setting.addButton((b) => b.setButtonText(T("settings.templateEditorButton")).onClick(() => void openTemplateEditor(this.plugin, "spell"))),
+						},
+						{
+							name: T("settings.spellBase"),
+							desc: T("settings.spellBaseDesc"),
+							render: (setting: Setting) => void setting.addButton((b) => b.setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createSpellBase(this.plugin))),
 						},
 					],
 				},

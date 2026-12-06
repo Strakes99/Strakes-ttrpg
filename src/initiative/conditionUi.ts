@@ -227,7 +227,8 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 	fill();
 
 	const onDown = (e: MouseEvent) => {
-		if (!card.contains(e.target as Node) && !state.anchor.contains(e.target as Node)) closeConditionCard();
+		// Las sugerencias del campo Hechizo (1.8, paso 7) van fuera de la ficha: elegir una no es un clic fuera.
+		if (!card.contains(e.target as Node) && !state.anchor.contains(e.target as Node) && !(e.target as HTMLElement).closest?.(".suggestion-container")) closeConditionCard();
 	};
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key === "Escape") closeConditionCard(false);

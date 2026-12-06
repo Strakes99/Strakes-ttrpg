@@ -84,7 +84,8 @@ export interface CombatStore {
 export class InitiativeTracker {
 	/** Sin `store`, el combate (`settings.combat`); con él, un encuentro guardado. */
 	constructor(
-		private plugin: StrakesTTRPG,
+		/** Público para la ficha de la condición (sugerencias y enlace del Hechizo, 1.8, paso 7). */
+		readonly plugin: StrakesTTRPG,
 		private store: CombatStore | null = null,
 	) {
 		// La primera copia para deshacer (solo el tracker del combate; el de un encuentro no).

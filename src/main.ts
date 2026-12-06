@@ -46,6 +46,7 @@ import { newStatblock, statblockFrontmatter } from "./statblock/actions";
 import { newSpell, spellFrontmatter } from "./spells/notes";
 import { openSpellEditor, SpellEditorView, VIEW_TYPE_SPELL } from "./spells/SpellEditorView";
 import { importSpells } from "./spells/importUi";
+import { createSpellBase } from "./spells/base";
 import { collapseOpenProperties, migratePresetProperty } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
@@ -329,6 +330,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.addCommand({ id: "create-statblock", name: T("main.createStatblock"), callback: () => void newStatblock(this) });
 		this.addCommand({ id: "create-spell", name: T("main.createSpell"), callback: () => void newSpell(this) });
 		this.addCommand({ id: "import-spells", name: T("main.importSpells"), callback: () => importSpells(this) });
+		this.addCommand({ id: "create-spell-base", name: T("main.createSpellBase"), callback: () => void createSpellBase(this) });
 		this.addCommand({ id: "import-statblocks", name: T("main.importStatblocks"), callback: () => importStatblocks(this) });
 		this.addCommand({ id: "open-template-editor", name: T("main.openTemplateEditor"), callback: () => void openTemplateEditor(this) });
 		this.addCommand({

@@ -3,6 +3,9 @@ import { T, TranslationKey } from "../i18n";
 import { Combatant, ConditionEntry, EntrySave } from "../types";
 import { ConditionInfo } from "./conditions";
 import type { InitiativeTracker } from "./tracker";
+import { concentrationSuggestions } from "../links/linkResolve";
+import { createLinkEl } from "../links/linkify";
+import { OptionSuggest } from "../statblock/formKit";
 
 /**
  * Datos de cada condición aplicada (no de la condición en general): duración, lanzador,
@@ -46,14 +49,46 @@ export function entryTooltipLines(tracker: InitiativeTracker, c: Combatant, e: C
 	return lines;
 }
 
+// ---------- Hechizo: sugerencias y enlace (1.8, paso 7; maqueta final de conjuros, 8) ----------
+
+/** El campo Hechizo sugiere los conjuros de concentración de la bóveda, con su nivel; elegir uno guarda su nombre. */
+function spellSuggest(tracker: InitiativeTracker, input: HTMLInputElement, pick: (name: string) => void): void {
+	const plugin = tracker.plugin;
+	new OptionSuggest(plugin.app, input, () => concentrationSuggestions(plugin.spells.notes(), T("spellForm.cantrip")), (name) => pick(name));
+}
+
+/** «Hechizo: Calentar Metal», con el nombre como enlace a la nota del conjuro si la hay; si no, como texto. */
+function focusText(tracker: InitiativeTracker, el: HTMLElement, focus: string): void {
+	const plugin = tracker.plugin;
+	const mark = "\u0001";
+	const [before, after = ""] = T("conditionDetails.spell", { focus: mark }).split(mark);
+	el.appendText(before);
+	if (plugin.spells.find(focus)) el.appendChild(createLinkEl(plugin, { kind: "spell", name: focus, display: focus, raw: `{@spell ${focus}}` }, el.doc));
+	else el.appendText(focus);
+	el.appendText(after);
+}
+
 // ---------- Ficha: los datos, editados dentro de ella (1.5, paso 6) ----------
 
 /** Qué dato se está editando en la ficha abierta (se conserva al redibujarla). */
 type DetailSection = "focus" | "duration" | "save";
 /** `firstFocus`: el hechizo no tenía nombre al abrir su editor (escribirlo, aun a medias, no es «cambiar de hechizo»). */
 let editing: { key: string; section: DetailSection; firstFocus?: boolean } | null = null;
-/** Duración a medio elegir (p. ej. «del lanzador» sin lanzador todavía), por condición. `maxRounds`: el máximo de la concentración. */
-let durationDraft: { key: string; kind: DurationChoice; of: "target" | "caster"; rounds: number; maxRounds?: number; spellFirst?: boolean; preCaster?: string } | null = null;
+/**
+ * Duración a medio elegir (p. ej. «del lanzador» sin lanzador todavía), por condición. `maxRounds`: el máximo de la
+ * concentración. `showSpell`: el campo Hechizo enseña el de la Concentración del lanzador (la condición ya estaba ligada
+ * a ella al abrir el editor, o se escribió en él); si no, sale vacío, no con el de la vez anterior (1.8, paso 7).
+ */
+let durationDraft: {
+	key: string;
+	kind: DurationChoice;
+	of: "target" | "caster";
+	rounds: number;
+	maxRounds?: number;
+	spellFirst?: boolean;
+	preCaster?: string;
+	showSpell?: boolean;
+} | null = null;
 /**
  * Lo que el editor de la duración abierto aplicará al cerrarse (él o la ficha: `commitPending`; 1.5.1, paso 2):
  * - la duración que enseña, si la condición aún no tiene (cerrar con los valores por defecto los toma; pedido del
@@ -119,8 +154,11 @@ export function renderEntryDetails(
 		rerender();
 	};
 	const box = parent.createDiv("strakes-cond-details");
-	/** Una fila: sin valor, el botón para añadirlo; con valor, la frase, ✎ (abrir/cerrar) y ×. Debajo, su editor si está abierto. */
-	const row = (s: DetailSection, icon: string, addLabel: string, value: string, clear: () => void, editor: (el: HTMLElement) => void) => {
+	/**
+	 * Una fila: sin valor, el botón para añadirlo; con valor, la frase (o lo que dibuje `value`, como el enlace del
+	 * Hechizo), ✎ (abrir/cerrar) y ×. Debajo, su editor si está abierto.
+	 */
+	const row = (s: DetailSection, icon: string, addLabel: string, value: string | ((el: HTMLElement) => void), clear: () => void, editor: (el: HTMLElement) => void) => {
 		if (!value) {
 			const b = box.createEl("button", { cls: "strakes-cond-detail-add" });
 			b.toggleClass("is-active", isOpen(s));
@@ -130,7 +168,9 @@ export function renderEntryDetails(
 		} else {
 			const line = box.createDiv("strakes-cond-detail");
 			setIcon(line.createSpan("strakes-cond-detail-icon"), icon);
-			line.createSpan({ cls: "strakes-cond-detail-text", text: value });
+			const text = line.createSpan("strakes-cond-detail-text");
+			if (typeof value === "string") text.setText(value);
+			else value(text);
 			const pen = line.createEl("button", { cls: "clickable-icon" });
 			setIcon(pen, "pencil");
 			pen.toggleClass("is-active", isOpen(s));
@@ -149,9 +189,11 @@ export function renderEntryDetails(
 	};
 
 	if (info.rules.concentration)
-		row("focus", "sparkles", T("conditionDetails.spell2"), e.focus ? T("conditionDetails.spell", { focus: e.focus }) : "", () => tracker.setFocus(c.id, e.id, null), (el) => {
+		row("focus", "sparkles", T("conditionDetails.spell2"), e.focus ? (el) => focusText(tracker, el, e.focus ?? "") : "", () => tracker.setFocus(c.id, e.id, null), (el) => {
 			const input = el.createEl("input", { type: "text", value: e.focus ?? "", attr: { placeholder: T("conditionDetails.holdPerson") } });
-			input.addEventListener("change", () => tracker.setFocus(c.id, e.id, input.value.trim() || null, editing?.firstFocus === true));
+			const set = (v: string) => tracker.setFocus(c.id, e.id, v.trim() || null, editing?.firstFocus === true);
+			input.addEventListener("change", () => set(input.value));
+			spellSuggest(tracker, input, set);
 			el.createDiv({ cls: "strakes-cond-editor-hint", text: T("conditionDetails.ifYouChangeSpellThe") });
 			window.setTimeout(() => input.focus(), 0);
 		});
@@ -209,6 +251,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 			of: d && (d.kind === "turn-end" || d.kind === "turn-start") ? d.of : "target",
 			rounds: d?.kind === "rounds" ? d.rounds : 10,
 			...(d?.kind === "concentration" && d.rounds ? { maxRounds: d.rounds } : {}),
+			...(d?.kind === "concentration" ? { showSpell: true } : {}),
 		};
 	const draft = durationDraft;
 	const casterIsCombatant = () => !!e.caster && "id" in e.caster;
@@ -338,17 +381,26 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 		if (!pre && !casterIsCombatant()) el.createDiv({ cls: "strakes-cond-editor-hint mod-warning", text: T("conditionDetails.thisDurationNeedsACaster") });
 		casterSelect(el, tracker, c, e, pre, apply, selfCaster);
 	}
-	// Hechizo (opcional; pedido del desarrollador, 2026-11-28): con la concentración ya aplicada, escribe el
-	// hechizo en la Concentración del lanzador, sin ir a su ficha. Escribirlo por primera vez (aunque se corrija
-	// con el editor abierto) no corta las ligadas.
-	const caster = d?.kind === "concentration" && e.caster && "id" in e.caster ? tracker.state.combatants.find((x) => x.id === (e.caster as { id: string }).id) : undefined;
-	const conc = caster ? tracker.concentrationEntry(caster) : null;
-	if (draft.kind === "concentration" && caster && conc) {
-		draft.spellFirst ??= !conc.focus;
+	// Hechizo (opcional; pedido del desarrollador, 2026-11-28): escribe el hechizo en la Concentración del lanzador, sin
+	// ir a su ficha. Escribirlo por primera vez (aunque se corrija con el editor abierto) no corta las ligadas. Desde la
+	// 1.8 (paso 7, pedido del desarrollador para las condiciones en masa) también con el lanzador solo preseleccionado
+	// (quien tiene el turno): escribirlo aplica antes lo pendiente (lanzador y duración, que le dan la Concentración).
+	const casterId = draft.kind !== "concentration" ? undefined : e.caster && "id" in e.caster ? e.caster.id : pendingDuration ? draft.preCaster : undefined;
+	const caster = casterId ? tracker.state.combatants.find((x) => x.id === casterId) : undefined;
+	if (caster) {
+		const conc = tracker.concentrationEntry(caster);
+		draft.spellFirst ??= !conc?.focus;
 		const r = el.createDiv("strakes-cond-editor-row");
 		r.createSpan({ cls: "strakes-cond-editor-label", text: T("conditionDetails.spell2") });
-		const input = r.createEl("input", { type: "text", value: conc.focus ?? "", attr: { placeholder: T("conditionDetails.optional") } });
-		input.addEventListener("change", () => tracker.setFocus(caster.id, conc.id, input.value.trim() || null, draft.spellFirst === true));
+		const input = r.createEl("input", { type: "text", value: draft.showSpell ? (conc?.focus ?? "") : "", attr: { placeholder: T("conditionDetails.optional") } });
+		const set = (v: string) => {
+			draft.showSpell = true;
+			if (pendingDuration) commitPending();
+			const now = tracker.concentrationEntry(caster);
+			if (now) tracker.setFocus(caster.id, now.id, v.trim() || null, draft.spellFirst === true);
+		};
+		input.addEventListener("change", () => set(input.value));
+		spellSuggest(tracker, input, set);
 	}
 }
 

@@ -1,7 +1,7 @@
 // 1.8, paso 6: enlaces a conjuros. Orden de las notas (las de 2024 delante), sugerencias de las listas de los
 // statblocks (con su nivel y, si se repite el nombre, su libro), búsqueda por nombre y libro, y cada conjuro de una
 // lista dibujado con su marca para que sea un enlace.
-import { creatureLookup, SpellNote, spellNoteOrder, spellSuggestions } from "../src/links/linkResolve";
+import { concentrationSuggestions, creatureLookup, SpellNote, spellNoteOrder, spellSuggestions } from "../src/links/linkResolve";
 import { spellEntry } from "../src/statblock/layout";
 import { t } from "./helpers";
 
@@ -49,3 +49,18 @@ t("lista: con su marca de conjuro, el enlace aparte", spellEntry("{@spell Invisi
 });
 t("lista: con libro, la marca entera", spellEntry("{@spell Fireball||PHB}*"), { name: "Fireball", link: "{@spell Fireball||PHB}", note: "*" });
 t("lista: sin marca u otra marca, sin enlace", [spellEntry("Mage Hand"), spellEntry("{@creature Goblin}")], [{ name: "Mage Hand" }, { name: "Goblin" }]);
+
+// 1.8, paso 7: el campo Hechizo de la concentración del tracker sugiere los conjuros con concentración, una vez cada
+// nombre, con su nivel; se guarda el nombre.
+{
+	const notes = [
+		{ ...note("SP-Bless (PHB'14)", "Bless", "dnd5e-2014", "PHB", 1), concentration: true },
+		{ ...note("SP-Bless", "Bless", "dnd5e-2024", "XPHB", 1), concentration: true },
+		{ ...note("SP-Guidance", "Guidance", "dnd5e-2024", "XPHB", 0), concentration: true },
+		note("SP-Fireball", "Fireball", "dnd5e-2024", "XPHB", 3),
+	];
+	t("concentración: solo las de concentración, una vez cada nombre, con su nivel", concentrationSuggestions(notes, "Truco"), [
+		{ value: "Bless", label: "Bless", detail: "1" },
+		{ value: "Guidance", label: "Guidance", detail: "Truco" },
+	]);
+}

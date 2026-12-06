@@ -159,8 +159,8 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 
 	const onDown = (e: MouseEvent) => {
 		const t = e.target as Node;
-		// La rejilla de un desplegable (p. ej. el menú de Obsidian) no cuenta como «fuera».
-		if (!el.contains(t) && !(t as HTMLElement).closest?.(".menu")) closeMassConditions();
+		// La rejilla de un desplegable (p. ej. el menú de Obsidian) y las sugerencias del Hechizo (1.8, paso 7) no cuentan como «fuera».
+		if (!el.contains(t) && !(t as HTMLElement).closest?.(".menu, .suggestion-container")) closeMassConditions();
 	};
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key === "Escape") closeMassConditions(false);
