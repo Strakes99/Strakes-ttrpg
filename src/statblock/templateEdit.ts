@@ -1,5 +1,5 @@
 import { ENTRY_SECTIONS } from "./data";
-import { Block, FIELD_IDS, FieldId, SectionId } from "./template";
+import { AnyFieldId, Block, FIELD_IDS, SectionId } from "./template";
 
 /**
  * Cambios en el árbol de bloques de una plantilla (1.6, paso 5b), sin DOM: los usa el editor de plantillas
@@ -136,7 +136,7 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 }
 
 /** Los campos que ya tienen un bloque «propiedad» en la plantilla. */
-function usedFields(blocks: readonly Block[], out = new Set<FieldId>()): Set<FieldId> {
+function usedFields(blocks: readonly Block[], out = new Set<AnyFieldId>()): Set<AnyFieldId> {
 	for (const b of blocks) {
 		if (b.type === "property") out.add(b.field);
 		if (isContainer(b)) usedFields(b.blocks, out);
@@ -188,6 +188,9 @@ export function newBlock(type: BlockType, blocks: readonly Block[], title = ""):
 		case "space":
 		case "line":
 		case "vline":
+		case "levelLine":
+		case "description":
+		case "higherLevel":
 			return { type };
 	}
 }

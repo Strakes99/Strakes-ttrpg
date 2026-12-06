@@ -1,3 +1,4 @@
+import { TC } from "../i18n";
 import { normalizeAppearance, TemplateAppearance, TEXT_PARTS, TextPart } from "./appearance";
 import { ENTRY_SECTIONS, EntrySection } from "./data";
 
@@ -16,6 +17,18 @@ import { ENTRY_SECTIONS, EntrySection } from "./data";
 /** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
 export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "type", "typeBase", "alignment", "name", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge", "source", "page", "habitat", "treasure", "tools", "armorProficiencies", "weaponProficiencies"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
+
+/**
+ * Los campos de las plantillas de conjuro (1.8, paso 2; maqueta final de conjuros, 5.3): los valores los calcula
+ * `spells/layout.ts`. «Libro» (`book`) es el libro y la página juntos: «XPHB, p. 274».
+ */
+export const SPELL_FIELD_IDS = ["level", "school", "castingTime", "trigger", "ritual", "range", "area", "components", "materials", "duration", "concentration", "attack", "save", "damage", "healing", "conditions", "origin", "book"] as const;
+export type SpellFieldId = (typeof SPELL_FIELD_IDS)[number];
+/** Un campo de una plantilla de statblock o de conjuro. */
+export type AnyFieldId = FieldId | SpellFieldId;
+
+/** El tipo de una plantilla (1.8): de statblock (sin `kind`) o de conjuro. */
+export type TemplateKind = "statblock" | "spell";
 
 /**
  * Las secciones de entradas (rasgos, acciones…), la de lanzamiento de conjuros y «Entradas sueltas» (`loose`, 1.6, paso 6):
@@ -43,7 +56,7 @@ export type SectionId = EntrySection | "spellcasting" | "loose";
  */
 export interface PropertyBlock {
 	type: "property";
-	field: FieldId;
+	field: AnyFieldId;
 	passive?: boolean;
 	cr?: boolean;
 	xp?: boolean;
@@ -65,6 +78,17 @@ export interface PropertyBlock {
 	detail?: boolean;
 	/** Velocidad (1.6, paso 7a): «Caminar» escrito delante de la velocidad a pie, aunque sea la única. Por defecto, no. */
 	walkLabel?: boolean;
+	/**
+	 * Opciones de los campos de conjuro (1.8, paso 2; maqueta final, 5.4), del primer bloque del campo. Tiempo de
+	 * lanzamiento: `withNumber` («1 acción» en lugar de «Acción»; por defecto, no), `withRitual` («Acción o Ritual»;
+	 * no) y `withTrigger` («Reacción, que realizas cuando…»; sí). Componentes: `withMaterials` («V, S, M (…)»; sí).
+	 * Alcance: `withArea` («Personal (cono de 60 pies)», solo con alcance Personal; sí).
+	 */
+	withNumber?: boolean;
+	withRitual?: boolean;
+	withTrigger?: boolean;
+	withMaterials?: boolean;
+	withArea?: boolean;
 }
 
 /**
@@ -109,7 +133,7 @@ export interface TypeLineParts {
  * Una parte de un texto compuesto (2026-12-05): el valor de un campo (`label`: con su etiqueta delante, «CA 15») o un
  * texto fijo («, », « · »).
  */
-export type CompoundPart = { field: FieldId; label?: boolean } | { text: string };
+export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: string };
 
 /**
  * Los bloques de una plantilla:
@@ -137,10 +161,15 @@ export type CompoundPart = { field: FieldId; label?: boolean } | { text: string 
  *   como los statblocks de 2024: dos bloques de tres filas, Fue/Des/Con e Int/Sab/Car, con puntuación, Mod y Salv. en columnas);
  * - `section`: una sección de entradas (`SectionBlock`);
  * - `collapsible`: bloques que se pliegan bajo un título (`collapsed`: plegado al abrir la nota; por defecto, no);
- * - `entry`: una sola entrada de una sección (`EntryBlock`, paso 4b).
+ * - `entry`: una sola entrada de una sección (`EntryBlock`, paso 4b);
+ * - de los conjuros (1.8, paso 2): `levelLine`, la línea de nivel («Evocación de nivel 3»; `ordinal`: en inglés,
+ *   «3rd-level Evocation»; `withRitual`: «(ritual)» detrás), `description`, la descripción, y `higherLevel`, el
+ *   texto de nivel superior con su título (`title` y `cantripTitle`, el de los trucos; vacíos, los del idioma).
+ * Un grupo con `labelColumn` (1.8, paso 2) pone las etiquetas de sus propiedades en una columna, con los valores al
+ * lado (la Compacta de conjuros, como la ficha del arma).
  */
 export type Block =
-	| { type: "group"; keepTogether?: boolean; blocks: Block[] }
+	| { type: "group"; keepTogether?: boolean; labelColumn?: boolean; blocks: Block[] }
 	| { type: "grid"; columns: number; columnLines?: boolean; blocks: Block[] }
 	| { type: "inline"; blocks: Block[] }
 	| { type: "title"; field: "name"; size?: number }
@@ -154,7 +183,10 @@ export type Block =
 	| { type: "abilities"; saves?: boolean; scores?: boolean; rowLabels?: boolean; style?: "table" | "2014" | "2024" }
 	| SectionBlock
 	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] }
-	| EntryBlock;
+	| EntryBlock
+	| { type: "levelLine"; ordinal?: boolean; withRitual?: boolean }
+	| { type: "description" }
+	| { type: "higherLevel"; title?: string; cantripTitle?: string };
 
 /** Los bloques de dentro de un bloque (grupo, rejilla, fila o plegable). */
 export const innerBlocks = (b: Block): readonly Block[] => ("blocks" in b ? b.blocks : []);
@@ -164,6 +196,8 @@ export type FeetStyle = "word" | "ft" | "symbol";
 export interface StatblockTemplate {
 	id: string;
 	name: string;
+	/** 1.8: `spell`, una plantilla de conjuro; sin él, de statblock. */
+	kind?: "spell";
 	columns: 1 | 2;
 	/** Distancias también en metros, entre paréntesis («60 ft. (18 m)»). */
 	metric: boolean;
@@ -180,7 +214,7 @@ export interface StatblockTemplate {
 	appearance?: TemplateAppearance;
 }
 
-const prop = (field: FieldId, opts: Omit<PropertyBlock, "type" | "field"> = {}): PropertyBlock => ({ type: "property", field, ...opts });
+const prop = (field: AnyFieldId, opts: Omit<PropertyBlock, "type" | "field"> = {}): PropertyBlock => ({ type: "property", field, ...opts });
 
 /** La plantilla de serie: «D&D 2024», la disposición de siempre. */
 export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
@@ -332,8 +366,65 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 	],
 };
 
+/** La plantilla de conjuro por defecto (1.8, paso 2). */
+export const SPELL_TEMPLATE_2024 = "spell-dnd5e-2024";
+const SPELL_TEMPLATE_IDS: readonly string[] = [SPELL_TEMPLATE_2024, "spell-dnd5e-2014", "spell-compact"];
+
+/**
+ * Las plantillas de conjuro de serie (1.8, paso 2; maqueta final de conjuros, 2.1 a 2.3): «D&D 2024» (la de por defecto),
+ * «D&D 2014» y «Compacta». La «Tarjeta» llega con el editor (paso 4). Ninguna muestra el origen, el ataque, la salvación,
+ * el daño, la curación, las condiciones ni el coste. Se hacen al pedirlas porque el título del nivel superior de la de
+ * 2014 («A niveles superiores», también en los trucos) es un texto propio del bloque y sale del idioma del contenido.
+ * Etiquetas largas en las tres («Tiempo de lanzamiento») y el nombre sin versalitas.
+ */
+export function builtinSpellTemplates(): StatblockTemplate[] {
+	const base = { kind: "spell" as const, columns: 1 as const, metric: false, longLabels: true, appearance: { title: { smallCaps: false } } };
+	const title: Block = { type: "title", field: "name" };
+	const atHigher = TC("spell.atHigherLevels");
+	return [
+		{
+			...base,
+			id: SPELL_TEMPLATE_2024,
+			name: "D&D 2024",
+			blocks: [
+				{ type: "group", keepTogether: true, blocks: [title, { type: "levelLine" }] },
+				{ type: "group", blocks: [prop("castingTime", { withRitual: true }), prop("range"), prop("components"), prop("duration")] },
+				{ type: "description" },
+				{ type: "higherLevel" },
+			],
+		},
+		{
+			...base,
+			id: "spell-dnd5e-2014",
+			name: "D&D 2014",
+			blocks: [
+				{
+					type: "group",
+					keepTogether: true,
+					blocks: [title, { type: "levelLine", ordinal: true, withRitual: true }, { type: "line" }, prop("castingTime", { withNumber: true }), prop("range"), prop("components"), prop("duration"), { type: "line" }],
+				},
+				{ type: "description" },
+				{ type: "higherLevel", title: atHigher, cantripTitle: atHigher },
+			],
+		},
+		{
+			...base,
+			id: "spell-compact",
+			name: "Compacta",
+			blocks: [
+				{ type: "group", keepTogether: true, blocks: [{ type: "inline", blocks: [title, prop("book", { style: "value", align: "end" })] }, { type: "levelLine" }] },
+				{ type: "line" },
+				{ type: "group", labelColumn: true, blocks: [prop("castingTime", { withRitual: true }), prop("range"), prop("components"), prop("duration")] },
+				{ type: "line" },
+				{ type: "description" },
+				{ type: "higherLevel" },
+			],
+		},
+	];
+}
+
 /** El primer bloque «propiedad» de un campo (sus opciones valen para el valor del campo). */
-export function propertyBlock(blocks: readonly Block[], field: FieldId): PropertyBlock | undefined {
+export function propertyBlock(blocks: readonly Block[], field: AnyFieldId): PropertyBlock | undefined {
 	for (const b of blocks) {
 		if (b.type === "property" && b.field === field) return b;
 		const inner = propertyBlock(innerBlocks(b), field);
@@ -362,18 +453,42 @@ export function sectionBlock(blocks: readonly Block[], field: SectionId): Sectio
 /** Las plantillas de serie, en el orden del selector. No se editan ni se eliminan: se duplican (decidido el 2026-12-02). */
 export const BUILTIN_TEMPLATES: readonly Readonly<StatblockTemplate>[] = [BUILTIN_TEMPLATE, DND2014_TEMPLATE, CARD_TEMPLATE];
 
-/** Lo que los ajustes necesitan tener para las plantillas: la general (por id) y las del usuario. */
+/**
+ * Lo que los ajustes necesitan tener para las plantillas: la general (por id) y las del usuario (de statblock y, desde
+ * la 1.8, de conjuro, con `kind`).
+ */
 export interface TemplateSettings {
 	statblockTemplate: string;
 	statblockTemplates: StatblockTemplate[];
 }
 
-/** ¿Es una plantilla de serie? */
-export const isBuiltinTemplate = (id: string): boolean => BUILTIN_TEMPLATES.some((t) => t.id === id);
+/** Con la plantilla de conjuro por defecto (1.8, paso 2; página «Conjuros» de los ajustes). */
+export interface SpellTemplateSettings extends TemplateSettings {
+	spellTemplate: string;
+}
 
-/** Las de serie y las del usuario, por este orden. */
+/** ¿Es una plantilla de serie (de statblock o de conjuro)? */
+export const isBuiltinTemplate = (id: string): boolean => BUILTIN_TEMPLATES.some((t) => t.id === id) || SPELL_TEMPLATE_IDS.includes(id);
+
+/** Las de statblock: las de serie y las del usuario, por este orden. */
 export function allTemplates(s: TemplateSettings): StatblockTemplate[] {
-	return [...BUILTIN_TEMPLATES, ...s.statblockTemplates];
+	return [...BUILTIN_TEMPLATES, ...s.statblockTemplates.filter((t) => t.kind !== "spell")];
+}
+
+/** Las de conjuro (1.8, paso 2): las de serie y las del usuario, por este orden. */
+export function allSpellTemplates(s: TemplateSettings): StatblockTemplate[] {
+	return [...builtinSpellTemplates(), ...s.statblockTemplates.filter((t) => t.kind === "spell")];
+}
+
+/** La plantilla de conjuro por defecto (la de los ajustes; si ya no existe, «D&D 2024»). */
+export function defaultSpellTemplate(s: SpellTemplateSettings): StatblockTemplate {
+	const all = allSpellTemplates(s);
+	return all.find((t) => t.id === s.spellTemplate) ?? all[0];
+}
+
+/** La plantilla de un conjuro: la de su propiedad `layout` (por nombre, entre las de conjuro) o la de por defecto. */
+export function spellTemplateFor(s: SpellTemplateSettings, name: string | undefined): StatblockTemplate {
+	return (name?.trim() ? allSpellTemplates(s).find((t) => sameTemplateName(t.name, name)) : undefined) ?? defaultSpellTemplate(s);
 }
 
 /** La plantilla general (la de los ajustes; si ya no existe, «D&D 2024»). */
@@ -403,7 +518,7 @@ export function freeTemplateName(s: TemplateSettings, base: string, exceptId?: s
 function freeTemplateId(s: TemplateSettings): string {
 	let id: string;
 	do id = `t${Math.random().toString(36).slice(2, 10)}`;
-	while (allTemplates(s).some((t) => t.id === id));
+	while (isBuiltinTemplate(id) || s.statblockTemplates.some((t) => t.id === id));
 	return id;
 }
 
@@ -458,7 +573,7 @@ function normalizeBlock(raw: unknown): Block | null {
 	if (!isObj(raw)) return null;
 	switch (raw.type) {
 		case "group":
-			return pick<Block>(raw, { type: "group", blocks: normalizeBlocks(raw.blocks) }, { bools: ["keepTogether"] });
+			return pick<Block>(raw, { type: "group", blocks: normalizeBlocks(raw.blocks) }, { bools: ["keepTogether", "labelColumn"] });
 		case "grid": {
 			const columns = typeof raw.columns === "number" && Number.isInteger(raw.columns) && raw.columns >= 1 && raw.columns <= 6 ? raw.columns : 1;
 			return pick<Block>(raw, { type: "grid", columns, blocks: normalizeBlocks(raw.blocks) }, { bools: ["columnLines"] });
@@ -472,10 +587,10 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "subtitle":
 			return pick<Block>(raw, { type: "subtitle", field: "typeLine" }, { bools: ["withSize", "withType", "withSubtype", "withAlignment"] });
 		case "property": {
-			const field = oneOf(raw.field, FIELD_IDS);
+			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineAfter", "detail", "all", "walkLabel"],
+				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["line", "box", "value", "large"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
 			});
@@ -494,7 +609,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const parts = (Array.isArray(raw.parts) ? raw.parts : []).flatMap((p): CompoundPart[] => {
 				if (!isObj(p)) return [];
 				if (typeof p.text === "string") return [{ text: p.text }];
-				const field = oneOf(p.field, FIELD_IDS);
+				const field = oneOf(p.field, FIELD_IDS) ?? oneOf(p.field, SPELL_FIELD_IDS);
 				if (!field) return [];
 				return [p.label === true ? { field, label: true } : { field }];
 			});
@@ -514,6 +629,12 @@ function normalizeBlock(raw: unknown): Block | null {
 			if (!section || typeof raw.name !== "string") return null;
 			return pick<Block>(raw, { type: "entry", section, name: raw.name }, { bools: ["card"] });
 		}
+		case "levelLine":
+			return pick<Block>(raw, { type: "levelLine" }, { bools: ["ordinal", "withRitual"] });
+		case "description":
+			return { type: "description" };
+		case "higherLevel":
+			return pick<Block>(raw, { type: "higherLevel" }, { strings: ["title", "cantripTitle"] });
 		default:
 			return null;
 	}
@@ -534,6 +655,7 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 		metric: raw.metric === true,
 		blocks: normalizeBlocks(raw.blocks),
 	};
+	if (raw.kind === "spell") out.kind = "spell";
 	const feet = oneOf(raw.feet, ["word", "ft", "symbol"] as const);
 	if (feet) out.feet = feet;
 	if (raw.longLabels === true) out.longLabels = true;

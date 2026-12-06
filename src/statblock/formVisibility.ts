@@ -1,4 +1,4 @@
-import { Block, FieldId, innerBlocks, SectionId, StatblockTemplate } from "./template";
+import { AnyFieldId, Block, innerBlocks, SectionId, StatblockTemplate } from "./template";
 
 /**
  * Qué campos del formulario muestra una plantilla (1.6, paso 7; maqueta final del formulario, regla 6): los que la
@@ -9,7 +9,7 @@ import { Block, FieldId, innerBlocks, SectionId, StatblockTemplate } from "./tem
 /** Lo que usa una plantilla, en cualquier sitio (también dentro de grupos, rejillas, filas y plegables). */
 export interface TemplateUsage {
 	/** Campos de los bloques «propiedad» y de las partes de los textos compuestos. */
-	fields: Set<FieldId>;
+	fields: Set<AnyFieldId>;
 	/** Las partes de la línea de tipo que dibuja algún bloque «línea de tipo». */
 	typeLine: { size: boolean; type: boolean; subtype: boolean; alignment: boolean };
 	/** Secciones de entradas (y las de los bloques «entrada»). */
@@ -87,7 +87,7 @@ export type FormVis =
 
 /** ¿Muestra la plantilla los datos de este grupo del formulario? */
 export function shownBy(u: TemplateUsage, vis: FormVis): boolean {
-	const f = (id: FieldId) => u.fields.has(id);
+	const f = (id: AnyFieldId) => u.fields.has(id);
 	switch (vis) {
 		case "always":
 			return true;

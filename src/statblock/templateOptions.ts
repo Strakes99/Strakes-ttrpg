@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { T, TranslationKey } from "../i18n";
-import { Block, CompoundPart, FIELD_IDS, FieldId, SectionId } from "./template";
+import { AnyFieldId, Block, CompoundPart, FIELD_IDS, FieldId, SectionId, SPELL_FIELD_IDS } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { SECTION_IDS } from "./templateEdit";
 
@@ -23,7 +23,9 @@ export interface OptionsContext {
 }
 
 /** Los campos con su nombre en el editor: el largo si lo tiene («Clase de Armadura»), si no, el corto. */
-export const FIELD_LABELS: Record<FieldId, TranslationKey> = {
+export const FIELD_LABELS: Record<AnyFieldId, TranslationKey> = {
+	// Los de conjuro (1.8, paso 2; maqueta final de conjuros, 5.3): `spell.field.*`.
+	...(Object.fromEntries(SPELL_FIELD_IDS.map((f) => [f, `spell.field.${f}`])) as Record<(typeof SPELL_FIELD_IDS)[number], TranslationKey>),
 	ac: "statblock.long.ac",
 	initiative: "statblock.initiative",
 	hp: "statblock.long.hp",
@@ -55,7 +57,7 @@ export const FIELD_LABELS: Record<FieldId, TranslationKey> = {
 };
 
 /** Las etiquetas cortas del plugin (las de un bloque sin etiqueta propia), para el texto de ejemplo del campo. */
-const SHORT_LABELS: Partial<Record<FieldId, TranslationKey>> = { typeBase: "statblock.typeField", name: "statblock.nameField", ac: "statblock.ac", hp: "statblock.hp", pb: "statblock.pb", saves: "statblock.saves", challenge: "statblock.cr" };
+const SHORT_LABELS: Partial<Record<AnyFieldId, TranslationKey>> = { typeBase: "statblock.typeField", name: "statblock.nameField", ac: "statblock.ac", hp: "statblock.hp", pb: "statblock.pb", saves: "statblock.saves", challenge: "statblock.cr" };
 
 export const sectionName = (id: SectionId): string => T(`statblock.section.${id}` as TranslationKey);
 

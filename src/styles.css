@@ -2597,6 +2597,24 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-text > p:last-child {
 	margin-bottom: var(--size-4-2);
 }
+/* Etiquetas en columna (1.8, paso 2; la Compacta de conjuros): las etiquetas a la izquierda, a su ancho, y los valores al
+   lado, como la ficha del arma. Cada línea se deshace en sus dos celdas; una línea separadora ocupa la fila entera. */
+.strakes-stat-lines.is-label-column,
+.strakes-stat-head.is-label-column {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: var(--size-2-1) var(--size-4-3);
+}
+.is-label-column > .strakes-stat-line {
+	display: contents;
+}
+.is-label-column > .strakes-stat-rule {
+	grid-column: 1 / -1;
+}
+/* Conjuros (1.8, paso 2): la descripción, larga, sí se parte entre columnas. */
+.strakes-stat-text.strakes-spell-description {
+	break-inside: auto;
+}
 /* Bloques de las plantillas (1.6, paso 2): fila de bloques, línea separadora (la del tema, o la de la apariencia de
    la plantilla) y plegable. */
 .strakes-stat-inline {

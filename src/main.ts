@@ -34,6 +34,7 @@ import { DraftOrigin, EncountersPanel } from "./initiative/EncountersPanel";
 import { applyRenames, listEncounters, writeEncounter } from "./initiative/encounters";
 import { askIconConflict, ImagePickerModal, isImageFile, loadImageSize } from "./ui/modals";
 import { registerStatblockBlock } from "./statblock/processor";
+import { registerSpellBlock } from "./spells/processor";
 import { linkifyElement } from "./links/linkify";
 import { CreatureIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
@@ -136,6 +137,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerExtensions([MAP_EXTENSION], VIEW_TYPE_MAP);
 		this.registerMapEmbeds();
 		registerStatblockBlock(this);
+		registerSpellBlock(this);
 		// Enlaces {@condition}, {@creature}, {@spell} (1.4, paso 6): modo lectura (y todo lo que dibuja
 		// MarkdownRenderer) y Live Preview. El índice de criaturas se rehace tras cualquier cambio.
 		this.registerMarkdownPostProcessor((el) => linkifyElement(this, el));
@@ -216,6 +218,7 @@ export default class StrakesTTRPG extends Plugin {
 		// (`statblockPreset`, `statblockPresets`) se borran sin convertirlos (decidido el 2026-12-02).
 		this.settings.statblockTemplates = normalizeUserTemplates(loaded.statblockTemplates);
 		if (typeof this.settings.statblockTemplate !== "string") this.settings.statblockTemplate = DEFAULT_SETTINGS.statblockTemplate;
+		if (typeof this.settings.spellTemplate !== "string") this.settings.spellTemplate = DEFAULT_SETTINGS.spellTemplate;
 		const legacy = this.settings as unknown as Record<string, unknown>;
 		delete legacy.statblockPreset;
 		delete legacy.statblockPresets;

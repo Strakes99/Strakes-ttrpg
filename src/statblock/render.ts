@@ -68,10 +68,12 @@ export async function renderStatblock(
 		if (targets && target) el.setAttr("data-sb-target", target);
 		return el;
 	};
-	const pair = (el: HTMLElement, lv: LabelValue) => {
+	/** «**CA** 17». En un grupo con las etiquetas en columna (1.8, paso 2), el valor en su propio span, para su columna. */
+	const pair = (el: HTMLElement, lv: LabelValue, column = false) => {
 		mark(el, lv.field);
 		el.createSpan({ cls: "strakes-stat-key", text: lv.label });
-		el.appendText(` ${lv.value}`);
+		if (column) el.createSpan({ cls: "strakes-stat-value", text: lv.value });
+		else el.appendText(` ${lv.value}`);
 	};
 	/**
 	 * Una propiedad con su estilo (paso 4): `line`, «**CA** 17»; `box`, la etiqueta pequeña encima y el valor en un
@@ -97,7 +99,7 @@ export async function renderStatblock(
 		}
 		// `align: "end"` (2026-12-04): a la derecha, suelta o al final de su fila.
 		const el = host.createDiv(b.align === "end" ? "strakes-stat-line is-end" : "strakes-stat-line");
-		pair(el, v);
+		pair(el, v, open?.column === true && open.el === host);
 		return el;
 	};
 	/** El valor de un bloque «propiedad», con su etiqueta propia si la tiene. */
@@ -243,15 +245,20 @@ export async function renderStatblock(
 	 * La última capa de grupo abierta: un grupo del mismo tipo que va justo detrás, sin nada dibujado entre medias,
 	 * sigue en ella (como cuando las partes seguidas de la cabecera o de las líneas iban juntas, antes de las plantillas).
 	 */
-	let open: { parent: HTMLElement; together: boolean; el: HTMLElement } | null = null;
+	let open: { parent: HTMLElement; together: boolean; column: boolean; el: HTMLElement } | null = null;
 	/**
 	 * Un grupo: su capa se crea con lo primero que se dibuja (un grupo sin nada no deja capa). La tabla de todas las
 	 * habilidades va suelta, fuera de la capa de las líneas, y lo de después sigue en una capa nueva.
 	 */
 	const group = (parentEl: HTMLElement, g: Extract<Block, { type: "group" }>) => {
 		const together = !!g.keepTogether;
+		// Las etiquetas en columna (1.8, paso 2; la Compacta de conjuros): su propia capa, en rejilla.
+		const column = !!g.labelColumn;
 		const host = () => {
-			if (open?.parent !== parentEl || open.together !== together) open = { parent: parentEl, together, el: tag(parentEl.createDiv(together ? "strakes-stat-head" : "strakes-stat-lines"), g) };
+			if (open?.parent !== parentEl || open.together !== together || open.column !== column) {
+				const cls = `${together ? "strakes-stat-head" : "strakes-stat-lines"}${column ? " is-label-column" : ""}`;
+				open = { parent: parentEl, together, column, el: tag(parentEl.createDiv(cls), g) };
+			}
 			return open.el;
 		};
 		for (const b of g.blocks) {
@@ -351,6 +358,34 @@ export async function renderStatblock(
 				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(key, p.sectionTitle)));
 				return;
 			}
+			case "levelLine": {
+				// La línea de nivel de un conjuro (1.8, paso 2), con el estilo de la línea de tipo.
+				const line = layout.spell?.levelLine(b) ?? "";
+				if (line) tag(mark(host().createDiv({ cls: "strakes-stat-subtitle", text: line }), "levelLine"), b);
+				return;
+			}
+			case "description": {
+				const text = layout.spell?.description ?? "";
+				if (text.trim()) renders.push(markdown(tag(mark(host().createDiv("strakes-stat-text strakes-spell-description"), "description"), b), text));
+				return;
+			}
+			case "higherLevel": {
+				// El texto de nivel superior con su título delante, con el texto «Etiquetas» de la apariencia (pedido del desarrollador el 2026-12-06; la maqueta final decía «Resaltado»).
+				const sp = layout.spell;
+				if (!sp?.higherLevel.trim()) return;
+				const own = (sp.cantrip ? b.cantripTitle : b.title)?.trim();
+				const title = own || TC(sp.cantrip ? "spell.cantripUpgrade" : "spell.higherLevelTitle");
+				const el = tag(mark(host().createDiv("strakes-stat-text strakes-spell-higher"), "higherLevel"), b);
+				renders.push(
+					markdown(el, sp.higherLevel).then(() => {
+						const span = createSpan({ cls: "strakes-stat-key strakes-spell-higher-title", text: /[.:]$/.test(title) ? title : `${title}.` });
+						const p = el.querySelector("p");
+						if (p) p.prepend(span, " ");
+						else el.prepend(span);
+					}),
+				);
+				return;
+			}
 			case "space":
 				return;
 		}
@@ -359,7 +394,7 @@ export async function renderStatblock(
 	// las secciones, los plegables, las líneas y los textos, sueltos.
 	for (const b of layout.blocks) {
 		if (b.type === "group" || b.type === "section" || b.type === "collapsible") block(sb, b);
-		else if (b.type === "line" || b.type === "text") {
+		else if (b.type === "line" || b.type === "text" || b.type === "description" || b.type === "higherLevel") {
 			open = null;
 			block(sb, b);
 		} else group(sb, { type: "group", blocks: [b] });

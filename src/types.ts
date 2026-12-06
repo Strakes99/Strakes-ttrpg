@@ -461,6 +461,8 @@ export interface StrakesSettings {
 	spellPrefix: string;
 	spellSuffix: string;
 	spellFolder: string;
+	/** 1.8, paso 2: la plantilla de conjuro por defecto (por id; si ya no existe, «D&D 2024»). */
+	spellTemplate: string;
 	/** Tracker (1.5): en una ventana aparte, ancho del tracker (px); el resto, para el statblock del turno. */
 	trackerPopoutWidth: number;
 	/** Tracker (1.5): en la ventana principal, el statblock del turno en una ficha flotante (botón de su cabecera). */
@@ -548,6 +550,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	spellPrefix: "SP-",
 	spellSuffix: "",
 	spellFolder: "Spells",
+	spellTemplate: "spell-dnd5e-2024",
 	trackerPopoutWidth: 360,
 	turnStatblockFloat: false,
 	popoverColumns: {},

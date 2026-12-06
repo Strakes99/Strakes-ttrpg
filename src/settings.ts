@@ -9,7 +9,7 @@ import { decimalInput, parseDecimal } from "./ui/dom";
 import { unitOptions } from "./map/mapData";
 import { importStatblocks } from "./statblock/importUi";
 import { createBestiaryBase } from "./statblock/bestiary";
-import { allTemplates, defaultTemplate } from "./statblock/template";
+import { allSpellTemplates, allTemplates, defaultSpellTemplate, defaultTemplate } from "./statblock/template";
 import { openTemplateEditor } from "./statblock/TemplateEditorView";
 import { armorAcText } from "./statblock/armor";
 import { allArmors, allMasteries, allProperties, allWeapons } from "./statblock/equipment";
@@ -380,14 +380,16 @@ export class StrakesSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * «Conjuros» (1.8, paso 1; maqueta final de conjuros, sección 6): carpeta, prefijo y sufijo de las notas de conjuro.
-	 * La plantilla por defecto llega con las plantillas de conjuro (paso 2) y la Base de conjuros, en el paso 7.
+	 * «Conjuros» (1.8; maqueta final de conjuros, sección 6): carpeta, prefijo y sufijo de las notas de conjuro (paso 1) y
+	 * la plantilla por defecto (paso 2). La Base de conjuros llega en el paso 7.
 	 */
 	private spellsPage(): SettingDefinitionPage<string> {
+		const s = this.plugin.settings;
 		return {
 			type: "page",
 			name: T("settings.spells"),
 			desc: T("settings.spellsPageDesc"),
+			displayValue: () => defaultSpellTemplate(s).name,
 			items: [
 				{
 					type: "group",
@@ -395,6 +397,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 						{ name: T("settings.spellFolder"), desc: T("settings.spellFolderDesc"), control: { type: "text", key: "spellFolder", placeholder: "Spells" } },
 						{ name: T("settings.spellPrefix"), desc: T("settings.spellPrefixDesc"), control: { type: "text", key: "spellPrefix", placeholder: "SP-" } },
 						{ name: T("settings.spellSuffix"), desc: T("settings.spellSuffixDesc"), control: { type: "text", key: "spellSuffix" } },
+						{
+							name: T("settings.spellTemplate"),
+							desc: T("settings.spellTemplateDesc"),
+							control: { type: "dropdown", key: "spellTemplate", options: Object.fromEntries(allSpellTemplates(s).map((t) => [t.id, t.name])) },
+						},
 					],
 				},
 			],

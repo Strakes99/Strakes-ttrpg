@@ -4,7 +4,7 @@ import { allConditions, ConditionCatalog, conditionById } from "../initiative/co
 import { derive, Derived, signed, signedValue } from "./compute";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
-import { Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
+import { AnyFieldId, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
@@ -65,7 +65,7 @@ const known = (list: readonly string[], id: string) => list.includes(id.toLowerC
 type ListFormatCtor = new (lang: string, o: { type: "conjunction" | "disjunction" }) => { format(items: string[]): string };
 const ListFormat = (Intl as unknown as { ListFormat?: ListFormatCtor }).ListFormat;
 /** «A, B o C» al estilo del idioma. */
-function listOr(items: string[]): string {
+export function listOr(items: string[]): string {
 	return ListFormat ? new ListFormat(contentLanguage(), { type: "disjunction" }).format(items) : items.join(", ");
 }
 
@@ -368,11 +368,11 @@ export function distancesIn(text: string, metric: boolean, feet: FeetStyle): str
  * Los pies con la unidad de la plantilla (1.6, paso 4; las abreviaturas, pedidas el 2026-11-29): `word`, la palabra
  * del idioma («30 pies», «30 ft.»); `ft`, «30 ft»; `symbol`, «30'».
  */
-function feetText(n: string, style: FeetStyle): string {
+export function feetText(n: string, style: FeetStyle): string {
 	return style === "ft" ? `${n} ft` : style === "symbol" ? `${n}'` : tk("statblock.feet", { n });
 }
 
-function distance(v: NumOrText, metric: boolean, style: FeetStyle = "word"): string {
+export function distance(v: NumOrText, metric: boolean, style: FeetStyle = "word"): string {
 	if (typeof v !== "number") return distanceText(v, metric, style);
 	const feet = feetText(fmt(v), style);
 	return metric ? `${feet} (${tk("statblock.meters", { n: fmt(Math.round(v * 3) / 10) })})` : feet;
@@ -508,8 +508,8 @@ export interface StatblockLayout {
 	subtitle: string;
 	/** La línea de tipo con solo algunas de sus partes (las opciones del bloque, 2026-12-05): «Aberración Grande». */
 	subtitleWith: (parts: TypeLineParts) => string;
-	/** El valor de cada campo con su etiqueta (`fieldValues`); los vacíos no están. */
-	values: Partial<Record<FieldId, LabelValue>>;
+	/** El valor de cada campo con su etiqueta (`fieldValues`; en un conjuro, `spellValues`); los vacíos no están. */
+	values: Partial<Record<AnyFieldId, LabelValue>>;
 	abilities: AbilityCell[] | null;
 	/** Con «Mostrar todas las habilidades», la tabla de las 18 (si no, null y van en una línea). */
 	allSkills: LabelValue[] | null;
@@ -520,6 +520,19 @@ export interface StatblockLayout {
 	placed: PlacedEntry[];
 	/** Fuentes, colores y marco de la plantilla (1.6, paso 3). */
 	appearance?: TemplateAppearance;
+	/** Lo propio de un conjuro (1.8, paso 2; `spells/layout.ts`): sus bloques «Línea de nivel», «Descripción» y «Nivel superior». */
+	spell?: SpellExtras;
+}
+
+/** Lo que dibujan los bloques de conjuro. */
+export interface SpellExtras {
+	/** La línea de nivel con las opciones de su bloque: «Evocación de nivel 3», «Truco de evocación». */
+	levelLine: (opts: { ordinal?: boolean; withRitual?: boolean }) => string;
+	/** Markdown. */
+	description: string;
+	/** Markdown, sin su título. */
+	higherLevel: string;
+	cantrip: boolean;
 }
 
 function abilityCells(sb: Statblock, d: Derived): AbilityCell[] | null {
@@ -553,7 +566,7 @@ export const damageList = (xs: string[]): string[] =>
 		return phrase ? tk(`statblock.defense.${phrase}`) : keepLinks(x);
 	});
 
-function conditionName(x: string, catalog: ConditionCatalog): string {
+export function conditionName(x: string, catalog: ConditionCatalog): string {
 	// Como enlace a su ficha (§10.1-4), con su nombre en el idioma del contenido.
 	const info = conditionById(x.toLowerCase(), catalog, true) ?? allConditions(catalog, { includeHidden: true }).find((c) => c.custom && c.name === x);
 	return info ? `{@condition ${info.custom ? info.name : info.id}|${info.name}}` : keepLinks(x);
