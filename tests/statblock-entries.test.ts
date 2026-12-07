@@ -135,3 +135,11 @@ const section = (field: string): Block => ({ type: "section", field } as Block);
 		["entries.0", 3],
 	]);
 }
+
+// «Recarga abreviada» (opción de la plantilla, 2026-12-07): las de descanso como en el formulario; las de dado, igual.
+{
+	const fm = { entries: [{ kind: "actions", name: "Aliento", text: "x", recharge: "short" }, { kind: "actions", name: "Rayos", text: "x", uses: 3, recharge: "short_one" }, { kind: "actions", name: "Mordisco", text: "x", recharge: 5 }] };
+	const names = (shortRecharge: boolean) => statblockLayout(sb(fm), { template: { ...BUILTIN_TEMPLATE, shortRecharge }, catalog }).sections.flatMap((s) => s.entries.map((e) => e.name));
+	t("sin la opción: la frase de siempre", names(false), ["Aliento (Se recarga tras un descanso corto)", "Rayos (3/día; Recupera 1 tras un descanso corto)", "Mordisco (Recarga 5–6)"]);
+	t("con «Recarga abreviada»", names(true), ["Aliento (Recarga: descanso corto)", "Rayos (3/día; Recarga: descanso corto, 1 uso)", "Mordisco (Recarga 5–6)"]);
+}

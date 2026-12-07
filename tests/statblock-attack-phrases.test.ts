@@ -169,3 +169,10 @@ setLocale("en");
 	t("maqueta: rango largo con metros", md(true)[1], `***Shortbow:*** *Ranged Attack Roll:* ${hl("+4")}, range 80/320 ft. (24/96 m). *Hit:* ${hl("5 (1d6 + 2) Piercing damage")}.`);
 	t("maqueta: salvación en las acciones adicionales", md(false)[2], `***Spit:*** *${hl("Dexterity")} Saving Throw:* ${hl("DC 12")}, each creature in a ${hl("15-foot-long, 5-foot-wide Line")}.`);
 }
+
+// Salvaciones de dos características («Fuerza o Destreza», 2026-12-07): `ability: [str, dex]` en la nota.
+t("dos características: las dos, distintas", [sv({ ability: ["str", "dex"] }).ability, sv({ ability: ["str", "dex"] }).ability_or], ["str", "dex"]);
+t("una lista con una sola, o con la misma dos veces: una", [sv({ ability: ["con"] }).ability_or, sv({ ability: ["dex", "DEX"] }).ability_or], [undefined, undefined]);
+t("una lista sin ninguna válida: sin salvación", readSaveRoll({ ability: ["x"] }), undefined);
+t("inglés: «Strength or Dexterity»", saveMarkdown(sv({ ability: ["str", "dex"], dc: 13 }), ctx("en")), "*[Strength] or [Dexterity] Saving Throw:* [DC 13].");
+t("español: «Fuerza o Destreza»", saveMarkdown(sv({ ability: ["str", "dex"], dc: 13 }), ctx("es")), "*Tirada de salvación de [Fuerza] o [Destreza]:* [CD 13].");

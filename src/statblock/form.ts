@@ -218,15 +218,19 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		suggest: () => [...spellSuggestions(plugin.spells.notes(), T("spellForm.cantrip")), ...brokenSpellOptions(plugin)],
 	});
 
+	/**
+	 * Las opciones de la Recarga, cortas (2026-12-07, pedido del desarrollador): «Recarga» ya está en la etiqueta, y las
+	 * frases del statblock («Se recarga tras un descanso corto») no cabían. El statblock sigue con las suyas.
+	 */
 	const RECHARGE: [string, string][] = [
 		["", "—"],
-		["6", tk("statblock.recharge6")],
-		...["5", "4", "3", "2"].map((n): [string, string] => [n, tk("statblock.recharge", { n })]),
-		["short", tk("statblock.rechargeShort")],
-		["long", tk("statblock.rechargeLong")],
-		["short_or_long", tk("statblock.rechargeShortOrLong")],
-		["short_one", tk("statblock.rechargeShortOne")],
-		["short_half", tk("statblock.rechargeShortHalf")],
+		["6", "6"],
+		...["5", "4", "3", "2"].map((n): [string, string] => [n, `${n}–6`]),
+		["short", T("sbForm.rechargeOptShort")],
+		["long", T("sbForm.rechargeOptLong")],
+		["short_or_long", T("sbForm.rechargeOptShortOrLong")],
+		["short_one", T("sbForm.rechargeOptShortOne")],
+		["short_half", T("sbForm.rechargeOptShortHalf")],
 	];
 	const USES_PER: [string, string][] = [
 		["day", T("sbForm.perDay")],
@@ -257,8 +261,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			input(r, obj, "uses_lair", { kind: "int", cls: "is-tiny" });
 		}
 		const each = o.each ? boolCheck(r, T("sbForm.each"), obj, "each") : undefined;
-		lab(r, T("sbForm.recharge"));
-		const recharge = select(r, RECHARGE, () => display(obj.recharge), (v) => (v ? (obj.recharge = /^\d$/.test(v) ? Number(v) : v) : delete obj.recharge));
+		// La etiqueta y su desplegable, juntos: el desplegable se estrecha para seguir en la fila y, si aun así no cabe, pasan
+		// los dos a la siguiente (antes saltaba solo el desplegable, que mide lo que su opción más larga).
+		const rg = r.createSpan("strakes-sb-recharge");
+		lab(rg, T("sbForm.recharge"));
+		const recharge = select(rg, RECHARGE, () => display(obj.recharge), (v) => (v ? (obj.recharge = /^\d$/.test(v) ? Number(v) : v) : delete obj.recharge));
 		// «A voluntad»: sin usos, cada uno ni recarga (desactivados en su sitio; lo escrito se conserva).
 		const sync = () => {
 			const will = obj.uses_per === "will";
@@ -962,14 +969,42 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	/** Una salvación (`obj[key]`), en el orden de la frase: texto de antes, característica y CD, objetivos y área, si falla y si la supera. */
 	const saveEditor = (parent: HTMLElement, obj: Obj, key: string, withBefore = true) => {
 		const sv = objAt(obj, key);
-		if (!sv.ability) sv.ability = "dex";
+		if (!sv.ability || (Array.isArray(sv.ability) && !sv.ability.length)) sv.ability = "dex";
 		if (withBefore) input(fieldRow(parent), sv, "before", { placeholder: T("sbForm.before"), cls: "is-wide" });
 		const r1 = fieldRow(parent);
 		lab(r1, T("sbForm.saveAbility"));
-		select(r1, abilityList(), () => display(sv.ability), (v) => (sv.ability = v));
-		lab(r1, T("sbForm.dc"));
-		keySelect(r1, sv, "dc_ability", abilityList("—"));
-		input(r1, sv, "dc", {
+		// Una característica (`ability: dex`) o dos que la criatura elige (`ability: [str, dex]`; 2026-12-07): «+ o…» añade
+		// la segunda, distinta de la primera, y × la quita.
+		const abilities = (): string[] => (Array.isArray(sv.ability) ? sv.ability.map((a) => display(a)) : [display(sv.ability)]);
+		const setAbilities = (list: string[]) => (sv.ability = list.length > 1 ? list.slice(0, 2) : list[0]);
+		const first = select(r1, abilityList(), () => abilities()[0] ?? "", (v) => {
+			const [, second] = abilities();
+			setAbilities(second && second !== v ? [v, second] : [v]);
+		});
+		const [, second] = abilities();
+		if (second) {
+			// Elegir en la primera la que había en la segunda deja una sola: se redibuja sin la segunda.
+			first.addEventListener("change", () => window.setTimeout(rerender));
+			const or = r1.createSpan("strakes-sb-or");
+			or.createSpan({ cls: "strakes-sb-label", text: T("sbForm.or") });
+			select(
+				or,
+				abilityList().filter(([a]) => a !== abilities()[0]),
+				() => abilities()[1] ?? "",
+				(v) => setAbilities([abilities()[0] ?? "dex", v]),
+			);
+			iconRemove(or, () => setAbilities([abilities()[0] ?? "dex"]));
+		} else {
+			const add = addButton(r1, T("sbForm.addOr"), () => {
+				const one = abilities()[0] ?? "dex";
+				setAbilities([one, one === "dex" ? "str" : "dex"]);
+			});
+			add.setAttr("title", T("sbForm.addOrHint"));
+		}
+		const dcGroup = r1.createSpan("strakes-sb-dc");
+		lab(dcGroup, T("sbForm.dc"));
+		keySelect(dcGroup, sv, "dc_ability", abilityList("—"));
+		input(dcGroup, sv, "dc", {
 			kind: "int",
 			cls: "is-tiny",
 			computed: (sb, d) => {

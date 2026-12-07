@@ -64,6 +64,23 @@ export class StrakesSettingTab extends PluginSettingTab {
 		private plugin: StrakesTTRPG,
 	) {
 		super(app, plugin);
+		// Las opciones de los desplegables de plantillas se guardan al hacer los ajustes: una plantilla nueva, borrada o
+		// renombrada en el editor no salía hasta reiniciar Obsidian (visto por el desarrollador el 2026-12-07).
+		let templates = this.templateList();
+		plugin.registerEvent(
+			plugin.events.on("settings", () => {
+				const now = this.templateList();
+				if (now === templates) return;
+				templates = now;
+				this.update();
+			}),
+		);
+	}
+
+	/** Las plantillas de statblock y de conjuro, con su nombre, en una línea (para saber si la lista cambió). */
+	private templateList(): string {
+		const s = this.plugin.settings;
+		return JSON.stringify([allTemplates(s), allSpellTemplates(s)].map((list) => list.map((t) => [t.id, t.name])));
 	}
 
 	/**

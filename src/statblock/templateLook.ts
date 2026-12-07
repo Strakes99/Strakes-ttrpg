@@ -162,6 +162,22 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
+	// Solo en las de statblock: los conjuros no tienen recarga.
+	if (t.kind !== "spell")
+		new Setting(el)
+			.setName(L("shortRecharge"))
+			.setDesc(L("shortRechargeDesc"))
+			.addToggle((c) =>
+				c
+					.setValue(!!t.shortRecharge)
+					.setDisabled(readOnly)
+					.onChange((v) =>
+						ctx.commit(() => {
+							if (v) t.shortRecharge = true;
+							else delete t.shortRecharge;
+						}),
+					),
+			);
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */

@@ -206,7 +206,10 @@ export function attackMarkdown(a: AttackRoll, ctx: PhraseContext): string {
 export function saveMarkdown(s: SaveRoll, ctx: PhraseContext): string {
 	const dc = saveDc(s, ctx);
 	// Se resalta la característica, no toda la cabecera: «*Tirada de salvación de [Constitución]:*» (2026-12-01).
-	const head = ctx.t(k("sbAttack.save"), { ability: ctx.hl(ctx.t(k(`sbAttack.ability.${s.ability}`))) });
+	const name = (a: string) => ctx.hl(ctx.t(k(`sbAttack.ability.${a}`)));
+	// Dos: «*Strength or Dexterity Saving Throw:*», cada una resaltada.
+	const ability = s.ability_or ? ctx.t(k("sbAttack.abilityOr"), { a: name(s.ability), b: name(s.ability_or) }) : name(s.ability);
+	const head = ctx.t(k("sbAttack.save"), { ability });
 	const first = [dc !== undefined ? ctx.hl(ctx.t(k("sbAttack.dc"), { dc })) : "", targetsText(s.targets, ctx)].filter(Boolean).join(", ");
 	let out = first ? endSentence(`${head} ${first}`) : head;
 	if (s.before) out = `${s.before} ${out}`;

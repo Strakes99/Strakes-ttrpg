@@ -619,6 +619,10 @@ input.strakes-portrait-zoom-num {
 	gap: 4px;
 	overflow-y: auto;
 	flex: 1;
+	/* El hueco de la barra, siempre (abrir el formulario de alta no estrecha las filas) y dentro del margen de la vista
+	   (`fitListGutter` en InitiativeView.ts): las filas, alineadas con la cabecera. */
+	scrollbar-gutter: stable;
+	margin-right: calc(-1 * var(--strakes-init-gutter, 0px));
 }
 .strakes-init-empty {
 	color: var(--text-faint);
@@ -3063,8 +3067,22 @@ input[type="number"].strakes-fog-size-number {
 .strakes-sb-field > .strakes-sb-label:not(:first-child) {
 	min-width: 0;
 }
+/*
+ * Formularios que se adaptan al ancho (2026-12-07, pedido del desarrollador; su panel, unos 660 px): un campo o un
+ * desplegable dentro de una fila flexible no se estrecha por debajo de su ancho propio (unos 170 px un campo, la opción
+ * más larga un desplegable) si no lleva un mínimo, y saltaba solo a la línea siguiente descuadrando la fila (Tamaño,
+ * Tipo, la nota de la CA, la Recarga). Con su mínimo se estrechan antes; nunca más anchos que su fila.
+ */
+.strakes-sb-input,
+.strakes-sb-select {
+	max-width: 100%;
+}
+.strakes-sb-select {
+	min-width: 0;
+}
 .strakes-sb-input.is-wide {
-	flex: 1 1 12em;
+	flex: 1 1 8em;
+	min-width: 6em;
 }
 /* El texto de detrás de una parte del daño («a dos manos») y la condición del bonificador alternativo («con shillelagh»)
    siguen en su fila mientras quepa algo (pedido del desarrollador). */
@@ -3165,7 +3183,8 @@ input[type="number"].strakes-fog-size-number {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--size-4-1);
-	flex: 1 1 12em;
+	flex: 1 1 8em;
+	min-width: 6em;
 }
 .strakes-sb-tag-list {
 	display: flex;
@@ -3193,8 +3212,42 @@ input[type="number"].strakes-fog-size-number {
 .strakes-sb-tag-remove:hover {
 	color: var(--text-normal);
 }
+/* El campo para escribir sigue al lado de las etiquetas mientras le quepan 4em (antes saltaba debajo). */
 .strakes-sb-tag-input {
+	flex: 1 1 4em;
+	min-width: 4em;
+}
+/*
+ * Recarga de los usos: la etiqueta y el desplegable, juntos. La etiqueta, entera siempre; el desplegable, a su medida (no
+ * se estira) y, si falta sitio, se estrecha (hasta 4em) antes de que los dos salten de fila (pedido del desarrollador).
+ */
+.strakes-sb-recharge {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
 	flex: 1 1 10em;
+	min-width: 0;
+}
+.strakes-sb-recharge > .strakes-sb-label,
+.strakes-sb-or > .strakes-sb-label,
+.strakes-sb-dc > .strakes-sb-label {
+	flex: none;
+}
+.strakes-sb-recharge > .strakes-sb-select {
+	flex: 0 1 auto;
+	min-width: 4em;
+}
+/* Salvación: la segunda característica (con «o» y ×) y la CD van cada una con su etiqueta; si no caben, pasan enteras. */
+.strakes-sb-or,
+.strakes-sb-dc {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+.strakes-sb-or > .strakes-sb-label,
+.strakes-sb-dc > .strakes-sb-label {
+	min-width: 0;
 }
 .strakes-sb-ability-name {
 	font-weight: var(--font-semibold);

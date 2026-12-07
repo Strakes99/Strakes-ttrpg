@@ -182,7 +182,7 @@ t("es: sentido en texto con frase conocida", line(lay({ senses: { blindsight: "6
 		],
 	);
 	t("es: velocidad aparte, a lo ancho", speed(l), "10 pies, Nadar 40 pies");
-	t("es: características (abreviaturas, puntuación, mod. con signo menos tipográfico y salvación)", l.abilities?.[1], { ability: "dex", label: "Des", score: "9", mod: "\u22121", save: "+3" });
+	t("es: características (abreviaturas, puntuación, mod. con signo menos tipográfico y salvación)", l.abilities?.[1], { ability: "dex", label: "Des", name: "Destreza", score: "9", mod: "\u22121", save: "+3" });
 	t("es: salvaciones", l.abilities?.map((a) => a.save), ["+5", "+3", "+6", "+8", "+6", "+4"]);
 	t("es: habilidades en orden alfabético", line(l, "Habilidades"), "Historia +12, Percepción +10");
 	t("es: sentidos con la Percepción pasiva", line(l, "Sentidos"), "Visión en la oscuridad 120 pies; Percepción pasiva 20");

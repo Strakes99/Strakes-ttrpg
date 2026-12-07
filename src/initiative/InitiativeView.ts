@@ -58,12 +58,26 @@ export class InitiativeView extends ItemView {
 			}),
 		);
 		this.render();
+		this.fitListGutter();
 	}
 
 	private updateGap: (() => void) | null = null;
 
 	onResize(): void {
 		this.updateGap?.();
+		this.fitListGutter();
+	}
+
+	/**
+	 * El hueco de la barra de desplazamiento de la lista (siempre reservado, `scrollbar-gutter: stable`: si no, al abrir el
+	 * formulario de alta aparecía la barra y estrechaba las filas; visto por el desarrollador el 2026-12-07) va en el margen
+	 * de la derecha de la vista, hasta 8 px: las filas quedan alineadas con la cabecera.
+	 */
+	private fitListGutter(): void {
+		const list = this.listEl;
+		if (!list?.isConnected) return;
+		const gutter = Math.max(0, Math.min(8, list.offsetWidth - list.clientWidth));
+		list.setCssProps({ "--strakes-init-gutter": `${gutter}px` });
 	}
 
 	private get tracker() {

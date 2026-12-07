@@ -269,6 +269,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			if (b.style !== "2014" && b.style !== "2024") toggle(opt("rowLabels"), "rowLabels", true);
 			if (b.style !== "2014") toggle(opt("saves"), "saves", true);
 			toggle(opt("scores"), "scores", true);
+			toggle(opt("fullNames"), "fullNames", false, opt("fullNamesDesc"));
 			return;
 		case "section":
 			row(opt("section")).addDropdown((d) => {

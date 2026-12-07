@@ -434,6 +434,8 @@ export interface LabelValue {
 export interface AbilityCell {
 	ability: Ability;
 	label: string;
+	/** El nombre completo («Fuerza»), para la opción «Nombres completos» de la tabla. */
+	name: string;
 	score: string;
 	mod: string;
 	save: string;
@@ -551,6 +553,7 @@ function abilityCells(sb: Statblock, d: Derived): AbilityCell[] | null {
 	return ABILITIES.map((a) => ({
 		ability: a,
 		label: tk(`statblock.ability.${a}`),
+		name: tk(`sbAttack.ability.${a}`),
 		score: sb.scores[a] !== undefined ? fmt(sb.scores[a]) : none,
 		mod: d.mods[a] !== undefined ? signed(d.mods[a]) : none,
 		save: d.saves[a] !== undefined ? signedValue(d.saves[a]) : none,
@@ -715,14 +718,19 @@ function usesText(e: UsesFields): string {
 	return e.uses_lair ? tk("statblock.usesLair", { uses, lair: tk(per, { n: e.uses_lair }) }) : uses;
 }
 
-function rechargeText(e: { recharge?: Recharge }): string {
+/**
+ * La recarga: «Recarga 5–6», «Se recarga tras un descanso corto»… Con `short` (la opción «Recarga abreviada» de la
+ * plantilla, 2026-12-07), las de descanso como en el formulario: «Recarga: descanso corto», «Recarga: descanso corto, 1 uso».
+ */
+function rechargeText(e: { recharge?: Recharge }, short = false): string {
 	const r = e.recharge;
 	if (r === undefined) return "";
-	if (r === "short") return tk("statblock.rechargeShort");
-	if (r === "long") return tk("statblock.rechargeLong");
-	if (r === "short_or_long") return tk("statblock.rechargeShortOrLong");
-	if (r === "short_one") return tk("statblock.rechargeShortOne");
-	if (r === "short_half") return tk("statblock.rechargeShortHalf");
+	const s = short ? "Abbr" : "";
+	if (r === "short") return tk(`statblock.rechargeShort${s}`);
+	if (r === "long") return tk(`statblock.rechargeLong${s}`);
+	if (r === "short_or_long") return tk(`statblock.rechargeShortOrLong${s}`);
+	if (r === "short_one") return tk(`statblock.rechargeShortOne${s}`);
+	if (r === "short_half") return tk(`statblock.rechargeShortHalf${s}`);
 	return r >= 6 ? tk("statblock.recharge6") : tk("statblock.recharge", { n: r });
 }
 
@@ -769,13 +777,13 @@ function usesBoxes(e: UsesFields, ref: UseRef): Boxes | undefined {
 	return undefined;
 }
 
-function entryBlock(e: StatEntry): LayoutEntry {
+function entryBlock(e: StatEntry, short: boolean): LayoutEntry {
 	const boxes = entryBoxes(e);
 	// Sin nombre (y sin usos ni recarga, que van en el paréntesis del nombre): solo el texto. En las
 	// acciones de guarida, como en el libro, en viñeta.
 	const plain = !e.name.trim() && !boxes;
 	const text = keepLinks(e.text).trim();
-	const extra = [usesText(e), rechargeText(e)];
+	const extra = [usesText(e), rechargeText(e, short)];
 	const markdown = plain ? (e.kind === "lair_actions" ? `- ${text}` : text) : hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
 	const name = plain ? undefined : entryHeading(e.name || "", extra);
 	const kind = e.kind ? { kind: { id: e.kind, title: tk(`statblock.section.${e.kind}`) } } : {};
@@ -833,22 +841,22 @@ export const spellEntry = (s: string): { name: string; link?: string; note?: str
  * La etiqueta de una lista de conjuros (paso 7a): «A voluntad», «1/día cada uno», «3/descanso corto», con su recarga
  * detrás («3/día; Recupera 1 tras un descanso corto») o solo la recarga.
  */
-function perDayLabel(p: SpellsPerDay): string {
+function perDayLabel(p: SpellsPerDay, short: boolean): string {
 	if (p.uses_per === "will") return tk("statblock.atWill");
 	const uses = p.uses ? tk(perKey(p.uses_per), { n: p.uses }) : "";
-	return [uses && p.each ? tk("statblock.usesEach", { uses }) : uses, rechargeText(p)].filter(Boolean).join("; ");
+	return [uses && p.each ? tk("statblock.usesEach", { uses }) : uses, rechargeText(p, short)].filter(Boolean).join("; ");
 }
 
 /**
  * La etiqueta de un nivel: «Trucos», «Nivel 3», «Nivel 3 (2 espacios)» y, desde el paso 7a, con el periodo si no es el
  * descanso largo y la recarga: «Nivel 5 (2 espacios por descanso corto; Recupera la mitad tras un descanso corto)».
  */
-function levelLabel(l: SpellLevel): string {
+function levelLabel(l: SpellLevel, short: boolean): string {
 	if (l.level === 0) return tk("statblock.cantrips");
 	const per = l.uses_per ? tk(`statblock.slotsPer.${l.uses_per}`) : "";
 	if (!per && l.recharge === undefined) return l.slots !== undefined ? TC("statblock.levelSlots", { level: l.level, count: l.slots }) : tk("statblock.level", { level: l.level });
 	const slots = l.slots !== undefined ? `${TC("statblock.slots", { count: l.slots })}${per ? ` ${per}` : ""}` : "";
-	const parts = [slots, rechargeText(l)].filter(Boolean).join("; ");
+	const parts = [slots, rechargeText(l, short)].filter(Boolean).join("; ");
 	return parts ? tk("statblock.levelWith", { level: l.level, parts }) : tk("statblock.level", { level: l.level });
 }
 
@@ -863,10 +871,10 @@ function listBoxes(uses: number | undefined, recharge: Recharge | undefined, use
  * Un bloque de conjuros. `showStats`: si muestra la CD y el ataque calculados (paso 7a: solo el primer bloque con su
  * característica; los escritos, siempre).
  */
-function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean): LayoutEntry {
+function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean, short: boolean): LayoutEntry {
 	// Usos y recarga del bloque entero («Protective Magic (3/día)»), con sus casillas tras el nombre.
 	const blockName = b.name || tk("statblock.spellcastingName");
-	const markdown = hardBreaks(entryLines(entryTitle(blockName, [usesText(b), rechargeText(b)]), b.text));
+	const markdown = hardBreaks(entryLines(entryTitle(blockName, [usesText(b), rechargeText(b, short)]), b.text));
 	const bodyText = keepLinks(b.text).trim();
 	const boxes = usesBoxes(b, { kind: "block", block: b.index });
 	const mod = b.ability ? d.mods[b.ability] : undefined;
@@ -886,7 +894,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean)
 	const shift = b.per_day.some((p) => p.index < 0) ? 1 : 0;
 	for (const p of b.per_day) {
 		const lineTarget = `${target}:perDay:${p.index + shift}`;
-		const label = perDayLabel(p);
+		const label = perDayLabel(p, short);
 		if (p.uses_per === "will") {
 			lines.push({ target: lineTarget, label, spells: p.spells.map(spellEntry) });
 			continue;
@@ -909,10 +917,10 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean)
 	}
 	for (const l of b.levels) {
 		const slots = l.level > 0 ? listBoxes(l.slots, l.recharge, l.used, { kind: "level" as const, block: b.index, index: l.index }) : undefined;
-		lines.push({ target: `${target}:level:${l.index}`, label: levelLabel(l), spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
+		lines.push({ target: `${target}:level:${l.index}`, label: levelLabel(l, short), spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
 	}
 	const footer = keepLinks(b.footer).trim();
-	const name = entryHeading(blockName, [usesText(b), rechargeText(b)]);
+	const name = entryHeading(blockName, [usesText(b), rechargeText(b, short)]);
 	return { target, markdown, name, body: hardBreaks(bodyText ? bodyText.split("\n") : []), ...(boxes ? { boxes } : {}), spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}) } };
 }
 
@@ -1039,7 +1047,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	// Las que están fuera, las que no tienen tipo y las de un tipo sin su sección en la plantilla van a «Otras entradas».
 	const inSection = (e: StatEntry): e is StatEntry & { kind: EntrySection } => !e.loose && !!e.kind && !!sectionBlock(template.blocks, e.kind);
 	const laid = sb.entries.flatMap((e) => {
-		const le = entryBlock(e);
+		const le = entryBlock(e, template.shortRecharge === true);
 		const home: SectionId = inSection(e) ? e.kind : "loose";
 		const sections: SectionId[] = e.kind && e.kind !== home ? [e.kind, home] : [home];
 		return pick(sections, e.name, le) ? [] : [{ le, home }];
@@ -1053,7 +1061,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			// La CD y el ataque calculados, en el primer bloque de cada característica (paso 7a).
 			const first = !!b.ability && !statsShown.has(b.ability);
 			if (b.ability) statsShown.add(b.ability);
-			const le = spellcastingBlock(b, d, first);
+			const le = spellcastingBlock(b, d, first, template.shortRecharge === true);
 			return pick(["spellcasting"], b.name || tk("statblock.spellcastingName"), le) ? [] : [le];
 		}),
 	);

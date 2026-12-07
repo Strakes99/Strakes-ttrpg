@@ -367,7 +367,7 @@ export async function renderStatblock(
 				compound(host, b);
 				return;
 			case "abilities":
-				if (layout.abilities) tag(renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style ?? "table", b.rowLabels !== false, mark), b);
+				if (layout.abilities) tag(renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style ?? "table", b.rowLabels !== false, mark, b.fullNames === true), b);
 				return;
 			case "property": {
 				const v = propValue(b);
@@ -497,7 +497,10 @@ function renderAbilities(
 	style: "table" | "2014" | "2024",
 	rowLabels: boolean,
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
+	/** «Fuerza», «Destreza»… en lugar de «Fue», «Des»… (opción del bloque, 2026-12-07). */
+	fullNames = false,
 ): HTMLElement {
+	const label = (a: (typeof abilities)[number]) => (fullNames ? a.name : a.label);
 	if (style === "2024") {
 		// Como en 2024 (1.6, paso 7a): dos bloques de tres filas (Fue/Des/Con e Int/Sab/Car), con la abreviatura, la
 		// puntuación, el Mod y la Salv. en columnas, y «Mod» y «Salv.» encima. Si no caben, el segundo baja.
@@ -511,7 +514,7 @@ function renderAbilities(
 			if (saves) grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.save") });
 			for (const a of half) {
 				const cell = (o: { cls?: string; text: string }) => mark(grid.createDiv(o), `ability:${a.ability}`);
-				cell({ cls: "strakes-stat-ability-label", text: a.label });
+				cell({ cls: "strakes-stat-ability-label", text: label(a) });
 				if (scores) cell({ cls: "strakes-stat-ability-score", text: a.score });
 				cell({ text: a.mod });
 				if (saves) cell({ text: a.save });
@@ -522,7 +525,7 @@ function renderAbilities(
 	if (style === "2014") {
 		// Como en 2014 (paso 4c): la abreviatura y debajo «10 (+0)»; sin puntuación, solo el modificador.
 		const grid = parent.createDiv("strakes-stat-abilities is-2014");
-		for (const a of abilities) mark(grid.createDiv({ cls: "strakes-stat-ability-label", text: a.label }), `ability:${a.ability}`);
+		for (const a of abilities) mark(grid.createDiv({ cls: "strakes-stat-ability-label", text: label(a) }), `ability:${a.ability}`);
 		for (const a of abilities) mark(grid.createDiv({ text: scores ? `${a.score} (${a.mod})` : a.mod }), `ability:${a.ability}`);
 		return grid;
 	}
@@ -530,7 +533,7 @@ function renderAbilities(
 	const grid = parent.createDiv(rowLabels ? "strakes-stat-abilities" : "strakes-stat-abilities is-no-labels");
 	const cell = (a: (typeof abilities)[number], o: { cls?: string; text: string }) => mark(grid.createDiv(o), `ability:${a.ability}`);
 	const end = (o?: { cls: string; text: string }) => rowLabels && grid.createDiv(o);
-	for (const a of abilities) cell(a, { cls: "strakes-stat-ability-label", text: a.label });
+	for (const a of abilities) cell(a, { cls: "strakes-stat-ability-label", text: label(a) });
 	end();
 	if (scores) {
 		for (const a of abilities) cell(a, { cls: "strakes-stat-ability-score", text: a.score });

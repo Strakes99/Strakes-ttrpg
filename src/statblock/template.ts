@@ -182,7 +182,8 @@ export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: stri
  *   último si alguno tiene valor;
  * - `subtitle`: la línea de tipo; `withSize`, `withType`, `withSubtype` y `withAlignment` (2026-12-05), con `false`, sin esa parte;
  * - `abilities`: la tabla de características (`saves`: con la fila de salvaciones; `scores`: con la de puntuaciones;
- *   `rowLabels`: con «Mod» y «Salv.» al final de sus filas, por defecto sí;
+ *   `rowLabels`: con «Mod» y «Salv.» al final de sus filas, por defecto sí; `fullNames` (2026-12-07): «Fuerza», «Destreza»…
+ *   en lugar de «Fue», «Des»…, por defecto no;
  *   `style`: `table`, la de siempre; `2014`, la abreviatura y debajo «10 (+0)», sin salvaciones, paso 4c; el estilo
  *   `boxes` del paso 4a, con los valores en cuadros, se quitó el 2026-12-04: era casi igual que la tabla; `2024` (1.6, paso 7a),
  *   como los statblocks de 2024: dos bloques de tres filas, Fue/Des/Con e Int/Sab/Car, con puntuación, Mod y Salv. en columnas);
@@ -210,7 +211,7 @@ export type Block =
 	| { type: "vline" }
 	| { type: "text"; text: string; style?: TextPart }
 	| { type: "compound"; parts: CompoundPart[]; style?: TextPart }
-	| { type: "abilities"; saves?: boolean; scores?: boolean; rowLabels?: boolean; style?: "table" | "2014" | "2024" }
+	| { type: "abilities"; saves?: boolean; scores?: boolean; rowLabels?: boolean; fullNames?: boolean; style?: "table" | "2014" | "2024" }
 	| SectionBlock
 	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] }
 	| EntryBlock
@@ -242,6 +243,8 @@ export interface StatblockTemplate {
 	 * campos sin forma larga se quedan con la suya.
 	 */
 	longLabels?: boolean;
+	/** La recarga de los descansos abreviada, como en el formulario: «(Recarga: descanso corto)» (2026-12-07). */
+	shortRecharge?: boolean;
 	blocks: Block[];
 	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
 	appearance?: TemplateAppearance;
@@ -720,7 +723,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			return pick<Block>(raw, { type: "compound", parts }, { enums: { style: TEXT_PARTS } });
 		}
 		case "abilities":
-			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores", "rowLabels"], enums: { style: ["table", "2014", "2024"] } });
+			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores", "rowLabels", "fullNames"], enums: { style: ["table", "2014", "2024"] } });
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;
@@ -766,6 +769,7 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	const feet = oneOf(raw.feet, ["word", "ft", "symbol"] as const);
 	if (feet) out.feet = feet;
 	if (raw.longLabels === true) out.longLabels = true;
+	if (raw.shortRecharge === true) out.shortRecharge = true;
 	const appearance = normalizeAppearance(raw.appearance);
 	if (appearance) out.appearance = appearance;
 	return out;

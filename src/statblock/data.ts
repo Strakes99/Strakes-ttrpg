@@ -228,6 +228,11 @@ export interface Targets {
  */
 export interface SaveRoll {
 	ability: Ability;
+	/**
+	 * La otra característica de una salvación de dos («Fuerza o Destreza», la criatura elige; 2026-12-07, decidido por el
+	 * desarrollador). En la nota, `ability: [str, dex]`; con una sola, como siempre: `ability: dex`.
+	 */
+	ability_or?: Ability;
 	dc?: number;
 	dc_ability?: Ability;
 	targets?: Targets;
@@ -568,7 +573,9 @@ function readTargets(v: unknown): Targets | undefined {
 
 export function readSaveRoll(v: unknown): SaveRoll | undefined {
 	if (!isObj(v)) return undefined;
-	const ability = pick(v.ability, ABILITIES);
+	// Una o, en una lista, dos distintas (las que no lo son se descartan).
+	const abilities = (Array.isArray(v.ability) ? v.ability : [v.ability]).map((a) => pick(a, ABILITIES)).filter((a): a is Ability => !!a);
+	const [ability, second] = [...new Set(abilities)];
 	if (!ability) return undefined;
 	const dc = int(v.dc);
 	let fail: SaveRoll["fail"];
@@ -579,6 +586,7 @@ export function readSaveRoll(v: unknown): SaveRoll | undefined {
 	}
 	return clean({
 		ability,
+		ability_or: second,
 		dc: dc !== undefined && dc > 0 ? dc : undefined,
 		dc_ability: pick(v.dc_ability, ABILITIES),
 		targets: readTargets(v.targets),
