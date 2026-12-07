@@ -26,13 +26,20 @@ function themeLinkColor(doc: Document, broken: boolean): RGB | null {
 	probe.remove();
 	if (!color) return null;
 	// Pintado en un píxel: vale para cualquier forma del color (rgb(), oklch(), color(srgb …) de un color-mix() del tema…).
-	const canvas = doc.createEl("canvas", { attr: { width: 1, height: 1 } });
-	const ctx = canvas.getContext("2d", { willReadFrequently: true });
-	if (!ctx) return null;
-	ctx.fillStyle = color;
-	ctx.fillRect(0, 0, 1, 1);
-	const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
-	return { r, g, b };
+	// El lienzo, suelto (`createEl` global): `doc.createEl` lo metía en el documento, que lanzaba un error y dejaba sin
+	// funcionar toda la ventana de ajustes (1.9.0). Y, pase lo que pase, sin color del tema en vez de un error.
+	try {
+		const canvas = createEl("canvas", { attr: { width: 1, height: 1 } });
+		const ctx = canvas.getContext("2d", { willReadFrequently: true });
+		if (!ctx) return null;
+		ctx.fillStyle = color;
+		ctx.fillRect(0, 0, 1, 1);
+		const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+		return { r, g, b };
+	} catch (e) {
+		console.error("Strakes TTRPG: could not read the theme's link color", e);
+		return null;
+	}
 }
 
 /** Claves de «Ignorar al agrupar los iguales»: `groupIgnore:<campo>` (`encounterGroupIgnore`). */
