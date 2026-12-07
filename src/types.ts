@@ -495,6 +495,8 @@ export interface StrakesSettings {
 	statblockSkillOrder: "ability" | "alpha";
 	/** «Traducir el contenido» (1.4): desactivado, solo se traduce la interfaz; el contenido sale en inglés. */
 	translateContent: boolean;
+	/** Español alternativo (1.9, paso 2): solo con el comando «Alternar el español alternativo», sin ajuste visible. */
+	altSpanish: boolean;
 }
 
 export const DEFAULT_SETTINGS: StrakesSettings = {
@@ -564,6 +566,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockFormShowAll: false,
 	statblockSkillOrder: "ability",
 	translateContent: true,
+	altSpanish: false,
 };
 
 export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"];

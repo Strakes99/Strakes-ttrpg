@@ -1,6 +1,6 @@
 import { Component, Editor, Events, MarkdownView, Menu, normalizePath, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
 import { initNotify, notify } from "./ui/notify";
-import { setTranslateContent, T } from "./i18n";
+import { currentLanguage, setAltSpanish, setTranslateContent, T } from "./i18n";
 import { normalizeUserTemplates } from "./statblock/template";
 import { InitiativeTracker } from "./initiative/tracker";
 import { InitiativeView } from "./initiative/InitiativeView";
@@ -196,6 +196,7 @@ export default class StrakesTTRPG extends Plugin {
 		const loaded: Partial<StrakesSettings> = raw && typeof raw === "object" ? raw : {};
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
 		setTranslateContent(this.settings.translateContent !== false);
+		setAltSpanish(this.settings.altSpanish === true);
 		this.settings.combat = Object.assign({}, DEFAULT_SETTINGS.combat, loaded.combat);
 		// Encuentros guardados (1.5, paso 7): lo último elegido al guardar y al cargar.
 		const save: Partial<EncounterSaveOptions> = loaded.encounterSave ?? {};
@@ -256,6 +257,19 @@ export default class StrakesTTRPG extends Plugin {
 
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
+	}
+
+	/**
+	 * Comando «Alternar el español alternativo» (1.9, paso 2; ver `setAltSpanish`). Lo abierto se actualiza como al cambiar
+	 * un ajuste; los nombres de los comandos y de la cinta, al reiniciar Obsidian (el aviso lo dice).
+	 */
+	private async toggleAltSpanish(): Promise<void> {
+		this.settings.altSpanish = !this.settings.altSpanish;
+		setAltSpanish(this.settings.altSpanish);
+		await this.saveSettings();
+		this.events.trigger("settings");
+		const state = T(this.settings.altSpanish ? "main.altSpanishOn" : "main.altSpanishOff");
+		notify(`${state} ${T(currentLanguage() === "es" ? "main.altSpanishRestart" : "main.altSpanishOnlyEs")}`);
 	}
 
 	// ---------- Comandos ----------
@@ -333,6 +347,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.addCommand({ id: "create-spell-base", name: T("main.createSpellBase"), callback: () => void createSpellBase(this) });
 		this.addCommand({ id: "import-statblocks", name: T("main.importStatblocks"), callback: () => importStatblocks(this) });
 		this.addCommand({ id: "open-template-editor", name: T("main.openTemplateEditor"), callback: () => void openTemplateEditor(this) });
+		this.addCommand({ id: "toggle-alt-spanish", name: T("main.toggleAltSpanish"), callback: () => void this.toggleAltSpanish() });
 		this.addCommand({
 			id: "edit-statblock",
 			name: T("main.editStatblock"),

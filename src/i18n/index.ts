@@ -1,6 +1,7 @@
 import { moment } from "obsidian";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
+import esAlt from "./locales/es-alt.json";
 
 /**
  * Traducciones de la interfaz (1.4). Cada idioma es un archivo `locales/<código>.json` con las claves de
@@ -23,6 +24,24 @@ type PluralKey = EnKey extends infer K ? (K extends `${infer B}_other` ? B : nev
 export type TranslationKey = EnKey | PluralKey;
 
 const english: Partial<Record<string, string>> = en;
+
+/**
+ * Español alternativo (1.9, paso 2; pedido por el desarrollador para su mesa): `locales/es-alt.json` tiene solo los textos
+ * del español que cambian (Dificultad por CD, Puntos de vida / PV por Puntos de golpe / PG, Armadura / A por Clase de
+ * Armadura / CA, hechizo por conjuro); el resto sale de `es.json`. Se activa solo con el comando «Alternar el español
+ * alternativo» (sin ajuste visible) y solo hace algo con Obsidian en español: interfaz y contenido. Lo fija el plugin al
+ * cargar y con el comando.
+ */
+let altSpanish = false;
+export function setAltSpanish(on: boolean): void {
+	altSpanish = on;
+}
+const ES_ALT: Partial<Record<string, string>> = { ...es, ...esAlt };
+
+/** Los textos de un idioma (el español, con el alternativo si está activado); si no hay, los del inglés. */
+function textsOf(lang: string): Partial<Record<string, string>> {
+	return lang === "es" && altSpanish ? ES_ALT : (LOCALES[lang] ?? english);
+}
 
 /**
  * Idioma de la interfaz: el de Obsidian si hay traducción (código exacto, p. ej. `pt-br`, o el idioma
@@ -67,7 +86,7 @@ export function TC(key: TranslationKey, vars?: Record<string, string | number | 
 }
 
 function translate(lang: string, key: TranslationKey, vars?: Record<string, string | number | null | undefined>): string {
-	const texts = LOCALES[lang] ?? english;
+	const texts = textsOf(lang);
 	let k: string = key;
 	if (vars && typeof vars.count === "number") {
 		const form = `${key}_${new Intl.PluralRules(lang).select(vars.count)}`;
@@ -77,9 +96,13 @@ function translate(lang: string, key: TranslationKey, vars?: Record<string, stri
 	return vars ? text.replace(/\{\{(\w+)\}\}/g, (all, name: string) => (name in vars ? String(vars[name] ?? "") : all)) : text;
 }
 
-/** El texto de una clave en todos los idiomas (sin repetir), p. ej. los nombres de una condición del SRD para reconocerla escrita en cualquiera. */
+/**
+ * El texto de una clave en todos los idiomas (sin repetir; también el español alternativo), p. ej. los nombres de una
+ * condición del SRD para reconocerla escrita en cualquiera.
+ */
 export function translationsOf(key: string): string[] {
-	return [...new Set(Object.values(LOCALES).map((texts) => texts[key]).filter((x): x is string => typeof x === "string"))];
+	const all: Partial<Record<string, string>>[] = [...Object.values(LOCALES), esAlt];
+	return [...new Set(all.map((texts) => texts[key]).filter((x): x is string => typeof x === "string"))];
 }
 
 /** Locale para formatear números (separador decimal, etc.): el del idioma de la interfaz. */
