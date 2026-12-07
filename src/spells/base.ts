@@ -11,6 +11,10 @@ import { baseYaml, createBase } from "../statblock/bestiary";
  *   `list()` vale para el tiempo, que puede ser uno o una lista de dos.
  * - Ritual, también con una fórmula (prueba del paso 7): la propiedad no se escribe si es falsa y la columna de la
  *   propiedad sale como «—» en las notas que no la tienen; la fórmula da una casilla vacía.
+ * - Coste y Se consume (paso 8, pedido del desarrollador): el coste de los materiales que lo tienen, como está guardado
+ *   («300 gp»; varios, con « / »), y una casilla marcada si alguno se consume. Un material escrito como texto suelto
+ *   no tiene ninguno de los dos. Solo con el componente M (los materiales se guardan aunque se quite, como en el
+ *   formulario y el dibujo; visto por el desarrollador en Protección contra el Bien y el Mal).
  */
 export const SPELL_BASE_FORMULAS: Record<string, string> = {
 	ritual: "if(ritual, true, false)",
@@ -20,6 +24,8 @@ export const SPELL_BASE_FORMULAS: Record<string, string> = {
 	duration: 'if(duration, if(duration.type == "timed", duration.amount + " " + duration.unit, duration.type), "")',
 	damage: 'if(damage, damage.map(value.parts.map(if(value.dice, value.dice + " ", "") + value.type).join(" + ")).join(" / "), "")',
 	healing: 'if(healing, if(healing.dice, healing.dice.toString(), "") + if(healing.mod, " + mod", ""), "")',
+	cost: 'if(materials && components && list(components).join(" ").lower().contains("m"), list(materials).filter(value.cost).map(value.cost).join(" / "), "")',
+	consumed: 'if(materials && components && list(components).join(" ").lower().contains("m"), list(materials).filter(value.consumed).length > 0, false)',
 };
 
 export function spellBaseYaml(): string {
@@ -35,6 +41,8 @@ export function spellBaseYaml(): string {
 			["formula.time", T("spellBase.time")],
 			["formula.range", T("spellBase.range")],
 			["formula.duration", T("spellBase.duration")],
+			["formula.cost", T("spellBase.cost")],
+			["formula.consumed", T("spellBase.consumed")],
 			["note.save", T("spellBase.save")],
 			["note.attack", T("spellBase.attack")],
 			["formula.damage", T("spellBase.damage")],

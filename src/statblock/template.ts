@@ -108,6 +108,8 @@ export interface PropertyBlock {
 	withIcon?: boolean;
 	withCircles?: boolean;
 	withCost?: boolean;
+	/** Materiales (paso 8 de la 1.8): el coste en oro, plata y cobre («2 po, 4 pp, 2 pc»); sin ella, como se escribió. Las plantillas de serie, sí. */
+	convertCost?: boolean;
 	withConsumed?: boolean;
 	withPerLevel?: boolean;
 }
@@ -494,7 +496,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 						{ type: "line" },
 					],
 				},
-				{ type: "group", blocks: [prop("materials", { lineAfter: true }), prop("trigger", { lineAfter: true })] },
+				{ type: "group", blocks: [prop("materials", { lineAfter: true, convertCost: true }), prop("trigger", { lineAfter: true })] },
 				{ type: "description", indent: true },
 				{ type: "higherLevel", title: cardHigher, cantripTitle: cardHigher, lineBefore: true },
 			],
@@ -692,7 +694,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "withConsumed", "withPerLevel"],
+				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
 			});

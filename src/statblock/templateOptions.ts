@@ -229,6 +229,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			}
 			if (b.field === "materials") {
 				toggle(opt("withCost"), "withCost", false, opt("withCostDesc"));
+				toggle(opt("convertCost"), "convertCost", false, opt("convertCostDesc"));
 				toggle(opt("withConsumed"), "withConsumed", false, opt("withConsumedDesc"));
 			}
 			if (b.field === "damage" || b.field === "healing") toggle(opt("withPerLevel"), "withPerLevel", false, opt("withPerLevelDesc"));

@@ -1,6 +1,6 @@
 // 1.8, paso 3: importar conjuros (spells/import5e.ts; maqueta final de conjuros, sección 7).
 import { readSpell } from "../src/spells/data";
-import { convertSpell, isSpellJson } from "../src/spells/import5e";
+import { convertSpell, isSpellJson, spellDuplicate } from "../src/spells/import5e";
 import { t } from "./helpers";
 
 const base = { source: "XPHB", page: 1, level: 1, school: "V", time: [{ number: 1, unit: "action" }], range: { type: "point", distance: { type: "feet", amount: 60 } }, components: { v: true }, duration: [{ type: "instant" }], entries: ["Texto."] };
@@ -80,10 +80,10 @@ t("duraciones: concentración, «hasta» sin ella, permanente", [
 ], [{ type: "timed", amount: 10, unit: "minute", concentration: true }, { type: "timed", amount: 1, unit: "hour", up_to: true }, { type: "permanent", ends: ["dispel", "trigger"] }, { type: "special" }]);
 
 // ---------- Componentes, texto y efectos ----------
-t("materiales: coste en cobre y si se consume («optional» no)", [
+t("materiales: coste del cobre del JSON a sus monedas y si se consume («optional» no)", [
 	conv({ components: { v: true, m: { text: "a diamond worth 300+ GP, which the spell consumes", cost: 30000, consume: true } } }).materials,
 	conv({ components: { m: { text: "incense worth 25+ GP", cost: 2500, consume: "optional" } } }).materials,
-], [[{ text: "a diamond worth 300+ GP, which the spell consumes", cost: 30000, consumed: true }], [{ text: "incense worth 25+ GP", cost: 2500 }]]);
+], [[{ text: "a diamond worth 300+ GP, which the spell consumes", cost: "300 gp", consumed: true }], [{ text: "incense worth 25+ GP", cost: "25 gp" }]]);
 t("ritual, ataque, salvación y condiciones", [conv({ meta: { ritual: true } }).ritual, conv({ spellAttack: ["M"] }).attack, conv({ spellAttack: ["R", "M"] }).attack, conv({ savingThrow: ["wisdom", "strength"] }).save, conv({ conditionInflict: ["blinded"] }).conditions], [
 	true,
 	"melee",
@@ -125,3 +125,14 @@ t("curación: de scaledice, con +caract.; un número; sin curar (Dormir de 2014)
 	conv({ entries: ["restoring 70 {@variantrule Hit Points|XPHB}."], entriesHigherLevel: ["The healing increases by {@scaledice 70|6-9|10}."] }).healing,
 	conv({ entries: ["Roll {@dice 5d8}; the total is how many hit points of creatures this spell can affect."], entriesHigherLevel: ["roll an additional {@scaledice 5d8|1-9|2d8}"] }).healing,
 ], [{ dice: "2d8", mod: true, per_level: "2d8" }, { dice: 70, per_level: 10 }, undefined]);
+
+// Revisión del paso 8: la nota que ya tiene el conjuro, para preguntar antes de importarlo otra vez.
+{
+	const notes: Record<string, string> = { Fireball: "PHB", "Fireball (XPHB)": "XPHB", Shield: "PHB", Light: "" };
+	const dup = (name: string, source: string) => spellDuplicate((n) => (n in notes ? n : null), (n) => notes[n], name, source);
+	t(
+		"spellDuplicate: mismo libro, la del nombre; otro libro, la del nombre con el libro (si está); sin nota o sin libro",
+		[dup("Fireball", "PHB"), dup("Fireball", "XPHB"), dup("Shield", "XPHB"), dup("Missile", "XPHB"), dup("Light", "XPHB")],
+		["Fireball", "Fireball (XPHB)", null, null, "Light"],
+	);
+}

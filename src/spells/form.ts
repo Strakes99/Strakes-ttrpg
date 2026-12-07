@@ -7,8 +7,8 @@ import { createFormKit, display, FormSection, Host, listAt, Obj, objAt, Slot, st
 import { SpellFormVis, spellShownBy, spellTemplateUsage } from "../statblock/formVisibility";
 import { Draft } from "../statblock/notes";
 import { allSpellTemplates, defaultSpellTemplate, spellTemplateFor } from "../statblock/template";
-import { formatCoins, parseCoins } from "./coins";
-import { CAST_UNITS, COMPONENTS, DISTANCE_UNITS, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
+import { coinsText, readCoins, storedCoins } from "./coins";
+import { CAST_UNITS, COMPONENTS, DISTANCE_UNITS, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, normalizeSpellDraft, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
 
 /**
  * Formulario de un conjuro (1.8, paso 5; maqueta final de conjuros, 4). Usa las piezas del de los statblocks
@@ -38,6 +38,7 @@ const opts = <K extends string>(ids: readonly K[], key: (id: K) => string): [str
 /** Dibuja el formulario en `container`. */
 export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): void {
 	const { draft, plugin } = ctx;
+	normalizeSpellDraft(draft);
 	const app = plugin.app;
 	const settings = plugin.settings;
 	const kit = createFormKit<[Spell]>({
@@ -254,18 +255,19 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 	};
 
 	/**
-	 * El coste: se escribe en cualquier moneda y combinación («25 po», «24 pp + 2 pc») y se guarda en piezas de cobre
-	 * (`parseCoins`); al salir del campo se ve convertido. Lo que no se entiende se marca y no se guarda.
+	 * El coste: se escribe en cualquier moneda y combinación («25 po», «24 pp + 2 pc») y se guarda con sus monedas, en
+	 * inglés («24 sp 2 cp»; paso 8, antes en cobre); al salir del campo se ve ordenado en el idioma de la interfaz
+	 * («24 pp, 2 pc»), sin convertir. Lo que no se entiende se marca y no se guarda.
 	 */
 	const costField = (parent: HTMLElement, m: Obj) => {
 		const el = parent.createEl("input", { type: "text", cls: "strakes-sb-input is-short" });
-		const show = () => (el.value = formatCoins(typeof m.cost === "number" ? m.cost : undefined));
+		const show = () => (el.value = typeof m.cost === "string" || typeof m.cost === "number" ? coinsText(readCoins(String(m.cost), "en") ?? []) : "");
 		show();
 		el.addEventListener("input", () => {
 			const text = el.value.trim();
-			const copper = text ? parseCoins(text, currentLanguage()) : undefined;
-			el.toggleClass("is-invalid", !!text && copper === undefined);
-			if (copper !== undefined && copper > 0) m.cost = copper;
+			const parts = text ? readCoins(text, currentLanguage()) : undefined;
+			el.toggleClass("is-invalid", !!text && parts === undefined);
+			if (parts?.length) m.cost = storedCoins(parts);
 			else delete m.cost;
 			changed();
 		});

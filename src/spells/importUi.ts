@@ -4,13 +4,14 @@ import type StrakesTTRPG from "../main";
 import { existingNote, ImportItem, importedNotePath, openImport } from "../statblock/importUi";
 import { collapseProperties } from "../statblock/notes";
 import { SPELL_BLOCK } from "./data";
-import { convertSpell, isSpellJson, spellSummary } from "./import5e";
+import { convertSpell, isSpellJson, spellDuplicate, spellSummary } from "./import5e";
 
 /**
  * Comando «Importar conjuros» (1.8, paso 3; maqueta final de conjuros, sección 7), con el diálogo de los statblocks
  * (`statblock/importUi.ts`). Cada conjuro en la lista: su libro, su nivel («Truco», «Nivel 2»), su escuela y si es ritual.
  * **Nombre repetido:** si ya hay una nota con ese nombre de otro libro, la nueva lleva el libro detrás sin preguntar
- * («SP-Fireball (XPHB)»); si es del mismo libro (o sin libro), se pregunta, como en los statblocks.
+ * («SP-Fireball (XPHB)»); si es del mismo libro (o sin libro), o si ya está la del libro, se pregunta, como en los
+ * statblocks (`spellDuplicate`).
  */
 
 type Obj = Record<string, unknown>;
@@ -59,12 +60,13 @@ export function importSpells(plugin: StrakesTTRPG): void {
 			});
 		},
 		folder: () => s.spellFolder,
-		duplicateOf: (c) => {
-			const file = existingNote(plugin, s.spellFolder, s.spellPrefix, c.name, s.spellSuffix);
-			if (!file) return null;
-			const source: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter?.source;
-			return typeof source === "string" && source && c.source && source !== c.source ? null : file;
-		},
+		duplicateOf: (c) =>
+			spellDuplicate(
+				(name) => existingNote(plugin, s.spellFolder, s.spellPrefix, name, s.spellSuffix),
+				(file) => plugin.app.metadataCache.getFileCache(file)?.frontmatter?.source,
+				c.name,
+				c.source,
+			),
 		create: async (c, folder) => {
 			const conv = convertSpell(c.spell);
 			const path = importedNotePath(plugin, folder, s.spellPrefix, conv.name, s.spellSuffix, conv.source);

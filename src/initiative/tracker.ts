@@ -1053,9 +1053,12 @@ export class InitiativeTracker {
 	 * Hechizo de una concentración. Ponerlo por primera vez no rompe nada (las condiciones ligadas toman ese
 	 * nombre); cambiarlo por otro termina las ligadas a la concentración. Con `rename` (la ficha, mientras se
 	 * escribe el hechizo por primera vez, aunque se guarde a medias y se corrija; pedido del desarrollador el
-	 * 2026-11-28) no es «cambiar de hechizo»: las ligadas toman el nombre nuevo.
+	 * 2026-11-28) no es «cambiar de hechizo»: las ligadas toman el nombre nuevo. `follower`: una condición ligada a esta
+	 * concentración que toma el hechizo nuevo en lugar de terminar (la del editor de la duración en el que se escribe:
+	 * es su hechizo; revisión del paso 8 de la 1.8, porque desde el paso 7 ese campo sale vacío aunque el lanzador ya
+	 * se concentre en otro, y escribir uno terminaba la propia condición).
 	 */
-	setFocus(cid: string, condId: string, focus: string | null, rename = false): void {
+	setFocus(cid: string, condId: string, focus: string | null, rename = false, follower?: { cid: string; condId: string }): void {
 		const found = this.entry(cid, condId);
 		if (!found) return;
 		const old = found.e.focus;
@@ -1066,6 +1069,11 @@ export class InitiativeTracker {
 			for (const other of this.combatants)
 				for (const e of other.conditions)
 					if (e.duration?.kind === "concentration" && (e.duration.focus === undefined || e.duration.focus === old) && this.casterId(e) === cid) e.duration.focus = next;
+		const f = follower ? this.entry(follower.cid, follower.condId)?.e : undefined;
+		if (f?.duration?.kind === "concentration" && this.casterId(f) === cid) {
+			if (next) f.duration.focus = next;
+			else delete f.duration.focus;
+		}
 		this.changed();
 	}
 

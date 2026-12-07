@@ -4,7 +4,7 @@ import { signed } from "../statblock/compute";
 import { DAMAGE_TYPES } from "../statblock/data";
 import { conditionName, distance, feetText, keepLinks, LabelValue, listOr, StatblockLayout } from "../statblock/layout";
 import { FeetStyle, PropertyBlock, propertyBlock, SpellFieldId, StatblockTemplate } from "../statblock/template";
-import { formatCoins } from "./coins";
+import { coinsText, coinsValue, formatCoins } from "./coins";
 import { COMPONENTS, CastingTime, Duration, Healing, Material, Spell, SpellArea, SpellDamagePart } from "./data";
 
 /**
@@ -112,10 +112,15 @@ function rangeValue(sp: Spell, b: PropertyBlock | undefined, metric: boolean, fe
 
 /**
  * Un material: su texto y, si se piden (paso 4b, `withCost` y `withConsumed` del bloque Materiales; las plantillas de
- * serie no los muestran), entre paréntesis el coste y «se consume»: «un diamante (300 po, se consume)».
+ * serie no los muestran), entre paréntesis el coste y «se consume»: «un diamante (300 po, se consume)». El coste, como
+ * se escribió o, con `convertCost` (paso 8; la Tarjeta de serie lo lleva), en oro, plata y cobre.
  */
+function costText(m: Material, b?: PropertyBlock): string {
+	if (!m.cost) return "";
+	return b?.convertCost === true ? formatCoins(coinsValue(m.cost), (k) => tk(k)) : coinsText(m.cost, (k) => tk(k));
+}
 function materialText(m: Material, b?: PropertyBlock): string {
-	const extra = [b?.withCost === true ? formatCoins(m.cost, (k) => tk(k)) : "", b?.withConsumed === true && m.consumed ? tk("spell.consumed") : ""].filter(Boolean);
+	const extra = [b?.withCost === true ? costText(m, b) : "", b?.withConsumed === true && m.consumed ? tk("spell.consumed") : ""].filter(Boolean);
 	const text = keepLinks(m.text);
 	return extra.length ? `${text} (${extra.join(", ")})` : text;
 }

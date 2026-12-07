@@ -538,6 +538,9 @@ void test("rejilla: una columna de solo Casillas ocupa lo justo, y las demás el
 	assert.equal((sb.querySelector(".strakes-stat-top") as HTMLElement).style.getPropertyValue("--sb-grid-template"), "minmax(0, 1fr) minmax(0, 1fr) auto");
 	const mixed = await draw([{ type: "grid", columns: 3, blocks: [p("ac"), p("hp"), p("ritual", "check"), p("initiative"), p("speed"), p("challenge")] }]);
 	assert.equal((mixed.querySelector(".strakes-stat-top") as HTMLElement).style.getPropertyValue("--sb-grid-template"), "");
+	// Revisión del paso 8: una columna vacía no es «de solo Casillas» (la rejilla sigue con columnas iguales).
+	const empty = await draw([{ type: "grid", columns: 3, blocks: [p("ac"), p("hp")] }]);
+	assert.equal((empty.querySelector(".strakes-stat-top") as HTMLElement).style.getPropertyValue("--sb-grid-template"), "");
 });
 
 void test("rejilla: «Anchos de columna» (2026-12-06), con «auto»; las columnas sin peso, como siempre", async () => {

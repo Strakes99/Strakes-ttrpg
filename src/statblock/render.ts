@@ -272,7 +272,12 @@ export async function renderStatblock(
 		if (columns > 2) top.setCssProps({ "--sb-grid-columns": String(columns) });
 		// Una columna de solo Casillas (Ritual, Concentración; 2026-12-06, la Tarjeta) ocupa lo que su casilla: el resto
 		// del ancho, para las otras (antes, un tercio cada una, y el Alcance se partía en dos líneas).
-		const checkColumn = (i: number) => g.blocks.filter((b) => b.type === "property" || b.type === "space").every((b, j) => j % columns !== i || (b.type === "property" && b.style === "check"));
+		// Una columna vacía no cuenta (revisión del paso 8: una rejilla de 2 con una sola propiedad la dejaba a todo el ancho).
+		const gridBlocks = g.blocks.filter((b) => b.type === "property" || b.type === "space");
+		const checkColumn = (i: number) => {
+			const col = gridBlocks.filter((_, j) => j % columns === i);
+			return col.length > 0 && col.every((b) => b.type === "property" && b.style === "check");
+		};
 		// «Anchos de columna» (2026-12-06): el peso de cada columna, el mismo en todas las notas; sin peso, como antes.
 		const width = (i: number) => {
 			const w = g.widths?.[i];

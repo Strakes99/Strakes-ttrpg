@@ -1,3 +1,4 @@
+import { CoinAmount, readCoins } from "./coins";
 import { ABILITIES, Ability, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, DAMAGE_TYPES, parseDice } from "../statblock/data";
 
 /**
@@ -63,7 +64,8 @@ export interface SpellArea {
 /** Un material: su texto, su coste en piezas de cobre y si el conjuro lo consume. */
 export interface Material {
 	text: string;
-	cost?: number;
+	/** El coste con sus monedas (paso 8: en la nota, «300 gp»; antes, en cobre). */
+	cost?: CoinAmount[];
 	consumed?: boolean;
 }
 
@@ -255,8 +257,9 @@ function readMaterials(v: unknown): Material[] {
 		if (!isObj(m)) continue;
 		const text = str(m.text);
 		if (!text) continue;
-		const cost = num(m.cost);
-		out.push(clean({ text, cost: cost !== undefined && cost > 0 ? Math.round(cost) : undefined, consumed: bool(m.consumed) || undefined }));
+		// «300 gp», «24 sp 2 cp» (abreviaturas en inglés); un número solo es oro. Lo que no se entiende, sin coste.
+		const cost = typeof m.cost === "string" || typeof m.cost === "number" ? readCoins(String(m.cost), "en") : undefined;
+		out.push(clean({ text, cost: cost?.length ? cost : undefined, consumed: bool(m.consumed) || undefined }));
 	}
 	return out;
 }
@@ -355,4 +358,35 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
 		source: opt(fm.source),
 		page,
 	});
+}
+
+/**
+ * Pasa al formato del formulario lo que `readSpell` acepta escrito de otra manera, para que el formulario lo enseñe y no
+ * lo pierda al guardar otro cambio (revisión del paso 8): materiales como texto suelto («a feather») a `{ text }`,
+ * componentes y salvaciones en mayúsculas (`[V, S, M]`, `DEX`) en minúsculas, y «yes»/«true» de las casillas a `true`.
+ */
+export function normalizeSpellDraft(draft: Record<string, unknown>): void {
+	type Obj = Record<string, unknown>;
+	const yes = (v: unknown) => v === "true" || v === "yes";
+	const lower = (key: string) => {
+		const v = draft[key];
+		const list: unknown[] | null = Array.isArray(v) ? (v as unknown[]) : typeof v === "string" && v ? [v] : null;
+		if (list) draft[key] = list.map((x) => (typeof x === "string" ? x.toLowerCase() : x));
+	};
+	lower("components");
+	lower("save");
+	if (yes(draft.ritual)) draft.ritual = true;
+	const m = draft.materials;
+	const materials: unknown[] | null = Array.isArray(m) ? (m as unknown[]) : typeof m === "string" && m ? [m] : null;
+	if (materials)
+		draft.materials = materials.map((x) => {
+			const o: unknown = typeof x === "string" ? { text: x } : x;
+			if (o && typeof o === "object" && !Array.isArray(o) && yes((o as Obj).consumed)) (o as Obj).consumed = true;
+			return o;
+		});
+	const d = draft.duration;
+	if (d && typeof d === "object" && !Array.isArray(d))
+		for (const k of ["concentration", "up_to"]) if (yes((d as Obj)[k])) (d as Obj)[k] = true;
+	const h = draft.healing;
+	if (h && typeof h === "object" && !Array.isArray(h) && yes((h as Obj).mod)) (h as Obj).mod = true;
 }

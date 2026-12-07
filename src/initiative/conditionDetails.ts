@@ -397,7 +397,8 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 			draft.showSpell = true;
 			if (pendingDuration) commitPending();
 			const now = tracker.concentrationEntry(caster);
-			if (now) tracker.setFocus(caster.id, now.id, v.trim() || null, draft.spellFirst === true);
+			// La condición que se edita toma el hechizo escrito (es el suyo); las demás ligadas al anterior terminan.
+			if (now) tracker.setFocus(caster.id, now.id, v.trim() || null, draft.spellFirst === true, { cid, condId: eid });
 		};
 		input.addEventListener("change", () => set(input.value));
 		spellSuggest(tracker, input, set);

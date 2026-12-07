@@ -1,7 +1,7 @@
 // 1.8, paso 5: formulario de conjuros. Qué campos muestra cada plantilla de serie (lo demás va a «No se muestran en
 // esta plantilla») y el borrador con las propiedades de conjuro (limpieza, orden y las ajenas detrás al guardar).
 import type StrakesTTRPG from "../src/main";
-import { SPELL_KEYS } from "../src/spells/data";
+import { normalizeSpellDraft, SPELL_KEYS } from "../src/spells/data";
 import { SpellFormVis, spellShownBy, spellTemplateUsage } from "../src/statblock/formVisibility";
 import { cleanDraft, draftFromFrontmatter, writeDraft } from "../src/statblock/notes";
 import { builtinSpellTemplates, StatblockTemplate } from "../src/statblock/template";
@@ -69,4 +69,32 @@ t("draftFromFrontmatter de conjuro: sin las ajenas", Object.keys(draftFromFrontm
 	void writeDraft(plugin, {} as never, { spell: "dnd5e-2024", name: "Bola de Fuego", level: 3, school: "evocation" }, SPELL_KEYS).then(() => {
 		t("writeDraft de conjuro: en orden y las ajenas detrás", Object.keys(fm), ["spell", "name", "level", "school", "tags"]);
 	});
+}
+
+// Revisión del paso 8: lo que readSpell acepta escrito de otra manera pasa al formato del formulario (antes, el formulario
+// lo enseñaba vacío y lo borraba al guardar otro cambio).
+{
+	const d: Record<string, unknown> = {
+		components: ["V", "S", "M"],
+		save: "DEX",
+		ritual: "yes",
+		materials: ["a bit of fleece", { text: "a diamond", cost: "300 gp", consumed: "true" }],
+		duration: { type: "timed", amount: 1, unit: "minute", concentration: "yes" },
+		healing: { dice: "2d8", mod: "true" },
+	};
+	normalizeSpellDraft(d);
+	t("normalizeSpellDraft: minúsculas, materiales sueltos como objeto y «yes»/«true» como true", d, {
+		components: ["v", "s", "m"],
+		save: ["dex"],
+		ritual: true,
+		materials: [{ text: "a bit of fleece" }, { text: "a diamond", cost: "300 gp", consumed: true }],
+		duration: { type: "timed", amount: 1, unit: "minute", concentration: true },
+		healing: { dice: "2d8", mod: true },
+	});
+	const once = JSON.stringify(d);
+	normalizeSpellDraft(d);
+	t("normalizeSpellDraft: dos veces, igual", JSON.stringify(d), once);
+	const m: Record<string, unknown> = { materials: "a feather" };
+	normalizeSpellDraft(m);
+	t("normalizeSpellDraft: un material suelto como texto", m.materials, [{ text: "a feather" }]);
 }

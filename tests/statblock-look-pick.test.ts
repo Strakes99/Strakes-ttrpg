@@ -50,6 +50,13 @@ setTranslateContent(true);
 	t("clic de Apariencia: los selectores de cada texto, los de styles.css", ours, expected);
 }
 
+// Revisión del paso 8: un selector de clase sin su punto («strakes-statblock.has-frame…») no casa con nada.
+{
+	const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+	const bare = [...css.matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1].split(",").map((x) => x.trim())).filter((x) => !x.startsWith("@") && /(^|[\s>+~(])strakes-/.test(x));
+	t("styles.css: ningún selector con una clase strakes- sin punto", bare, []);
+}
+
 // ---------- Cada texto de las plantillas de serie lleva a un grupo ----------
 const catalog = { customConditions: [], conditionOverrides: {} };
 const statblock = {
@@ -112,7 +119,7 @@ const spell = {
 	range: { type: "distance", amount: 60, unit: "feet" },
 	area: { shape: "sphere", size: 20 },
 	components: ["v", "s", "m"],
-	materials: [{ text: "un trozo de hierro", cost: 100, consumed: true }],
+	materials: [{ text: "un trozo de hierro", cost: "1 gp", consumed: true }],
 	duration: { type: "timed", amount: 1, unit: "minute", concentration: true },
 	description: "Elige un objeto de metal.",
 	higher_level: "El daño aumenta.",

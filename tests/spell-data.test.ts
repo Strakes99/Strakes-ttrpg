@@ -1,6 +1,6 @@
 // 1.8, paso 1: el formato de las notas de conjuro (maqueta final de conjuros, sección 1) y el coste en monedas.
 import { setTranslateContent, TC, TranslationKey } from "../src/i18n";
-import { formatCoins, parseCoins } from "../src/spells/coins";
+import { coinsText, copperToCoins, formatCoins, parseCoins, readCoins, storedCoins } from "../src/spells/coins";
 import { isSpell, readSpell } from "../src/spells/data";
 import { setLocale, t } from "./helpers";
 
@@ -74,10 +74,17 @@ t("área: forma de 2024, en millas con decimales; una forma que no existe, nada"
 	undefined,
 ]);
 t("componentes en su orden, sin repetir ni los que no existen", r({ components: ["M", "v", "x", "v"] }).components, ["v", "m"]);
-t("materiales: coste en cobre, consumido; un texto suelto; sin texto, fuera", r({ materials: [{ text: "un diamante", cost: 100000, consumed: true }, "una pluma", { cost: 5 }] }).materials, [
-	{ text: "un diamante", cost: 100000, consumed: true },
-	{ text: "una pluma" },
-]);
+t(
+	"materiales: coste con sus monedas (abreviaturas en inglés; un número solo es oro), consumido; un texto suelto; sin texto, fuera",
+	r({ materials: [{ text: "un diamante", cost: "1000 gp", consumed: true }, "una pluma", { cost: 5 }, { text: "incienso", cost: 25 }, { text: "polvo", cost: "24 sp 2 cp" }, { text: "nada", cost: "mucho" }] }).materials,
+	[
+		{ text: "un diamante", cost: [{ amount: 1000, coin: "gp" }], consumed: true },
+		{ text: "una pluma" },
+		{ text: "incienso", cost: [{ amount: 25, coin: "gp" }] },
+		{ text: "polvo", cost: [{ amount: 24, coin: "sp" }, { amount: 2, coin: "cp" }] },
+		{ text: "nada" },
+	],
+);
 t(
 	"duración: con concentración el «hasta» no se guarda aparte; sin ella, sí; concentración sin tiempo",
 	[r({ duration: { type: "timed", amount: 1, unit: "minute", concentration: true, up_to: true } }).duration, r({ duration: { type: "timed", amount: 8, unit: "hour", up_to: true } }).duration, r({ duration: { type: "timed", concentration: true } }).duration],
@@ -118,3 +125,13 @@ t("decimales con coma o punto; lo que no se entiende, nada", [parseCoins("1,5 po
 const tk = (key: TranslationKey) => TC(key);
 t("se ve en oro, plata y cobre; nunca electro ni platino", [formatCoins(242, tk), formatCoins(100000, tk), formatCoins(5, tk), formatCoins(0, tk)], ["2 po, 4 pp, 2 pc", "1000 po", "5 pc", ""]);
 t("y se vuelve a leer igual", parseCoins(formatCoins(2550, tk), "es"), 2550);
+t("readCoins: con sus monedas, de mayor a menor, juntando las repetidas; los decimales, a monedas menores sin electro", [readCoins("2 pc + 24 pp", "es"), readCoins("5 gp 3 gp", "en"), readCoins("1,5 po", "es"), readCoins("1.25 pp", "en"), readCoins("0 po", "es")], [
+	[{ amount: 24, coin: "sp" }, { amount: 2, coin: "cp" }],
+	[{ amount: 8, coin: "gp" }],
+	[{ amount: 1, coin: "gp" }, { amount: 5, coin: "sp" }],
+	[{ amount: 1, coin: "pp" }, { amount: 2, coin: "gp" }, { amount: 5, coin: "sp" }],
+	[],
+]);
+t("se guarda en inglés y se ve como se escribió, en el idioma", [storedCoins(readCoins("24 pp + 2 pc", "es") ?? []), coinsText(readCoins("24 sp 2 cp", "en") ?? [], tk), coinsText(readCoins("1 ppt 3 pe", "es") ?? [], tk)], ["24 sp 2 cp", "24 pp, 2 pc", "1 ppt, 3 pe"]);
+t("el cobre del JSON, en oro, plata y cobre", [storedCoins(copperToCoins(30000)), storedCoins(copperToCoins(2550)), storedCoins(copperToCoins(0))], ["300 gp", "25 gp 5 sp", ""]);
+t("miles con coma o punto (tres cifras justas detrás); la coma con una o dos, decimal", [parseCoins("1,000 gp", "en"), parseCoins("1.000 po", "es"), parseCoins("1,000,000 gp", "en"), parseCoins("2,5 po", "es"), parseCoins("1,000 gp + 5 sp", "en")], [100000, 100000, 100000000, 250, 100050]);

@@ -18,6 +18,8 @@ setLocale("en");
 		"formula.time",
 		"formula.range",
 		"formula.duration",
+		"formula.cost",
+		"formula.consumed",
 		"save",
 		"attack",
 		"formula.damage",
@@ -27,7 +29,7 @@ setLocale("en");
 		"source",
 	]);
 	t("Base de conjuros: por nivel y nombre", yaml.split("    sort:\n")[1], "      - property: level\n        direction: ASC\n      - property: file.name\n        direction: ASC\n");
-	t("Base de conjuros: las fórmulas, entre comillas simples y sin ellas dentro", Object.entries(SPELL_BASE_FORMULAS).map(([k, f]) => yaml.includes(`  ${k}: '${f}'`) && !f.includes("'")), [true, true, true, true, true, true, true]);
+	t("Base de conjuros: las fórmulas, entre comillas simples y sin ellas dentro", Object.entries(SPELL_BASE_FORMULAS).map(([k, f]) => yaml.includes(`  ${k}: '${f}'`) && !f.includes("'")), Object.keys(SPELL_BASE_FORMULAS).map(() => true));
 	t("Base de conjuros: nombres de columna en el idioma de la interfaz", yaml.includes('  formula.concentration:\n    displayName: "Conc."') && yaml.includes('    name: "Spells"'), true);
 }
 t("Base de bestiario: ordenada por el VD como número y el nombre", bestiaryBaseYaml().split("    sort:\n")[1], "      - property: formula.cr_number\n        direction: ASC\n      - property: file.name\n        direction: ASC\n");

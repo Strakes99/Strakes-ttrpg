@@ -425,9 +425,9 @@ export class TemplateEditorView extends ItemView {
 		await this.saveSettings();
 		this.app.workspace.requestSaveLayout();
 		this.renderAll();
-		let count = 0;
-		for (const [from, toName, kind] of renames) count += await renameLayout(this.plugin, from, toName, kind);
-		if (count) notify(T("templateEditor.renamedNotes", { count }));
+		const counts = { statblock: 0, spell: 0 };
+		for (const [from, toName, kind] of renames) counts[kind] += await renameLayout(this.plugin, from, toName, kind);
+		for (const kind of ["statblock", "spell"] as const) if (counts[kind]) notify(renamedNotes(kind, counts[kind]));
 	}
 
 	// ------------------------------------------------------------ acciones de plantilla
@@ -469,7 +469,7 @@ export class TemplateEditorView extends ItemView {
 		const name = freeTemplateName(this.plugin.settings, wanted, t.id, kind);
 		await this.commit(() => (t.name = name));
 		const count = await renameLayout(this.plugin, old, name, kind);
-		if (count) notify(T("templateEditor.renamedNotes", { count }));
+		if (count) notify(renamedNotes(kind, count));
 	}
 
 	/** Pide confirmación (con cuántas notas la usan: pasarán a la general). Si era la general, lo pasa a ser «D&D 2024». */
@@ -478,7 +478,8 @@ export class TemplateEditorView extends ItemView {
 		if (!t) return;
 		const kind = templateKind(t);
 		const users = notesWithLayout(this.plugin, t.name, kind).length;
-		const message = users ? T("templateEditor.deleteConfirmUsed", { name: t.name, count: users }) : T("templateEditor.deleteConfirm", { name: t.name });
+		const used = kind === "spell" ? "templateEditor.deleteConfirmUsedSpell" : "templateEditor.deleteConfirmUsed";
+		const message = users ? T(used, { name: t.name, count: users }) : T("templateEditor.deleteConfirm", { name: t.name });
 		if (!(await confirmDialog(this.app, T("templateEditor.deleteTitle"), message))) return;
 		const s = this.plugin.settings;
 		const list = s.statblockTemplates;
@@ -1103,4 +1104,9 @@ export async function openTemplateEditor(plugin: StrakesTTRPG, prefer?: Template
 	const leaf = workspace.getLeaf("tab");
 	await leaf.setViewState({ type: VIEW_TYPE_TEMPLATE_EDITOR, state: { template, preview, spellPreview }, active: true });
 	await workspace.revealLeaf(leaf);
+}
+
+/** «Nombre de la plantilla cambiado en N statblocks / conjuros» (los de conjuro, desde la revisión del paso 8 de la 1.8). */
+function renamedNotes(kind: TemplateKind, count: number): string {
+	return T(kind === "spell" ? "templateEditor.renamedSpellNotes" : "templateEditor.renamedNotes", { count });
 }

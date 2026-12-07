@@ -230,11 +230,13 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		// Las sugerencias del campo Hechizo (1.8, paso 7) van fuera de la ficha: elegir una no es un clic fuera.
 		if (!card.contains(e.target as Node) && !state.anchor.contains(e.target as Node) && !(e.target as HTMLElement).closest?.(".suggestion-container")) closeConditionCard();
 	};
+	// Con las sugerencias del Hechizo abiertas, Escape solo las cierra (lo hace Obsidian), y desplazar su lista no es
+	// desplazar fuera (revisión del paso 8 de la 1.8: descartaba o aplicaba la ficha entera).
 	const onKey = (e: KeyboardEvent) => {
-		if (e.key === "Escape") closeConditionCard(false);
+		if (e.key === "Escape" && !doc.querySelector(".suggestion-container")) closeConditionCard(false);
 	};
 	const onScroll = (e: Event) => {
-		if (!card.contains(e.target as Node)) closeConditionCard();
+		if (!card.contains(e.target as Node) && !(e.target as HTMLElement).closest?.(".suggestion-container")) closeConditionCard();
 	};
 	doc.addEventListener("mousedown", onDown, true);
 	doc.addEventListener("keydown", onKey, true);

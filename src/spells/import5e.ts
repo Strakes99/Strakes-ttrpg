@@ -1,3 +1,4 @@
+import { copperToCoins, storedCoins } from "./coins";
 import { ABILITIES, Ability, AREA_SHAPES, DAMAGE_TYPES, parseDice } from "../statblock/data";
 import { entriesToMarkdown, isSource2024, plainText } from "../statblock/import5e";
 import { CAST_UNITS, DURATION_UNITS, SCHOOLS, SPELL_KEYS } from "./data";
@@ -178,7 +179,7 @@ function components(c: unknown): { components: string[]; materials: Obj[] } {
 	if (!isObj(c)) return { components: [], materials: [] };
 	const list = (["v", "s", "m"] as const).filter((k) => !!c[k]);
 	const m = c.m;
-	const materials = typeof m === "string" ? [{ text: plainText(m) }] : isObj(m) && str(m.text) ? [{ text: plainText(str(m.text)), ...(num(m.cost) ? { cost: num(m.cost) } : {}), ...(m.consume === true ? { consumed: true } : {}) }] : [];
+	const materials = typeof m === "string" ? [{ text: plainText(m) }] : isObj(m) && str(m.text) ? [{ text: plainText(str(m.text)), ...(num(m.cost) ? { cost: storedCoins(copperToCoins(num(m.cost) ?? 0)) } : {}), ...(m.consume === true ? { consumed: true } : {}) }] : [];
 	return { components: list, materials };
 }
 
@@ -254,4 +255,17 @@ export function convertSpell(s: Obj): ImportedSpell {
 /** «Truco · Evocación», «Nivel 2 · Abjuración · Ritual»: lo que se ve de cada conjuro en la lista del diálogo (sin traducir). */
 export function spellSummary(s: Obj): { level: number; school: string; ritual: boolean } {
 	return { level: num(s.level) ?? 0, school: SCHOOL[str(s.school).toUpperCase()] ?? "", ritual: isObj(s.meta) && s.meta.ritual === true };
+}
+
+/**
+ * La nota que ya tiene este conjuro (o null): la del nombre, salvo que sea de otro libro; entonces, la del nombre con el
+ * libro detrás («SP-Fireball (XPHB)»), la que crearía la importación. Sin ella, reimportar el conjuro del segundo libro
+ * creaba «SP-Fireball (XPHB) 2» sin preguntar (revisión del paso 8). `find` busca la nota por nombre (sin prefijo ni
+ * sufijo) y `sourceOf` da su propiedad `source`.
+ */
+export function spellDuplicate<F>(find: (name: string) => F | null, sourceOf: (file: F) => unknown, name: string, source: string): F | null {
+	const file = find(name);
+	if (!file) return null;
+	const own = sourceOf(file);
+	return typeof own === "string" && own && source && own !== source ? find(`${name} (${source})`) : file;
 }

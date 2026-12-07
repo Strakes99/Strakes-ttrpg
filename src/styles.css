@@ -2182,7 +2182,7 @@ input[type="number"].strakes-fog-size-number {
 	margin-top: auto;
 }
 /* Líneas separadoras de borde a borde (`lines.fullWidth`): por encima del margen interior del marco. */
-strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
+.strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
 	margin-inline: calc(-1 * var(--sb-pad-x));
 }
 /* Valores en cuadros (paso 4): estilo «cuadro» de una propiedad, la esquina y la tabla de características en cuadros. */

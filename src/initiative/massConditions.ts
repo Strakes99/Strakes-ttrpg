@@ -162,8 +162,9 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 		// La rejilla de un desplegable (p. ej. el menú de Obsidian) y las sugerencias del Hechizo (1.8, paso 7) no cuentan como «fuera».
 		if (!el.contains(t) && !(t as HTMLElement).closest?.(".menu, .suggestion-container")) closeMassConditions();
 	};
+	// Con las sugerencias del Hechizo abiertas, Escape solo las cierra (revisión del paso 8 de la 1.8).
 	const onKey = (e: KeyboardEvent) => {
-		if (e.key === "Escape") closeMassConditions(false);
+		if (e.key === "Escape" && !doc.querySelector(".suggestion-container")) closeMassConditions(false);
 	};
 	doc.addEventListener("mousedown", onDown, true);
 	doc.addEventListener("keydown", onKey, true);

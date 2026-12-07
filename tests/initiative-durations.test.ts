@@ -301,6 +301,26 @@ const has = (c: Combatant, id: string) => c.conditions.some((e) => e.id === id);
 	t("hechizo: cambiarlo después por otro sí termina las ligadas", has(orc, "restrained"), false);
 }
 
+// ---------- Hechizo escrito en el editor de una condición nueva (revisión del paso 8 de la 1.8) ----------
+{
+	const { tr, mage, orc, goblin } = combat();
+	tr.setCurrent(mage.id);
+	tr.addCondition(goblin.id, "frightened");
+	tr.setEntryCaster(goblin.id, "frightened", { id: mage.id });
+	tr.setEntryDuration(goblin.id, "frightened", { kind: "concentration" });
+	tr.setFocus(mage.id, "concentration", "Bless");
+	tr.addCondition(orc.id, "paralyzed");
+	tr.setEntryCaster(orc.id, "paralyzed", { id: mage.id });
+	tr.setEntryDuration(orc.id, "paralyzed", { kind: "concentration" });
+	tr.setFocus(mage.id, "concentration", "Hold Person", false, { cid: orc.id, condId: "paralyzed" });
+	const d = orc.conditions.find((e) => e.id === "paralyzed")?.duration;
+	t(
+		"hechizo nuevo en el editor de una condición: ella lo toma y sigue; las del anterior terminan",
+		[has(orc, "paralyzed"), d?.kind === "concentration" ? d.focus : null, has(goblin, "frightened")],
+		[true, "Hold Person", false],
+	);
+}
+
 // ---------- Salvación superada en una condición ligada a la concentración (2026-11-28) ----------
 {
 	const { tr, mage, orc, goblin } = combat();
