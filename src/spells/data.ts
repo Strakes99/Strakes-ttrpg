@@ -368,25 +368,34 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
 export function normalizeSpellDraft(draft: Record<string, unknown>): void {
 	type Obj = Record<string, unknown>;
 	const yes = (v: unknown) => v === "true" || v === "yes";
-	const lower = (key: string) => {
-		const v = draft[key];
-		const list: unknown[] | null = Array.isArray(v) ? (v as unknown[]) : typeof v === "string" && v ? [v] : null;
-		if (list) draft[key] = list.map((x) => (typeof x === "string" ? x.toLowerCase() : x));
+	const isObject = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+	/** Una lista, un valor suelto como lista de uno, o null. */
+	const items = (v: unknown): unknown[] | null => (Array.isArray(v) ? (v as unknown[]) : (typeof v === "string" && v) || isObject(v) ? [v] : null);
+	const flag = (o: unknown, key: string) => {
+		if (isObject(o) && yes(o[key])) o[key] = true;
 	};
-	lower("components");
-	lower("save");
-	if (yes(draft.ritual)) draft.ritual = true;
-	const m = draft.materials;
-	const materials: unknown[] | null = Array.isArray(m) ? (m as unknown[]) : typeof m === "string" && m ? [m] : null;
+	const lower = (o: Obj, key: string) => {
+		const list = items(o[key]);
+		if (list) o[key] = list.map((x) => (typeof x === "string" ? x.toLowerCase() : x));
+	};
+	lower(draft, "components");
+	lower(draft, "save");
+	flag(draft, "ritual");
+	// Un material suelto (texto u objeto) pasa a lista; un texto, a `{ text }`.
+	const materials = items(draft.materials);
 	if (materials)
 		draft.materials = materials.map((x) => {
 			const o: unknown = typeof x === "string" ? { text: x } : x;
-			if (o && typeof o === "object" && !Array.isArray(o) && yes((o as Obj).consumed)) (o as Obj).consumed = true;
+			flag(o, "consumed");
 			return o;
 		});
 	const d = draft.duration;
-	if (d && typeof d === "object" && !Array.isArray(d))
-		for (const k of ["concentration", "up_to"]) if (yes((d as Obj)[k])) (d as Obj)[k] = true;
-	const h = draft.healing;
-	if (h && typeof h === "object" && !Array.isArray(h) && yes((h as Obj).mod)) (h as Obj).mod = true;
+	if (isObject(d)) {
+		for (const k of ["concentration", "up_to"]) flag(d, k);
+		// «Dispel» escrito a mano: el formulario compara en minúsculas (segunda revisión del paso 8).
+		lower(d, "ends");
+	}
+	flag(draft.healing, "mod");
+	// «+ caract.» de cada parte del daño (segunda revisión del paso 8).
+	for (const option of items(draft.damage) ?? []) if (isObject(option) && Array.isArray(option.parts)) for (const part of option.parts) flag(part, "mod");
 }

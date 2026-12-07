@@ -57,14 +57,12 @@ function split(copper: number, coins: Coin[]): CoinAmount[] {
  */
 export function readCoins(text: string, lang: string): CoinAmount[] | undefined {
 	const abbr = abbreviations(lang);
-	// Un punto o una coma seguidos de tres cifras justas separan los miles («1,000 gp» del libro, «1.000 po»; revisión
-	// del paso 8: antes «1,000 gp» era 1 po). Si no, la coma entre cifras es decimal («1,5 po»); las demás separan partes.
-	let s = text.toLowerCase();
-	for (let prev = ""; prev !== s; ) {
-		prev = s;
-		s = s.replace(/(\d)[.,](\d{3})(?!\d)/, "$1$2");
-	}
-	s = s
+	// Miles (revisión del paso 8: antes «1,000 gp» era 1 po): un número que no empieza por 0, de una a tres cifras, con
+	// grupos de tres tras un punto, una coma o un espacio («1,000 gp» del libro, «1.000 po», «10 000 po»; «12,345.5» es
+	// 12345,5). Si no, la coma entre cifras es decimal («1,5 po», «0,500 po»); las demás separan partes.
+	const s = text
+		.toLowerCase()
+		.replace(/(?<![\d.,])[1-9]\d{0,2}(?:[., ]\d{3})+(?!\d)/g, (n) => n.replace(/[., ]/g, ""))
 		.replace(/(\d),(\d)/g, "$1.$2")
 		.replace(/\b(y|and)\b/g, " ")
 		.replace(/[+,;]/g, " ")
@@ -84,6 +82,8 @@ export function readCoins(text: string, lang: string): CoinAmount[] | undefined 
 		if (!coin) return undefined;
 		const n = Number(m[1]);
 		const whole = Math.floor(n);
+		// Tan grande que no se guardaría como número («1e+23 gp»; segunda revisión del paso 8).
+		if (!Number.isSafeInteger(whole)) return undefined;
 		add(coin, whole);
 		const below = COINS.filter((c) => VALUE[c] < VALUE[coin] && c !== "ep");
 		for (const p of split((n - whole) * VALUE[coin], below)) add(p.coin, p.amount);

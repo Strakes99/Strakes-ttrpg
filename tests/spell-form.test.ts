@@ -97,4 +97,16 @@ t("draftFromFrontmatter de conjuro: sin las ajenas", Object.keys(draftFromFrontm
 	const m: Record<string, unknown> = { materials: "a feather" };
 	normalizeSpellDraft(m);
 	t("normalizeSpellDraft: un material suelto como texto", m.materials, [{ text: "a feather" }]);
+	// Segunda revisión del paso 8.
+	const more: Record<string, unknown> = {
+		materials: { text: "a gem", consumed: "yes" },
+		duration: { type: "permanent", ends: ["Dispel", "TRIGGER"] },
+		damage: [{ parts: [{ dice: "1d6", type: "fire", mod: "yes" }] }],
+	};
+	normalizeSpellDraft(more);
+	t("normalizeSpellDraft: material suelto como objeto, «ends» en minúsculas, «+ caract.» del daño", more, {
+		materials: [{ text: "a gem", consumed: true }],
+		duration: { type: "permanent", ends: ["dispel", "trigger"] },
+		damage: [{ parts: [{ dice: "1d6", type: "fire", mod: true }] }],
+	});
 }
