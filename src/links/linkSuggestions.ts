@@ -57,7 +57,8 @@ async function brokenNames(plugin: StrakesTTRPG, kind: LinkKind, uses: LiveUses)
 	return out;
 }
 
-function existingNames(plugin: StrakesTTRPG, kind: LinkKind): NameEntry[] {
+/** Lo que existe de un tipo: lo que se ve, lo que se escribe en la marca y con qué más se encuentra. */
+export function existingNames(plugin: StrakesTTRPG, kind: LinkKind): NameEntry[] {
 	const s = plugin.settings;
 	/** Una integrada se escribe en inglés y se ve con su nombre (el inglés, detrás si es otro); una propia, con el suyo. */
 	const builtin = (label: string, key: string, custom: boolean, id: string, more: string[] = []): NameEntry => {

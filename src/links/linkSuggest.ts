@@ -182,9 +182,22 @@ export const INDEXED_KINDS: LinkKind[] = ["creature", "spell", "condition"];
  * propiedades cuentan (paso 5): ahí guardan sus textos los statblocks y los conjuros.
  */
 export function tagUses(text: string, skip?: [number, number]): TagUse[] {
+	return tagOccurrences(text, skip).map(({ kind, name, source }) => ({ kind, name, ...(source ? { source } : {}) }));
+}
+
+/** Una marca escrita, con dónde está en el texto (para Broken Link Repair, 1.9: `brokenLinkProvider.ts`). */
+export interface TagOccurrence extends TagUse {
+	/** La marca tal cual. */
+	raw: string;
+	start: number;
+	end: number;
+}
+
+/** Como `tagUses`, con la marca tal cual y su posición. */
+export function tagOccurrences(text: string, skip?: [number, number]): TagOccurrence[] {
 	if (!text.includes("{@")) return [];
 	const code = codeRanges(text).filter(([a]) => !(a === 0 && text.startsWith("---")));
-	const out: TagUse[] = [];
+	const out: TagOccurrence[] = [];
 	for (const m of text.matchAll(linkTagRe())) {
 		const i = m.index ?? 0;
 		const end = i + m[0].length;
@@ -192,7 +205,7 @@ export function tagUses(text: string, skip?: [number, number]): TagUse[] {
 		if (code.some(([a, b]) => i < b && end > a)) continue;
 		const tag = parseLinkTag(m[0], m[1], m[2]);
 		if (!INDEXED_KINDS.includes(tag.kind) || !tag.name) continue;
-		out.push({ kind: tag.kind, name: tag.name, ...(tag.source ? { source: tag.source } : {}) });
+		out.push({ kind: tag.kind, name: tag.name, ...(tag.source ? { source: tag.source } : {}), raw: m[0], start: i, end });
 	}
 	return out;
 }

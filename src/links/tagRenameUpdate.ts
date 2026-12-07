@@ -1,4 +1,4 @@
-import { TFile } from "obsidian";
+import { App, TFile } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { isSpell } from "../spells/data";
@@ -42,38 +42,61 @@ export async function updateTagsAfterRenames(plugin: StrakesTTRPG, renamed: { fi
 	}
 	if (!renames.length) return;
 
-	let links = 0;
-	let changedNotes = 0;
-	for (const file of app.vault.getMarkdownFiles()) {
-		const text = await app.vault.cachedRead(file);
-		if (!text.includes("{@")) continue;
-		const end = frontmatterEnd(text);
-		const inProps = renameTagsInText(text.slice(0, end), renames).count;
-		const inBody = renameTagsInText(text.slice(end), renames).count;
-		if (!inProps && !inBody) continue;
-		try {
-			if (inProps) await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => renameInValues(fm, renames));
-			if (inBody)
-				await app.vault.process(file, (t) => {
-					const e = frontmatterEnd(t);
-					return t.slice(0, e) + renameTagsInText(t.slice(e), renames).text;
-				});
-			links += inProps + inBody;
-			changedNotes++;
-		} catch (e) {
-			console.error(`Strakes TTRPG: could not update the links of ${file.path}`, e);
-		}
-	}
+	const { links, notes: changedNotes } = await rewriteTagsInFiles(app, app.vault.getMarkdownFiles(), (text) => renameTagsInText(text, renames));
 	if (links) notify(T("links.renamedTags", { count: links, notes: T("links.notesCount", { count: changedNotes }) }));
 }
 
-/** Cambia las marcas en todos los textos de unas propiedades (listas y objetos dentro). */
-function renameInValues(obj: Record<string, unknown> | unknown[], renames: TagRename[]): void {
-	const entries: [string | number, unknown][] = Array.isArray(obj) ? obj.map((v, i) => [i, v]) : Object.entries(obj);
-	for (const [k, v] of entries) {
-		let value: unknown = v;
-		if (typeof v === "string") value = renameTagsInText(v, renames).text;
-		else if (v && typeof v === "object") renameInValues(v as Record<string, unknown> | unknown[], renames);
-		if (value !== v) (obj as Record<string | number, unknown>)[k] = value;
+/** Cambia las marcas de un texto (de las propiedades o del resto de la nota) y dice cuántas cambió. */
+export type TagRewrite = (text: string) => { text: string; count: number };
+
+/**
+ * Aplica un cambio de marcas a unas notas: las propiedades, con `processFrontMatter`; el resto, con `vault.process`.
+ * Devuelve cuántas marcas cambió y en cuántas notas. Lo usan el renombrado y la reparación desde Broken Link Repair.
+ */
+export async function rewriteTagsInFiles(app: App, files: TFile[], rewrite: TagRewrite): Promise<{ links: number; notes: number }> {
+	let links = 0;
+	let notes = 0;
+	for (const file of files) {
+		const text = await app.vault.cachedRead(file);
+		if (!text.includes("{@")) continue;
+		const end = frontmatterEnd(text);
+		// Las propiedades se miran ya leídas: un texto YAML puede no estar escrito igual que su valor.
+		const fm: unknown = end ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
+		const inProps = fm && typeof fm === "object" ? rewriteInValues(structuredClone(fm) as Record<string, unknown>, rewrite) > 0 : rewrite(text.slice(0, end)).count > 0;
+		const inBody = rewrite(text.slice(end)).count > 0;
+		if (!inProps && !inBody) continue;
+		let changed = 0;
+		try {
+			if (inProps)
+				await app.fileManager.processFrontMatter(file, (props: Record<string, unknown>) => {
+					changed += rewriteInValues(props, rewrite);
+				});
+			if (inBody)
+				await app.vault.process(file, (t) => {
+					const e = frontmatterEnd(t);
+					const body = rewrite(t.slice(e));
+					changed += body.count;
+					return t.slice(0, e) + body.text;
+				});
+		} catch (e) {
+			console.error(`Strakes TTRPG: could not update the links of ${file.path}`, e);
+		}
+		links += changed;
+		if (changed) notes++;
 	}
+	return { links, notes };
+}
+
+/** Cambia las marcas en todos los textos de unas propiedades (listas y objetos dentro); devuelve cuántas. */
+function rewriteInValues(obj: Record<string, unknown> | unknown[], rewrite: TagRewrite): number {
+	const entries: [string | number, unknown][] = Array.isArray(obj) ? obj.map((v, i) => [i, v]) : Object.entries(obj);
+	let count = 0;
+	for (const [k, v] of entries) {
+		if (typeof v === "string") {
+			const r = rewrite(v);
+			count += r.count;
+			if (r.text !== v) (obj as Record<string | number, unknown>)[k] = r.text;
+		} else if (v && typeof v === "object") count += rewriteInValues(v as Record<string, unknown> | unknown[], rewrite);
+	}
+	return count;
 }

@@ -41,6 +41,7 @@ import { linkLivePreview } from "./links/livePreview";
 import { applyLinkColors, applyLinkColorsTo } from "./links/linkColors";
 import { LinkEditorSuggest, linkAutocomplete, linkCloseSkip } from "./links/linkEditorSuggest";
 import { TagIndex } from "./links/tagIndex";
+import { connectBrokenLinkRepair } from "./links/brokenLinkProvider";
 import { updateTagsAfterRenames } from "./links/tagRenameUpdate";
 import { movedPortraitPaths, STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
 import { statblockAt } from "./initiative/statblockPicker";
@@ -158,6 +159,8 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerEditorExtension(linkAutocomplete(this));
 		this.registerEditorExtension(linkCloseSkip());
 		this.tagIndex = new TagIndex(this);
+		// Las marcas rotas, para el plugin Broken Link Repair si está instalado (1.9).
+		this.register(connectBrokenLinkRepair(this));
 		this.registerEditorSuggest(new LinkEditorSuggest(this));
 		// Colores de los enlaces por tipo (1.9, paso 3), en todas las ventanas: las abiertas y las que se abran.
 		this.applyLinkColors();
