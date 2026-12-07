@@ -117,3 +117,4 @@ t("en el texto propio, también", skipsClose("{@spell Fireball|bola}", 21), true
 t("antes de una «}» que no es de una marca: no", skipsClose("a {b} c", 4), false);
 t("tras una marca ya cerrada: no", skipsClose("{@spell A} x}", 12), false);
 t("sin «}» delante: no", skipsClose("{@spell Fire", 12), false);
+t("una marca sin cerrar y una «}» párrafos después no cuentan", tagUses("{@spell Foo bar\n\nmás texto} y {@spell Luz}").map((u) => u.name), ["Luz"]);

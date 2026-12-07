@@ -30,7 +30,11 @@ export class TagIndex {
 
 	/** La cuenta de todas las marcas (se construye la primera vez). */
 	async all(): Promise<UseCounts> {
-		this.building ??= this.build();
+		this.building ??= this.build().catch((e) => {
+			// Que no se quede roto hasta reiniciar: la próxima vez se vuelve a intentar.
+			console.error("Strakes TTRPG: could not index the link tags", e);
+			this.building = null;
+		});
 		await this.building;
 		return this.counts;
 	}
@@ -50,8 +54,14 @@ export class TagIndex {
 	private async build(): Promise<void> {
 		const { vault } = this.plugin.app;
 		for (const file of vault.getMarkdownFiles()) {
-			const text = await vault.cachedRead(file);
-			this.set(file.path, tagUses(text));
+			// Una nota que ya no está (borrada mientras se leían las demás, p. ej. al sincronizar) se salta.
+			let text: string;
+			try {
+				text = await vault.cachedRead(file);
+			} catch {
+				continue;
+			}
+			if (vault.getAbstractFileByPath(file.path) === file) this.set(file.path, tagUses(text));
 		}
 		this.built = true;
 	}
@@ -59,8 +69,11 @@ export class TagIndex {
 	/** Una nota guardada o creada: sus marcas de nuevo (solo si el índice ya está hecho o haciéndose). */
 	private async update(f: TAbstractFile): Promise<void> {
 		if (!this.building || !(f instanceof TFile) || f.extension !== "md") return;
-		const text = await this.plugin.app.vault.cachedRead(f);
-		this.set(f.path, tagUses(text));
+		try {
+			this.set(f.path, tagUses(await this.plugin.app.vault.cachedRead(f)));
+		} catch {
+			// Ya no está: lo quita su evento «delete».
+		}
 	}
 
 	private set(path: string, uses: TagUse[]): void {

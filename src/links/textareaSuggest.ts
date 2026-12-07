@@ -2,6 +2,7 @@ import type { TFile } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { kindSuggestions, LinkSuggestItem, nameSuggestions, renderLinkSuggestion } from "./linkSuggestions";
 import { applyKind, applyName, insideCodeOrMath, removeUses, skipsClose, TagContext, tagContext, tagUses } from "./linkSuggest";
+import { frontmatterEnd } from "./renameTags";
 
 /**
  * Sugerencias de las marcas de enlace en los cuadros de texto de los formularios de statblocks y conjuros (1.9, paso 5),
@@ -52,10 +53,14 @@ export function attachLinkSuggest(el: HTMLTextAreaElement, source: TextareaSugge
 		items = [];
 		el.doc.removeEventListener("scroll", onScroll, true);
 	};
-	/** Al desplazar algo de la ventana se cierra, salvo la propia lista (con la rueda o al moverse con las flechas). */
+	/**
+	 * Al desplazar algo de la ventana se cierra, salvo la propia lista (con la rueda o al moverse con las flechas) y el
+	 * cuadro, que se desplaza solo al escribir en su borde: ahí la lista sigue al cursor.
+	 */
 	const onScroll = (e: Event) => {
 		const target = e.target;
-		if (popup && target && (target as Node).instanceOf(Node) && popup.contains(target as Node)) return;
+		if (popup && el.isConnected && target === el) return place(popup);
+		if (popup && el.isConnected && target && (target as Node).instanceOf(Node) && popup.contains(target as Node)) return;
 		close();
 	};
 
@@ -68,13 +73,16 @@ export function attachLinkSuggest(el: HTMLTextAreaElement, source: TextareaSugge
 		let list: LinkSuggestItem[];
 		if (found.stage === "kind") list = kindSuggestions(found.query);
 		else {
-			// De la nota cuenta lo que hay ahora en el formulario, sin la marca del cursor (como en el editor).
+			// De la nota cuenta lo que hay ahora en el formulario (sus propiedades), sin la marca del cursor (como en el editor),
+			// y el resto de la nota, que el formulario no cambia.
 			const brace = line.indexOf("}", ch);
 			const current = tagUses(el.value.slice(start + found.start, brace >= 0 ? start + brace + 1 : pos));
+			const draft = removeUses(draftTexts(source.draft()).flatMap((t) => tagUses(t)), current);
 			const file = source.file();
-			const saved = file ? plugin.tagIndex.usesOf(file.path) : [];
-			const live = removeUses(draftTexts(source.draft()).flatMap((t) => tagUses(t)), current);
-			list = await nameSuggestions(plugin, found.kind ?? "condition", found.query, { saved, live });
+			const text = file ? await plugin.app.vault.cachedRead(file) : "";
+			if (id !== request) return;
+			const live = [...draft, ...tagUses(text.slice(frontmatterEnd(text)))];
+			list = await nameSuggestions(plugin, found.kind ?? "condition", found.query, { file: file?.path ?? null, live });
 		}
 		if (id !== request) return;
 		if (!list.length) return close();
@@ -145,6 +153,8 @@ export function attachLinkSuggest(el: HTMLTextAreaElement, source: TextareaSugge
 		return true;
 	};
 	el.addEventListener("keydown", (e) => {
+		// Escribiendo con un método de entrada (IME), o con Ctrl/Cmd/Alt, las teclas no son de la lista.
+		if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
 		if (e.key === "Enter" && !e.shiftKey && (!popup || !items.length) && skipClose()) {
 			e.preventDefault();
 			return;

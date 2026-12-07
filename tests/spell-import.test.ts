@@ -162,3 +162,8 @@ t(
 	conv({ entries: ["A {@filter beast of challenge rating 2 or lower|bestiary|challenge rating=[&0;&2]|type=beast} and {@classFeature Divine Sense|Paladin|PHB|1}."] }).description,
 	"A beast of challenge rating 2 or lower and Divine Sense.",
 );
+t(
+	"{@classFeature} y {@subclassFeature}: su texto propio o su nombre",
+	conv({ entries: ["{@classFeature Rage|Barbarian||1||raging}, {@subclassFeature Frenzy|Barbarian|XPHB|Berserker|XPHB|3} y {@subclassFeature Frenzy|Barbarian|XPHB|Berserker|XPHB|3||frenesí}."] }).description,
+	"raging, Frenzy y frenesí.",
+);

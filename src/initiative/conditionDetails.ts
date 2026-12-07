@@ -302,7 +302,9 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 
 	const quick = el.createDiv("strakes-cond-editor-quick");
 	const quickButton = (label: string, set: () => void) => {
-		const b = quick.createEl("button", { text: label });
+		// El texto en su propio elemento: así se recorta con «…» si no cabe (en el botón, centrado, se salía por los lados).
+		const b = quick.createEl("button");
+		b.createSpan({ cls: "strakes-cond-quick-label", text: label });
 		b.onclick = () => {
 			set();
 			apply();

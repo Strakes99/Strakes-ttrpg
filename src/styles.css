@@ -860,7 +860,7 @@ input.strakes-portrait-zoom-num {
 	width: 8px;
 	height: 8px;
 }
-/* Ficha: duración, lanzador, salvación y hechizo de la condición aplicada. */
+/* Ficha: duración, lanzador, salvación y conjuro de la condición aplicada. */
 .strakes-cond-details {
 	display: flex;
 	flex-wrap: wrap;
@@ -948,6 +948,9 @@ input.strakes-portrait-zoom-num {
 	min-width: 0;
 	padding: 2px 6px;
 	font-size: var(--font-ui-smaller);
+}
+.strakes-cond-quick-label {
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;

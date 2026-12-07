@@ -5,7 +5,7 @@ import { allArmors, allWeapons } from "../statblock/equipment";
 import type StrakesTTRPG from "../main";
 import { LINK_KIND_LABEL } from "./linkColors";
 import { findCondition } from "./linkResolve";
-import { brokenEntries, countUses, filterEntries, INDEXED_KINDS, NameEntry, noteEntries, TAG_KINDS, TagUse } from "./linkSuggest";
+import { brokenEntries, countUses, filterEntries, INDEXED_KINDS, NameEntry, noteEntries, TAG_KINDS, TagUse, UseCounts } from "./linkSuggest";
 import type { LinkKind } from "./linkTags";
 
 /**
@@ -20,9 +20,12 @@ const english = (key: string) => (en as Record<string, string>)[key] ?? "";
 
 export type LinkSuggestItem = ({ type: "kind"; kind: LinkKind } | { type: "name" }) & NameEntry;
 
-/** Lo que cuenta de la nota que se escribe para los «Sin crear»: sus marcas guardadas (en el índice) y las de ahora. */
+/**
+ * Lo que cuenta de la nota que se escribe para los «Sin crear»: se quitan sus marcas guardadas (las del índice para `file`,
+ * leídas cuando el índice ya está hecho) y se ponen las de ahora (`live`).
+ */
 export interface LiveUses {
-	saved: TagUse[];
+	file: string | null;
 	live: TagUse[];
 }
 
@@ -45,16 +48,15 @@ export async function nameSuggestions(plugin: StrakesTTRPG, kind: LinkKind, quer
  * marcas de ahora (`uses.live`, sin la del cursor: si no, lo escrito a medias se sugeriría), no las guardadas.
  */
 async function brokenNames(plugin: StrakesTTRPG, kind: LinkKind, uses: LiveUses): Promise<NameEntry[]> {
-	const counts = await plugin.tagIndex.all();
-	// Se cambia y se deja como estaba sin esperar nada entre medias: nadie más ve la cuenta cambiada.
-	countUses(counts, uses.saved, -1);
-	countUses(counts, uses.live);
+	const all = await plugin.tagIndex.all();
+	// Sobre una copia de las de ese tipo: la cuenta del índice no se toca (restar algo que no tuviera la dejaría cambiada).
+	const counts: UseCounts = new Map([[kind, new Map([...(all.get(kind) ?? [])].map(([name, forms]) => [name, new Map(forms)]))]]);
+	const mine = (list: TagUse[]) => list.filter((u) => u.kind === kind);
+	countUses(counts, mine(uses.file ? plugin.tagIndex.usesOf(uses.file) : []), -1);
+	countUses(counts, mine(uses.live));
 	const found = (name: string, source?: string) =>
 		kind === "spell" ? !!plugin.spells.find(name, source) : kind === "creature" ? !!plugin.creatures.find(name, source) : !!findCondition(name, plugin.settings);
-	const out = brokenEntries(counts, kind, found, T("links.notCreated"));
-	countUses(counts, uses.live, -1);
-	countUses(counts, uses.saved);
-	return out;
+	return brokenEntries(counts, kind, found, T("links.notCreated"));
 }
 
 /** Lo que existe de un tipo: lo que se ve, lo que se escribe en la marca y con qué más se encuentra. */

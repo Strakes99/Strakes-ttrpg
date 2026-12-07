@@ -324,7 +324,6 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		const wrap = parent.createDiv("strakes-sb-textarea-wrap");
 		const el = wrap.createEl("textarea", { cls: "strakes-sb-textarea" });
 		linkButton(wrap, el, ctx.linkName === true);
-		if (ctx.links) attachLinkSuggest(el, ctx.links);
 		el.value = display(obj[key]);
 		el.rows = 3;
 		el.addEventListener("input", () => {
@@ -332,6 +331,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			else delete obj[key];
 			changed();
 		});
+		// Después de guardar el texto en el borrador: las sugerencias lo leen con la última tecla.
+		if (ctx.links) attachLinkSuggest(el, ctx.links);
 		if (placeholder) refreshers.push((...args) => (el.placeholder = placeholder(...args)));
 		return el;
 	};

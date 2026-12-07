@@ -217,9 +217,11 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
 		setTranslateContent(this.settings.translateContent !== false);
 		setAltSpanish(this.settings.altSpanish === true);
+		/** Una copia propia de un objeto de `data.json` (vacío si no lo es). */
+		const record = <V>(v: unknown): Record<string, V> => (v && typeof v === "object" && !Array.isArray(v) ? { ...(v as Record<string, V>) } : {});
 		// Copias propias: si no, se modificarían los objetos de DEFAULT_SETTINGS.
-		this.settings.linkColors = { ...loaded.linkColors };
-		this.settings.linkBrokenColors = { ...loaded.linkBrokenColors };
+		this.settings.linkColors = record(loaded.linkColors);
+		this.settings.linkBrokenColors = record(loaded.linkBrokenColors);
 		this.settings.combat = Object.assign({}, DEFAULT_SETTINGS.combat, loaded.combat);
 		// Encuentros guardados (1.5, paso 7): lo último elegido al guardar y al cargar.
 		const save: Partial<EncounterSaveOptions> = loaded.encounterSave ?? {};
@@ -239,7 +241,6 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings.customConditions = Array.isArray(loaded.customConditions) ? [...loaded.customConditions] : [];
 		this.settings.conditionOverrides = loaded.conditionOverrides && typeof loaded.conditionOverrides === "object" ? { ...loaded.conditionOverrides } : {};
 		// Armas, armaduras, maestrías y propiedades (1.7, paso 2): copias propias; las propias sin id o sin nombre se descartan.
-		const record = <V>(v: unknown): Record<string, V> => (v && typeof v === "object" && !Array.isArray(v) ? { ...(v as Record<string, V>) } : {});
 		const named = <V extends { id: string; name: string }>(v: unknown): V[] =>
 			Array.isArray(v) ? (v as V[]).filter((x) => x && typeof x.id === "string" && typeof x.name === "string" && x.name.trim() !== "") : [];
 		this.settings.weaponOverrides = record(loaded.weaponOverrides);

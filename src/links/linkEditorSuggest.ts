@@ -34,7 +34,7 @@ export class LinkEditorSuggest extends EditorSuggest<LinkSuggestItem> {
 		const lineStart = editor.posToOffset({ line: context.end.line, ch: 0 });
 		const close = editor.getLine(context.end.line).indexOf("}", context.end.ch);
 		const skip: [number, number] = [lineStart + tag.start, close >= 0 ? lineStart + close + 1 : editor.posToOffset(context.end)];
-		const uses = { saved: file ? this.plugin.tagIndex.usesOf(file.path) : [], live: tagUses(editor.getValue(), skip) };
+		const uses = { file: file?.path ?? null, live: tagUses(editor.getValue(), skip) };
 		return nameSuggestions(this.plugin, tag.kind ?? "condition", context.query, uses);
 	}
 
@@ -87,7 +87,7 @@ export function linkCloseSkip() {
 		if (!sel.empty) return false;
 		if (enter && view.dom.doc.querySelector(".suggestion-container")) return false;
 		const line = view.state.doc.lineAt(sel.head);
-		if (!skipsClose(line.text, sel.head - line.from)) return false;
+		if (!skipsClose(line.text, sel.head - line.from) || insideCodeOrMath(view.state.doc.toString(), sel.head)) return false;
 		view.dispatch({ selection: { anchor: sel.head + 1 }, userEvent: "select" });
 		return true;
 	};

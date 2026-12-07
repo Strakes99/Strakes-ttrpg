@@ -1,4 +1,4 @@
-import { App, ColorComponent, ExtraButtonComponent, PluginSettingTab, RGB, Setting, SettingDefinitionItem, SettingDefinitionPage, SettingGroupItem, setIcon, setTooltip } from "obsidian";
+import { App, ColorComponent, debounce, ExtraButtonComponent, PluginSettingTab, RGB, Setting, SettingDefinitionItem, SettingDefinitionPage, SettingGroupItem, setIcon, setTooltip } from "obsidian";
 import { notify } from "./ui/notify";
 import { setTranslateContent, T, TC, TranslationKey } from "./i18n";
 import type StrakesTTRPG from "./main";
@@ -24,8 +24,15 @@ function themeLinkColor(doc: Document, broken: boolean): RGB | null {
 	const probe = doc.body.createSpan({ cls: broken ? "strakes-link-probe is-unresolved" : "strakes-link-probe" });
 	const color = doc.defaultView?.getComputedStyle(probe).color ?? "";
 	probe.remove();
-	const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color);
-	return m ? { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) } : null;
+	if (!color) return null;
+	// Pintado en un píxel: vale para cualquier forma del color (rgb(), oklch(), color(srgb …) de un color-mix() del tema…).
+	const canvas = doc.createEl("canvas", { attr: { width: 1, height: 1 } });
+	const ctx = canvas.getContext("2d", { willReadFrequently: true });
+	if (!ctx) return null;
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, 1, 1);
+	const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+	return { r, g, b };
 }
 
 /** Claves de «Ignorar al agrupar los iguales»: `groupIgnore:<campo>` (`encounterGroupIgnore`). */
@@ -445,10 +452,14 @@ export class StrakesSettingTab extends PluginSettingTab {
 	 */
 	private linksPage(): SettingDefinitionPage<string> {
 		const s = this.plugin.settings;
-		/** Guarda sin el evento `settings`: los colores no necesitan redibujar nada (y el selector cambia mientras se arrastra). */
+		/**
+		 * Se ven al momento y se guardan sin el evento `settings` (no hay que redibujar nada), tras 300 ms sin cambios: el
+		 * selector cambia mientras se arrastra.
+		 */
+		const save = debounce(() => void this.plugin.saveSettings(), 300, true);
 		const saveColors = () => {
 			this.plugin.applyLinkColors();
-			void this.plugin.saveSettings();
+			save();
 		};
 		/** Una fila por tipo (pedido del desarrollador: los dos colores lado a lado): «Enlace» y «Roto», cada uno con su botón. */
 		const colorRow = (kind: LinkKind): SettingGroupItem<string> => ({

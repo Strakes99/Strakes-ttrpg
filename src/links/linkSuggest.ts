@@ -203,6 +203,8 @@ export function tagOccurrences(text: string, skip?: [number, number]): TagOccurr
 		const end = i + m[0].length;
 		if (skip && i < skip[1] && end > skip[0]) continue;
 		if (code.some(([a, b]) => i < b && end > a)) continue;
+		// Una «{@spell Foo» sin cerrar y una «}» suelta párrafos después no son una marca (salía como nombre «Foo…» entero).
+		if (m[0].includes("\n")) continue;
 		const tag = parseLinkTag(m[0], m[1], m[2]);
 		if (!INDEXED_KINDS.includes(tag.kind) || !tag.name) continue;
 		out.push({ kind: tag.kind, name: tag.name, ...(tag.source ? { source: tag.source } : {}), raw: m[0], start: i, end });

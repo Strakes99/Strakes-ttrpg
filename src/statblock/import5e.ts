@@ -122,10 +122,14 @@ function renderTag(tag: string, body: string): string {
 			// {@book extreme cold|DMG|5|Extreme Cold}: la tercera parte es el capítulo, no el texto a mostrar.
 			return p(0);
 		case "filter":
-		case "classFeature":
-			// {@filter texto|bestiary|filtros…}, {@classFeature Divine Sense|Paladin|PHB|1}: la tercera parte no es el
-			// texto a mostrar (salía «challenge rating=[&0;&2]» y «PHB»).
+			// {@filter texto|bestiary|filtros…}: la tercera parte no es el texto a mostrar (salía «challenge rating=[&0;&2]»).
 			return p(0);
+		// {@classFeature nombre|clase|fuente de la clase|nivel|fuente|texto} y {@subclassFeature nombre|clase|fuente|subclase|
+		// fuente|nivel|fuente|texto}: el texto propio, si lo hay, en la sexta y la octava parte (la tercera es un libro: salía «PHB»).
+		case "classFeature":
+			return p(5) || p(0);
+		case "subclassFeature":
+			return p(7) || p(0);
 		case "note":
 			return `*${body}*`;
 		case "b":

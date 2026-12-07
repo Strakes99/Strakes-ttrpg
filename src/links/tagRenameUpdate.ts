@@ -66,21 +66,23 @@ export async function rewriteTagsInFiles(app: App, files: TFile[], rewrite: TagR
 		const inBody = rewrite(text.slice(end)).count > 0;
 		if (!inProps && !inBody) continue;
 		let changed = 0;
-		try {
-			if (inProps)
-				await app.fileManager.processFrontMatter(file, (props: Record<string, unknown>) => {
+		const fail = (e: unknown) => console.error(`Strakes TTRPG: could not update the links of ${file.path}`, e);
+		// Por separado: unas propiedades que no se pueden leer (YAML roto) no impiden cambiar el resto de la nota.
+		if (inProps)
+			await app.fileManager
+				.processFrontMatter(file, (props: Record<string, unknown>) => {
 					changed += rewriteInValues(props, rewrite);
-				});
-			if (inBody)
-				await app.vault.process(file, (t) => {
+				})
+				.catch(fail);
+		if (inBody)
+			await app.vault
+				.process(file, (t) => {
 					const e = frontmatterEnd(t);
 					const body = rewrite(t.slice(e));
 					changed += body.count;
 					return t.slice(0, e) + body.text;
-				});
-		} catch (e) {
-			console.error(`Strakes TTRPG: could not update the links of ${file.path}`, e);
-		}
+				})
+				.catch(fail);
 		links += changed;
 		if (changed) notes++;
 	}
