@@ -77,6 +77,7 @@ export class StatblockEditorView extends NoteFormView {
 		buildForm(this.formEl, {
 			plugin: this.plugin,
 			draft: this.draft,
+			file: this.file,
 			fallbackName: this.fallbackName(),
 			changed: () => this.onFormChange(),
 			rerender: () => this.renderAll(),

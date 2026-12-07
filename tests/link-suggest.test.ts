@@ -1,5 +1,5 @@
 // Completar y sugerir las marcas de enlace al escribir (1.9, paso 4): la lógica sin DOM de links/linkSuggest.ts.
-import { applyKind, applyName, brokenEntries, countUses, filterEntries, insideCodeOrMath, noteEntries, tagContext, tagUses, UseCounts } from "../src/links/linkSuggest";
+import { applyKind, applyName, brokenEntries, countUses, filterEntries, insideCodeOrMath, noteEntries, removeUses, tagContext, tagUses, UseCounts } from "../src/links/linkSuggest";
 import { t } from "./helpers";
 
 /** Aplica un cambio a la línea (como lo hace el editor). */
@@ -100,3 +100,13 @@ countUses(counts, tagUses("{@spell Fire Ball} {@spell Fire Ball}"), -1);
 t("restar: la otra forma pasa a ser la más usada", brokenEntries(counts, "spell", none, "Sin crear")[0].label, "FIre Ball");
 countUses(counts, tagUses("{@spell FIre Ball} {@spell Escudo}"), -1);
 t("restar todas: el nombre desaparece", brokenEntries(counts, "spell", none, "Sin crear").length, 0);
+
+// Paso 5: las marcas de las propiedades (los textos de statblocks y conjuros) cuentan; la del cursor se quita una vez.
+t("las marcas de las propiedades cuentan", tagUses("---\nspells:\n  - \"{@spell Luz}\"\n---\n{@spell Escudo}").map((u) => u.name), ["Luz", "Escudo"]);
+t("pero no las del código", tagUses("---\na: b\n---\n`{@spell Luz}`").length, 0);
+t(
+	"quitar la marca del cursor: una vez",
+	removeUses(tagUses("{@spell Fi} {@spell Fi} {@spell Luz}"), [{ kind: "spell", name: "Fi" }]).map((u) => u.name),
+	["Fi", "Luz"],
+);
+t("quitar una que no está: nada", removeUses(tagUses("{@spell Luz}"), [{ kind: "spell", name: "Fi" }]).length, 1);

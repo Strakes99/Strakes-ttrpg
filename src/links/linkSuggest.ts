@@ -177,10 +177,13 @@ export interface TagUse {
 /** Los tipos cuyas marcas sin nota se sugieren (las condiciones, pedidas también por el desarrollador). */
 export const INDEXED_KINDS: LinkKind[] = ["creature", "spell", "condition"];
 
-/** Las marcas de esos tipos en un texto, fuera del código y las propiedades; sin la que ocupa `skip` (la que se está escribiendo). */
+/**
+ * Las marcas de esos tipos en un texto, fuera del código; sin la que ocupa `skip` (la que se está escribiendo). Las de las
+ * propiedades cuentan (paso 5): ahí guardan sus textos los statblocks y los conjuros.
+ */
 export function tagUses(text: string, skip?: [number, number]): TagUse[] {
 	if (!text.includes("{@")) return [];
-	const code = codeRanges(text);
+	const code = codeRanges(text).filter(([a]) => !(a === 0 && text.startsWith("---")));
 	const out: TagUse[] = [];
 	for (const m of text.matchAll(linkTagRe())) {
 		const i = m.index ?? 0;
@@ -190,6 +193,16 @@ export function tagUses(text: string, skip?: [number, number]): TagUse[] {
 		const tag = parseLinkTag(m[0], m[1], m[2]);
 		if (!INDEXED_KINDS.includes(tag.kind) || !tag.name) continue;
 		out.push({ kind: tag.kind, name: tag.name, ...(tag.source ? { source: tag.source } : {}) });
+	}
+	return out;
+}
+
+/** Las marcas de `uses` sin las de `remove` (cada una, una vez): las de una nota sin la que se está escribiendo. */
+export function removeUses(uses: TagUse[], remove: TagUse[]): TagUse[] {
+	const out = [...uses];
+	for (const r of remove) {
+		const i = out.findIndex((u) => u.kind === r.kind && u.name === r.name && u.source === r.source);
+		if (i >= 0) out.splice(i, 1);
 	}
 	return out;
 }

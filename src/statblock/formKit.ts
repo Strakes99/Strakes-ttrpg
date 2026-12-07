@@ -4,6 +4,7 @@ import { T, TC, TranslationKey } from "../i18n";
 import { DAMAGE_TYPES } from "./data";
 import { LinkKind, wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems } from "../links/linkMenu";
+import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSuggest";
 import { IndexMove, removeMove, swapMove } from "./uses";
 
 /**
@@ -64,6 +65,8 @@ export interface SuggestOption {
 	value: string;
 	label: string;
 	detail?: string;
+	/** Un conjuro «Sin crear» (1.9, paso 5): se ve como un enlace roto de conjuro. */
+	broken?: boolean;
 }
 
 /** Sugerencias para un campo de texto: una lista de opciones con su etiqueta. */
@@ -88,7 +91,7 @@ export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
 			return;
 		}
 		el.addClass("strakes-suggest-with-detail");
-		el.createSpan({ text: o.label });
+		el.createSpan({ cls: o.broken ? "strakes-link is-spell is-unresolved" : undefined, text: o.label });
 		el.createSpan({ cls: "strakes-suggest-detail", text: o.detail });
 	}
 
@@ -231,6 +234,8 @@ export interface KitContext<A extends unknown[]> {
 	compute(): A;
 	/** «Nombre de la criatura» en el botón de enlaces de los cuadros de texto (los statblocks). */
 	linkName?: boolean;
+	/** Sugerencias de las marcas de enlace en los cuadros de texto (1.9, paso 5): la nota y su borrador. */
+	links?: TextareaSuggestSource;
 }
 
 export type FormKit<A extends unknown[]> = ReturnType<typeof createFormKit<A>>;
@@ -319,6 +324,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		const wrap = parent.createDiv("strakes-sb-textarea-wrap");
 		const el = wrap.createEl("textarea", { cls: "strakes-sb-textarea" });
 		linkButton(wrap, el, ctx.linkName === true);
+		if (ctx.links) attachLinkSuggest(el, ctx.links);
 		el.value = display(obj[key]);
 		el.rows = 3;
 		el.addEventListener("input", () => {

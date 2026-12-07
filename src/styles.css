@@ -3507,6 +3507,24 @@ input[type="number"].strakes-fog-size-number {
 .strakes-link-probe.is-unresolved {
 	color: var(--link-unresolved-color);
 }
+/* Sugerencias de las marcas en los cuadros de texto de los formularios (1.9, paso 5): junto al cursor (`textareaSuggest.ts`). */
+.strakes-textarea-suggest {
+	position: fixed;
+	z-index: var(--layer-popover);
+	min-width: 220px;
+	max-width: 400px;
+	max-height: 300px;
+	overflow-y: auto;
+}
+/* La copia invisible del cuadro de texto con la que se calcula dónde está el cursor. */
+.strakes-caret-mirror {
+	position: absolute;
+	top: 0;
+	left: -9999px;
+	visibility: hidden;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
 /* Las etiquetas «Enlace» y «Roto» delante de cada selector, en la misma fila. */
 .strakes-link-color-label {
 	color: var(--text-muted);

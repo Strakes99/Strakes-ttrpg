@@ -1,6 +1,8 @@
+import type { TFile } from "obsidian";
 import { contentLanguage, T, TranslationKey } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
+import { brokenSpellOptions } from "../links/linkSuggestions";
 import { abilityMod, averageHp, Derived, derive, signed, signedValue } from "./compute";
 import {
 	ABILITIES,
@@ -90,6 +92,8 @@ export interface Stash {
 export interface FormContext {
 	plugin: StrakesTTRPG;
 	draft: Draft;
+	/** La nota del statblock (para las sugerencias de las marcas de sus cuadros de texto, 1.9, paso 5). */
+	file: TFile | null;
 	/** Nombre de la nota sin prefijo ni sufijo: el nombre si `name` está vacío. */
 	fallbackName: string;
 	/** Tras cualquier cambio de un valor. */
@@ -153,6 +157,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			return [sb, derive(sb, true)];
 		},
 		linkName: true,
+		links: { plugin, file: () => ctx.file, draft: () => draft },
 	});
 	const { refreshers, peers, changed, rerender, mark, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, toggles, tags, suggestField, cardButtons, addButton, iconRemove } = kit;
 
@@ -202,13 +207,15 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 
 	/**
 	 * Listas de conjuros: lo escrito se guarda con su marca de conjuro y la nota fuera, y se ve sin marcas. Sugiere los
-	 * conjuros de la bóveda, con su nivel (1.8, paso 6; maqueta final de conjuros, 8).
+	 * conjuros de la bóveda, con su nivel (1.8, paso 6; maqueta final de conjuros, 8) y, detrás, los «Sin crear» (1.9, paso 5:
+	 * los escritos en alguna marca que no llevan a nada; el índice se empieza a hacer aquí, para tenerlo al escribir).
 	 */
+	void plugin.tagIndex.all();
 	const spellTags = () => ({
 		placeholder: T("sbForm.addSpell"),
 		toValue: spellItemFromInput,
 		label: spellItemLabel,
-		suggest: () => spellSuggestions(plugin.spells.notes(), T("spellForm.cantrip")),
+		suggest: () => [...spellSuggestions(plugin.spells.notes(), T("spellForm.cantrip")), ...brokenSpellOptions(plugin)],
 	});
 
 	const RECHARGE: [string, string][] = [

@@ -11,6 +11,7 @@ export class TagIndex {
 	private perFile = new Map<string, TagUse[]>();
 	private counts: UseCounts = new Map();
 	private building: Promise<void> | null = null;
+	private built = false;
 
 	constructor(private plugin: StrakesTTRPG) {
 		const { vault } = plugin.app;
@@ -34,6 +35,13 @@ export class TagIndex {
 		return this.counts;
 	}
 
+	/** La cuenta si ya está hecha (para las sugerencias que no pueden esperar); si no, empieza a hacerla y devuelve null. */
+	ready(): UseCounts | null {
+		if (this.built) return this.counts;
+		void this.all();
+		return null;
+	}
+
 	/** Las marcas que el índice tiene de una nota (para quitarlas y poner las de lo que se está escribiendo). */
 	usesOf(path: string): TagUse[] {
 		return this.perFile.get(path) ?? [];
@@ -45,6 +53,7 @@ export class TagIndex {
 			const text = await vault.cachedRead(file);
 			this.set(file.path, tagUses(text));
 		}
+		this.built = true;
 	}
 
 	/** Una nota guardada o creada: sus marcas de nuevo (solo si el índice ya está hecho o haciéndose). */

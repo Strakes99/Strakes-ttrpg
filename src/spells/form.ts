@@ -48,6 +48,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		rerender: () => ctx.rerender(),
 		openSections: ctx.openSections,
 		compute: () => [readSpell(draft, ctx.fallbackName)],
+		links: { plugin, file: () => ctx.file, draft: () => draft },
 	});
 	const { changed, rerender, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, toggles, tags, cardButtons, addButton, iconRemove } = kit;
 
