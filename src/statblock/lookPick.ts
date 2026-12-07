@@ -105,15 +105,16 @@ export function lookGroupAt(el: Element | null, root: Element, overText: boolean
 }
 
 /**
- * ¿El punto está sobre un carácter de texto? Con `caretRangeFromPoint` (Chromium): el carácter de al lado del cursor y
- * su caja. Devuelve el elemento de ese texto, o null (un hueco, un borde, una línea).
+ * ¿El punto está sobre un carácter de texto? Con `caretPositionFromPoint` (el estándar; la tienda marcó como obsoleto
+ * `caretRangeFromPoint`, el de antes): el carácter de al lado del cursor y su caja. Devuelve el elemento de ese texto,
+ * o null (un hueco, un borde, una línea, o un Obsidian tan antiguo que no lo tiene: entonces manda el elemento pulsado).
  */
 export function textElementAt(doc: Document, x: number, y: number): Element | null {
-	const range = doc.caretRangeFromPoint?.(x, y);
-	const node = range?.startContainer;
-	if (!range || !node || node.nodeType !== Node.TEXT_NODE) return null;
+	const pos = typeof doc.caretPositionFromPoint === "function" ? doc.caretPositionFromPoint(x, y) : null;
+	const node = pos?.offsetNode;
+	if (!pos || !node || node.nodeType !== Node.TEXT_NODE) return null;
 	const len = (node.textContent ?? "").length;
-	const at = range.startOffset;
+	const at = pos.offset;
 	for (const start of [at - 1, at]) {
 		if (start < 0 || start >= len) continue;
 		const r = doc.createRange();

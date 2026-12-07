@@ -140,7 +140,7 @@ export async function renderStatblock(
 		return el;
 	};
 	/** Ritual o Concentración de un conjuro, para la «Casilla» (paso 4b). */
-	const flagOf = (field: string) => (layout.spell?.flags as Record<string, { label: string; on: boolean } | undefined> | undefined)?.[field];
+	const flagOf = (field: string) => (field === "ritual" || field === "concentration" ? layout.spell?.flags[field] : undefined);
 	/** El valor de un bloque «propiedad», con su etiqueta propia si la tiene. */
 	const propValue = (b: Block): LabelValue | null => {
 		if (b.type !== "property") return null;
