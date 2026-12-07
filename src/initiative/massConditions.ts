@@ -13,7 +13,7 @@ import type { InitiativeTracker } from "./tracker";
 /**
  * **Condiciones en masa** (1.5.1, paso 8; maqueta A elegida por el desarrollador el 2026-11-30): el botón de la
  * cabecera (junto a «+») abre la rejilla de condiciones; al elegir una, una ficha flotante con sus datos (duración,
- * salvación, hechizo: los mismos editores que la ficha de una condición) y la lista de combatientes, **sin nadie
+ * salvación, conjuro: los mismos editores que la ficha de una condición) y la lista de combatientes, **sin nadie
  * marcado**. Como la ficha de una condición, edita una copia del combate y **se aplica al cerrarla con un clic fuera**
  * (un paso de deshacer, con los avisos entonces); **Escape lo descarta**. A quien ya la tiene se le **actualizan** sus
  * datos (en una acumulable, sube un nivel).
@@ -159,10 +159,10 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 
 	const onDown = (e: MouseEvent) => {
 		const t = e.target as Node;
-		// La rejilla de un desplegable (p. ej. el menú de Obsidian) y las sugerencias del Hechizo (1.8, paso 7) no cuentan como «fuera».
+		// La rejilla de un desplegable (p. ej. el menú de Obsidian) y las sugerencias del Conjuro (1.8, paso 7) no cuentan como «fuera».
 		if (!el.contains(t) && !(t as HTMLElement).closest?.(".menu, .suggestion-container")) closeMassConditions();
 	};
-	// Con las sugerencias del Hechizo abiertas, Escape solo las cierra (revisión del paso 8 de la 1.8).
+	// Con las sugerencias del Conjuro abiertas, Escape solo las cierra (revisión del paso 8 de la 1.8).
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key === "Escape" && !doc.querySelector(".suggestion-container")) closeMassConditions(false);
 	};

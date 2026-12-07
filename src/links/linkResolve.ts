@@ -142,7 +142,7 @@ export interface SpellNote<F> extends CreatureNote<F> {
 	/** `spell`: `dnd5e-2024`, `dnd5e-2014`… */
 	system: string;
 	level?: number;
-	/** Con concentración (para las sugerencias del campo Hechizo del tracker, paso 7). */
+	/** Con concentración (para las sugerencias del campo Conjuro del tracker, paso 7). */
 	concentration?: boolean;
 }
 
@@ -177,7 +177,7 @@ export function spellSuggestions<F>(notes: SpellNote<F>[], cantrip: string): { v
 }
 
 /**
- * Las sugerencias del campo Hechizo de la concentración en el tracker (1.8, paso 7; maqueta final de conjuros, 8): los
+ * Las sugerencias del campo Conjuro de la concentración en el tracker (1.8, paso 7; maqueta final de conjuros, 8): los
  * conjuros con concentración, una vez cada nombre (el primero en el orden de búsqueda, el de 2024), con su nivel
  * (`cantrip` para el 0). Se guarda el nombre, que se ve como enlace si hay nota. Por nombre.
  */

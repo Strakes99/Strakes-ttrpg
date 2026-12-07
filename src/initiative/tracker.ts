@@ -84,7 +84,7 @@ export interface CombatStore {
 export class InitiativeTracker {
 	/** Sin `store`, el combate (`settings.combat`); con él, un encuentro guardado. */
 	constructor(
-		/** Público para la ficha de la condición (sugerencias y enlace del Hechizo, 1.8, paso 7). */
+		/** Público para la ficha de la condición (sugerencias y enlace del Conjuro, 1.8, paso 7). */
 		readonly plugin: StrakesTTRPG,
 		private store: CombatStore | null = null,
 	) {
@@ -150,7 +150,7 @@ export class InitiativeTracker {
 
 	/**
 	 * Condiciones en masa (1.5.1, paso 8): pone la condición a `cid` (o le sube un nivel, si es acumulable y ya la
-	 * tiene) y le copia los datos de `template` (lanzador, duración, salvación y, en una de concentración, el hechizo)
+	 * tiene) y le copia los datos de `template` (lanzador, duración, salvación y, en una de concentración, el conjuro)
 	 * con la API de siempre: así cada uno calcula lo suyo (si su turno en curso cuenta, la Concentración del lanzador…).
 	 * A quien ya la tenía se le ponen los datos nuevos (decidido por el desarrollador el 2026-11-30).
 	 */
@@ -173,7 +173,7 @@ export class InitiativeTracker {
 			this.setEntryCaster(cid, info.id, null);
 		}
 		this.setEntrySave(cid, info.id, template.save ? { ...template.save } : null);
-		// Un hechizo vacío no borra el que ya tuviera (borrarlo terminaría lo enlazado a él).
+		// Un conjuro vacío no borra el que ya tuviera (borrarlo terminaría lo enlazado a él).
 		if (info.rules.concentration && template.focus) this.setFocus(cid, info.id, template.focus);
 	}
 
@@ -825,7 +825,7 @@ export class InitiativeTracker {
 		}
 		for (const x of endings) {
 			this.endEntry(x.c, x.id, x.reason);
-			// Se acabaron las rondas del hechizo: el lanzador deja de concentrarse (y terminan las demás ligadas).
+			// Se acabaron las rondas del conjuro: el lanzador deja de concentrarse (y terminan las demás ligadas).
 			const caster = x.spellOf ? this.combatants.find((y) => y.id === x.spellOf) : undefined;
 			const conc = caster ? this.concentrationEntry(caster) : null;
 			if (caster && conc) this.endEntry(caster, conc.id, T("tracker.spellRoundsEnded"));
@@ -891,7 +891,7 @@ export class InitiativeTracker {
 	}
 
 	/**
-	 * Tras superar la salvación una condición ligada a la concentración de `casterId`: el hechizo termina para esa
+	 * Tras superar la salvación una condición ligada a la concentración de `casterId`: el conjuro termina para esa
 	 * criatura. Si ya no queda **ninguna** condición ligada a esa concentración (era el último objetivo), el
 	 * lanzador la pierde; si quedan otros afectados, la mantiene (decidido por el desarrollador el 2026-11-28,
 	 * como en las reglas: p. ej. *Hold Person* sobre varios objetivos sigue en los demás).
@@ -945,7 +945,7 @@ export class InitiativeTracker {
 
 	/**
 	 * Las condiciones con duración «concentración del lanzador» terminan si el lanzador ya
-	 * no tiene concentración o se concentra en otro hechizo. Se comprueba en cada cambio.
+	 * no tiene concentración o se concentra en otro conjuro. Se comprueba en cada cambio.
 	 */
 	/** La plantilla de las condiciones en masa (solo en su copia): sus condiciones no terminan por los enlaces. */
 	templateId: string | null = null;
@@ -1050,12 +1050,12 @@ export class InitiativeTracker {
 	}
 
 	/**
-	 * Hechizo de una concentración. Ponerlo por primera vez no rompe nada (las condiciones ligadas toman ese
+	 * Conjuro de una concentración. Ponerlo por primera vez no rompe nada (las condiciones ligadas toman ese
 	 * nombre); cambiarlo por otro termina las ligadas a la concentración. Con `rename` (la ficha, mientras se
-	 * escribe el hechizo por primera vez, aunque se guarde a medias y se corrija; pedido del desarrollador el
-	 * 2026-11-28) no es «cambiar de hechizo»: las ligadas toman el nombre nuevo. `follower`: una condición ligada a esta
-	 * concentración que toma el hechizo nuevo en lugar de terminar (la del editor de la duración en el que se escribe:
-	 * es su hechizo; revisión del paso 8 de la 1.8, porque desde el paso 7 ese campo sale vacío aunque el lanzador ya
+	 * escribe el conjuro por primera vez, aunque se guarde a medias y se corrija; pedido del desarrollador el
+	 * 2026-11-28) no es «cambiar de conjuro»: las ligadas toman el nombre nuevo. `follower`: una condición ligada a esta
+	 * concentración que toma el conjuro nuevo en lugar de terminar (la del editor de la duración en el que se escribe:
+	 * es su conjuro; revisión del paso 8 de la 1.8, porque desde el paso 7 ese campo sale vacío aunque el lanzador ya
 	 * se concentre en otro, y escribir uno terminaba la propia condición).
 	 */
 	setFocus(cid: string, condId: string, focus: string | null, rename = false, follower?: { cid: string; condId: string }): void {

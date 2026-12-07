@@ -121,6 +121,11 @@ function renderTag(tag: string, body: string): string {
 		case "adventure":
 			// {@book extreme cold|DMG|5|Extreme Cold}: la tercera parte es el capítulo, no el texto a mostrar.
 			return p(0);
+		case "filter":
+		case "classFeature":
+			// {@filter texto|bestiary|filtros…}, {@classFeature Divine Sense|Paladin|PHB|1}: la tercera parte no es el
+			// texto a mostrar (salía «challenge rating=[&0;&2]» y «PHB»).
+			return p(0);
 		case "note":
 			return `*${body}*`;
 		case "b":
@@ -628,7 +633,7 @@ const numberWords = (one: string[], list: string[]): Record<string, number | "ea
 });
 const DAMAGE_IDS = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"];
 /** Los tipos de daño de la traducción (como los escribe `sbAttack.dtype.*` en español). */
-const DAMAGE_ES: Record<string, string> = {
+export const DAMAGE_ES: Record<string, string> = {
 	"de ácido": "acid",
 	contundente: "bludgeoning",
 	"de frío": "cold",

@@ -122,7 +122,7 @@ let openCard: {
 export function closeConditionCard(keep = true): void {
 	if (!openCard) return;
 	const card = openCard;
-	// Un campo a medio escribir (hechizo, rondas, CD) se apunta antes de cerrar: si no, al quitar la ficha se perdía.
+	// Un campo a medio escribir (conjuro, rondas, CD) se apunta antes de cerrar: si no, al quitar la ficha se perdía.
 	const active = card.el.doc.activeElement;
 	if (keep && active?.instanceOf(HTMLElement) && card.el.contains(active)) active.blur();
 	card.cleanup();
@@ -203,7 +203,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		if (act.auto) card.createDiv({ cls: "strakes-cond-card-note", text: T("conditionUi.automatic2", { reason: act.reason }) });
 		else if (!act.explicit)
 			card.createDiv({ cls: "strakes-cond-card-note", text: T("conditionUi.appliedBy2", { impliedBy: act.impliedBy.join(", ") }) });
-		// Las puestas a mano: duración, salvación (y hechizo, si es una concentración), editadas aquí. **Arriba**, bajo
+		// Las puestas a mano: duración, salvación (y conjuro, si es una concentración), editadas aquí. **Arriba**, bajo
 		// el título, en todas las fichas: la descripción puede ser larga (pedido del desarrollador, 2026-11-28).
 		const entry = act.explicit ? cur.conditions.find((x) => x.id === act.info.id) : undefined;
 		if (entry) renderEntryDetails(card, draft, cur, entry, act.info, fill);
@@ -227,10 +227,10 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 	fill();
 
 	const onDown = (e: MouseEvent) => {
-		// Las sugerencias del campo Hechizo (1.8, paso 7) van fuera de la ficha: elegir una no es un clic fuera.
+		// Las sugerencias del campo Conjuro (1.8, paso 7) van fuera de la ficha: elegir una no es un clic fuera.
 		if (!card.contains(e.target as Node) && !state.anchor.contains(e.target as Node) && !(e.target as HTMLElement).closest?.(".suggestion-container")) closeConditionCard();
 	};
-	// Con las sugerencias del Hechizo abiertas, Escape solo las cierra (lo hace Obsidian), y desplazar su lista no es
+	// Con las sugerencias del Conjuro abiertas, Escape solo las cierra (lo hace Obsidian), y desplazar su lista no es
 	// desplazar fuera (revisión del paso 8 de la 1.8: descartaba o aplicaba la ficha entera).
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key === "Escape" && !doc.querySelector(".suggestion-container")) closeConditionCard(false);

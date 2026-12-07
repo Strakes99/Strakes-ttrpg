@@ -136,3 +136,29 @@ t("curación: de scaledice, con +caract.; un número; sin curar (Dormir de 2014)
 		["Fireball", "Fireball (XPHB)", null, null, "Light"],
 	);
 }
+
+// La traducción al español de los JSON (2026-12-06): lo que sale del texto se lee igual que en inglés.
+const es = (o: Record<string, unknown>) => conv(o);
+t("español: los dados del daño", es({ entries: ["Cada criatura recibe {@damage 8d6} de daño de fuego si falla."], damageInflict: ["fire"] }).damage, [{ parts: [{ dice: "8d6", type: "fire" }] }]);
+t("español: daño sin «de» y con bono", es({ entries: ["Recibe {@damage 10d6 + 40} de daño necrótico."], damageInflict: ["necrotic"] }).damage, [{ parts: [{ dice: "10d6", bonus: 40, type: "necrotic" }] }]);
+t("español: daño con el modificador", es({ entries: ["El objetivo recibe {@damage 1d8} de daño de fuerza + tu modificador por característica de lanzamiento de conjuros."], damageInflict: ["force"] }).damage, [{ parts: [{ dice: "1d8", type: "force", mod: true }] }]);
+t("español: «daño … igual a»", es({ entries: ["Recibe daño contundente igual a {@damage 2d6} más tu modificador por característica de lanzamiento de conjuros."], damageInflict: ["bludgeoning"] }).damage, [{ parts: [{ dice: "2d6", type: "bludgeoning", mod: true }] }]);
+t("español: «de fuerza» no vale por «de fuego»", es({ entries: ["Recibe {@damage 2d6} de daño de fuerza."], damageInflict: ["fire"] }).damage, [{ parts: [{ type: "fire" }] }]);
+t(
+	"español: dardos, con uno más por nivel",
+	es({ entries: ["Creas tres dardos brillantes de fuerza mágica. Cada dardo inflige {@damage 1d4 + 1} de daño de fuerza."], entriesHigherLevel: [{ type: "entries", name: "x", entries: ["El conjuro crea un dardo más por cada nivel de espacio por encima de 1."] }], damageInflict: ["force"] }).damage,
+	[{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3, per_level: "1d4+1" }] }],
+);
+t(
+	"español: la curación con el modificador",
+	es({ entries: ["Una criatura recupera una cantidad de puntos de golpe igual a {@dice 2d8} + tu modificador por característica de lanzamiento de conjuros."], entriesHigherLevel: [{ type: "entries", name: "x", entries: ["La curación aumenta en {@scaledice 2d8|1-9|2d8} por cada nivel."] }] }).healing,
+	{ dice: "2d8", mod: true, per_level: "2d8" },
+);
+t("español: el ancho de una línea", es({ range: { type: "line", distance: { type: "feet", amount: 100 } }, entries: ["Una línea de 100 pies de largo y 5 pies de ancho."] }).area, { shape: "line", size: 100, width: 5 });
+t("español: una lista de tipos a elegir no da los dados al primero", es({ entries: ["Recibe {@damage 5d8} de daño de ácido, frío, fuego, relámpago o trueno."], damageInflict: ["acid", "cold"] }).damage, [{ parts: [{ type: "acid" }] }, { parts: [{ type: "cold" }] }]);
+t("español: «o la mitad» tras el tipo no es una lista", es({ entries: ["Recibe {@damage 8d6} de daño de fuego, o la mitad del daño si la supera."], damageInflict: ["fire"] }).damage, [{ parts: [{ dice: "8d6", type: "fire" }] }]);
+t(
+	"{@filter} y {@classFeature}: su primer texto, no la tercera parte",
+	conv({ entries: ["A {@filter beast of challenge rating 2 or lower|bestiary|challenge rating=[&0;&2]|type=beast} and {@classFeature Divine Sense|Paladin|PHB|1}."] }).description,
+	"A beast of challenge rating 2 or lower and Divine Sense.",
+);

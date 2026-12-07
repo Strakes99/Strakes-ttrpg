@@ -86,7 +86,7 @@ export interface ConditionEntry {
 	duration?: EntryDuration;
 	/** Tirada de salvación que se repite en cada turno del objetivo. */
 	save?: EntrySave;
-	/** Solo en condiciones de concentración (`rules.concentration`): en qué hechizo se concentra. */
+	/** Solo en condiciones de concentración (`rules.concentration`): en qué conjuro se concentra. */
 	focus?: string;
 }
 
@@ -100,8 +100,8 @@ export type CasterRef = { id: string } | { text: string };
  *   indica que ese turno ya empezó (para `turn-end`).
  * - `rounds`: `left` rondas más; se descuenta al empezar el turno de `anchorId` (quien tenía
  *   el turno al aplicarla) o, sin él, al cambiar de ronda.
- * - `concentration`: mientras el lanzador mantenga su concentración en el mismo hechizo
- *   (`focus` = el hechizo al ligarla).
+ * - `concentration`: mientras el lanzador mantenga su concentración en el mismo conjuro
+ *   (`focus` = el conjuro al ligarla).
  */
 export type EntryDuration =
 	| { kind: "turn-end" | "turn-start"; of: "target" | "caster"; armed?: boolean }
@@ -109,7 +109,7 @@ export type EntryDuration =
 	/**
 	 * Mientras el lanzador mantenga la concentración. Con `rounds` (1.5, 2026-11-28), además **como mucho N
 	 * rondas** (contadas como `rounds`, con `left` y `anchorId`): termina con lo primero que llegue, y si
-	 * terminan las rondas, el lanzador pierde la concentración (el hechizo acaba).
+	 * terminan las rondas, el lanzador pierde la concentración (el conjuro acaba).
 	 */
 	| { kind: "concentration"; focus?: string; rounds?: number; left?: number; anchorId?: string | null };
 
@@ -163,8 +163,8 @@ export interface ConditionRules {
 	/** Avisa al DM cuando se aplica o termina sola. */
 	announce?: boolean;
 	/**
-	 * Es una concentración: en su ficha se indica el hechizo, y las condiciones con duración
-	 * «concentración del lanzador» terminan cuando se pierde o se cambia de hechizo.
+	 * Es una concentración: en su ficha se indica el conjuro, y las condiciones con duración
+	 * «concentración del lanzador» terminan cuando se pierde o se cambia de conjuro.
 	 */
 	concentration?: boolean;
 }

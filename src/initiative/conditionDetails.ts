@@ -9,8 +9,8 @@ import { OptionSuggest } from "../statblock/formKit";
 
 /**
  * Datos de cada condición aplicada (no de la condición en general): duración, lanzador,
- * salvación que se repite y, en las de concentración, el hechizo. Se asignan **dentro de la ficha** de la
- * condición (clic en su icono): «Duración», «Lanzador», «Salvación» y, en las de concentración, «Hechizo»
+ * salvación que se repite y, en las de concentración, el conjuro. Se asignan **dentro de la ficha** de la
+ * condición (clic en su icono): «Duración», «Lanzador», «Salvación» y, en las de concentración, «Conjuro»
  * (1.5, paso 6; antes, cada uno en una ventana aparte).
  */
 
@@ -39,7 +39,7 @@ function describeSave(s: EntrySave): string {
 	return T(s.when === "end" ? "conditionDetails.saveAtTurnEnd" : "conditionDetails.saveAtTurnStart", { ability: s.ability, dc });
 }
 
-/** Líneas extra del tooltip del icono (duración, lanzador, salvación, hechizo). */
+/** Líneas extra del tooltip del icono (duración, lanzador, salvación, conjuro). */
 export function entryTooltipLines(tracker: InitiativeTracker, c: Combatant, e: ConditionEntry): string[] {
 	const lines: string[] = [];
 	if (e.focus) lines.push(T("conditionDetails.spell", { focus: e.focus }));
@@ -49,15 +49,15 @@ export function entryTooltipLines(tracker: InitiativeTracker, c: Combatant, e: C
 	return lines;
 }
 
-// ---------- Hechizo: sugerencias y enlace (1.8, paso 7; maqueta final de conjuros, 8) ----------
+// ---------- Conjuro: sugerencias y enlace (1.8, paso 7; maqueta final de conjuros, 8) ----------
 
-/** El campo Hechizo sugiere los conjuros de concentración de la bóveda, con su nivel; elegir uno guarda su nombre. */
+/** El campo Conjuro sugiere los conjuros de concentración de la bóveda, con su nivel; elegir uno guarda su nombre. */
 function spellSuggest(tracker: InitiativeTracker, input: HTMLInputElement, pick: (name: string) => void): void {
 	const plugin = tracker.plugin;
 	new OptionSuggest(plugin.app, input, () => concentrationSuggestions(plugin.spells.notes(), T("spellForm.cantrip")), (name) => pick(name));
 }
 
-/** «Hechizo: Calentar Metal», con el nombre como enlace a la nota del conjuro si la hay; si no, como texto. */
+/** «Conjuro: Calentar Metal», con el nombre como enlace a la nota del conjuro si la hay; si no, como texto. */
 function focusText(tracker: InitiativeTracker, el: HTMLElement, focus: string): void {
 	const plugin = tracker.plugin;
 	const mark = "\u0001";
@@ -72,11 +72,11 @@ function focusText(tracker: InitiativeTracker, el: HTMLElement, focus: string): 
 
 /** Qué dato se está editando en la ficha abierta (se conserva al redibujarla). */
 type DetailSection = "focus" | "duration" | "save";
-/** `firstFocus`: el hechizo no tenía nombre al abrir su editor (escribirlo, aun a medias, no es «cambiar de hechizo»). */
+/** `firstFocus`: el conjuro no tenía nombre al abrir su editor (escribirlo, aun a medias, no es «cambiar de conjuro»). */
 let editing: { key: string; section: DetailSection; firstFocus?: boolean } | null = null;
 /**
  * Duración a medio elegir (p. ej. «del lanzador» sin lanzador todavía), por condición. `maxRounds`: el máximo de la
- * concentración. `showSpell`: el campo Hechizo enseña el de la Concentración del lanzador (la condición ya estaba ligada
+ * concentración. `showSpell`: el campo Conjuro enseña el de la Concentración del lanzador (la condición ya estaba ligada
  * a ella al abrir el editor, o se escribió en él); si no, sale vacío, no con el de la vez anterior (1.8, paso 7).
  */
 let durationDraft: {
@@ -123,7 +123,7 @@ type DurationChoice = "turn-end" | "turn-start" | "rounds" | "concentration";
 const ABILITY_IDS = ["str", "dex", "con", "int", "wis", "cha"] as const;
 
 /**
- * Los datos de una condición aplicada a mano (duración, salvación y, en las de concentración, el hechizo),
+ * Los datos de una condición aplicada a mano (duración, salvación y, en las de concentración, el conjuro),
  * **editados dentro de la ficha**. El lanzador no tiene fila propia (fuera de la duración solo era informativo;
  * quitado a petición del desarrollador el 2026-11-28): se elige dentro de la duración cuando ella lo necesita.
  * Decidido por el desarrollador el 2026-11-28; antes, cada dato tenía su ventana aparte, que se quitaron del
@@ -156,7 +156,7 @@ export function renderEntryDetails(
 	const box = parent.createDiv("strakes-cond-details");
 	/**
 	 * Una fila: sin valor, el botón para añadirlo; con valor, la frase (o lo que dibuje `value`, como el enlace del
-	 * Hechizo), ✎ (abrir/cerrar) y ×. Debajo, su editor si está abierto.
+	 * Conjuro), ✎ (abrir/cerrar) y ×. Debajo, su editor si está abierto.
 	 */
 	const row = (s: DetailSection, icon: string, addLabel: string, value: string | ((el: HTMLElement) => void), clear: () => void, editor: (el: HTMLElement) => void) => {
 		if (!value) {
@@ -381,7 +381,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 		if (!pre && !casterIsCombatant()) el.createDiv({ cls: "strakes-cond-editor-hint mod-warning", text: T("conditionDetails.thisDurationNeedsACaster") });
 		casterSelect(el, tracker, c, e, pre, apply, selfCaster);
 	}
-	// Hechizo (opcional; pedido del desarrollador, 2026-11-28): escribe el hechizo en la Concentración del lanzador, sin
+	// Conjuro (opcional; pedido del desarrollador, 2026-11-28): escribe el conjuro en la Concentración del lanzador, sin
 	// ir a su ficha. Escribirlo por primera vez (aunque se corrija con el editor abierto) no corta las ligadas. Desde la
 	// 1.8 (paso 7, pedido del desarrollador para las condiciones en masa) también con el lanzador solo preseleccionado
 	// (quien tiene el turno): escribirlo aplica antes lo pendiente (lanzador y duración, que le dan la Concentración).
@@ -397,7 +397,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 			draft.showSpell = true;
 			if (pendingDuration) commitPending();
 			const now = tracker.concentrationEntry(caster);
-			// La condición que se edita toma el hechizo escrito (es el suyo); las demás ligadas al anterior terminan.
+			// La condición que se edita toma el conjuro escrito (es el suyo); las demás ligadas al anterior terminan.
 			if (now) tracker.setFocus(caster.id, now.id, v.trim() || null, draft.spellFirst === true, { cid, condId: eid });
 		};
 		input.addEventListener("change", () => set(input.value));
