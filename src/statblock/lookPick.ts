@@ -1,0 +1,244 @@
+import type { TextPart } from "./appearance";
+
+/**
+ * Qué grupo de «Apariencia» afecta a lo pulsado en la vista previa del editor de plantillas (1.8, paso 7b; pedido del
+ * desarrollador el 2026-12-06): con esa pestaña abierta, un clic en un texto abre el grupo de su estilo; en los bordes y
+ * las líneas, «Marco»; en los cuadros, casillas y círculos, «Otros».
+ *
+ * Los selectores son los de las reglas de `styles.css` que usan las variables de cada texto (`--sb-title-…`); un test
+ * (`statblock-look-pick.test.ts`) comprueba que siguen siéndolo. Se sube desde lo pulsado: el primer elemento que
+ * coincide manda (el texto de dentro gana al de fuera, como en el CSS). En un mismo elemento, la clase de estilo de un
+ * bloque (`strakes-stat-as-…`, «Estilo» de una propiedad) gana a la de siempre, como en el CSS (va con más clases).
+ */
+export const LOOK_SELECTORS: readonly [TextPart, string][] = [
+	["highlight", ".strakes-stat-hl"],
+	["entryName", ".strakes-stat-entry-name"],
+	["boxLabel", ".strakes-stat-boxed-label"],
+	["label", ".strakes-stat-key, .strakes-stat-ability-label, .strakes-stat-row-label"],
+	["large", ".strakes-stat-large"],
+	["title", ".strakes-stat-name"],
+	["subtitle", ".strakes-stat-subtitle"],
+	["heading", ".strakes-stat-section-title, .strakes-stat-card-title"],
+	[
+		"value",
+		".strakes-stat-line, .strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell, .strakes-stat-boxed > .strakes-stat-boxed-value, .strakes-stat-abilities, .strakes-stat-all-skills",
+	],
+	["text", ".strakes-stat-entry, .strakes-stat-text"],
+];
+
+/**
+ * «Otros»: los cuadros (estilo «Cuadro» y tablas en cuadros; su fondo), las casillas de usos y los círculos de Ritual,
+ * Concentración y componentes (su forma, «Casillas»; tras la primera prueba del paso 7b).
+ */
+const OTHER = ".strakes-stat-boxed-value, .is-boxed, .strakes-stat-mark, .strakes-stat-box";
+/** Las líneas separadoras: «Marco». */
+const LINES = ".strakes-stat-rule, .strakes-stat-vrule";
+/** Cualquier texto con estilo propio, para buscar el más cercano a un clic entre líneas. */
+const ANY_TEXT = [...LOOK_SELECTORS.map(([, sel]) => sel), '[class*="strakes-stat-as-"]'].join(", ");
+
+export type LookGroup = TextPart | "frame" | "other";
+
+/**
+ * El texto cuyo estilo lleva un elemento (subiendo desde él hasta `root`), o null si no está dentro de ninguno (un
+ * contenedor: una sección, una rejilla, el statblock).
+ */
+export function textGroupOf(el: Element, root: Element): TextPart | null {
+	for (let x: Element | null = el; x && x !== root; x = x.parentElement) {
+		const as = [...x.classList].find((c) => c.startsWith("strakes-stat-as-"))?.slice("strakes-stat-as-".length);
+		const own = LOOK_SELECTORS.find(([part]) => part === as);
+		if (own) return own[0];
+		const hit = LOOK_SELECTORS.find(([, sel]) => x.matches(sel));
+		if (hit) return hit[0];
+	}
+	return null;
+}
+
+/** La distancia de un punto a la caja de un elemento (0 dentro). */
+function distance(el: Element, x: number, y: number): number {
+	const r = el.getBoundingClientRect();
+	const dx = Math.max(r.left - x, 0, x - r.right);
+	const dy = Math.max(r.top - y, 0, y - r.bottom);
+	return Math.hypot(dx, dy);
+}
+
+/** ¿El punto cae fuera del contenido del statblock (en su borde, su barra o su margen interior)? */
+function onFrameEdge(root: Element, x: number, y: number): boolean {
+	const r = root.getBoundingClientRect();
+	const s = root.win.getComputedStyle(root);
+	const n = (v: string) => parseFloat(v) || 0;
+	const left = r.left + n(s.borderLeftWidth) + n(s.paddingLeft);
+	const right = r.right - n(s.borderRightWidth) - n(s.paddingRight);
+	const top = r.top + n(s.borderTopWidth) + n(s.paddingTop);
+	const bottom = r.bottom - n(s.borderBottomWidth) - n(s.paddingBottom);
+	return x < left || x > right || y < top || y > bottom;
+}
+
+/**
+ * El grupo de lo pulsado: `el`, el elemento del texto pulsado (`overText`) o, fuera de un texto, el elemento pulsado;
+ * `root`, el statblock; `point`, dónde (sin él, no se busca el texto más cercano ni el borde). Fuera del statblock, null.
+ * - Sobre un texto: el de su estilo.
+ * - Fuera: una línea separadora, «Marco»; un cuadro, una casilla o un círculo, «Otros»; el borde, la barra o el margen
+ *   interior, «Marco». **Entre líneas de texto, el texto** (tras la primera prueba: el marco, solo cuando está claro): el
+ *   del elemento pulsado o, en un contenedor, el texto más cercano al clic.
+ */
+export function lookGroupAt(el: Element | null, root: Element, overText: boolean, point?: { x: number; y: number }): LookGroup | null {
+	if (!el || !root.contains(el)) return null;
+	if (overText) return textGroupOf(el, root) ?? "frame";
+	if (el.closest(LINES)) return "frame";
+	const other = el.closest(OTHER);
+	if (other && root.contains(other)) return "other";
+	if (point && onFrameEdge(root, point.x, point.y)) return "frame";
+	const own = textGroupOf(el, root);
+	if (own) return own;
+	if (!point) return "frame";
+	// En un contenedor: el texto más cercano (entre varios igual de cerca, el de más dentro, que va después).
+	let best: Element | null = null;
+	let bestDistance = Infinity;
+	for (const c of el.querySelectorAll(ANY_TEXT)) {
+		const d = distance(c, point.x, point.y);
+		if (d <= bestDistance) {
+			best = c;
+			bestDistance = d;
+		}
+	}
+	return (best && textGroupOf(best, root)) ?? "frame";
+}
+
+/**
+ * ¿El punto está sobre un carácter de texto? Con `caretRangeFromPoint` (Chromium): el carácter de al lado del cursor y
+ * su caja. Devuelve el elemento de ese texto, o null (un hueco, un borde, una línea).
+ */
+export function textElementAt(doc: Document, x: number, y: number): Element | null {
+	const range = doc.caretRangeFromPoint?.(x, y);
+	const node = range?.startContainer;
+	if (!range || !node || node.nodeType !== Node.TEXT_NODE) return null;
+	const len = (node.textContent ?? "").length;
+	const at = range.startOffset;
+	for (const start of [at - 1, at]) {
+		if (start < 0 || start >= len) continue;
+		const r = doc.createRange();
+		r.setStart(node, start);
+		r.setEnd(node, start + 1);
+		for (const box of r.getClientRects()) if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) return node.parentElement;
+	}
+	return null;
+}
+
+// ---------------------------------------------------------------- valores que se ven (paso 7b)
+
+/** El estilo que se ve de un texto: tamaño en px, primera fuente, grosor, versalitas, cursiva y color en hexadecimal. */
+export interface LookSample {
+	size?: number;
+	font?: string;
+	weight?: number;
+	smallCaps?: boolean;
+	italic?: boolean;
+	color?: string;
+}
+
+/**
+ * Lo que se ve en la vista previa, para enseñarlo en las opciones sin cambiar de «General» y «Apariencia» (1.8, paso 7b;
+ * «16 px (por defecto)», elegido por el desarrollador el 2026-12-06) y los px de las que van en veces («×1,2 (19 px)»).
+ * Lo que la vista previa no tiene (sin barra, sin cuadros, sin un texto resaltado) no se mide.
+ */
+export interface LookMeasured {
+	/** La letra de la nota, en px (de ella salen los tamaños en veces, el ancho de columna y la altura mínima). */
+	base?: number;
+	text: Partial<Record<TextPart, LookSample>>;
+	background?: string;
+	border?: { color?: string; width?: number };
+	radius?: number;
+	bar?: { color?: string; width?: number };
+	lines?: { color?: string; width?: number };
+	/** El margen interior que se ve (vertical, horizontal) y el de siempre (×1), en px. */
+	padding?: [number, number];
+	paddingUnit?: [number, number];
+	boxes?: string;
+	/** El ancho de una columna y la altura mínima, en px. */
+	columnWidth?: number;
+	minHeight?: number;
+}
+
+const px = (v: string): number | undefined => {
+	const n = parseFloat(v);
+	return Number.isFinite(n) ? Math.round(n * 10) / 10 : undefined;
+};
+
+/** Un color de CSS calculado («rgb(…)», «rgba(…)») en hexadecimal; transparente, nada. */
+export function hexColor(v: string): string | undefined {
+	const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?\s*\)$/.exec(v.trim());
+	if (!m) return undefined;
+	const alpha = m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+	if (alpha === 0) return undefined;
+	const hex = (n: number) => Math.round(n).toString(16).padStart(2, "0");
+	return `#${hex(+m[1])}${hex(+m[2])}${hex(+m[3])}${alpha < 1 ? hex(alpha * 255) : ""}`;
+}
+
+/** La primera fuente de una lista de CSS, sin comillas. */
+export function firstFont(v: string): string | undefined {
+	const f = v.split(",")[0]?.trim().replace(/^["']|["']$/g, "");
+	return f || undefined;
+}
+
+/** Mide la vista previa (`root`, el statblock dibujado). */
+export function measureLook(root: HTMLElement): LookMeasured {
+	const win = root.win;
+	const style = (el: Element) => win.getComputedStyle(el);
+	const s = style(root);
+	const out: LookMeasured = { text: {}, base: px(s.fontSize) };
+	for (const [part, sel] of LOOK_SELECTORS) {
+		const el = root.querySelector(`${sel}, .strakes-stat-as-${part}`);
+		if (!el) continue;
+		const c = style(el);
+		out.text[part] = {
+			size: px(c.fontSize),
+			font: firstFont(c.fontFamily),
+			weight: parseInt(c.fontWeight, 10) || undefined,
+			smallCaps: c.fontVariantCaps === "small-caps" || c.fontVariant.includes("small-caps"),
+			italic: c.fontStyle === "italic" || c.fontStyle.startsWith("oblique"),
+			color: hexColor(c.color),
+		};
+	}
+	out.background = hexColor(s.backgroundColor);
+	out.radius = px(s.borderTopLeftRadius);
+	if (root.hasClass("has-border")) out.border = { color: hexColor(s.borderLeftColor), width: px(s.borderLeftWidth) };
+	if (root.hasClass("has-bar")) out.bar = { color: hexColor(s.borderTopColor), width: px(s.borderTopWidth) };
+	const rule = root.querySelector(".strakes-stat-rule");
+	if (rule) {
+		const r = style(rule);
+		out.lines = { color: hexColor(r.borderTopColor), width: px(r.borderTopWidth) };
+	}
+	const pad: [number | undefined, number | undefined] = [px(s.paddingTop), px(s.paddingLeft)];
+	if (pad[0] !== undefined && pad[1] !== undefined) out.padding = [pad[0], pad[1]];
+	const unit: [number | undefined, number | undefined] = [px(s.getPropertyValue("--size-4-3")), px(s.getPropertyValue("--size-4-4"))];
+	if (unit[0] !== undefined && unit[1] !== undefined) out.paddingUnit = [unit[0], unit[1]];
+	const box = root.querySelector(".strakes-stat-boxed-value");
+	if (box) out.boxes = hexColor(style(box).backgroundColor);
+	// El ancho de una columna: el del statblock sin el margen ni el borde; con dos, menos el hueco y entre dos.
+	const inner = root.clientWidth - (px(s.paddingLeft) ?? 0) - (px(s.paddingRight) ?? 0);
+	const gap = px(s.columnGap) ?? 0;
+	if (inner > 0) out.columnWidth = Math.round(s.columnCount === "2" ? (inner - gap) / 2 : inner);
+	out.minHeight = px(s.minHeight) ?? 0;
+	return out;
+}
+
+/**
+ * Los valores **por defecto** (tras la primera prueba del paso 7b: medir la vista previa daba el valor elegido, y
+ * «Por defecto» pasaba a decir «200 (por defecto)» al elegir 200). Se mide una copia oculta del statblock dibujado
+ * (`wrap`, en `parent` para que le lleguen los mismos estilos y el mismo ancho) sin las variables de la apariencia
+ * (`--sb-…`): cada opción, como sin cambiar, con lo demás igual (las clases del marco, la barra o el borde se quedan:
+ * su grosor sale el de siempre).
+ */
+export function measureDefaultLook(parent: HTMLElement, wrap: HTMLElement): LookMeasured | undefined {
+	const box = parent.createDiv("strakes-tpl-measure");
+	try {
+		const ghost = box.appendChild(wrap.cloneNode(true));
+		const root = ghost.instanceOf(HTMLElement) ? (ghost.hasClass("strakes-statblock") ? ghost : ghost.querySelector(".strakes-statblock")) : null;
+		if (!root?.instanceOf(HTMLElement)) return undefined;
+		const vars = Array.from(root.style).filter((name) => name.startsWith("--sb-"));
+		root.setCssProps(Object.fromEntries(vars.map((name) => [name, ""])));
+		return measureLook(root);
+	} finally {
+		box.remove();
+	}
+}

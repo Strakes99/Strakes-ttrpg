@@ -3414,6 +3414,14 @@ strakes-statblock.has-frame.has-full-lines .strakes-stat-rule {
 	padding: var(--size-4-2);
 }
 
+/* Editor de plantillas (1.8, paso 7b): la copia oculta de la vista previa que se mide para los valores por defecto. */
+.strakes-tpl-measure {
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+	pointer-events: none;
+}
+
 /* Enlaces {@condition}, {@creature}, {@spell} (1.4, paso 6) y su ventanita. */
 .strakes-link {
 	color: var(--link-color);

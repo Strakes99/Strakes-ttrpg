@@ -56,6 +56,7 @@ import {
 } from "./templateEdit";
 import { FIELD_LABELS, renderBlockOptions, sectionName } from "./templateOptions";
 import { LookContext, renderAppearance, renderGeneral } from "./templateLook";
+import { LookMeasured, lookGroupAt, measureDefaultLook, textElementAt } from "./lookPick";
 
 export const VIEW_TYPE_TEMPLATE_EDITOR = "strakes-template-editor";
 
@@ -166,6 +167,8 @@ export class TemplateEditorView extends ItemView {
 	private dragging: Path | null = null;
 	/** Los grupos abiertos de la pestaña «Apariencia». */
 	private lookOpen = new Set<string>();
+	/** Lo que se ve en la vista previa, para «General» y «Apariencia» (1.8, paso 7b; `measureLook`). */
+	private lookMeasured: LookMeasured | undefined;
 	/** Los eventos «settings» que lanza el propio editor no lo vuelven a dibujar (se perdería el campo que se escribe). */
 	private ownTrigger = false;
 
@@ -231,11 +234,19 @@ export class TemplateEditorView extends ItemView {
 		this.history = [{ data: this.data(), selected: this.selected }];
 		this.historyIndex = 0;
 
-		// Clic en una parte de la vista previa: elige el bloque que la dibujó (los enlaces se siguen abriendo).
+		// Clic en una parte de la vista previa: elige el bloque que la dibujó (los enlaces se siguen abriendo). Con
+		// «Apariencia» abierta (1.8, paso 7b), abre el grupo del estilo de lo pulsado (`lookPick.ts`).
 		this.registerDomEvent(this.previewEl, "click", (evt) => {
 			const node = evt.target as Node | null;
 			let el = node?.instanceOf(HTMLElement) ? node : null;
 			if (!el || el.closest("a")) return;
+			if (this.tab === "appearance") {
+				const root = this.previewEl.querySelector(".strakes-statblock");
+				const textEl = textElementAt(this.previewEl.doc, evt.clientX, evt.clientY);
+				const group = root ? lookGroupAt(textEl ?? el, root, !!textEl, { x: evt.clientX, y: evt.clientY }) : null;
+				if (group) this.openLookGroup(group);
+				return;
+			}
 			for (; el && el !== this.previewEl; el = el.parentElement) {
 				const b = this.elBlocks.get(el);
 				if (b) {
@@ -533,6 +544,19 @@ export class TemplateEditorView extends ItemView {
 
 	// ------------------------------------------------------------ acciones de bloque
 
+	/**
+	 * Abre un grupo de «Apariencia» (el del estilo de lo pulsado en la vista previa; paso 7b), pliega los demás y lo lleva a
+	 * la vista. Un grupo que la plantilla no tiene (los títulos de sección en una de conjuro), nada.
+	 */
+	private openLookGroup(group: string): void {
+		const exists = () => this.sideEl.querySelector(`[data-look-group="${group}"]`);
+		if (!exists()) return;
+		this.lookOpen.clear();
+		this.lookOpen.add(group);
+		this.renderSide();
+		exists()?.scrollIntoView({ block: "start" });
+	}
+
 	/** Elige un bloque (o ninguno): sus opciones en el árbol y su parte marcada en la vista previa. */
 	private selectBlock(b: Block | null, reveal = false): void {
 		this.block = b;
@@ -752,6 +776,7 @@ export class TemplateEditorView extends ItemView {
 				},
 				done: (redraw) => void (own ? this.commit(() => {}, { redraw }) : undefined),
 				open: this.lookOpen,
+				measured: this.lookMeasured,
 			};
 			if (this.tab === "general") renderGeneral(panel, own ?? t, look);
 			else renderAppearance(panel, own ?? t, look);
@@ -891,6 +916,7 @@ export class TemplateEditorView extends ItemView {
 			this.previewComponent?.unload();
 			this.previewComponent = null;
 			this.previewLayout = null;
+			this.lookMeasured = undefined;
 			this.previewEl.empty();
 			this.previewEl.createDiv({ cls: "strakes-tpl-hint", text });
 		};
@@ -949,6 +975,12 @@ export class TemplateEditorView extends ItemView {
 		this.previewEl.empty();
 		this.previewEl.appendChild(holder);
 		this.highlightPreview();
+		// Los valores por defecto, para las opciones de «General» y «Apariencia» (paso 7b): el panel se rehace con ellos,
+		// salvo mientras se escribe o se arrastra en él.
+		const wrap = holder.querySelector(".strakes-stat-wrap");
+		this.lookMeasured = wrap?.instanceOf(HTMLElement) ? measureDefaultLook(this.previewEl, wrap) : undefined;
+		const active = this.sideEl.doc.activeElement;
+		if (this.tab !== "blocks" && !(active && this.sideEl.contains(active))) this.renderSide();
 		if (this.previewEl.parentElement) this.previewEl.parentElement.scrollTop = top;
 	}
 }
