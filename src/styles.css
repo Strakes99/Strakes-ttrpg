@@ -3423,25 +3423,97 @@ input[type="number"].strakes-fog-size-number {
 }
 
 /* Enlaces {@condition}, {@creature}, {@spell} (1.4, paso 6) y su ventanita. */
+/*
+ * Colores por tipo (1.9, paso 3; ajustes → Enlaces): `links/linkColors.ts` pone en el body de cada ventana las variables
+ * --strakes-link-<tipo> y --strakes-link-broken-<tipo> (y la opacidad y el filtro de los rotos con color propio); cada tipo
+ * las pasa a --strakes-lc / --strakes-lb. Sin elegir, la variable no existe y sale el color del tema.
+ */
+.strakes-link.is-condition {
+	--strakes-lc: var(--strakes-link-condition);
+	--strakes-lb: var(--strakes-link-broken-condition);
+	--strakes-lb-opacity: var(--strakes-link-broken-opacity-condition);
+	--strakes-lb-filter: var(--strakes-link-broken-filter-condition);
+}
+.strakes-link.is-creature {
+	--strakes-lc: var(--strakes-link-creature);
+	--strakes-lb: var(--strakes-link-broken-creature);
+	--strakes-lb-opacity: var(--strakes-link-broken-opacity-creature);
+	--strakes-lb-filter: var(--strakes-link-broken-filter-creature);
+}
+.strakes-link.is-spell {
+	--strakes-lc: var(--strakes-link-spell);
+	--strakes-lb: var(--strakes-link-broken-spell);
+	--strakes-lb-opacity: var(--strakes-link-broken-opacity-spell);
+	--strakes-lb-filter: var(--strakes-link-broken-filter-spell);
+}
+.strakes-link.is-weapon {
+	--strakes-lc: var(--strakes-link-weapon);
+	--strakes-lb: var(--strakes-link-broken-weapon);
+	--strakes-lb-opacity: var(--strakes-link-broken-opacity-weapon);
+	--strakes-lb-filter: var(--strakes-link-broken-filter-weapon);
+}
+.strakes-link.is-armor {
+	--strakes-lc: var(--strakes-link-armor);
+	--strakes-lb: var(--strakes-link-broken-armor);
+	--strakes-lb-opacity: var(--strakes-link-broken-opacity-armor);
+	--strakes-lb-filter: var(--strakes-link-broken-filter-armor);
+}
+.strakes-link.is-mastery {
+	--strakes-lc: var(--strakes-link-mastery);
+	--strakes-lb: var(--strakes-link-broken-mastery);
+	--strakes-lb-opacity: var(--strakes-link-broken-opacity-mastery);
+	--strakes-lb-filter: var(--strakes-link-broken-filter-mastery);
+}
+.strakes-link.is-property {
+	--strakes-lc: var(--strakes-link-property);
+	--strakes-lb: var(--strakes-link-broken-property);
+	--strakes-lb-opacity: var(--strakes-link-broken-opacity-property);
+	--strakes-lb-filter: var(--strakes-link-broken-filter-property);
+}
 .strakes-link {
-	color: var(--link-color);
+	color: var(--strakes-lc, var(--link-color));
 	border-bottom: 1px dotted currentColor;
 	cursor: pointer;
 }
 .strakes-link:hover {
-	color: var(--link-color-hover);
+	color: var(--strakes-lc, var(--link-color-hover));
 }
 /* Los conjuros, en cursiva (1.8, paso 6). */
 .strakes-link.is-spell {
 	font-style: italic;
 }
-/* Sin encontrar: como los enlaces rotos de Obsidian, con las variables del tema (2026-12-06, pedido del desarrollador). */
-.strakes-link.is-unresolved {
-	color: var(--link-unresolved-color);
-	opacity: var(--link-unresolved-opacity);
-	filter: var(--link-unresolved-filter);
+/*
+ * Sin encontrar: como los enlaces rotos de Obsidian, con las variables del tema (2026-12-06, pedido del desarrollador).
+ * Con la regla de Obsidian para los rotos de Live Preview (`.markdown-source-view.mod-cm6 .is-unresolved`, y su :hover,
+ * que los aclara) pesando menos: si no, allí no salía el color propio de los rotos (1.9, paso 3).
+ */
+.strakes-link.is-unresolved,
+.strakes-link.is-unresolved:hover,
+.markdown-source-view.mod-cm6 .strakes-link.is-unresolved,
+.markdown-source-view.mod-cm6 .strakes-link.is-unresolved:hover {
+	color: var(--strakes-lb, var(--link-unresolved-color));
+	opacity: var(--strakes-lb-opacity, var(--link-unresolved-opacity));
+	filter: var(--strakes-lb-filter, var(--link-unresolved-filter));
 	cursor: default;
-	border-bottom-color: var(--link-unresolved-decoration-color);
+	border-bottom-color: var(--strakes-lb, var(--link-unresolved-decoration-color));
+}
+/* Para leer el color del tema (ajustes → Enlaces: el selector muestra el del tema mientras no se elija otro). */
+.strakes-link-probe {
+	position: absolute;
+	visibility: hidden;
+	pointer-events: none;
+	color: var(--link-color);
+}
+.strakes-link-probe.is-unresolved {
+	color: var(--link-unresolved-color);
+}
+/* Las etiquetas «Enlace» y «Roto» delante de cada selector, en la misma fila. */
+.strakes-link-color-label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.strakes-link-color-label:not(:first-child) {
+	margin-inline-start: var(--size-4-3);
 }
 .strakes-link-popover {
 	position: fixed;

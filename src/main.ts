@@ -38,6 +38,7 @@ import { registerSpellBlock } from "./spells/processor";
 import { linkifyElement } from "./links/linkify";
 import { CreatureIndex, SpellIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
+import { applyLinkColors, applyLinkColorsTo } from "./links/linkColors";
 import { movedPortraitPaths, STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
 import { statblockAt } from "./initiative/statblockPicker";
 import { addLinkAsItems } from "./links/linkMenu";
@@ -148,6 +149,11 @@ export default class StrakesTTRPG extends Plugin {
 		// MarkdownRenderer) y Live Preview. El índice de criaturas se rehace tras cualquier cambio.
 		this.registerMarkdownPostProcessor((el) => linkifyElement(this, el));
 		this.registerEditorExtension(linkLivePreview(this));
+		// Colores de los enlaces por tipo (1.9, paso 3), en todas las ventanas: las abiertas y las que se abran.
+		this.applyLinkColors();
+		this.app.workspace.onLayoutReady(() => this.applyLinkColors());
+		this.registerEvent(this.app.workspace.on("window-open", (_win, win) => applyLinkColorsTo(win.document, this.settings.linkColors, this.settings.linkBrokenColors)));
+		this.register(() => applyLinkColors(this.app.workspace, {}, {}, true));
 		const invalidate = () => {
 			this.creatures.invalidate();
 			this.spells.invalidate();
@@ -197,6 +203,9 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
 		setTranslateContent(this.settings.translateContent !== false);
 		setAltSpanish(this.settings.altSpanish === true);
+		// Copias propias: si no, se modificarían los objetos de DEFAULT_SETTINGS.
+		this.settings.linkColors = { ...loaded.linkColors };
+		this.settings.linkBrokenColors = { ...loaded.linkBrokenColors };
 		this.settings.combat = Object.assign({}, DEFAULT_SETTINGS.combat, loaded.combat);
 		// Encuentros guardados (1.5, paso 7): lo último elegido al guardar y al cargar.
 		const save: Partial<EncounterSaveOptions> = loaded.encounterSave ?? {};
@@ -270,6 +279,11 @@ export default class StrakesTTRPG extends Plugin {
 		this.events.trigger("settings");
 		const state = T(this.settings.altSpanish ? "main.altSpanishOn" : "main.altSpanishOff");
 		notify(`${state} ${T(currentLanguage() === "es" ? "main.altSpanishRestart" : "main.altSpanishOnlyEs")}`);
+	}
+
+	/** Aplica los colores de los enlaces (ajustes → Enlaces) en todas las ventanas abiertas. */
+	applyLinkColors(): void {
+		applyLinkColors(this.app.workspace, this.settings.linkColors, this.settings.linkBrokenColors);
 	}
 
 	// ---------- Comandos ----------

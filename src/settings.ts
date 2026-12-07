@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting, SettingDefinitionItem, SettingDefinitionPage, setIcon, setTooltip } from "obsidian";
+import { App, ColorComponent, ExtraButtonComponent, PluginSettingTab, RGB, Setting, SettingDefinitionItem, SettingDefinitionPage, SettingGroupItem, setIcon, setTooltip } from "obsidian";
 import { notify } from "./ui/notify";
 import { setTranslateContent, T, TC, TranslationKey } from "./i18n";
 import type StrakesTTRPG from "./main";
@@ -16,6 +16,28 @@ import { openTemplateEditor } from "./statblock/TemplateEditorView";
 import { armorAcText } from "./statblock/armor";
 import { allArmors, allMasteries, allProperties, allWeapons } from "./statblock/equipment";
 import { ArmorModal, deleteFromList, renderBuiltinGrid, RuleModal, WeaponModal } from "./statblock/equipmentUi";
+import { LINK_KINDS } from "./links/linkColors";
+import type { LinkKind } from "./links/linkTags";
+
+/** El nombre de cada tipo de enlace en la página «Enlaces». */
+const LINK_KIND_LABEL: Record<LinkKind, TranslationKey> = {
+	condition: "settings.linkKind.condition",
+	creature: "settings.linkKind.creature",
+	spell: "settings.linkKind.spell",
+	weapon: "settings.linkKind.weapon",
+	armor: "settings.linkKind.armor",
+	mastery: "settings.linkKind.mastery",
+	property: "settings.linkKind.property",
+};
+
+/** El color de enlace (o de enlace roto) del tema en ese documento, para mostrarlo en el selector mientras no se elija otro. */
+function themeLinkColor(doc: Document, broken: boolean): RGB | null {
+	const probe = doc.body.createSpan({ cls: broken ? "strakes-link-probe is-unresolved" : "strakes-link-probe" });
+	const color = doc.defaultView?.getComputedStyle(probe).color ?? "";
+	probe.remove();
+	const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color);
+	return m ? { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) } : null;
+}
 
 /** Claves de «Ignorar al agrupar los iguales»: `groupIgnore:<campo>` (`encounterGroupIgnore`). */
 const GROUP_IGNORE: (keyof EncounterGroupIgnore)[] = ["statblock", "isPlayer", "hidden", "hp", "maxHp", "tempHp", "initiative", "conditions", "used", "unmarked"];
@@ -365,12 +387,12 @@ export class StrakesSettingTab extends PluginSettingTab {
 				] }],
 			},
 			this.spellsPage(),
+			this.linksPage(),
 			// Generales (afectan a varias páginas), debajo de las páginas (pedido del desarrollador, 2026-11-28).
 			{
 				type: "group",
 				items: [
 					{ name: T("settings.translateContent"), desc: T("settings.translateContentDesc"), control: { type: "toggle", key: "translateContent" } },
-					{ name: T("settings.pinPopoverOnDrag"), desc: T("settings.pinPopoverOnDragDesc"), control: { type: "toggle", key: "pinPopoverOnDrag" } },
 					// Avisos (2026-11-28): Obsidian no deja elegir cuánto duran; el plugin, los suyos.
 					{ name: T("settings.noticeDuration"), desc: T("settings.noticeDurationDesc"), control: { key: "noticeDuration", ...px(0, 600) } },
 					{ name: T("settings.noticeHistory"), desc: T("settings.noticeHistoryDesc"), control: { type: "toggle", key: "noticeHistory" } },
@@ -424,6 +446,85 @@ export class StrakesSettingTab extends PluginSettingTab {
 						},
 					],
 				},
+			],
+		};
+	}
+
+	/**
+	 * «Enlaces» (1.9, paso 3): completar las marcas al escribir «{» (paso 4), «Fijar las fichas flotantes al moverlas» (antes,
+	 * entre los generales) y el color de los enlaces de cada tipo y de los rotos, con su botón para volver al del tema.
+	 */
+	private linksPage(): SettingDefinitionPage<string> {
+		const s = this.plugin.settings;
+		/** Guarda sin el evento `settings`: los colores no necesitan redibujar nada (y el selector cambia mientras se arrastra). */
+		const saveColors = () => {
+			this.plugin.applyLinkColors();
+			void this.plugin.saveSettings();
+		};
+		/** Una fila por tipo (pedido del desarrollador: los dos colores lado a lado): «Enlace» y «Roto», cada uno con su botón. */
+		const colorRow = (kind: LinkKind): SettingGroupItem<string> => ({
+			name: T(LINK_KIND_LABEL[kind]),
+			render: (setting: Setting) => {
+				const own = (broken: boolean) => (broken ? s.linkBrokenColors : s.linkColors)[kind];
+				/** Sin color propio, la descripción dice cuál sale del tema. */
+				const describe = () => {
+					const link = !own(false);
+					const broken = !own(true);
+					setting.setDesc(link && broken ? T("settings.themeColors") : link ? T("settings.themeLinkColor") : broken ? T("settings.themeBrokenColor") : "");
+				};
+				const addPicker = (broken: boolean) => {
+					const colors = () => (broken ? s.linkBrokenColors : s.linkColors);
+					setting.controlEl.createSpan({ cls: "strakes-link-color-label", text: T(broken ? "settings.linkColorBroken" : "settings.linkColorNormal") });
+					let picker: ColorComponent | null = null;
+					let reset: ExtraButtonComponent | null = null;
+					const show = () => {
+						const value = colors()[kind];
+						if (value) picker?.setValue(value);
+						else {
+							const theme = themeLinkColor(setting.settingEl.doc, broken);
+							if (theme) picker?.setValueRgb(theme);
+						}
+						reset?.setDisabled(!value);
+						describe();
+					};
+					setting.addColorPicker((c) => {
+						picker = c;
+						c.onChange((value) => {
+							colors()[kind] = value;
+							saveColors();
+							reset?.setDisabled(false);
+							describe();
+						});
+					});
+					setting.addExtraButton((b) => {
+						reset = b;
+						b.setIcon("rotate-ccw")
+							.setTooltip(T("settings.resetToTheme"))
+							.onClick(() => {
+								delete colors()[kind];
+								saveColors();
+								show();
+							});
+					});
+					show();
+				};
+				addPicker(false);
+				addPicker(true);
+			},
+		});
+		return {
+			type: "page",
+			name: T("settings.links"),
+			desc: T("settings.linksPageDesc"),
+			items: [
+				{
+					type: "group",
+					items: [
+						{ name: T("settings.linkAutocomplete"), desc: T("settings.linkAutocompleteDesc"), control: { type: "toggle", key: "linkAutocomplete" } },
+						{ name: T("settings.pinPopoverOnDrag"), desc: T("settings.pinPopoverOnDragDesc"), control: { type: "toggle", key: "pinPopoverOnDrag" } },
+					],
+				},
+				{ type: "group", heading: T("settings.linkColors"), items: LINK_KINDS.map((k) => colorRow(k)) },
 			],
 		};
 	}

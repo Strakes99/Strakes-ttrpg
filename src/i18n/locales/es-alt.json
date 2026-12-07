@@ -125,6 +125,7 @@
 	"settings.statblockChangeHp": "Cambiar los PV al cambiar el statblock",
 	"settings.statblockChangeHpDesc": "Al cambiar el statblock de un combatiente en pleno combate («Cambiar el statblock…» en su menú, p. ej. una segunda fase), sus PV actuales y máximos pasan a los medios del nuevo. Desactivado, se quedan como están. En los dos casos se conservan las condiciones y las casillas de usos empiezan vacías.",
 	"settings.hpButtonsDesc": "Muestra los botones de curar, dañar y PV temporales detrás del campo rápido de PV de cada combatiente. Sin ellos, escribe en el campo (+5 cura, 5 o −5 daña, T5 da PV temporales) y pulsa Intro.",
+	"settings.linkKind.spell": "Hechizo",
 	"tracker.spellRoundsEnded": "se acabaron las rondas de su hechizo",
 	"tracker.concentrationNoTargets": "su hechizo ya no afecta a nadie",
 	"encounters.colHp": "PV",

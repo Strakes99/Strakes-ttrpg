@@ -1,6 +1,7 @@
 // Tipos y valores por defecto compartidos por todo el plugin.
 import type { Armor } from "./statblock/armor";
 import type { Weapon } from "./statblock/weapons";
+import type { LinkColors } from "./links/linkColors";
 
 export const uid = (): string =>
 	Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -497,6 +498,11 @@ export interface StrakesSettings {
 	translateContent: boolean;
 	/** Español alternativo (1.9, paso 2): solo con el comando «Alternar el español alternativo», sin ajuste visible. */
 	altSpanish: boolean;
+	/** Enlaces (1.9, paso 3): color de los enlaces de cada tipo y de los rotos; sin elegir, el del tema. */
+	linkColors: LinkColors;
+	linkBrokenColors: LinkColors;
+	/** Enlaces (1.9, pasos 3 y 4): al escribir «{» en una nota se completa la marca (`{@}`). */
+	linkAutocomplete: boolean;
 }
 
 export const DEFAULT_SETTINGS: StrakesSettings = {
@@ -567,6 +573,9 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockSkillOrder: "ability",
 	translateContent: true,
 	altSpanish: false,
+	linkColors: {},
+	linkBrokenColors: {},
+	linkAutocomplete: false,
 };
 
 export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"];
