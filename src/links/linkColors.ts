@@ -1,4 +1,5 @@
 import type { Workspace } from "obsidian";
+import type { TranslationKey } from "../i18n";
 import type { LinkKind } from "./linkTags";
 
 /**
@@ -12,6 +13,17 @@ import type { LinkKind } from "./linkTags";
 export const LINK_KINDS: LinkKind[] = ["condition", "creature", "spell", "weapon", "armor", "mastery", "property"];
 
 export type LinkColors = Partial<Record<LinkKind, string>>;
+
+/** El nombre de cada tipo de enlace (página «Enlaces» y sugerencias de las marcas). */
+export const LINK_KIND_LABEL: Record<LinkKind, TranslationKey> = {
+	condition: "settings.linkKind.condition",
+	creature: "settings.linkKind.creature",
+	spell: "settings.linkKind.spell",
+	weapon: "settings.linkKind.weapon",
+	armor: "settings.linkKind.armor",
+	mastery: "settings.linkKind.mastery",
+	property: "settings.linkKind.property",
+};
 
 /** Las variables CSS de los colores elegidos; las vacías quitan la variable (vuelve el color del tema). */
 export function linkColorProps(colors: LinkColors, broken: LinkColors): Record<string, string> {

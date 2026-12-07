@@ -39,6 +39,8 @@ import { linkifyElement } from "./links/linkify";
 import { CreatureIndex, SpellIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
 import { applyLinkColors, applyLinkColorsTo } from "./links/linkColors";
+import { LinkEditorSuggest, linkAutocomplete } from "./links/linkEditorSuggest";
+import { TagIndex } from "./links/tagIndex";
 import { movedPortraitPaths, STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
 import { statblockAt } from "./initiative/statblockPicker";
 import { addLinkAsItems } from "./links/linkMenu";
@@ -80,6 +82,8 @@ export default class StrakesTTRPG extends Plugin {
 	creatures = new CreatureIndex(this);
 	/** Las notas de conjuro por nombre (1.8, paso 6): enlaces `{@spell}` y sugerencias de las listas de conjuros. */
 	spells = new SpellIndex(this);
+	/** Las marcas de criaturas, conjuros y condiciones escritas en la bóveda (1.9, paso 4): sugerir las que no llevan a nada. */
+	tagIndex!: TagIndex;
 	icons!: IconLibrary;
 
 	/** Vuelve a leer la carpeta de iconos y redibuja los mapas abiertos. */
@@ -149,6 +153,10 @@ export default class StrakesTTRPG extends Plugin {
 		// MarkdownRenderer) y Live Preview. El índice de criaturas se rehace tras cualquier cambio.
 		this.registerMarkdownPostProcessor((el) => linkifyElement(this, el));
 		this.registerEditorExtension(linkLivePreview(this));
+		// Completar y sugerir las marcas al escribir (1.9, paso 4).
+		this.registerEditorExtension(linkAutocomplete(this));
+		this.tagIndex = new TagIndex(this);
+		this.registerEditorSuggest(new LinkEditorSuggest(this));
 		// Colores de los enlaces por tipo (1.9, paso 3), en todas las ventanas: las abiertas y las que se abran.
 		this.applyLinkColors();
 		this.app.workspace.onLayoutReady(() => this.applyLinkColors());

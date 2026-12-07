@@ -2153,6 +2153,7 @@
 	"sbImport.back": "Back",
 	"sbImport.continue": "Continue",
 	"links.notFound": "Not found: «{{name}}»",
+	"links.notCreated": "Not created",
 	"links.pin": "Pin",
 	"links.unpin": "Unpin",
 	"links.close": "Close",

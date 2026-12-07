@@ -16,19 +16,8 @@ import { openTemplateEditor } from "./statblock/TemplateEditorView";
 import { armorAcText } from "./statblock/armor";
 import { allArmors, allMasteries, allProperties, allWeapons } from "./statblock/equipment";
 import { ArmorModal, deleteFromList, renderBuiltinGrid, RuleModal, WeaponModal } from "./statblock/equipmentUi";
-import { LINK_KINDS } from "./links/linkColors";
+import { LINK_KIND_LABEL, LINK_KINDS } from "./links/linkColors";
 import type { LinkKind } from "./links/linkTags";
-
-/** El nombre de cada tipo de enlace en la página «Enlaces». */
-const LINK_KIND_LABEL: Record<LinkKind, TranslationKey> = {
-	condition: "settings.linkKind.condition",
-	creature: "settings.linkKind.creature",
-	spell: "settings.linkKind.spell",
-	weapon: "settings.linkKind.weapon",
-	armor: "settings.linkKind.armor",
-	mastery: "settings.linkKind.mastery",
-	property: "settings.linkKind.property",
-};
 
 /** El color de enlace (o de enlace roto) del tema en ese documento, para mostrarlo en el selector mientras no se elija otro. */
 function themeLinkColor(doc: Document, broken: boolean): RGB | null {
