@@ -39,8 +39,9 @@ import { linkifyElement } from "./links/linkify";
 import { CreatureIndex, SpellIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
 import { applyLinkColors, applyLinkColorsTo } from "./links/linkColors";
-import { LinkEditorSuggest, linkAutocomplete } from "./links/linkEditorSuggest";
+import { LinkEditorSuggest, linkAutocomplete, linkCloseSkip } from "./links/linkEditorSuggest";
 import { TagIndex } from "./links/tagIndex";
+import { updateTagsAfterRenames } from "./links/tagRenameUpdate";
 import { movedPortraitPaths, STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
 import { statblockAt } from "./initiative/statblockPicker";
 import { addLinkAsItems } from "./links/linkMenu";
@@ -155,6 +156,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerEditorExtension(linkLivePreview(this));
 		// Completar y sugerir las marcas al escribir (1.9, paso 4).
 		this.registerEditorExtension(linkAutocomplete(this));
+		this.registerEditorExtension(linkCloseSkip());
 		this.tagIndex = new TagIndex(this);
 		this.registerEditorSuggest(new LinkEditorSuggest(this));
 		// Colores de los enlaces por tipo (1.9, paso 3), en todas las ventanas: las abiertas y las que se abran.
@@ -196,6 +198,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerStatblockReadingMode();
 		this.register(() => {
 			if (this.renameTimer !== null) window.clearTimeout(this.renameTimer);
+			if (this.tagRenameTimer !== null) window.clearTimeout(this.tagRenameTimer);
 		});
 		this.settingTab = new StrakesSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
@@ -621,6 +624,9 @@ export default class StrakesTTRPG extends Plugin {
 	/** Renombrados pendientes de aplicar a los encuentros guardados (se agrupan, como los de los mapas). */
 	private encounterRenames: [string, string][] = [];
 	private encounterRenameTimer: number | null = null;
+	/** Notas renombradas pendientes de actualizar sus marcas de enlace (1.9, paso 6; se agrupan, como las de los mapas). */
+	private tagRenames: { file: TFile; oldPath: string }[] = [];
+	private tagRenameTimer: number | null = null;
 
 	/**
 	 * Los statblocks y los retratos de los encuentros guardados siguen a sus archivos al
@@ -773,6 +779,18 @@ export default class StrakesTTRPG extends Plugin {
 			this.encounterRenameTimer = null;
 			void this.updateEncountersAfterRenames();
 		}, RENAME_BATCH_MS);
+
+		// Marcas de enlace (1.9, paso 6): las que llevaban a una nota de criatura o de conjuro renombrada pasan al nombre nuevo.
+		if (file.extension === "md") {
+			this.tagRenames.push({ file, oldPath });
+			if (this.tagRenameTimer !== null) window.clearTimeout(this.tagRenameTimer);
+			this.tagRenameTimer = window.setTimeout(() => {
+				this.tagRenameTimer = null;
+				const batch = this.tagRenames;
+				this.tagRenames = [];
+				void updateTagsAfterRenames(this, batch);
+			}, RENAME_BATCH_MS);
+		}
 
 		// Mapas: solo pueden enlazar notas, otros mapas, lienzos e imágenes (la del mapa). Renombrar
 		// cualquier otra cosa no los afecta. Los renombrados se agrupan (mover una carpeta genera

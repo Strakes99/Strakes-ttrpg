@@ -1,9 +1,9 @@
 import { Prec } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, keymap } from "@codemirror/view";
 import { Editor, EditorPosition, EditorSuggest, EditorSuggestContext, EditorSuggestTriggerInfo, TFile } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { kindSuggestions, LinkSuggestItem, nameSuggestions, renderLinkSuggestion } from "./linkSuggestions";
-import { applyKind, applyName, insideCodeOrMath, TagContext, tagContext, tagUses } from "./linkSuggest";
+import { applyKind, applyName, insideCodeOrMath, skipsClose, TagContext, tagContext, tagUses } from "./linkSuggest";
 
 /**
  * Sugerencias de las marcas de enlace en el editor de notas (1.9, paso 4; la lógica, en `linkSuggest.ts`, y las listas, en
@@ -75,4 +75,24 @@ export function linkAutocomplete(plugin: StrakesTTRPG) {
 			return true;
 		}),
 	);
+}
+
+/**
+ * Con el cursor justo antes de la «}» de una marca (`skipsClose`), escribir «}» o pulsar Intro solo la salta, como `]]` en
+ * Obsidian (pedido por el desarrollador). Intro, solo con la lista de sugerencias cerrada: abierta, elige.
+ */
+export function linkCloseSkip() {
+	const skip = (view: EditorView, enter: boolean): boolean => {
+		const sel = view.state.selection.main;
+		if (!sel.empty) return false;
+		if (enter && view.dom.doc.querySelector(".suggestion-container")) return false;
+		const line = view.state.doc.lineAt(sel.head);
+		if (!skipsClose(line.text, sel.head - line.from)) return false;
+		view.dispatch({ selection: { anchor: sel.head + 1 }, userEvent: "select" });
+		return true;
+	};
+	return Prec.high([
+		keymap.of([{ key: "Enter", run: (view) => skip(view, true) }]),
+		EditorView.inputHandler.of((view, from, to, text) => text === "}" && from === to && skip(view, false)),
+	]);
 }

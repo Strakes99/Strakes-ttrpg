@@ -1,7 +1,7 @@
 import type { TFile } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { kindSuggestions, LinkSuggestItem, nameSuggestions, renderLinkSuggestion } from "./linkSuggestions";
-import { applyKind, applyName, insideCodeOrMath, removeUses, TagContext, tagContext, tagUses } from "./linkSuggest";
+import { applyKind, applyName, insideCodeOrMath, removeUses, skipsClose, TagContext, tagContext, tagUses } from "./linkSuggest";
 
 /**
  * Sugerencias de las marcas de enlace en los cuadros de texto de los formularios de statblocks y conjuros (1.9, paso 5),
@@ -135,7 +135,20 @@ export function attachLinkSuggest(el: HTMLTextAreaElement, source: TextareaSugge
 
 	el.addEventListener("input", () => void update());
 	el.addEventListener("blur", close);
+	/** Con el cursor justo antes de la «}» de una marca, la salta (como `]]` en Obsidian): «}» y, con la lista cerrada, Intro. */
+	const skipClose = (): boolean => {
+		if (el.selectionStart !== el.selectionEnd) return false;
+		const { pos, line, ch } = lineAt();
+		if (!skipsClose(line, ch)) return false;
+		el.setSelectionRange(pos + 1, pos + 1);
+		close();
+		return true;
+	};
 	el.addEventListener("keydown", (e) => {
+		if (e.key === "Enter" && !e.shiftKey && (!popup || !items.length) && skipClose()) {
+			e.preventDefault();
+			return;
+		}
 		if (!popup || !items.length) return;
 		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 			e.preventDefault();
@@ -151,6 +164,10 @@ export function attachLinkSuggest(el: HTMLTextAreaElement, source: TextareaSugge
 	});
 	// «{» con el ajuste: `{@}` y el cursor tras la «@» (salen los tipos).
 	el.addEventListener("beforeinput", (e) => {
+		if (e.inputType === "insertText" && e.data === "}" && skipClose()) {
+			e.preventDefault();
+			return;
+		}
 		if (e.inputType !== "insertText" || e.data !== "{" || !plugin.settings.linkAutocomplete) return;
 		const pos = el.selectionStart;
 		if (pos !== el.selectionEnd || insideCodeOrMath(el.value, pos)) return;

@@ -1,5 +1,5 @@
 // Completar y sugerir las marcas de enlace al escribir (1.9, paso 4): la lógica sin DOM de links/linkSuggest.ts.
-import { applyKind, applyName, brokenEntries, countUses, filterEntries, insideCodeOrMath, noteEntries, removeUses, tagContext, tagUses, UseCounts } from "../src/links/linkSuggest";
+import { applyKind, applyName, brokenEntries, countUses, filterEntries, insideCodeOrMath, noteEntries, removeUses, skipsClose, tagContext, tagUses, UseCounts } from "../src/links/linkSuggest";
 import { t } from "./helpers";
 
 /** Aplica un cambio a la línea (como lo hace el editor). */
@@ -110,3 +110,10 @@ t(
 	["Fi", "Luz"],
 );
 t("quitar una que no está: nada", removeUses(tagUses("{@spell Luz}"), [{ kind: "spell", name: "Fi" }]).length, 1);
+
+// Saltar la «}» de una marca (como `]]` en Obsidian).
+t("antes de la «}» de una marca: salta", skipsClose("{@spell Fireball}", 16), true);
+t("en el texto propio, también", skipsClose("{@spell Fireball|bola}", 21), true);
+t("antes de una «}» que no es de una marca: no", skipsClose("a {b} c", 4), false);
+t("tras una marca ya cerrada: no", skipsClose("{@spell A} x}", 12), false);
+t("sin «}» delante: no", skipsClose("{@spell Fire", 12), false);

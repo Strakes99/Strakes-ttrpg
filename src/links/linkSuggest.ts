@@ -243,3 +243,15 @@ export function brokenEntries(counts: UseCounts, kind: LinkKind, found: (name: s
 	}
 	return out;
 }
+
+/**
+ * ¿Está el cursor justo antes de la «}» de una marca? (1.9, paso 4; pedido por el desarrollador, como `]]` en Obsidian):
+ * entonces escribir «}» o pulsar Intro (con la lista de sugerencias cerrada) solo salta la «}», sin repetirla ni partir la
+ * línea. Vale también en el texto propio y el libro (tras «|»).
+ */
+export function skipsClose(line: string, ch: number): boolean {
+	if (line[ch] !== "}") return false;
+	const before = line.slice(0, ch);
+	const start = before.lastIndexOf("{@");
+	return start >= 0 && !/[{}]/.test(before.slice(start + 2));
+}
