@@ -53,6 +53,7 @@ import { Draft } from "./notes";
 import { IndexMove } from "./uses";
 import { createFormKit, display, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, placeholder, Slot, stringsAt, tk } from "./formKit";
 import { allTemplates, defaultTemplate, templateFor } from "./template";
+import { openTemplateEditor } from "./TemplateEditorView";
 import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
 import { FormVis, shownBy, templateUsage } from "./formVisibility";
 import { fillAttackFrom, WEAPON_IDS, weaponId } from "./weapons";
@@ -159,7 +160,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		linkName: true,
 		links: { plugin, file: () => ctx.file, draft: () => draft, creature: () => creatureRef(readStatblock(draft, ctx.fallbackName)) },
 	});
-	const { refreshers, peers, changed, rerender, mark, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, toggles, tags, suggestField, cardButtons, addButton, iconRemove } = kit;
+	const { refreshers, peers, changed, rerender, mark, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, toggles, tags, suggestField, cardButtons, addButton, iconButton, iconRemove } = kit;
 
 	// Lo que muestra la plantilla del statblock.
 	const usage = templateUsage(templateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined));
@@ -1416,6 +1417,13 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 						() => display(draft.columns),
 						(v) => (v ? (draft.columns = Number(v)) : delete draft.columns),
 					);
+				},
+			},
+			{
+				vis: "always",
+				cls: "is-end",
+				build: (el) => {
+					iconButton(el, "layout-template", T("main.openTemplateEditor"), () => void openTemplateEditor(plugin, "statblock", ctx.file ? { file: ctx.file, draft } : undefined));
 				},
 			},
 		]);

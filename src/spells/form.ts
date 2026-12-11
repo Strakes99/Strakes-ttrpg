@@ -7,6 +7,7 @@ import { createFormKit, display, FormSection, Host, listAt, Obj, objAt, Slot, st
 import { SpellFormVis, spellShownBy, spellTemplateUsage } from "../statblock/formVisibility";
 import { Draft } from "../statblock/notes";
 import { allSpellTemplates, defaultSpellTemplate, spellTemplateFor } from "../statblock/template";
+import { openTemplateEditor } from "../statblock/TemplateEditorView";
 import { coinsText, readCoins, storedCoins } from "./coins";
 import { CAST_UNITS, COMPONENTS, DISTANCE_UNITS, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, normalizeSpellDraft, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
 
@@ -50,7 +51,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		compute: () => [readSpell(draft, ctx.fallbackName)],
 		links: { plugin, file: () => ctx.file, draft: () => draft },
 	});
-	const { changed, rerender, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, toggles, tags, cardButtons, addButton, iconRemove } = kit;
+	const { changed, rerender, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, toggles, tags, cardButtons, addButton, iconButton, iconRemove } = kit;
 
 	const usage = spellTemplateUsage(spellTemplateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined));
 	const showAll = settings.statblockFormShowAll;
@@ -119,6 +120,13 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 						() => display(draft.columns),
 						(v) => (v ? (draft.columns = Number(v)) : delete draft.columns),
 					);
+				},
+			},
+			{
+				vis: "always",
+				cls: "is-end",
+				build: (el) => {
+					iconButton(el, "layout-template", T("main.openTemplateEditor"), () => void openTemplateEditor(plugin, "spell", ctx.file ? { file: ctx.file, draft } : undefined));
 				},
 			},
 		]);

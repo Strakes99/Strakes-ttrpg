@@ -529,6 +529,16 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		});
 		return b;
 	};
+	/** Botón de icono que no cambia nada de la nota (abrir el editor de plantillas). */
+	const iconButton = (parent: HTMLElement, icon: string, label: string, run: () => void) => {
+		const b = parent.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
+		setIcon(b, icon);
+		b.addEventListener("click", (e) => {
+			e.preventDefault();
+			run();
+		});
+		return b;
+	};
 	/** Botón de quitar (una parte del daño, una herramienta, el bonificador alternativo, un tiempo…). */
 	const iconRemove = (parent: HTMLElement, run: () => void) => {
 		const b = parent.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.remove") } });
@@ -674,6 +684,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		suggestField,
 		cardButtons,
 		addButton,
+		iconButton,
 		iconRemove,
 		damageEditor,
 		renderSections,

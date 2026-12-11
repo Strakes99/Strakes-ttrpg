@@ -1074,12 +1074,14 @@ class ExportModal extends Modal {
  * Abre el editor de plantillas (comando y botón de los ajustes). La vista previa, con la nota activa si es un
  * statblock o un conjuro (y la plantilla elegida, la suya); si no, la última de la sesión de cada tipo. Si el editor ya
  * está abierto, lo trae al frente (con la nota activa en la vista previa, si es un statblock o un conjuro).
+ * Desde un formulario (1.9.3), `note` es su nota, con su borrador: con él enfocado, Obsidian no da ninguna nota activa, y
+ * lo recién elegido puede no estar guardado todavía.
  */
-export async function openTemplateEditor(plugin: StrakesTTRPG, prefer?: TemplateKind): Promise<void> {
+export async function openTemplateEditor(plugin: StrakesTTRPG, prefer?: TemplateKind, note?: { file: TFile; draft: Record<string, unknown> }): Promise<void> {
 	const { workspace } = plugin.app;
-	const active = workspace.getActiveFile();
-	const sbFm = statblockFrontmatter(plugin, active);
-	const activeFm: unknown = active ? plugin.app.metadataCache.getFileCache(active)?.frontmatter : undefined;
+	const active = note?.file ?? workspace.getActiveFile();
+	const sbFm = note ? (prefer === "spell" ? null : note.draft) : statblockFrontmatter(plugin, active);
+	const activeFm: unknown = note ? note.draft : active ? plugin.app.metadataCache.getFileCache(active)?.frontmatter : undefined;
 	const spFm = !sbFm && isSpell(activeFm) ? (activeFm as Record<string, unknown>) : null;
 	const fm = sbFm ?? spFm;
 	// Sin una nota de statblock o de conjuro abierta, `prefer` (desde Ajustes → Conjuros, las de conjuro).

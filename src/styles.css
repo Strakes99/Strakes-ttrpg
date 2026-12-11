@@ -3325,6 +3325,10 @@ input[type="number"].strakes-fog-size-number {
 .strakes-sb-slot.is-grow {
 	flex: 1 1 18em;
 }
+/* Al final de la fila (el botón del editor de plantillas). */
+.strakes-sb-slot.is-end {
+	margin-inline-start: auto;
+}
 /* En columna, sin «wrap»: con él, Chromium calcula el alto como si todo fuera en una columna estrecha y deja huecos. */
 .strakes-sb-slot.is-column {
 	flex-direction: column;
