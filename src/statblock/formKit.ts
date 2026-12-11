@@ -5,6 +5,7 @@ import { DAMAGE_TYPES } from "./data";
 import { LinkKind, wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems } from "../links/linkMenu";
 import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSuggest";
+import { toggleHighlight } from "./highlight";
 import { IndexMove, removeMove, swapMove } from "./uses";
 
 /**
@@ -108,8 +109,8 @@ export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
  * con `withName`: los statblocks) pone `{@name}` en el cursor o en lugar de lo seleccionado (ver `nameTags.ts`), y
  * `{@Name}` si va al principio de una frase o lo seleccionado empieza en mayúscula.
  */
-function linkButton(wrap: HTMLElement, el: HTMLTextAreaElement, withName: boolean): void {
-	const b = wrap.createEl("button", { cls: "clickable-icon strakes-sb-link-button", attr: { "aria-label": T("sbForm.link") } });
+function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boolean): void {
+	const b = tools.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.link") } });
 	setIcon(b, "link");
 	b.addEventListener("click", (evt) => {
 		evt.preventDefault();
@@ -150,6 +151,26 @@ function linkButton(wrap: HTMLElement, el: HTMLTextAreaElement, withName: boolea
 		addLinkAsItems(menu, s.selected.trim() !== "", (kind) => s.insert(wrapLinkTag(s.selected, kind)));
 		if (withName) menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon("user").onClick(() => s.insert(nameTagFor(s))));
 		menu.showAtMouseEvent(evt);
+	});
+}
+
+/**
+ * Botón de resaltar de un cuadro de texto (1.9.3): pone `==…==` a lo seleccionado o, si ya está resaltado, se lo quita
+ * (`highlight.ts`). Lo cambiado queda seleccionado, para poder deshacerlo con otro clic.
+ */
+function highlightButton(tools: HTMLElement, el: HTMLTextAreaElement): void {
+	const b = tools.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.highlight") } });
+	setIcon(b, "highlighter");
+	b.addEventListener("click", (evt) => {
+		evt.preventDefault();
+		const edit = toggleHighlight(el.value, el.selectionStart, el.selectionEnd);
+		if (!edit) {
+			notify(T("sbForm.selectToHighlight"));
+			return;
+		}
+		el.setRangeText(edit.insert, edit.from, edit.to, "select");
+		el.dispatchEvent(new Event("input"));
+		el.focus();
 	});
 }
 
@@ -323,7 +344,9 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	const textarea = (parent: HTMLElement, obj: Obj, key: string, placeholder?: (...args: A) => string): HTMLTextAreaElement => {
 		const wrap = parent.createDiv("strakes-sb-textarea-wrap");
 		const el = wrap.createEl("textarea", { cls: "strakes-sb-textarea" });
-		linkButton(wrap, el, ctx.linkName === true);
+		const tools = wrap.createDiv("strakes-sb-textarea-tools");
+		highlightButton(tools, el);
+		linkButton(tools, el, ctx.linkName === true);
 		el.value = display(obj[key]);
 		el.rows = 3;
 		el.addEventListener("input", () => {

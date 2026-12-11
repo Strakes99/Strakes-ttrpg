@@ -52,6 +52,7 @@ import { newSpell, spellFrontmatter } from "./spells/notes";
 import { openSpellEditor, SpellEditorView, VIEW_TYPE_SPELL } from "./spells/SpellEditorView";
 import { importSpells } from "./spells/importUi";
 import { createSpellBase } from "./spells/base";
+import { NoteFormView } from "./statblock/NoteFormView";
 import { collapseOpenProperties, migratePresetProperty } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
@@ -198,7 +199,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerCommands();
 		this.registerMenus();
 		this.registerEvent(this.app.vault.on("rename", (f, old) => void this.onRename(f, old)));
-		this.registerStatblockReadingMode();
+		this.registerNoteReadingMode();
 		this.register(() => {
 			if (this.renameTimer !== null) window.clearTimeout(this.renameTimer);
 			if (this.tagRenameTimer !== null) window.clearTimeout(this.tagRenameTimer);
@@ -401,28 +402,50 @@ export default class StrakesTTRPG extends Plugin {
 		});
 	}
 
+	/** Pestañas que acaban de dejar un formulario: la nota que abran, aunque sea la de antes, sale en modo lectura. */
+	readonly formLeaves = new Set<WorkspaceLeaf>();
+
 	/**
-	 * Las notas de statblock se abren en modo lectura y con las propiedades plegadas (pedido del desarrollador:
+	 * Las notas de statblock y, desde la 1.9.3, las de conjuro se abren en modo lectura y con las propiedades plegadas (pedido del desarrollador:
 	 * se ven en el bloque dibujado; las propiedades, desde la 1.5.2, también en las notas que no creó el plugin).
 	 * Solo al abrir la nota en una pestaña, no al volver a ella: si se pasa a editar o se despliegan las
-	 * propiedades, se respeta hasta que se abra otra nota en esa pestaña. Las demás notas no se tocan.
+	 * propiedades, se respeta hasta que se abra otra nota en esa pestaña o se vuelva del formulario (1.9.3). Las demás
+	 * notas no se tocan.
 	 */
-	private registerStatblockReadingMode(): void {
+	private registerNoteReadingMode(): void {
 		const lastFile = new WeakMap<WorkspaceLeaf, string>();
+		const opened = (view: MarkdownView) => {
+			const { leaf, file } = view;
+			if (!file || lastFile.get(leaf) === file.path) return;
+			lastFile.set(leaf, file.path);
+			if (!statblockFrontmatter(this, file) && !spellFrontmatter(this, file)) return;
+			// En modo lectura y con las propiedades plegadas (1.5.2, paso 7); el pliegue, después del cambio de modo.
+			// Si mientras cambia de modo la pestaña ya abrió otra nota, esa no se pliega.
+			void (async () => {
+				if (view.getMode() === "source") await view.setState({ ...view.getState(), mode: "preview" }, { history: false });
+				if (view.file === file) collapseOpenProperties(this, view, file);
+			})().catch((e: unknown) => console.error("Strakes TTRPG: note reading view", e));
+		};
 		this.registerEvent(
 			this.app.workspace.on("file-open", (file) => {
 				const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-				if (!file || !view || view.file !== file) return;
-				const leaf = view.leaf;
-				if (lastFile.get(leaf) === file.path) return;
-				lastFile.set(leaf, file.path);
-				if (!statblockFrontmatter(this, file)) return;
-				// En modo lectura y con las propiedades plegadas (1.5.2, paso 7); el pliegue, después del cambio de modo.
-				// Si mientras cambia de modo la pestaña ya abrió otra nota, esa no se pliega.
-				void (async () => {
-					if (view.getMode() === "source") await view.setState({ ...view.getState(), mode: "preview" }, { history: false });
-					if (view.file === file) collapseOpenProperties(this, view, file);
-				})().catch((e: unknown) => console.error("Strakes TTRPG: statblock reading view", e));
+				if (file && view?.file === file) opened(view);
+			}),
+		);
+		// Al volver de un formulario: Obsidian puede no avisar de que se abre la nota (si cree que es la misma de antes).
+		this.registerEvent(
+			this.app.workspace.on("layout-change", () => {
+				for (const leaf of this.formLeaves) {
+					const { view } = leaf;
+					// Aún no ha dejado el formulario (salvo que se haya cerrado la pestaña).
+					if (view instanceof NoteFormView && leaf.parent) continue;
+					if (view instanceof MarkdownView) {
+						if (!view.file) continue; // aún la está abriendo
+						lastFile.delete(leaf);
+						opened(view);
+					}
+					this.formLeaves.delete(leaf);
+				}
 			}),
 		);
 	}

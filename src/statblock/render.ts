@@ -6,6 +6,14 @@ import { Block, PropertyBlock, SectionBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
+/** Prepara una entrada plegable (1.9.3): abierta o cerrada, y que se recuerde. */
+type Fold = (details: HTMLDetailsElement, summary: HTMLElement, e: LayoutEntry) => void;
+/**
+ * Las entradas plegables que se han abierto o cerrado a mano, hasta cerrar Obsidian: marcar una casilla vuelve a dibujar el
+ * statblock, y sin esto se cerrarían. Con el modo de la entrada en la clave: al cambiarlo en el formulario, se empieza de cero.
+ */
+const foldStates = new Map<string, boolean>();
+
 /** Columnas de un statblock: las suyas (`columns`) o las de su plantilla. */
 export function statblockColumns(sb: Statblock, templateColumns: 1 | 2): 1 | 2 {
 	return sb.columns ?? templateColumns;
@@ -59,7 +67,24 @@ export async function renderStatblock(
 	const look = appearanceCss(layout.appearance);
 	for (const c of look.classes) sb.addClass(c);
 	if (Object.keys(look.props).length) sb.setCssProps(look.props);
-	const markdown = (el: HTMLElement, text: string) => MarkdownRenderer.render(app, text, el, sourcePath, component);
+	// Lo resaltado a mano (`==texto==`, 1.9.3), como los dados de los ataques: con el «Resaltado» de la plantilla.
+	const markdown = async (el: HTMLElement, text: string) => {
+		await MarkdownRenderer.render(app, text, el, sourcePath, component);
+		for (const m of Array.from(el.querySelectorAll("mark"))) {
+			const span = createSpan("strakes-stat-hl");
+			span.append(...Array.from(m.childNodes));
+			m.replaceWith(span);
+		}
+	};
+	/** Una entrada plegable (1.9.3): como se dejó la última vez o, si no se ha tocado, como dice la entrada. */
+	const fold: Fold = (details, summary, e) => {
+		const key = [sourcePath, e.target, e.name, e.collapsible].join("|");
+		details.open = foldStates.get(key) ?? e.collapsible === "open";
+		// Antes de plegarse o desplegarse: lo contrario de lo que hay.
+		summary.addEventListener("click", () => foldStates.set(key, !details.open));
+		// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
+		if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (x) => x.stopPropagation());
+	};
 	const tag = (el: HTMLElement, b: Block) => {
 		onBlock?.(el, b);
 		return el;
@@ -218,9 +243,15 @@ export async function renderStatblock(
 		}
 		const introTarget = s.key === "legendary_actions" ? "legendary_header" : s.key === "lair_actions" ? "lair_actions_header" : `section:${s.key}`;
 		if (s.intro) renders.push(markdown(mark(sec.createDiv("strakes-stat-entry"), introTarget), s.intro));
-		for (const e of s.entries) {
+		// «Lanzamiento de conjuros» bajo el título de su sección sobra (1.9.3): solo su texto y sus listas.
+		const bare = (e: LayoutEntry): LayoutEntry => {
+			if (!e.defaultName || b?.showTitle === false) return e;
+			const { name: _name, ...rest } = e;
+			return { ...rest, markdown: e.body };
+		};
+		for (const e of s.entries.map(bare)) {
 			if (b?.cards) card(sec, e, loose ? e.kind?.id : s.key, loose ? e.kind?.title : s.title);
-			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark, loose && e.kind ? iconFor(e.kind.id, e.kind.title) : undefined));
+			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark, loose && e.kind ? iconFor(e.kind.id, e.kind.title) : undefined, fold));
 		}
 		return sec;
 	};
@@ -244,9 +275,11 @@ export async function renderStatblock(
 	 * (con las listas de conjuros, si es un bloque de conjuros).
 	 */
 	const card = (parentEl: HTMLElement, e: LayoutEntry, key: string | undefined, sectionTitle: string | undefined) => {
-		const el = mark(parentEl.createDiv("strakes-stat-card"), e.target);
+		const details = e.collapsible && e.name ? parentEl.createEl("details", { cls: "strakes-stat-card" }) : null;
+		const el = mark(details ?? parentEl.createDiv("strakes-stat-card"), e.target);
 		if (e.name || e.boxes) {
-			const head = el.createDiv({ cls: "strakes-stat-card-title", text: e.name ?? "" });
+			const head = el.createEl(details ? "summary" : "div", { cls: "strakes-stat-card-title", text: e.name ?? "" });
+			if (details) fold(details, head, e);
 			if (e.boxes) head.appendChild(renderBoxes(e.boxes, onUse));
 			if (key) actionIcon(head, key, sectionTitle ?? "");
 		}
@@ -420,7 +453,7 @@ export async function renderStatblock(
 				// Fuera de su sección, el icono de su tipo (o de la sección) va detrás de su nombre (2026-12-04; en tarjeta, en su cabecera).
 				const key = p.entry.kind?.id ?? p.section;
 				if (b.card) tag(card(host(), p.entry, key, p.sectionTitle), b);
-				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(key, p.sectionTitle)));
+				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(key, p.sectionTitle), fold));
 				return;
 			}
 			case "levelLine": {
@@ -578,6 +611,7 @@ function renderAllSkills(grid: HTMLElement, skills: LabelValue[], columns: 1 | 2
 /**
  * Una entrada: su Markdown y, detrás del nombre (el primer `strong`/`em` del primer párrafo), sus
  * casillas. El nombre lleva la clase `strakes-stat-entry-name` («Nombres de entrada» de «Apariencia», 2026-12-06). Los bloques de conjuros añaden la CD, las listas (con sus casillas) y el texto final.
+ * Plegable (`fold`, 1.9.3): el nombre con sus casillas, en el `summary`, y lo demás dentro.
  */
 async function renderEntry(
 	el: HTMLElement,
@@ -586,9 +620,18 @@ async function renderEntry(
 	onUse: ((ref: UseRef, used: number) => void) | undefined,
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
 	icon?: HTMLElement,
+	fold?: Fold,
 ): Promise<void> {
-	const body = el.createDiv();
-	await markdown(body, e.markdown);
+	const details = fold && e.collapsible && e.name ? el.createEl("details", { cls: "strakes-stat-entry-fold" }) : null;
+	const summary = details?.createEl("summary");
+	if (details && summary) fold?.(details, summary, e);
+	const body = (summary ?? el).createDiv();
+	const inside = details ?? el;
+	const inner = details && e.body ? details.createDiv() : null;
+	const heading = details ? `***${e.name}***` : e.markdown;
+	if (heading) await markdown(body, heading);
+	else body.remove();
+	if (inner) await markdown(inner, e.body);
 	// Detrás del nombre (el primer `strong`/`em` del primer párrafo): las casillas y, si se da, el icono de acción.
 	const extras = [e.boxes ? renderBoxes(e.boxes, onUse) : null, icon ?? null].filter((x): x is HTMLElement => x !== null);
 	const first = body.querySelector("p")?.firstElementChild;
@@ -601,7 +644,7 @@ async function renderEntry(
 	}
 	if (!e.spell) return;
 	if (e.spell.stats) {
-		const stats = mark(el.createDiv("strakes-stat-top strakes-stat-spell-stats"), `${e.target}:stats`);
+		const stats = mark(inside.createDiv("strakes-stat-top strakes-stat-spell-stats"), `${e.target}:stats`);
 		for (const s of e.spell.stats) {
 			const cell = stats.createDiv("strakes-stat-top-cell");
 			cell.createSpan({ cls: "strakes-stat-key", text: s.label });
@@ -609,7 +652,7 @@ async function renderEntry(
 		}
 	}
 	for (const line of e.spell.lines) {
-		const row = mark(el.createDiv("strakes-stat-spell-line"), line.target);
+		const row = mark(inside.createDiv("strakes-stat-spell-line"), line.target);
 		row.createEl("strong", { text: `${line.label}:` });
 		if (line.boxes) row.appendChild(renderBoxes(line.boxes, onUse));
 		row.appendText(" ");
@@ -623,7 +666,7 @@ async function renderEntry(
 			if (s.boxes) row.appendChild(renderBoxes(s.boxes, onUse));
 		});
 	}
-	if (e.spell.footer) await markdown(mark(el.createDiv(), `${e.target}:footer`), e.spell.footer);
+	if (e.spell.footer) await markdown(mark(inside.createDiv(), `${e.target}:footer`), e.spell.footer);
 }
 
 /**

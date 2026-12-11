@@ -59,6 +59,8 @@ export interface PropertyBlock {
 	type: "property";
 	field: AnyFieldId;
 	passive?: boolean;
+	/** Sentidos (1.9.3): con solo la Percepción pasiva, el campo cuenta como vacío. Por defecto, no. */
+	passiveEmpty?: boolean;
 	cr?: boolean;
 	xp?: boolean;
 	xpLair?: boolean;
@@ -245,6 +247,8 @@ export interface StatblockTemplate {
 	longLabels?: boolean;
 	/** La recarga de los descansos abreviada, como en el formulario: «(Recarga: descanso corto)» (2026-12-07). */
 	shortRecharge?: boolean;
+	/** Los ataques cuerpo a cuerpo con alcance de 5 pies, sin él (1.9.3). */
+	hideMeleeReach?: boolean;
 	blocks: Block[];
 	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
 	appearance?: TemplateAppearance;
@@ -697,7 +701,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
 			});
@@ -770,6 +774,7 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (feet) out.feet = feet;
 	if (raw.longLabels === true) out.longLabels = true;
 	if (raw.shortRecharge === true) out.shortRecharge = true;
+	if (raw.hideMeleeReach === true) out.hideMeleeReach = true;
 	const appearance = normalizeAppearance(raw.appearance);
 	if (appearance) out.appearance = appearance;
 	return out;

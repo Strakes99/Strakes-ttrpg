@@ -2149,6 +2149,12 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-wrap {
 	container-type: inline-size;
 }
+/* En las vistas previas (formularios y editor de plantillas), el tamaño de letra de las notas (1.9.3), no el de la interfaz,
+   más pequeño: es como se verá, y el tema ITS torcía las listas (sus viñetas flotan con el de las notas). */
+.strakes-sb-preview .strakes-stat-wrap,
+.strakes-tpl-preview .strakes-stat-wrap {
+	font-size: var(--font-text-size);
+}
 /* La letra de la nota, fijada en el statblock (un largo absoluto: así un texto dentro de otro no multiplica su tamaño).
    Los tamaños de la apariencia son `calc(var(--sb-base-size) * n)`. */
 @property --sb-base-size {
@@ -2722,8 +2728,39 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-vrule + .is-end {
 	margin-inline-start: 0;
 }
-.strakes-stat-collapsible > summary {
+.strakes-stat-collapsible > summary,
+.strakes-stat-entry-fold > summary,
+.strakes-stat-card > summary {
 	cursor: var(--cursor);
+}
+/* Una entrada plegable (1.9.3): el nombre, en la línea de su triángulo, y el texto dentro. Cerrada no tiene párrafos que
+   separen, así que el hueco con las de al lado lo pone ella. */
+.strakes-stat-entry-fold {
+	margin-block: var(--p-spacing, 1em);
+}
+.strakes-stat-entry-fold > summary > div,
+.strakes-stat-entry-fold > summary > div > p {
+	display: inline;
+	margin: 0;
+}
+.strakes-stat-entry-fold[open] > summary {
+	margin-bottom: var(--size-2-2);
+}
+.strakes-stat-entry-fold > summary + div > p:first-child {
+	margin-top: 0;
+}
+.strakes-stat-entry-fold > div:last-child > p:last-child {
+	margin-bottom: 0;
+}
+/* En tarjeta: con el triángulo delante, así que el icono de acción va flotado a la derecha (no en una fila flexible). */
+.strakes-stat-card > summary.has-icon {
+	display: list-item;
+}
+.strakes-stat-card > summary.has-icon > .strakes-stat-icon {
+	float: inline-end;
+}
+.strakes-stat-card:not([open]) > summary {
+	margin-bottom: 0;
 }
 
 /* Casillas de usos (paso 4): tras el nombre de la entrada, la etiqueta de una lista o un conjuro. Las de
@@ -3691,10 +3728,16 @@ input[type="number"].strakes-fog-size-number {
 .strakes-sb-textarea-wrap {
 	position: relative;
 }
-.strakes-sb-link-button {
+/* Un desplegable pegado al final de su fila (si el bloque de conjuros es plegable). */
+.strakes-sb-field > .strakes-sb-select.is-end {
+	margin-inline-start: auto;
+}
+/* Los botones de la esquina: resaltar y enlazar. */
+.strakes-sb-textarea-tools {
 	position: absolute;
 	top: var(--size-2-2);
 	right: var(--size-2-2);
+	display: flex;
 }
 
 /* =========================================================

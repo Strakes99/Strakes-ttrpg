@@ -23,6 +23,8 @@ export interface PhraseContext {
 	distance: (feet: number, long?: number) => string;
 	/** El tamaño de un área en pies, como adjetivo («30-foot»; en español, «30 pies»), con los metros si tocan. */
 	areaSize: (feet: number) => string;
+	/** «Ocultar el alcance de 5 pies» (opción de la plantilla, 1.9.3): en cuerpo a cuerpo se da por hecho. */
+	hideMeleeReach?: boolean;
 	/** Envuelve lo que se resalta. */
 	hl: (text: string) => string;
 	/**
@@ -176,6 +178,7 @@ function rangeText(a: AttackRoll, ctx: PhraseContext): string {
 		return ctx.distance(normal, long);
 	};
 	const parts = a.range.split(", ");
+	if (ctx.hideMeleeReach && a.kind === "melee" && Number(parts[0]) === 5) return "";
 	if (a.kind === "both" && parts.length === 2) return ctx.t(k("sbAttack.reachOrRange"), { reach: fmt(parts[0]), range: fmt(parts[1]) });
 	// «Ambos» con una sola parte con «/» (sin alcance; así lo guardaba la 1.5.2): es el rango, no el alcance.
 	if (a.kind === "both" && parts.length === 1 && parts[0].includes("/")) return ctx.t(k("sbAttack.range"), { d: fmt(parts[0]) });

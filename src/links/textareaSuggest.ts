@@ -1,6 +1,6 @@
 import type { TFile } from "obsidian";
 import type StrakesTTRPG from "../main";
-import { kindSuggestions, LinkSuggestItem, nameSuggestions, renderLinkSuggestion } from "./linkSuggestions";
+import { kindSuggestions, LinkSuggestItem, nameSuggestions, nameTagSuggestions, renderLinkSuggestion } from "./linkSuggestions";
 import { applyKind, applyName, insideCodeOrMath, removeUses, skipsClose, TagContext, tagContext, tagUses } from "./linkSuggest";
 import { frontmatterEnd } from "./renameTags";
 
@@ -18,6 +18,8 @@ export interface TextareaSuggestSource {
 	plugin: StrakesTTRPG;
 	file: () => TFile | null;
 	draft: () => unknown;
+	/** Cómo llaman los textos a la criatura («el aboleth»): con ello se sugieren también `{@Name}` y `{@name}` (statblocks). */
+	creature?: () => string;
 }
 
 /** Todos los textos de un borrador (sus propiedades), para contar sus marcas. */
@@ -71,7 +73,7 @@ export function attachLinkSuggest(el: HTMLTextAreaElement, source: TextareaSugge
 		if (!found || insideCodeOrMath(el.value, pos)) return close();
 		tag = found;
 		let list: LinkSuggestItem[];
-		if (found.stage === "kind") list = kindSuggestions(found.query);
+		if (found.stage === "kind") list = [...kindSuggestions(found.query), ...(source.creature ? nameTagSuggestions(found.query, source.creature()) : [])];
 		else {
 			// De la nota cuenta lo que hay ahora en el formulario (sus propiedades), sin la marca del cursor (como en el editor),
 			// y el resto de la nota, que el formulario no cambia.
@@ -136,7 +138,7 @@ export function attachLinkSuggest(el: HTMLTextAreaElement, source: TextareaSugge
 		const edit = item.type === "kind" ? applyKind(line, ch, found, item.kind) : applyName(line, ch, found, item.write, item.source);
 		el.setRangeText(edit.text, start + edit.from, start + edit.to);
 		el.setSelectionRange(start + edit.cursor, start + edit.cursor);
-		if (item.type === "name") close();
+		if (item.type !== "kind") close();
 		// Lo guarda el formulario; con un tipo, salen los nombres.
 		el.dispatchEvent(new Event("input"));
 	};

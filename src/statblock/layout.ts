@@ -17,6 +17,7 @@ import {
 	defensePhrase,
 	TOOLS,
 	ARMOR_TRAINING,
+	FoldMode,
 	WEAPON_TRAINING,
 	HABITATS,
 	TREASURES,
@@ -481,6 +482,10 @@ export interface LayoutEntry {
 	name?: string;
 	body: string;
 	boxes?: Boxes;
+	/** Plegable (1.9.3): su nombre con sus usos y casillas y, dentro, el texto. Solo con nombre. */
+	collapsible?: FoldMode;
+	/** El nombre es el que pone el plugin («Lanzamiento de conjuros»): sobra bajo el título de su sección (1.9.3). */
+	defaultName?: boolean;
 	/** Bloques de conjuros: la CD y el ataque, las listas y el texto final (Markdown). */
 	spell?: { stats?: LabelValue[]; lines: SpellLine[]; footer?: string };
 }
@@ -585,9 +590,11 @@ export function conditionName(x: string, catalog: ConditionCatalog): string {
 	return info ? `{@condition ${info.custom ? info.name : info.id}|${info.name}}` : keepLinks(x);
 }
 
-function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerception: boolean, feet: FeetStyle): string {
+function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerception: boolean, feet: FeetStyle, passiveEmpty = false): string {
 	const senses = SENSES.filter((s) => sb.senses[s] !== undefined).map((s) => `${tk(`statblock.sense.${s}`)} ${distance(sb.senses[s] as NumOrText, metric, feet)}`);
 	const list = [...senses, ...sb.senses_other.map((s) => knownPhrases(distancesIn(s, metric, feet), SENSE_TEXT, "statblock.senseText"))].join(", ");
+	// «Vacío si solo hay Percepción pasiva» (1.9.3): sin otros sentidos, nada.
+	if (!list && passiveEmpty) return "";
 	const passive = d.passivePerception !== undefined && passivePerception ? tk("statblock.passivePerception", { n: val(d.passivePerception) }) : "";
 	return list && passive ? `${list}; ${passive}` : list || passive;
 }
@@ -672,7 +679,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 				.map(keepLinks)
 				.join(", "),
 		),
-		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet)),
+		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet, propertyBlock(blocks, "senses")?.passiveEmpty === true)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».
 		challenge:
@@ -787,7 +794,7 @@ function entryBlock(e: StatEntry, short: boolean): LayoutEntry {
 	const markdown = plain ? (e.kind === "lair_actions" ? `- ${text}` : text) : hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
 	const name = plain ? undefined : entryHeading(e.name || "", extra);
 	const kind = e.kind ? { kind: { id: e.kind, title: tk(`statblock.section.${e.kind}`) } } : {};
-	return { target: `entry:${e.list}:${e.index}`, ...kind, markdown, ...(name ? { name } : {}), body: hardBreaks(text ? text.split("\n") : []), ...(boxes ? { boxes } : {}) };
+	return { target: `entry:${e.list}:${e.index}`, ...kind, markdown, ...(name ? { name } : {}), body: hardBreaks(text ? text.split("\n") : []), ...(boxes ? { boxes } : {}), ...(name && e.collapsible ? { collapsible: e.collapsible } : {}) };
 }
 
 /**
@@ -920,8 +927,11 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		lines.push({ target: `${target}:level:${l.index}`, label: levelLabel(l, short), spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
 	}
 	const footer = keepLinks(b.footer).trim();
-	const name = entryHeading(blockName, [usesText(b), rechargeText(b, short)]);
-	return { target, markdown, name, body: hardBreaks(bodyText ? bodyText.split("\n") : []), ...(boxes ? { boxes } : {}), spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}) } };
+	const extra = [usesText(b), rechargeText(b, short)];
+	const name = entryHeading(blockName, extra);
+	// Plegable, hace falta: es lo que se pulsa.
+	const defaultName = !b.name.trim() && !extra.some(Boolean) && !b.collapsible;
+	return { target, markdown, name, ...(defaultName ? { defaultName } : {}), ...(b.collapsible ? { collapsible: b.collapsible } : {}), body: hardBreaks(bodyText ? bodyText.split("\n") : []), ...(boxes ? { boxes } : {}), spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}) } };
 }
 
 /** ¿Tiene el statblock alguna casilla? (para el botón «Restablecer usos»). */
@@ -984,7 +994,7 @@ const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 
  * textos de los campos. Lo resaltado va en `strakes-stat-hl` (por ahora, el color de acento; en la 1.6, el de la
  * plantilla).
  */
-function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle): Statblock {
+function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeReach: boolean): Statblock {
 	if (!sb.entries.some((e) => e.attack || e.save)) return sb;
 	const d = derive(sb);
 	const ctx: PhraseContext = {
@@ -999,6 +1009,7 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle): Statblock
 			if (feet === "word") return metric ? tk("sbAttack.areaSizeMetric", { n: fmt(n), m }) : tk("sbAttack.areaSize", { n: fmt(n) });
 			return metric ? `${feetText(fmt(n), feet)} (${tk("statblock.meters", { n: m })})` : feetText(fmt(n), feet);
 		},
+		hideMeleeReach,
 		hl: (text) => `<span class="strakes-stat-hl">${text}</span>`,
 		// Las distancias escritas en los objetivos (paso 7a, regla 8).
 		prose: (text) => distancesIn(text, metric, feet),
@@ -1013,7 +1024,7 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle): Statblock
 /** La maqueta completa de un statblock. */
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
 	const { template } = opts;
-	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word"));
+	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word", template.hideMeleeReach === true));
 	const allSkills = propertyBlock(template.blocks, "skills")?.all === true;
 	const d = derive(sb, allSkills);
 	const sections: LayoutSection[] = [];

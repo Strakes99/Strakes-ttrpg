@@ -18,7 +18,8 @@ import type { LinkKind } from "./linkTags";
 
 const english = (key: string) => (en as Record<string, string>)[key] ?? "";
 
-export type LinkSuggestItem = ({ type: "kind"; kind: LinkKind } | { type: "name" }) & NameEntry;
+/** `nameTag`: la marca del nombre de la criatura (`{@Name}`, `{@name}`; 1.9.3), solo en el formulario de statblocks. */
+export type LinkSuggestItem = ({ type: "kind"; kind: LinkKind } | { type: "name" } | { type: "nameTag" }) & NameEntry;
 
 /**
  * Lo que cuenta de la nota que se escribe para los «Sin crear»: se quitan sus marcas guardadas (las del índice para `file`,
@@ -32,6 +33,14 @@ export interface LiveUses {
 /** Los tipos, en el orden de «Enlazar como»; se encuentran por la palabra de la marca y su nombre en los dos idiomas. */
 export function kindSuggestions(query: string): LinkSuggestItem[] {
 	const all: LinkSuggestItem[] = TAG_KINDS.map((kind) => ({ type: "kind" as const, kind, label: T(LINK_KIND_LABEL[kind]), detail: kind, write: kind, search: [kind, ...translationsOf(LINK_KIND_LABEL[kind])] }));
+	const found = new Set(filterEntries(all, query));
+	return all.filter((x) => found.has(x));
+}
+
+/** Las marcas del nombre de la criatura (`nameTags.ts`), con cómo se verán detrás (`ref`: «el aboleth»). */
+export function nameTagSuggestions(query: string, ref: string): LinkSuggestItem[] {
+	const item = (write: string, detail: string): LinkSuggestItem => ({ type: "nameTag", label: `{@${write}}`, detail, write, search: [write] });
+	const all = [item("Name", ref.charAt(0).toLocaleUpperCase() + ref.slice(1)), item("name", ref)];
 	const found = new Set(filterEntries(all, query));
 	return all.filter((x) => found.has(x));
 }

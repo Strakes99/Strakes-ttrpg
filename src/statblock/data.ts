@@ -281,6 +281,10 @@ export interface AttackRoll {
 	save?: SaveRoll;
 }
 
+/** Cómo empieza una entrada plegable. */
+export const FOLD_MODES = ["closed", "open"] as const;
+export type FoldMode = (typeof FOLD_MODES)[number];
+
 export interface StatEntry {
 	name: string;
 	/** Markdown. */
@@ -299,6 +303,8 @@ export interface StatEntry {
 	kind?: EntrySection;
 	/** «Fuera de su sección» (1.6, paso 6): va a «Otras entradas» aunque la plantilla tenga su sección. */
 	loose: boolean;
+	/** Plegable (1.9.3), cerrada o abierta al dibujarla: se ve su nombre con sus usos y, dentro, lo demás. */
+	collapsible?: FoldMode;
 	/** La lista de la nota de la que viene: `entries` o, en las notas de antes, la de su sección (`actions`…). */
 	list: string;
 	/** Posición en esa lista (para la clave de sus casillas; las entradas vacías no se leen). */
@@ -359,6 +365,8 @@ export interface SpellcastingBlock {
 	per_day: SpellsPerDay[];
 	levels: SpellLevel[];
 	footer: string;
+	/** Plegable (1.9.3), como las entradas: se ve su nombre con sus usos y, dentro, lo demás. */
+	collapsible?: FoldMode;
 }
 
 /** Una herramienta (paso 7a): nombre, característica, competencia o pericia, y el valor si se escribe a mano. */
@@ -645,6 +653,8 @@ function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[]
 		const e: StatEntry = { name: str(x.name), text: typeof x.text === "string" ? x.text : str(x.text), loose: kind ? false : bool(x.loose), list, used: 0, index };
 		const k = kind ?? pick(x.kind, ENTRY_SECTIONS);
 		if (k) e.kind = k;
+		const fold = pick(x.collapsible, FOLD_MODES);
+		if (fold) e.collapsible = fold;
 		const attack = readAttackRoll(x.attack);
 		const saveRoll = attack ? undefined : readSaveRoll(x.save);
 		if (attack) e.attack = attack;
@@ -690,6 +700,7 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 				index,
 				name: str(x.name),
 				ability: pick(x.ability, ABILITIES),
+				collapsible: pick(x.collapsible, FOLD_MODES),
 				text: typeof x.text === "string" ? x.text : "",
 				dc: dc !== undefined && dc > 0 ? dc : undefined,
 				attack,

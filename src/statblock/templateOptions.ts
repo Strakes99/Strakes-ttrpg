@@ -198,6 +198,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			]);
 			if (b.field === "ac" || b.field === "hp" || b.field === "initiative" || b.field === "challenge") toggle(opt("detail"), "detail", true, opt("detailDesc"));
 			if (b.field === "senses") toggle(opt("passive"), "passive", true);
+			if (b.field === "senses" && b.passive !== false) toggle(opt("passiveEmpty"), "passiveEmpty", false, opt("passiveEmptyDesc"));
 			if (b.field === "speed") toggle(opt("walkLabel"), "walkLabel", false, opt("walkLabelDesc"));
 			if (b.field === "skills") toggle(opt("allSkills"), "all", false, opt("allSkillsDesc"));
 			if (b.field === "skills" && b.all)

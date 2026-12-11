@@ -162,19 +162,20 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
-	// Solo en las de statblock: los conjuros no tienen recarga.
-	if (t.kind !== "spell")
+	// Solo en las de statblock: los conjuros no tienen recarga ni alcance de ataque.
+	if (t.kind === "spell") return;
+	for (const key of ["shortRecharge", "hideMeleeReach"] as const)
 		new Setting(el)
-			.setName(L("shortRecharge"))
-			.setDesc(L("shortRechargeDesc"))
+			.setName(L(key))
+			.setDesc(L(`${key}Desc`))
 			.addToggle((c) =>
 				c
-					.setValue(!!t.shortRecharge)
+					.setValue(!!t[key])
 					.setDisabled(readOnly)
 					.onChange((v) =>
 						ctx.commit(() => {
-							if (v) t.shortRecharge = true;
-							else delete t.shortRecharge;
+							if (v) t[key] = true;
+							else delete t[key];
 						}),
 					),
 			);

@@ -18,6 +18,11 @@ const SAVE_DELAY_MS = 600;
  * Lo propio de cada tipo (el formulario, la vista previa, las claves) lo ponen `StatblockEditorView` y `SpellEditorView`.
  */
 export abstract class NoteFormView extends ItemView {
+	/**
+	 * Abrir otra nota la pone en esta pestaña, como en una nota (visto por el desarrollador el 2026-12-10: salía siempre en
+	 * una nueva). `ItemView` lo trae en `false`: la vista no se sustituye. Lo pendiente se guarda al cerrarse (`onClose`).
+	 */
+	navigation = true;
 	protected file: TFile | null = null;
 	protected draft: Draft = {};
 	private history: string[] = [];
@@ -136,10 +141,12 @@ export abstract class NoteFormView extends ItemView {
 		if (!this.file) return;
 		await this.flushSave();
 		const mod = evt ? Keymap.isModEvent(evt) : false;
-		await (mod ? this.app.workspace.getLeaf(mod) : this.leaf).openFile(this.file);
+		// Ya en modo lectura (1.9.3), sin pasar por el de edición.
+		await (mod ? this.app.workspace.getLeaf(mod) : this.leaf).openFile(this.file, { state: { mode: "preview" } });
 	}
 
 	async onClose(): Promise<void> {
+		this.plugin.formLeaves.add(this.leaf);
 		await this.flushSave();
 		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
 		this.previewComponent?.unload();

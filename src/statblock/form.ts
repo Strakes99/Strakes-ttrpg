@@ -157,7 +157,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			return [sb, derive(sb, true)];
 		},
 		linkName: true,
-		links: { plugin, file: () => ctx.file, draft: () => draft },
+		links: { plugin, file: () => ctx.file, draft: () => draft, creature: () => creatureRef(readStatblock(draft, ctx.fallbackName)) },
 	});
 	const { refreshers, peers, changed, rerender, mark, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, toggles, tags, suggestField, cardButtons, addButton, iconRemove } = kit;
 
@@ -967,10 +967,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		});
 
 	/** Una salvación (`obj[key]`), en el orden de la frase: texto de antes, característica y CD, objetivos y área, si falla y si la supera. */
-	const saveEditor = (parent: HTMLElement, obj: Obj, key: string, withBefore = true) => {
+	const saveEditor = (parent: HTMLElement, obj: Obj, key: string) => {
 		const sv = objAt(obj, key);
 		if (!sv.ability || (Array.isArray(sv.ability) && !sv.ability.length)) sv.ability = "dex";
-		if (withBefore) input(fieldRow(parent), sv, "before", { placeholder: T("sbForm.before"), cls: "is-wide" });
+		input(fieldRow(parent), sv, "before", { placeholder: T("sbForm.before"), cls: "is-wide" });
 		const r1 = fieldRow(parent);
 		lab(r1, T("sbForm.saveAbility"));
 		// Una característica (`ability: dex`) o dos que la criatura elige (`ability: [str, dex]`; 2026-12-07): «+ o…» añade
@@ -1134,7 +1134,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const top = fieldRow(sub);
 			lab(top, T("sbForm.saveAfterHit"));
 			iconRemove(top, () => delete a.save);
-			saveEditor(sub, a, "save", false);
+			saveEditor(sub, a, "save");
 		}
 		const adds = fieldRow(parent);
 		if (!alt) addButton(adds, T("sbForm.addAltBonus"), () => (a.to_hit_alt = { ability: display(a.ability) || "str" }));
@@ -1177,6 +1177,12 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 
 	// ------------------------------------------------------------ Lanzamiento de conjuros
 
+	/** Plegable o no (1.9.3), en las entradas y en los bloques de conjuros. */
+	const FOLDS: [string, string][] = [
+		["", T("sbForm.foldNo")],
+		["closed", T("sbForm.foldClosed")],
+		["open", T("sbForm.foldOpen")],
+	];
 	const LEVEL_PER: [string, string][] = [
 		["day", T("sbForm.perDay")],
 		["short", T("sbForm.perShortRest")],
@@ -1217,6 +1223,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					return m !== undefined && d.pbNum !== undefined ? signed(d.pbNum + m) : "";
 				},
 			});
+			// Pegado a la derecha (pedido del desarrollador el 2026-12-11).
+			keySelect(st, b, "collapsible", FOLDS).addClass("is-end");
 
 			// Las listas, con su fila de usos («A voluntad» es un periodo más) y sus conjuros.
 			const perDay = listAt(b, "per_day");
@@ -1291,6 +1299,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			}).addEventListener("change", rerender);
 			const loose = boolCheck(where, T("sbForm.entryLoose"), e, "loose");
 			loose.disabled = !e.kind;
+			keySelect(where, e, "collapsible", FOLDS);
 			const kind = entryKind(card, e);
 			textarea(card, e, "text").placeholder = kind === "text" ? T("sbForm.entryText") : T("sbForm.textAfter");
 		});
