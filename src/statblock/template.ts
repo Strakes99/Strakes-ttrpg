@@ -249,6 +249,11 @@ export interface StatblockTemplate {
 	shortRecharge?: boolean;
 	/** Los ataques cuerpo a cuerpo con alcance de 5 pies, sin él (1.9.3). */
 	hideMeleeReach?: boolean;
+	/**
+	 * Las frases de los ataques y las salvaciones con campos (1.10, paso 1): sin ella, las de 2024 («*Melee Attack Roll:*
+	 * +4»); con `weapon`, las de 2014 («*Melee Weapon Attack:* +4 to hit»). El nombre no habla de ediciones.
+	 */
+	attackPhrases?: "weapon";
 	blocks: Block[];
 	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
 	appearance?: TemplateAppearance;
@@ -351,8 +356,8 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
  * Nombre y tipo; CA, PG y Velocidad en líneas; la tabla «FUE 10 (+0)»; Tiradas de salvación… Desafío, con las
  * inmunidades al daño y a condiciones por separado y los PX detrás del VD; los rasgos y los conjuros sin título; y las
  * acciones con su título subrayado. Etiquetas largas, en el idioma del plugin. Colores del tema: rojo para el nombre, los
- * títulos y las líneas, y las barras naranjas (etiquetas y valores, en el color del texto). Las frases de los ataques siguen en el
- * formato de 2024 (decidido el 2026-12-02).
+ * títulos y las líneas, y las barras naranjas (etiquetas y valores, en el color del texto). Las frases de los ataques y las
+ * salvaciones, en el formato de 2014 (1.10, paso 1; hasta entonces, en el de 2024).
  */
 export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 	id: "dnd5e-2014",
@@ -360,6 +365,7 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 	columns: 1,
 	metric: false,
 	longLabels: true,
+	attackPhrases: "weapon",
 	appearance: {
 		title: { color: "red", weight: 700 },
 		heading: { color: "red", lineBelow: true },
@@ -775,6 +781,7 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (raw.longLabels === true) out.longLabels = true;
 	if (raw.shortRecharge === true) out.shortRecharge = true;
 	if (raw.hideMeleeReach === true) out.hideMeleeReach = true;
+	if (raw.attackPhrases === "weapon") out.attackPhrases = "weapon";
 	const appearance = normalizeAppearance(raw.appearance);
 	if (appearance) out.appearance = appearance;
 	return out;

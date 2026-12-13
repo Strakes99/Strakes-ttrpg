@@ -25,6 +25,12 @@ export interface PhraseContext {
 	areaSize: (feet: number) => string;
 	/** «Ocultar el alcance de 5 pies» (opción de la plantilla, 1.9.3): en cuerpo a cuerpo se da por hecho. */
 	hideMeleeReach?: boolean;
+	/**
+	 * Las frases de 2014 (opción de la plantilla `attackPhrases: "weapon"`, 1.10, paso 1): «*Melee Weapon Attack:* +4 to
+	 * hit, reach 5 ft., one target. *Hit:* …» y «Each creature … must make a DC 13 Dexterity saving throw, taking … on a
+	 * failed save, or half as much damage on a successful one.».
+	 */
+	classic?: boolean;
 	/** Envuelve lo que se resalta. */
 	hl: (text: string) => string;
 	/**
@@ -108,7 +114,10 @@ function joinFail(damage: string, text: string): string {
  */
 function damageType(type: string | undefined, ctx: PhraseContext): string {
 	if (!type) return "";
-	return (DAMAGE_TYPES as readonly string[]).includes(type) ? ctx.t(k(`sbAttack.dtype.${type}`)) : type;
+	if (!(DAMAGE_TYPES as readonly string[]).includes(type)) return type;
+	const text = ctx.t(k(`sbAttack.dtype.${type}`));
+	// En las frases de 2014, en minúscula («slashing damage»; en español ya lo están).
+	return ctx.classic ? text.toLowerCase() : text;
 }
 
 /** Una parte: «6 (1d6 + 3) Slashing damage»; con dados fijos, «1 Piercing damage». */
@@ -139,8 +148,11 @@ export function damageText(options: DamageOption[], ctx: PhraseContext, attackMo
 
 const NUMBER_WORDS = 10;
 
-/** «cada criatura», «hasta dos objetivos», «una criatura que…», «cada criatura en un cono de 30 pies». */
-export function targetsText(tg: Targets | undefined, ctx: PhraseContext): string {
+/**
+ * «cada criatura», «hasta dos objetivos», «una criatura que…», «cada criatura en un cono de 30 pies». Con `one`, cómo se
+ * dice un solo objetivo conocido (en las salvaciones de 2014, «a creature» o «the target»).
+ */
+export function targetsText(tg: Targets | undefined, ctx: PhraseContext, one?: (what: "creature" | "target") => string): string {
 	if (!tg) return "";
 	const what = tg.what ?? "creature";
 	const known = what === "creature" || what === "target";
@@ -148,7 +160,7 @@ export function targetsText(tg: Targets | undefined, ctx: PhraseContext): string
 	let who: string;
 	const prose = ctx.prose ?? ((x: string) => x);
 	if (count === "each") who = ctx.t(k(known ? `sbAttack.each.${what}` : "sbAttack.eachCustom"), { what: prose(what) });
-	else if (count === 1) who = known ? ctx.t(k(`sbAttack.one.${what}`)) : prose(what);
+	else if (count === 1) who = known ? (one && !tg.up_to ? one(what) : ctx.t(k(`sbAttack.one.${what}`))) : prose(what);
 	else {
 		const n = count <= NUMBER_WORDS ? ctx.t(k(`sbAttack.num.${count}`)) : String(count);
 		who = known ? ctx.t(k(`sbAttack.many.${what}`), { n }) : `${n} ${prose(what)}`;
@@ -157,12 +169,14 @@ export function targetsText(tg: Targets | undefined, ctx: PhraseContext): string
 	let out = who;
 	if (tg.area) {
 		const a = tg.area;
-		const area =
+		const shaped =
 			a.shape === "line" && a.size
 				? ctx.t(k(a.width ? "sbAttack.line" : "sbAttack.lineNoWidth"), { length: ctx.areaSize(a.size), width: a.width ? ctx.areaSize(a.width) : "" })
 				: a.size
 					? ctx.t(k(`sbAttack.shape.${a.shape}`), { size: ctx.areaSize(a.size) })
 					: ctx.t(k(`sbAttack.shapeOnly.${a.shape}`));
+		// En las frases de 2014, las formas en minúscula («a 15-foot cone»; en español ya lo están).
+		const area = ctx.classic ? shaped.toLowerCase() : shaped;
 		// Se resalta el área sin su artículo: «una [esfera de 20 pies de radio]» (pedido del desarrollador el 2026-12-01).
 		const [article, rest] = area.includes("§") ? area.split("§") : ["", area];
 		out = ctx.t(k("sbAttack.inArea"), { who, area: `${article}${ctx.hl(rest)}` });
@@ -188,6 +202,7 @@ function rangeText(a: AttackRoll, ctx: PhraseContext): string {
 
 /** La frase de un ataque: «*Melee Attack Roll:* +5, reach 5 ft. *Hit:* 6 (1d6 + 3) Slashing damage.» (y su salvación). */
 export function attackMarkdown(a: AttackRoll, ctx: PhraseContext): string {
+	if (ctx.classic) return classicAttack(a, ctx);
 	const bonus = attackBonus(a, ctx);
 	let roll = ctx.hl(signed(bonus));
 	if (a.to_hit_alt) roll += ` (${ctx.hl(signed(altBonus(a.to_hit_alt, a, ctx)))}${a.to_hit_alt.text ? ` ${a.to_hit_alt.text}` : ""})`;
@@ -207,6 +222,10 @@ export function attackMarkdown(a: AttackRoll, ctx: PhraseContext): string {
 
 /** La frase de una salvación: «*Dexterity Saving Throw:* DC 15, each creature in a 30-foot Cone. *Failure:* … *Success:* Half damage.» */
 export function saveMarkdown(s: SaveRoll, ctx: PhraseContext): string {
+	if (ctx.classic) {
+		const sentence = classicSave(s, ctx);
+		return s.before ? `${s.before} ${capFirst(sentence)}` : capFirst(sentence);
+	}
 	const dc = saveDc(s, ctx);
 	// Se resalta la característica, no toda la cabecera: «*Tirada de salvación de [Constitución]:*» (2026-12-01).
 	const name = (a: string) => ctx.hl(ctx.t(k(`sbAttack.ability.${a}`)));
@@ -223,4 +242,80 @@ export function saveMarkdown(s: SaveRoll, ctx: PhraseContext): string {
 	if (s.success === "half") out += ` ${ctx.t(k("sbAttack.success"))} ${ctx.t(k("sbAttack.halfDamage"))}`;
 	else if (s.success === "text" && s.success_text) out += ` ${ctx.t(k("sbAttack.success"))} ${endSentence(s.success_text)}`;
 	return out;
+}
+
+// ---------------------------------------------------------------- frases de 2014 (1.10, paso 1)
+
+/** La primera letra en mayúscula: el sujeto al empezar la frase («Each creature in…»). */
+function capFirst(text: string): string {
+	return text.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+}
+
+/** Lo que empieza por un artículo o algo parecido: en mitad de la frase va en minúscula («On a failed save, the target…»). */
+const LOWER_START = /^(The|A|An|It|Its|Each|They|Their|This|That|El|La|Los|Las|Lo|Un|Una|Unos|Unas|Cada|Su|Sus|Este|Esta|Ese|Esa)(?=\s)/u;
+
+/** Un texto propio en mitad de la frase: en minúscula solo si empieza por un artículo (los nombres se quedan como están). */
+function lowerFirst(text: string): string {
+	return LOWER_START.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+}
+
+/**
+ * Un ataque de 2014: «*Melee Weapon Attack:* +4 to hit, reach 5 ft., one target. *Hit:* 5 (1d6 + 2) slashing damage.»;
+ * con conjuro, «*Ranged Spell Attack:*». Los objetivos se escriben siempre (sin ellos, «one target»), y la salvación del
+ * impacto sigue al daño: «…damage, and the target must succeed on…».
+ */
+function classicAttack(a: AttackRoll, ctx: PhraseContext): string {
+	const toHit = (n: number) => ctx.t(k("sbAttack.classic.toHit"), { bonus: ctx.hl(signed(n)) });
+	let roll = toHit(attackBonus(a, ctx));
+	if (a.to_hit_alt) roll += ` (${toHit(altBonus(a.to_hit_alt, a, ctx))}${a.to_hit_alt.text ? ` ${a.to_hit_alt.text}` : ""})`;
+	const targets = a.targets ? targetsText(a.targets, ctx) : ctx.t(k("sbAttack.one.target"));
+	const head = [roll, rangeText(a, ctx), targets].filter(Boolean).join(", ");
+	let out = endSentence(`${ctx.t(k(`sbAttack.classic.${a.spell ? "spell" : "weapon"}.${a.kind}`))} ${head}`);
+	if (a.before) out = `${a.before} ${out}`;
+	const damage = a.damage.length ? damageText(a.damage, ctx, mod(ctx, a.ability), a.magic ?? 0) : "";
+	let hit = damage ? endSentence(damage) : "";
+	if (a.save) {
+		const save = classicSave(a.save, ctx);
+		// Con su texto de antes, otra frase («…damage. The target is grappled. The target must…»); sin él, unida al daño.
+		if (!damage || a.save.before) hit = [hit, a.save.before ?? "", capFirst(save)].filter(Boolean).join(" ");
+		else hit = endSentence(`${damage}${ctx.t(k("sbAttack.classic.and"), { rest: save })}`);
+	}
+	if (hit) out += ` ${ctx.t(k("sbAttack.hit"))} ${hit}`;
+	return out;
+}
+
+/**
+ * Una salvación de 2014, sin su texto de antes y con el sujeto en minúscula (quien la llama decide si empieza la
+ * frase): «each creature in a 15-foot cone must make a DC 13 Dexterity saving throw, taking 24 (7d6) fire damage on a
+ * failed save, or half as much damage on a successful one.». Con dos o más objetivos, los verbos en plural (en español).
+ */
+function classicSave(s: SaveRoll, ctx: PhraseContext): string {
+	const tg = s.targets;
+	const theTarget = ctx.t(k("sbAttack.classic.theTarget"));
+	// Un solo objetivo conocido: «a creature» (o «the target»), no «one creature».
+	const one = (what: "creature" | "target") => (what === "creature" ? ctx.t(k("sbAttack.classic.aCreature")) : theTarget);
+	const who = tg ? targetsText(tg, ctx, one) : theTarget;
+	const count = typeof tg?.count === "number" ? tg.count : 1;
+	// El sujeto de las frases de detrás («On a failed save, a creature takes…»): siempre en singular.
+	const single = tg && (tg.count ?? (tg.area ? "each" : 1)) === 1 && !tg.up_to;
+	const subject = !tg || (tg.what ?? "creature") !== "creature" ? theTarget : ctx.t(k(single ? "sbAttack.classic.theCreature" : "sbAttack.classic.aCreature"));
+	const dc = saveDc(s, ctx);
+	const name = (a: Ability) => ctx.t(k(`sbAttack.ability.${a}`));
+	const ability = s.ability_or ? ctx.t(k("sbAttack.abilityOr"), { a: name(s.ability), b: name(s.ability_or) }) : name(s.ability);
+	const check = ctx.hl(dc !== undefined ? ctx.t(k("sbAttack.classic.check"), { dc: ctx.t(k("sbAttack.dc"), { dc }), ability }) : ability);
+	const damage = s.fail?.damage.length ? damageText(s.fail.damage, ctx) : "";
+	const failText = s.fail?.text ? lowerFirst(s.fail.text) : "";
+	const vars = { who, check, damage, count };
+	const successText = s.success === "text" && s.success_text ? ctx.t(k("sbAttack.classic.onSuccess"), { text: lowerFirst(s.success_text), count }) : "";
+	if (damage && !failText) {
+		if (s.success === "half") return endSentence(ctx.t(k("sbAttack.classic.halfSave"), vars));
+		if (successText) return `${endSentence(ctx.t(k("sbAttack.classic.takingOnFail"), vars))} ${endSentence(successText)}`;
+		return endSentence(ctx.t(k("sbAttack.classic.mustSucceed"), vars));
+	}
+	const out = [endSentence(ctx.t(k("sbAttack.classic.mustMake"), vars))];
+	if (damage) out.push(endSentence(joinFail(ctx.t(k("sbAttack.classic.onFailTakes"), { who: subject, damage }), failText)));
+	else if (failText) out.push(endSentence(ctx.t(k("sbAttack.classic.onFail"), { text: failText, count })));
+	if (s.success === "half") out.push(ctx.t(k("sbAttack.classic.onSuccessHalf"), { who: subject }));
+	else if (successText) out.push(endSentence(successText));
+	return out.join(" ");
 }

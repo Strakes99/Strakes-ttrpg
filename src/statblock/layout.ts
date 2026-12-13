@@ -994,7 +994,7 @@ const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 
  * textos de los campos. Lo resaltado va en `strakes-stat-hl` (por ahora, el color de acento; en la 1.6, el de la
  * plantilla).
  */
-function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeReach: boolean): Statblock {
+function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeReach: boolean, classic: boolean): Statblock {
 	if (!sb.entries.some((e) => e.attack || e.save)) return sb;
 	const d = derive(sb);
 	const ctx: PhraseContext = {
@@ -1010,6 +1010,7 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeR
 			return metric ? `${feetText(fmt(n), feet)} (${tk("statblock.meters", { n: m })})` : feetText(fmt(n), feet);
 		},
 		hideMeleeReach,
+		classic,
 		hl: (text) => `<span class="strakes-stat-hl">${text}</span>`,
 		// Las distancias escritas en los objetivos (paso 7a, regla 8).
 		prose: (text) => distancesIn(text, metric, feet),
@@ -1024,7 +1025,7 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeR
 /** La maqueta completa de un statblock. */
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
 	const { template } = opts;
-	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word", template.hideMeleeReach === true));
+	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word", template.hideMeleeReach === true, template.attackPhrases === "weapon"));
 	const allSkills = propertyBlock(template.blocks, "skills")?.all === true;
 	const d = derive(sb, allSkills);
 	const sections: LayoutSection[] = [];

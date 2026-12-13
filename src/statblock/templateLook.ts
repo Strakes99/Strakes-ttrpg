@@ -179,6 +179,23 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 						}),
 					),
 			);
+	// Las frases de los ataques y las salvaciones (1.10, paso 1): las de 2024 o las de 2014.
+	new Setting(el)
+		.setName(L("attackPhrases"))
+		.setDesc(L("attackPhrasesDesc"))
+		.addDropdown((d) =>
+			d
+				.addOption("roll", L("attackPhrasesRoll"))
+				.addOption("weapon", L("attackPhrasesWeapon"))
+				.setValue(t.attackPhrases ?? "roll")
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v === "weapon") t.attackPhrases = "weapon";
+						else delete t.attackPhrases;
+					}),
+				),
+		);
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */

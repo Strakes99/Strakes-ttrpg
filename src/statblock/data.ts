@@ -719,7 +719,8 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 							index: i,
 						});
 					})
-					.filter((l) => l.spells.length)
+					// Un nivel con espacios y sin conjuros también (1.10, paso 1): sus casillas se ven aunque aún no haya conjuros.
+					.filter((l) => l.spells.length || (l.slots !== undefined && l.slots > 0))
 					.sort((a, b) => a.level - b.level),
 				footer: typeof x.footer === "string" ? x.footer : "",
 				...readUses(x),
