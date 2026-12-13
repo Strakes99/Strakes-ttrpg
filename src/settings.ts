@@ -100,7 +100,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 			await this.save();
 			return;
 		}
-		if ((key === "mapFolder" || key === "statblockFolder" || key === "spellFolder") && typeof value === "string") value = value.trim().replace(/\/+$/, "");
+		if ((key === "mapFolder" || key === "statblockFolder" || key === "pcFolder" || key === "spellFolder") && typeof value === "string") value = value.trim().replace(/\/+$/, "");
 		(this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
 		if (key === "translateContent") setTranslateContent(value === true);
 		await this.save();
@@ -390,6 +390,17 @@ export class StrakesSettingTab extends PluginSettingTab {
 						name: T("settings.statblockSuffix"),
 						desc: T("settings.statblockSuffixDesc"),
 						control: { type: "text", key: "statblockSuffix" },
+					},
+					// Personajes jugadores (1.10, paso 2).
+					{
+						name: T("settings.pcFolder"),
+						desc: T("settings.pcFolderDesc"),
+						control: { type: "text", key: "pcFolder", placeholder: "Statblocks/PC" },
+					},
+					{
+						name: T("settings.pcPrefix"),
+						desc: T("settings.pcPrefixDesc"),
+						control: { type: "text", key: "pcPrefix", placeholder: T("settings.pcPrefixDefault") },
 					},
 					{
 						name: T("settings.statblockFormShowAll"),

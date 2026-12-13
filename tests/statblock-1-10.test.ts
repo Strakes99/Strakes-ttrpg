@@ -1,8 +1,10 @@
 // 1.10, paso 1: un nivel de conjuros con espacios y sin conjuros, y las frases de 2014 de los ataques y las salvaciones.
 import { setTranslateContent, TC } from "../src/i18n";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "../src/statblock/attacks";
-import { readAttackRoll, readSaveRoll, readStatblock } from "../src/statblock/data";
+import { derive, pbForLevel } from "../src/statblock/compute";
+import { nameFromNote, pcLevel, readAttackRoll, readSaveRoll, readStatblock } from "../src/statblock/data";
 import { statblockLayout, StatblockLayout } from "../src/statblock/layout";
+import { cleanDraft } from "../src/statblock/notes";
 import { BUILTIN_TEMPLATE, DND2014_TEMPLATE, normalizeTemplate, StatblockTemplate } from "../src/statblock/template";
 import { setLocale, t } from "./helpers";
 
@@ -165,4 +167,46 @@ const cone = { area: { shape: "cone", size: 15 } };
 	t("opción: «weapon», las de 2014", phrase({ attackPhrases: "weapon" }), "*Melee Weapon Attack:* +2 to hit, reach 5 ft., one target.");
 	t("opción: la plantilla D&D 2014 la lleva", DND2014_TEMPLATE.attackPhrases, "weapon");
 	t("opción: se lee de los ajustes", ["weapon", "roll", true].map((v) => normalizeTemplate({ name: "T", blocks: [], attackPhrases: v }, "x")?.attackPhrases), ["weapon", undefined, undefined]);
+}
+
+// ---------- Paso 2: el PJ como nota ----------
+{
+	setLocale("es");
+	setTranslateContent(true);
+	const pc = (fm: Record<string, unknown>) => readStatblock({ statblock: "dnd5e-2024", name: "Danavar", pc: true, ...fm }, "X");
+	const sb = pc({
+		species: "Humano",
+		background: "Ermitaño",
+		classes: [{ class: "Druida", level: 5, subclass: "Círculo de las Estrellas", hit_die: 8 }, { class: "", level: 2 }, { class: "Pícaro", level: "x", hit_die: 7 }, "Mago"],
+	});
+	t("PJ: marca, especie y trasfondo", [sb.pc, sb.species, sb.background], [true, "Humano", "Ermitaño"]);
+	t("PJ: las clases con nombre; nivel y dado, solo si valen", sb.classes, [
+		{ class: "Druida", level: 5, subclass: "Círculo de las Estrellas", hit_die: 8 },
+		{ class: "Pícaro", subclass: "" },
+	]);
+	t("PJ: d4 y d20 también valen como dado", pc({ classes: [{ class: "A", hit_die: 4 }, { class: "B", hit_die: 20 }] }).classes.map((c) => c.hit_die), [4, 20]);
+	const saved = cleanDraft({ name: "Danavar", pc: true, species: "Humano", background: "Ermitaño", classes: [{ class: "Druida", level: 5 }], cr: "5" });
+	t("PJ: la marca, la especie, el trasfondo y las clases se guardan", Object.keys(saved), ["name", "pc", "species", "background", "classes", "cr"]);
+	t("PJ: sin la marca, una criatura", readStatblock({ statblock: "dnd5e-2024", name: "X" }, "X").pc, false);
+
+	const two = [{ class: "Luchador", level: 3 }, { class: "Paladín", level: 2 }];
+	t("nivel: la suma de las clases; el escrito manda; sin nada, ninguno", [pcLevel(pc({ classes: two })), pcLevel(pc({ classes: two, cr: "7" })), pcLevel(pc({}))], [5, 7, undefined]);
+	t("BC por nivel: +2 de 1 a 4, +3 de 5 a 8… +6 desde 17", [1, 4, 5, 9, 13, 17, 20, 25, 0].map(pbForLevel), [2, 2, 3, 4, 5, 6, 6, 6, undefined]);
+	const d = derive(pc({ classes: two, xp: "Por hitos" }));
+	t("PJ: BC del nivel y la experiencia escrita, sin PX calculados", [d.level, d.pb, d.xp, d.xpLair], [5, 3, "Por hitos", undefined]);
+	t("PJ: el BC escrito manda", derive(pc({ classes: two, pb: 4 })).pb, 4);
+	t("PJ: sin experiencia, nada (no los PX del VD)", derive(pc({ cr: "5" })).xp, undefined);
+	t("criatura: VD 5, BC +3 y sus PX, como siempre", [derive(readStatblock({ statblock: "dnd5e-2024", name: "X", cr: "5" }, "X")).pb, derive(readStatblock({ statblock: "dnd5e-2024", name: "X", cr: "5" }, "X")).xp, derive(readStatblock({ statblock: "dnd5e-2024", name: "X", cr: "5" }, "X")).level], [3, 1800, undefined]);
+
+	const line = (fm: Record<string, unknown>) => {
+		const layout = statblockLayout(pc(fm), { template: { ...BUILTIN_TEMPLATE }, catalog: { customConditions: [], conditionOverrides: {} } });
+		const all = JSON.stringify(layout);
+		const m = /"label":"(Nivel|Experiencia|VD|PX)","value":"([^"]*)"/.exec(all);
+		return m ? `${m[1]} ${m[2]}` : "";
+	};
+	t("hoja: «Nivel 5 (Experiencia Por hitos)»", line({ classes: two, xp: "Por hitos" }), "Nivel 5 (Experiencia Por hitos)");
+	t("hoja: sin experiencia, solo el nivel", line({ classes: two }), "Nivel 5");
+	t("hoja: sin nivel, solo la experiencia", line({ xp: 6500 }), "Experiencia 6500");
+
+	t("nombre de la nota: sin el prefijo de los statblocks o el de los PJ", [nameFromNote("PJ-Danavar", ["ST-", "PJ-"], ""), nameFromNote("ST-Goblin", ["ST-", "PJ-"], ""), nameFromNote("Goblin", "ST-", "")], ["Danavar", "Goblin", "Goblin"]);
 }

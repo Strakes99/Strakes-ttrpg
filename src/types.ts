@@ -458,6 +458,12 @@ export interface StrakesSettings {
 	statblockSuffix: string;
 	/** Statblocks: carpeta de las notas nuevas (se crea si no existe). Vacío = la raíz de la bóveda. */
 	statblockFolder: string;
+	/**
+	 * Personajes jugadores (1.10, paso 2): carpeta y prefijo de sus notas (el sufijo, el de los statblocks). Sin prefijo
+	 * guardado, el del idioma («PJ-», «PC-»; lo pone `loadSettings`).
+	 */
+	pcFolder: string;
+	pcPrefix: string;
 	/** Conjuros (1.8): prefijo y sufijo del nombre de sus notas y carpeta de las nuevas, como los de los statblocks. */
 	spellPrefix: string;
 	spellSuffix: string;
@@ -555,6 +561,8 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockPrefix: "ST-",
 	statblockSuffix: "",
 	statblockFolder: "Statblocks",
+	pcFolder: "Statblocks/PC",
+	pcPrefix: "PC-",
 	spellPrefix: "SP-",
 	spellSuffix: "",
 	spellFolder: "Spells",

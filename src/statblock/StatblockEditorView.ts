@@ -47,7 +47,7 @@ export class StatblockEditorView extends NoteFormView {
 
 	protected fallbackName(): string {
 		const s = this.plugin.settings;
-		return this.file ? nameFromNote(this.file.basename, s.statblockPrefix, s.statblockSuffix) : "";
+		return this.file ? nameFromNote(this.file.basename, [s.statblockPrefix, s.pcPrefix], s.statblockSuffix) : "";
 	}
 
 	protected prepare(draft: Draft, loading: boolean): void {

@@ -377,10 +377,30 @@ export interface Tool {
 	value?: NumOrText;
 }
 
+/** Una clase de un personaje jugador (1.10, paso 2): clase, nivel, subclase y dado de golpe (6, 8, 10 o 12). */
+export interface PcClass {
+	class: string;
+	level?: number;
+	subclass: string;
+	hit_die?: number;
+}
+
+/** Los dados de golpe de las reglas. */
+export const HIT_DICE = [4, 6, 8, 10, 12, 20] as const;
+
 export interface Statblock {
 	/** `dnd5e-2024` o `dnd5e-2014` (por ahora se dibujan igual). */
 	system: string;
 	name: string;
+	/**
+	 * Personaje jugador (1.10, paso 2; propiedad `pc: true`): el VD es el nivel (`cr`; vacío, la suma de las clases) y
+	 * los PX, la experiencia (sin cálculo); el BC sale del nivel.
+	 */
+	pc: boolean;
+	classes: PcClass[];
+	/** Especie y trasfondo de un PJ (texto libre). */
+	species: string;
+	background: string;
 	size: Size[];
 	type: string[];
 	subtype: string[];
@@ -747,9 +767,11 @@ function readTools(v: unknown): Tool[] {
 }
 
 /** Quita el prefijo y el sufijo de los statblocks del nombre de la nota («ST-Goblin» → «Goblin»). */
-export function nameFromNote(basename: string, prefix: string, suffix: string): string {
+export function nameFromNote(basename: string, prefix: string | string[], suffix: string): string {
 	let n = basename;
-	if (prefix && n.startsWith(prefix)) n = n.slice(prefix.length);
+	// Con varios (el de los statblocks y el de los PJ, 1.10), el primero que tenga.
+	const p = (Array.isArray(prefix) ? prefix : [prefix]).find((x) => x && n.startsWith(x));
+	if (p) n = n.slice(p.length);
 	if (suffix && n.endsWith(suffix)) n = n.slice(0, n.length - suffix.length);
 	return n.trim() || basename;
 }
@@ -757,6 +779,32 @@ export function nameFromNote(basename: string, prefix: string, suffix: string): 
 /** Las entradas de un tipo, en orden (con las que estén fuera de su sección). */
 export function entriesOf(sb: Pick<Statblock, "entries">, kind: EntrySection): StatEntry[] {
 	return sb.entries.filter((e) => e.kind === kind);
+}
+
+/** Las clases de un PJ (`classes`): las que tienen nombre; el nivel, entero y al menos 1; el dado, uno de las reglas. */
+function readClasses(v: unknown): PcClass[] {
+	if (!Array.isArray(v)) return [];
+	return v.flatMap((x): PcClass[] => {
+		if (!isObj(x) || !str(x.class)) return [];
+		const level = num(x.level);
+		const die = num(x.hit_die);
+		return [
+			clean({
+				class: str(x.class),
+				level: level !== undefined && level >= 1 ? Math.round(level) : undefined,
+				subclass: str(x.subclass),
+				hit_die: die !== undefined && (HIT_DICE as readonly number[]).includes(die) ? die : undefined,
+			}),
+		];
+	});
+}
+
+/** El nivel de un PJ: el escrito en `cr` (un número; si es texto, ese texto) o la suma de sus clases. Sin nada, undefined. */
+export function pcLevel(sb: Pick<Statblock, "cr" | "classes">): NumOrText | undefined {
+	if (sb.cr) return num(sb.cr) ?? sb.cr;
+	const levels = sb.classes.map((c) => c.level ?? 0);
+	const sum = levels.reduce((a, b) => a + b, 0);
+	return sum > 0 ? sum : undefined;
 }
 
 /** ¿Las propiedades de la nota son de un statblock? (tienen `statblock`). */
@@ -777,6 +825,10 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 	return {
 		system: str(fm.statblock),
 		name: str(fm.name) || fallbackName,
+		pc: bool(fm.pc),
+		classes: readClasses(fm.classes),
+		species: str(fm.species),
+		background: str(fm.background),
 		size: sizes(fm.size),
 		type: list(fm.type),
 		subtype: list(fm.subtype),

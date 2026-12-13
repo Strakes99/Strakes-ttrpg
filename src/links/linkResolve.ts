@@ -69,7 +69,7 @@ export class CreatureIndex {
 			const { name, source } = fm as { name?: unknown; source?: unknown };
 			notes.push({
 				file,
-				noteNames: [nameFromNote(file.basename, settings.statblockPrefix, settings.statblockSuffix), file.basename],
+				noteNames: [nameFromNote(file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix), file.basename],
 				name: typeof name === "string" ? name : "",
 				source: typeof source === "string" ? source : "",
 			});

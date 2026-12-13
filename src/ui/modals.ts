@@ -95,6 +95,8 @@ export interface PromptOptions {
 	value?: string;
 	description?: string;
 	extra?: { text: string; onClick: () => void };
+	/** Una casilla a la izquierda de los botones (1.10: «Personaje jugador» al crear un statblock). */
+	check?: { text: string; value: boolean; onChange: (v: boolean) => void };
 }
 
 export function promptText(app: App, title: string, opts: PromptOptions = {}): Promise<string | null> {
@@ -136,6 +138,14 @@ class PromptModal extends Modal {
 		});
 		const extra = this.opts.extra;
 		const buttons = new Setting(this.contentEl);
+		const check = this.opts.check;
+		if (check) {
+			const label = buttons.infoEl.createEl("label", { cls: "strakes-prompt-check" });
+			const cb = label.createEl("input", { type: "checkbox" });
+			cb.checked = check.value;
+			label.appendText(check.text);
+			cb.addEventListener("change", () => check.onChange(cb.checked));
+		}
 		// Otro camino (1.8: «Importar…» en «Crear statblock» y «Crear conjuro»): cierra este diálogo y abre el suyo.
 		if (extra)
 			buttons.addButton((b) =>

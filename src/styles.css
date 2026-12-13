@@ -14,6 +14,13 @@
 .strakes-wide-input {
 	width: 100%;
 }
+/* La casilla a la izquierda de los botones de un diálogo (1.10: «Personaje jugador» al crear un statblock). */
+.strakes-prompt-check {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	cursor: pointer;
+}
 .strakes-warning {
 	color: var(--text-error);
 	font-size: var(--font-ui-small);

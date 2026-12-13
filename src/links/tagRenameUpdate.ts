@@ -20,7 +20,7 @@ export async function updateTagsAfterRenames(plugin: StrakesTTRPG, renamed: { fi
 	const renames: TagRename[] = [];
 	for (const kind of ["creature", "spell"] as const) {
 		const isKind = kind === "creature" ? isStatblock : isSpell;
-		const [prefix, suffix] = kind === "creature" ? [s.statblockPrefix, s.statblockSuffix] : [s.spellPrefix, s.spellSuffix];
+		const [prefix, suffix]: [string | string[], string] = kind === "creature" ? [[s.statblockPrefix, s.pcPrefix], s.statblockSuffix] : [s.spellPrefix, s.spellSuffix];
 		const mine = notes.filter(({ file }) => isKind(app.metadataCache.getFileCache(file)?.frontmatter));
 		if (!mine.length) continue;
 		const now: CreatureNote<TFile>[] = kind === "creature" ? plugin.creatures.notes() : plugin.spells.notes();

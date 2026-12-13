@@ -1,4 +1,4 @@
-import { Ability, NumOrText, Proficiency, SKILLS, Statblock } from "./data";
+import { Ability, NumOrText, pcLevel, Proficiency, SKILLS, Statblock } from "./data";
 
 /**
  * Cálculos de los statblocks (1.4). Regla general: un valor calculado se guarda vacío y se calcula al
@@ -58,6 +58,12 @@ export function pbForCr(cr: string): number | undefined {
 	return v < 5 ? 2 : Math.ceil(v / 4) + 1;
 }
 
+/** El BC de un personaje por su nivel (1.10, paso 2): +2 de 1 a 4, +3 de 5 a 8… hasta +6 desde 17. */
+export function pbForLevel(level: number): number | undefined {
+	if (level < 1) return undefined;
+	return 2 + Math.floor((Math.min(level, 20) - 1) / 4);
+}
+
 /** Media de una fórmula de dados («20d10 + 40» → 150; «2d8+2» → 11). Undefined si no se entiende. */
 export function averageHp(formula: string): number | undefined {
 	const s = formula.replace(/\s+/g, "").replace(/[−–]/g, "-");
@@ -73,6 +79,8 @@ export function averageHp(formula: string): number | undefined {
 
 /** Valores derivados de un statblock, ya resueltos (lo escrito a mano manda). */
 export interface Derived {
+	/** El nivel de un PJ (1.10, paso 2): el escrito o la suma de sus clases. En una criatura, undefined. */
+	level?: NumOrText;
 	hp?: NumOrText;
 	pb?: NumOrText;
 	/** BC como número, si lo es (para los cálculos). */
@@ -94,7 +102,9 @@ const profFactor = (p: Proficiency | undefined) => (p === "expertise" ? 2 : p ==
 
 /** Calcula lo derivado. Con `allSkills` (la opción `all` de Habilidades en la plantilla), también las habilidades sin competencia. */
 export function derive(sb: Statblock, allSkills = false): Derived {
-	const pb = sb.pb ?? pbForCr(sb.cr);
+	// Un PJ (1.10, paso 2): el BC sale del nivel, y sin PX calculados (su «PX» es la experiencia escrita).
+	const level = sb.pc ? pcLevel(sb) : undefined;
+	const pb = sb.pb ?? (sb.pc ? (typeof level === "number" ? pbForLevel(level) : undefined) : pbForCr(sb.cr));
 	const pbNum = typeof pb === "number" ? pb : undefined;
 	const mods: Partial<Record<Ability, number>> = {};
 	for (const [a, score] of Object.entries(sb.scores) as [Ability, number][]) mods[a] = abilityMod(score);
@@ -125,13 +135,13 @@ export function derive(sb: Statblock, allSkills = false): Derived {
 	let initiative: NumOrText | undefined = sb.initiative;
 	if (initiative === undefined && mods.dex !== undefined) initiative = mods.dex + profFactor(sb.initiative_proficiency) * (pbNum ?? 0);
 
-	const xp = sb.xp ?? xpForCr(sb.cr);
-	const xpLair = sb.xp_lair ?? (sb.lair ? lairXpForCr(sb.cr) : undefined);
+	const xp = sb.pc ? sb.xp : (sb.xp ?? xpForCr(sb.cr));
+	const xpLair = sb.pc ? undefined : (sb.xp_lair ?? (sb.lair ? lairXpForCr(sb.cr) : undefined));
 	const hp = sb.hp ?? (sb.hp_formula ? averageHp(sb.hp_formula) : undefined);
 	const tools = sb.tools.map((t) => {
 		const m = t.ability ? mods[t.ability] : undefined;
 		const value = t.value ?? (m !== undefined ? m + profFactor(t.proficiency) * (pbNum ?? 0) : undefined);
 		return value !== undefined ? { name: t.name, value } : { name: t.name };
 	});
-	return { hp, pb, pbNum, xp, xpLair, initiative, mods, saves, skills, passivePerception, tools };
+	return { ...(level !== undefined ? { level } : {}), hp, pb, pbNum, xp, xpLair, initiative, mods, saves, skills, passivePerception, tools };
 }

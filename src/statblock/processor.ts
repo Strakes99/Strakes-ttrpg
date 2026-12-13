@@ -58,7 +58,7 @@ class StatblockRender extends MarkdownRenderChild {
 		const { app, settings } = this.plugin;
 		const file = app.vault.getAbstractFileByPath(this.ctx.sourcePath);
 		const fm: unknown = file instanceof TFile ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
-		const sb = file instanceof TFile && fm && isStatblock(fm) ? readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, settings.statblockPrefix, settings.statblockSuffix)) : null;
+		const sb = file instanceof TFile && fm && isStatblock(fm) ? readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix)) : null;
 		// Lo gastado está escrito en el bloque (no en las propiedades). Se lee de su contenido, sin esperar a leer
 		// el archivo: así el statblock se dibuja de una vez y la nota no salta al marcar una casilla.
 		if (sb) applyUsed(sb, parseUsed(this.source));

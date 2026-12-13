@@ -39,7 +39,7 @@ export function drawCombatantStatblock(
 	tracker: InitiativeTracker | null = plugin.tracker,
 ): Promise<HTMLElement> {
 	const { app, settings } = plugin;
-	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, settings.statblockPrefix, settings.statblockSuffix));
+	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
 	applyUsed(sb, new Map(Object.entries(c.used ?? {})));
 	// Sin tracker (la ventana de cargar un encuentro), las casillas se ven pero no se marcan.
 	const onUse = tracker ? (ref: UseRef, used: number) => tracker.setUsed(c.id, useKey(ref), used, isPerRound(sb, ref)) : undefined;

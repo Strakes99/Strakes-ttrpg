@@ -17,6 +17,7 @@ import {
 	defensePhraseText,
 	ENTRY_SECTIONS,
 	HABITATS,
+	HIT_DICE,
 	Proficiency,
 	readAttackRoll,
 	readDamagePart,
@@ -139,6 +140,22 @@ const readProf = (v: unknown): Proficiency => (v === "proficient" || v === "expe
 
 const CR_OPTIONS = ["0", "1/8", "1/4", "1/2", ...Array.from({ length: 30 }, (_, i) => String(i + 1))];
 
+/** Las clases del SRD y su dado de golpe (1.10, paso 2): al elegir una en el formulario de un PJ, se pone su dado. */
+const SRD_CLASSES: Record<string, (typeof HIT_DICE)[number]> = {
+	barbarian: 12,
+	bard: 8,
+	cleric: 8,
+	druid: 8,
+	fighter: 10,
+	monk: 8,
+	paladin: 10,
+	ranger: 10,
+	rogue: 8,
+	sorcerer: 6,
+	warlock: 8,
+	wizard: 6,
+};
+
 
 /** Dibuja el formulario en `container`. */
 export function buildForm(container: HTMLElement, ctx: FormContext): void {
@@ -162,6 +179,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	});
 	const { refreshers, peers, changed, rerender, mark, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, toggles, tags, suggestField, cardButtons, addButton, iconButton, iconRemove } = kit;
 
+	/** Personaje jugador (1.10, paso 2). */
+	const pc = draft.pc === true;
 	// Lo que muestra la plantilla del statblock.
 	const usage = templateUsage(templateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined));
 	const showAll = settings.statblockFormShowAll;
@@ -367,6 +386,28 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				},
 			},
 		]);
+		// Un PJ (1.10, paso 2): especie y trasfondo, en texto libre.
+		if (pc)
+			h.line([
+				{
+					vis: "always",
+					target: "species",
+					cls: "is-grow",
+					build: (el) => {
+						lab(el, T("sbForm.species"));
+						input(el, draft, "species", { cls: "is-wide" });
+					},
+				},
+				{
+					vis: "always",
+					target: "background",
+					cls: "is-grow",
+					build: (el) => {
+						lab(el, T("sbForm.background"));
+						input(el, draft, "background", { cls: "is-wide" });
+					},
+				},
+			]);
 		// Lo que forma la línea de tipo del statblock: un clic en ella resalta el grupo entero (sin poner el cursor en ninguno).
 		h.group(
 			"subtitle",
@@ -439,6 +480,70 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			},
 			true,
 		);
+		// Marca de PJ (1.10, paso 2): cambia las secciones del formulario; lo escrito en las otras se conserva en la nota.
+		h.line([{ vis: "always", target: "pc", build: (el) => boolCheck(el, T("sbForm.pc"), draft, "pc", rerender) }]);
+	};
+
+	// ------------------------------------------------------------ Clases (PJ)
+
+	/** Clase (sugiere las del SRD y pone su dado), nivel, subclase y dado de golpe. */
+	const classesEditor = (el: HTMLElement) => {
+		const list = listAt(draft, "classes");
+		list.forEach((c, i) => {
+			const r = fieldRow(el, "strakes-sb-class");
+			lab(r, T("sbForm.class"));
+			const name = input(r, c, "class", { cls: "is-short" });
+			lab(r, T("sbForm.classLevel"));
+			intField(r, c, "level");
+			lab(r, T("sbForm.subclass"));
+			input(r, c, "subclass", { cls: "is-short" });
+			lab(r, T("sbForm.hitDie"));
+			const die = select(r, [["", "—"], ...HIT_DICE.map((d): [string, string] => [String(d), `d${d}`])], () => display(c.hit_die), (v) => (v ? (c.hit_die = Number(v)) : delete c.hit_die));
+			new OptionSuggest(
+				app,
+				name,
+				() => Object.keys(SRD_CLASSES).map((id) => ({ value: id, label: tk(`sbForm.className.${id}`) })),
+				(id, label) => {
+					c.class = label;
+					name.value = label;
+					c.hit_die = SRD_CLASSES[id];
+					die.value = String(SRD_CLASSES[id]);
+					changed();
+				},
+			);
+			iconRemove(r, () => list.splice(i, 1));
+		});
+		addButton(el, T("sbForm.addClass"), () => list.push({ class: "" }));
+	};
+
+	const classes = (h: Host<FormVis>) => {
+		h.line([{ vis: "always", target: "classes", cls: "is-grow is-column", build: classesEditor }]);
+		h.line([
+			{
+				vis: "challenge",
+				target: "challenge",
+				build: (el) => {
+					lab(el, T("sbForm.level"));
+					input(el, draft, "cr", { cls: "is-tiny", computed: (_s, d) => (d.level !== undefined ? display(d.level) : "") });
+				},
+			},
+			{
+				vis: "pb",
+				target: "pb",
+				build: (el) => {
+					lab(el, tk("statblock.pb"));
+					input(el, draft, "pb", { kind: "numOrText", cls: "is-tiny", computed: (_s, d) => (d.pb !== undefined ? signedValue(d.pb) : "") });
+				},
+			},
+			{
+				vis: "challenge",
+				target: "xp",
+				build: (el) => {
+					lab(el, T("sbForm.experience"));
+					input(el, draft, "xp", { kind: "numOrText", cls: "is-short" });
+				},
+			},
+		]);
 	};
 
 	// ------------------------------------------------------------ Desafío
@@ -1431,10 +1536,12 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const hasValue = (...keys: string[]) => keys.some((k) => display(draft[k]).trim() !== "");
 	const listed = (k: string) => Array.isArray(draft[k]) && (draft[k] as unknown[]).length > 0;
 	const entries = listAt(draft, "entries");
-	const sections: { key: string; target: string; empty?: boolean; build: (h: Host<FormVis>) => void }[] = [
+	type Section = { key: string; target: string; empty?: boolean; build: (h: Host<FormVis>) => void };
+	// Un PJ (1.10, paso 2): Clases en lugar de Desafío, y sin las acciones legendarias ni el bestiario.
+	const sections: Section[] = [
 		{ key: "sbForm.section.config", target: "config", build: config },
 		{ key: "sbForm.section.general", target: "general", build: general },
-		{ key: "sbForm.section.challenge", target: "challenge", build: challenge },
+		pc ? { key: "sbForm.section.classes", target: "classes", build: classes } : { key: "sbForm.section.challenge", target: "challenge", build: challenge },
 		{ key: "sbForm.section.combat", target: "combat", build: combat },
 		{ key: "sbForm.section.abilities", target: "abilities", build: abilities },
 		{ key: "sbForm.section.proficiencies", target: "proficiencies", build: proficiencies },
@@ -1448,14 +1555,19 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			build: (h) => h.line([{ vis: "spellcasting", cls: "is-grow is-column", build: spellcastingEditor }]),
 		},
 		{ key: "sbForm.section.entries", target: "entries", empty: !entries.length, build: (h) => h.line([{ vis: "always", cls: "is-grow is-column", build: entriesEditor }]) },
-		{
-			key: "sbForm.section.legendary",
-			target: "legendary",
-			empty:
-				!entries.some((e) => e.kind === "legendary_actions" || e.kind === "lair_actions") && !hasValue("legendary_uses", "legendary_uses_lair", "legendary_header", "lair_actions_header"),
-			build: legendary,
-		},
-		{ key: "sbForm.section.bestiary", target: "bestiary", empty: !hasValue("source", "page") && !listed("habitat") && !listed("treasure"), build: bestiary },
+		...(pc
+			? []
+			: [
+					{
+						key: "sbForm.section.legendary",
+						target: "legendary",
+						empty:
+							!entries.some((e) => e.kind === "legendary_actions" || e.kind === "lair_actions") &&
+							!hasValue("legendary_uses", "legendary_uses_lair", "legendary_header", "lair_actions_header"),
+						build: legendary,
+					},
+					{ key: "sbForm.section.bestiary", target: "bestiary", empty: !hasValue("source", "page") && !listed("habitat") && !listed("treasure"), build: bestiary },
+				]),
 	];
 
 	kit.renderSections(sections, (v) => shownBy(usage, v), showAll);

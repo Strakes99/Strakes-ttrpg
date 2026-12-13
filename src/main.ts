@@ -216,6 +216,8 @@ export default class StrakesTTRPG extends Plugin {
 		const raw: unknown = await this.loadData();
 		const loaded: Partial<StrakesSettings> = raw && typeof raw === "object" ? raw : {};
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+		// El prefijo de los PJ (1.10, paso 2), sin guardar: el del idioma.
+		if (typeof loaded.pcPrefix !== "string") this.settings.pcPrefix = T("settings.pcPrefixDefault");
 		setTranslateContent(this.settings.translateContent !== false);
 		setAltSpanish(this.settings.altSpanish === true);
 		/** Una copia propia de un objeto de `data.json` (vacío si no lo es). */
@@ -372,6 +374,7 @@ export default class StrakesTTRPG extends Plugin {
 		});
 		this.addCommand({ id: "create-map", name: T("main.createNewMapFromAn"), callback: () => this.pickImageForMap() });
 		this.addCommand({ id: "create-statblock", name: T("main.createStatblock"), callback: () => void newStatblock(this) });
+		this.addCommand({ id: "create-player-character", name: T("main.createCharacter"), callback: () => void newStatblock(this, undefined, true) });
 		this.addCommand({ id: "create-spell", name: T("main.createSpell"), callback: () => void newSpell(this) });
 		this.addCommand({ id: "import-spells", name: T("main.importSpells"), callback: () => importSpells(this) });
 		this.addCommand({ id: "create-spell-base", name: T("main.createSpellBase"), callback: () => void createSpellBase(this) });

@@ -55,6 +55,9 @@ export const STATBLOCK_KEYS = [
 	"name",
 	"short_name",
 	"named",
+	"pc",
+	"species",
+	"background",
 	"size",
 	"type",
 	"subtype",
@@ -69,6 +72,7 @@ export const STATBLOCK_KEYS = [
 	"speed",
 	"speed_other",
 	"hover",
+	"classes",
 	"cr",
 	"xp",
 	"pb",
@@ -309,8 +313,10 @@ export function freeNotePath(plugin: StrakesTTRPG, folder: string, base: string,
  */
 export async function createStatblockNote(plugin: StrakesTTRPG, name: string, data: Draft, folder?: string): Promise<TFile> {
 	const s = plugin.settings;
-	const dir = await ensureFolder(plugin, folder ?? s.statblockFolder);
-	const path = freeNotePath(plugin, dir, `${s.statblockPrefix}${name}${s.statblockSuffix}`);
+	// Un PJ (1.10, paso 2): en su carpeta y con su prefijo.
+	const pc = data.pc === true;
+	const dir = await ensureFolder(plugin, folder ?? (pc ? s.pcFolder : s.statblockFolder));
+	const path = freeNotePath(plugin, dir, `${pc ? s.pcPrefix : s.statblockPrefix}${name}${s.statblockSuffix}`);
 	const file = await plugin.app.vault.create(path, `\`\`\`${STATBLOCK_BLOCK}\n\`\`\`\n`);
 	await writeDraft(plugin, file, { statblock: DEFAULT_SYSTEM, ...data, name });
 	collapseProperties(plugin, file, await plugin.app.vault.read(file));

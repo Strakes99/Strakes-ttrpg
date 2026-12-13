@@ -934,7 +934,7 @@ export class TemplateEditorView extends ItemView {
 			layout = spellLayout(sp, { template, catalog: s });
 		} else {
 			if (!isStatblock(fm)) return hint(this.previewPending ? "" : T("templateEditor.notStatblock"));
-			const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, s.statblockPrefix, s.statblockSuffix));
+			const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, [s.statblockPrefix, s.pcPrefix], s.statblockSuffix));
 			if (!/^dnd5e(-|$)/i.test(sb.system)) return hint(T("statblock.unsupportedSystem", { system: sb.system }));
 			applyUsed(sb, await readUsed(this.app, file));
 			if (run !== this.previewRun) return;

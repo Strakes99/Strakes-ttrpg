@@ -414,7 +414,7 @@ class LinkPopover {
 		const onUse = (ref: UseRef, used: number) => void setUsed(app, file, ref, used);
 		let drawn: Component | null = null;
 		const draw = () => {
-			const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, settings.statblockPrefix, settings.statblockSuffix));
+			const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
 			void readUsed(app, file)
 				.then((used) => {
 					applyUsed(sb, used);

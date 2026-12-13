@@ -599,6 +599,21 @@ function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerceptio
 	return list && passive ? `${list}; ${passive}` : list || passive;
 }
 
+/** El nivel y la experiencia de un PJ en el campo del VD (1.10, paso 2): «Nivel 5 (Experiencia Por hitos)». */
+function pcChallenge(
+	d: Derived,
+	showLevel: boolean,
+	showXp: boolean,
+	lv: (key: string, value: string | undefined) => LabelValue | undefined,
+	lvParts: (key: string, main: string | undefined, sub: string | undefined) => LabelValue | undefined,
+): LabelValue | undefined {
+	const xp = showXp && d.xp !== undefined ? val(d.xp) : "";
+	const v =
+		showLevel && d.level !== undefined ? lvParts("statblock.pcLevel", val(d.level), xp ? `${tk("statblock.pcXp")} ${xp}` : undefined) : lv("statblock.pcXp", xp || undefined);
+	// Un clic lleva al nivel del formulario, como el VD.
+	return v && { ...v, field: "cr" };
+}
+
 /** Las etiquetas que tienen forma larga (`statblock.long.*`, paso 4c). */
 const LONG_LABELS = new Set(["statblock.ac", "statblock.hp", "statblock.pb", "statblock.saves", "statblock.vulnerabilities", "statblock.resistances", "statblock.cr"]);
 
@@ -681,9 +696,11 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		),
 		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet, propertyBlock(blocks, "senses")?.passiveEmpty === true)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
-		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900».
-		challenge:
-			sb.cr && option("challenge", "cr")
+		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900». En un PJ (1.10, paso 2), «Nivel 5
+		// (Experiencia Por hitos)»: el nivel escrito o el de sus clases, y la experiencia escrita.
+		challenge: sb.pc
+			? pcChallenge(d, option("challenge", "cr"), option("challenge", "xp"), lv, lvParts)
+			: sb.cr && option("challenge", "cr")
 				? lvParts("statblock.cr", sb.cr, xp2014 ? xpAfter || undefined : xp ? `${tk("statblock.xp")} ${xp}` : undefined)
 				: xp2014
 					? lv("statblock.xp", xpAfter)
@@ -697,7 +714,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		if (v) out[field] = v;
 		else if (missing) {
 			const typeLine: Partial<Record<FieldId, string>> = { size: "statblock.sizeField", type: "statblock.typeField", typeBase: "statblock.typeField", alignment: "statblock.alignmentField" };
-			const key = field === "challenge" ? "statblock.cr" : field === "name" ? "statblock.nameField" : (typeLine[field] ?? `statblock.${field}`);
+			const key = field === "challenge" ? (sb.pc ? "statblock.pcLevel" : "statblock.cr") : field === "name" ? "statblock.nameField" : (typeLine[field] ?? `statblock.${field}`);
 			out[field] = { label: label(key), value: missing, field: field === "challenge" ? "cr" : typeLine[field] ? "subtitle" : field };
 		}
 	}

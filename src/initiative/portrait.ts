@@ -38,7 +38,7 @@ function statblockNames(plugin: StrakesTTRPG, path: string): string[] {
 	const basename = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
 	// Como el nombre que da el plugin a un statblock sin `name` (sin prefijo ni sufijo: «ST-Goblin» → «Goblin»).
 	const s = plugin.settings;
-	const file = s ? nameFromNote(basename, s.statblockPrefix ?? "", s.statblockSuffix ?? "") : basename;
+	const file = s ? nameFromNote(basename, [s.statblockPrefix ?? "", s.pcPrefix ?? ""], s.statblockSuffix ?? "") : basename;
 	const name: unknown = plugin.app?.metadataCache?.getCache(path)?.frontmatter?.name;
 	return [file, typeof name === "string" ? name : ""].filter(Boolean).map(nameKey);
 }

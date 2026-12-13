@@ -94,5 +94,5 @@ export function statblockAt(plugin: StrakesTTRPG, path: string): Statblock | nul
 	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
 	if (!isStatblock(fm)) return null;
 	const s = plugin.settings;
-	return readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, s.statblockPrefix, s.statblockSuffix));
+	return readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, [s.statblockPrefix, s.pcPrefix], s.statblockSuffix));
 }
