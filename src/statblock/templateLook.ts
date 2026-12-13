@@ -111,7 +111,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	// Por secciones (1.10, paso 5; maqueta 10): Disposición, Medidas y Textos (las de conjuro, solo con lo que les sirve).
 	const heading = (key: string) => new Setting(el).setName(L(key)).setHeading();
 	/** Una opción de sí o no que, desactivada, no se escribe. */
-	const flag = (key: "shortRecharge" | "hideMeleeReach") =>
+	const flag = (key: "shortRecharge" | "hideMeleeReach" | "showOrigin") =>
 		new Setting(el)
 			.setName(L(key))
 			.setDesc(L(`${key}Desc`))
@@ -206,10 +206,29 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
+	// Las entradas (1.10, paso 6; maqueta 10): el origen y dónde van los usos y la recuperación.
+	heading("sectionEntries");
+	flag("showOrigin");
+	new Setting(el)
+		.setName(L("recovery"))
+		.setDesc(L("recoveryDesc"))
+		.addDropdown((d) =>
+			d
+				.addOption("after", L("recoveryAfter"))
+				.addOption("below", L("recoveryBelow"))
+				.setValue(t.recovery ?? "after")
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v === "below") t.recovery = "below";
+						else delete t.recovery;
+					}),
+				),
+		);
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */
-const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "boxLabel", "value", "text", "entryName", "highlight", "large"] as const;
+const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "boxLabel", "value", "text", "entryName", "highlight", "large", "recovery"] as const;
 const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
@@ -305,7 +324,8 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	const weightLabel = (w: number) => (w === 400 ? L("weightNormal") : w === 700 ? L("weightBold") : String(w));
 	const yesNo = (v: boolean | undefined) => (v === undefined ? undefined : L(v ? "yes" : "no"));
 	for (const part of TEXT_GROUPS) {
-		if (spell && part === "heading") continue;
+		// Ni títulos de sección ni entradas con usos en los conjuros.
+		if (spell && (part === "heading" || part === "recovery")) continue;
 		const body =
 			spell && part === "subtitle" ? group(part, L("part.levelLine"), L("part.levelLineDesc"), true) : group(part, L(`part.${part}`), L(`part.${part}Desc`), true);
 		// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.

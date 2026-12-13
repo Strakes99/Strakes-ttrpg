@@ -23,6 +23,7 @@ export const LOOK_SELECTORS: readonly [TextPart, string][] = [
 		"value",
 		".strakes-stat-line, .strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell, .strakes-stat-boxed > .strakes-stat-boxed-value, .strakes-stat-abilities, .strakes-stat-all-skills",
 	],
+	["recovery", ".strakes-stat-recovery"],
 	["text", ".strakes-stat-entry, .strakes-stat-text"],
 ];
 

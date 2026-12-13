@@ -67,6 +67,8 @@ export interface TemplateAppearance {
 	highlight?: TextAppearance;
 	/** 2026-12-04: las propiedades con estilo «Texto grande» (el VD de la tarjeta). Sin él, las del encabezado 2 del tema (hasta el 2026-12-06, las del título). */
 	large?: TextAppearance;
+	/** 1.10, paso 6: las líneas de recuperación debajo del nombre de una entrada. Sin cambiar, como el texto pero en gris. */
+	recovery?: TextAppearance;
 	background?: string;
 	/** Grosor y redondeo en píxeles. */
 	border?: { color?: string; width?: number; radius?: number };
@@ -133,9 +135,10 @@ const FONT_FALLBACK: Record<TextPart, string> = {
 	value: "var(--font-text)",
 	highlight: "var(--font-text)",
 	large: "var(--h2-font)",
+	recovery: "var(--font-text)",
 };
-export type TextPart = "title" | "subtitle" | "heading" | "label" | "boxLabel" | "text" | "entryName" | "value" | "highlight" | "large";
-export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "boxLabel", "text", "entryName", "value", "highlight", "large"];
+export type TextPart = "title" | "subtitle" | "heading" | "label" | "boxLabel" | "text" | "entryName" | "value" | "highlight" | "large" | "recovery";
+export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "boxLabel", "text", "entryName", "value", "highlight", "large", "recovery"];
 
 /** Las familias genéricas de CSS: van sin comillas (entre comillas serían el nombre de una fuente que no existe). */
 const GENERIC_FONTS = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji", "fangsong"]);

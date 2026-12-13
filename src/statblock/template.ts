@@ -270,6 +270,13 @@ export interface StatblockTemplate {
 	 * +4»); con `weapon`, las de 2014 («*Melee Weapon Attack:* +4 to hit»). El nombre no habla de ediciones.
 	 */
 	attackPhrases?: "weapon";
+	/** El origen de cada entrada (1.10, paso 6; maqueta 4.4), a la derecha de la línea de su nombre. */
+	showOrigin?: boolean;
+	/**
+	 * Los usos y la recuperación (1.10, paso 6; maqueta 11.1): sin ella, tras el nombre («Forma Salvaje (2/descanso
+	 * largo)»); con `below`, el nombre solo con sus casillas y, debajo, una línea por descanso (estilo «Recuperación»).
+	 */
+	recovery?: "below";
 	blocks: Block[];
 	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
 	appearance?: TemplateAppearance;
@@ -798,6 +805,8 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (raw.shortRecharge === true) out.shortRecharge = true;
 	if (raw.hideMeleeReach === true) out.hideMeleeReach = true;
 	if (raw.attackPhrases === "weapon") out.attackPhrases = "weapon";
+	if (raw.showOrigin === true) out.showOrigin = true;
+	if (raw.recovery === "below") out.recovery = "below";
 	const appearance = normalizeAppearance(raw.appearance);
 	if (appearance) out.appearance = appearance;
 	return out;

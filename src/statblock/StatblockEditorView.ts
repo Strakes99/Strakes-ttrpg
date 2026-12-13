@@ -4,6 +4,7 @@ import type StrakesTTRPG from "../main";
 import { ENTRY_SECTIONS, nameFromNote, readStatblock } from "./data";
 import { buildForm, Stash } from "./form";
 import { renderStatblock, statblockColumns } from "./render";
+import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
 import { templateFor } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { statblockLayout } from "./layout";
@@ -28,6 +29,10 @@ export class StatblockEditorView extends NoteFormView {
 	private pendingKeys: ReadonlyMap<string, string> = new Map();
 	/** Ataques y salvaciones quitados con el selector de una entrada (ver `FormContext.stashed`). */
 	private stashed = new WeakMap<object, Stash>();
+	/** Las columnas y el ancho de columna de lo dibujado en la vista previa, para `fitPreview`. */
+	private fit: { columns: 1 | 2; columnWidth?: number } | null = null;
+	/** Marca el botón de ancho activo (`addPreviewWidthActions`). */
+	private syncWidthButtons: (() => void) | null = null;
 
 	constructor(leaf: WorkspaceLeaf, plugin: StrakesTTRPG) {
 		super(leaf, plugin);
@@ -43,6 +48,26 @@ export class StatblockEditorView extends NoteFormView {
 
 	getIcon(): string {
 		return "scroll-text";
+	}
+
+	async onOpen(): Promise<void> {
+		await super.onOpen();
+		// Al lado de «Abrir la nota»: una columna a todo el ancho y todas las columnas, para todos (un ajuste).
+		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
+		const side = this.previewEl.parentElement;
+		if (side) {
+			const observer = new ResizeObserver(() => this.fitPreview());
+			observer.observe(side);
+			this.register(() => observer.disconnect());
+		}
+		this.fitPreview();
+	}
+
+	/** El ancho de la vista previa (`fitPreviewWidth`): el de la nota o el de los botones de la barra. */
+	private fitPreview(): void {
+		this.syncWidthButtons?.();
+		const el = this.previewEl.querySelector<HTMLElement>(".strakes-statblock");
+		if (el && this.fit) fitPreviewWidth(el, this.previewEl.clientWidth, this.fit, this.plugin.settings.statblockPreviewWidth);
 	}
 
 	protected fallbackName(): string {
@@ -118,7 +143,12 @@ export class StatblockEditorView extends NoteFormView {
 		applyUsed(sb, this.pendingKeys.size ? renameKeys(used, this.pendingKeys) : used);
 		const template = templateFor(s, sb.layout);
 		const layout = statblockLayout(sb, { template, catalog: s });
-		return (el, component) => renderStatblock(this.app, el, layout, path, component, statblockColumns(sb, template.columns), undefined, true, (x) => linkifyElement(this.plugin, x));
+		const columns = statblockColumns(sb, template.columns);
+		return async (el, component) => {
+			await renderStatblock(this.app, el, layout, path, component, columns, undefined, true, (x) => linkifyElement(this.plugin, x));
+			this.fit = { columns, ...(template.appearance?.columnWidth !== undefined ? { columnWidth: template.appearance.columnWidth } : {}) };
+			this.fitPreview();
+		};
 	}
 }
 

@@ -289,7 +289,11 @@ export async function renderStatblock(
 			if (details) fold(details, head, e);
 			if (e.boxes) head.appendChild(renderBoxes(e.boxes, onUse));
 			if (key) actionIcon(head, key, sectionTitle ?? "");
+			// El origen (1.10, paso 6), a la izquierda del icono.
+			if (e.origin) head.appendChild(originSpan(e.origin));
 		}
+		// La recuperación debajo del nombre (1.10, paso 6): en una tarjeta, una línea por descanso.
+		for (const line of e.recovery ?? []) el.createDiv({ cls: "strakes-stat-recovery", text: line });
 		if (e.body || e.spell) renders.push(renderEntry(el.createDiv("strakes-stat-entry"), { target: e.target, markdown: e.body, body: e.body, ...(e.spell ? { spell: e.spell } : {}) }, markdown, onUse, mark));
 		return el;
 	};
@@ -638,6 +642,13 @@ async function renderEntry(
 	const heading = details ? `***${e.name}***` : e.markdown;
 	if (heading) await markdown(body, heading);
 	else body.remove();
+	// La recuperación debajo del nombre (1.10, paso 6), en una línea: tras el párrafo del nombre o, plegada, dentro.
+	if (e.recovery?.length) {
+		const line = (details ?? body).createDiv({ cls: "strakes-stat-recovery", text: e.recovery.join(" · ") });
+		const nameP = body.querySelector("p");
+		if (details) inner?.before(line);
+		else if (nameP) nameP.after(line);
+	}
 	if (inner) await markdown(inner, e.body);
 	// Detrás del nombre (el primer `strong`/`em` del primer párrafo): las casillas y, si se da, el icono de acción.
 	const extras = [e.boxes ? renderBoxes(e.boxes, onUse) : null, icon ?? null].filter((x): x is HTMLElement => x !== null);
@@ -649,6 +660,8 @@ async function renderEntry(
 		if (title) title.after(...extras);
 		else body.prepend(...extras);
 	}
+	// El origen (1.10, paso 6), a la derecha de la primera línea (flota; si no cabe, baja).
+	if (e.origin) (body.querySelector("p") ?? body).prepend(originSpan(e.origin));
 	if (!e.spell) return;
 	if (e.spell.stats) {
 		const stats = mark(inside.createDiv("strakes-stat-top strakes-stat-spell-stats"), `${e.target}:stats`);
@@ -674,6 +687,11 @@ async function renderEntry(
 		});
 	}
 	if (e.spell.footer) await markdown(mark(inside.createDiv(), `${e.target}:footer`), e.spell.footer);
+}
+
+/** El origen de una entrada (1.10, paso 6; maqueta 4.4): en pequeño y en gris. */
+function originSpan(text: string): HTMLElement {
+	return createSpan({ cls: "strakes-stat-origin", text });
 }
 
 /**

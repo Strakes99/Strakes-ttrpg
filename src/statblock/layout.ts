@@ -21,6 +21,7 @@ import {
 	WEAPON_TRAINING,
 	HABITATS,
 	TREASURES,
+	EntryOrigin,
 	EntrySection,
 	NumOrText,
 	PcClass,
@@ -507,6 +508,13 @@ export interface LayoutEntry {
 	defaultName?: boolean;
 	/** Bloques de conjuros: la CD y el ataque, las listas y el texto final (Markdown). */
 	spell?: { stats?: LabelValue[]; lines: SpellLine[]; footer?: string };
+	/** De dónde viene (1.10, paso 6, «Mostrar el origen de las entradas»): «Druida», «Dote»… A la derecha de su nombre. */
+	origin?: string;
+	/**
+	 * La recuperación debajo del nombre (1.10, paso 6, «Usos y recuperación: Debajo del nombre»): una línea por descanso
+	 * («Descanso corto: 1 uso», «Descanso largo: todos los usos»). El nombre va entonces sin el paréntesis de los usos.
+	 */
+	recovery?: string[];
 }
 
 export interface LayoutSection {
@@ -842,6 +850,69 @@ function rechargeText(e: { recharge?: Recharge }, short = false): string {
 }
 
 /**
+ * ¿Dice la recarga lo mismo que el periodo de los usos? (1.10, paso 6; maqueta 11.2): «3/descanso largo; Se recarga
+ * tras un descanso largo». Entonces no se escribe. Sin usos, la recarga es lo único que hay.
+ */
+export function sameAsPeriod(uses: number | undefined, per: ListPer, r: Recharge | undefined): boolean {
+	return !!uses && ((r === "long" && per === "long") || (r === "short" && per === "short"));
+}
+
+/** La recarga que añade algo al periodo de los usos (`per`, con el de por defecto ya puesto). */
+const addedRecharge = (e: { recharge?: Recharge }, uses: number | undefined, per: ListPer, short: boolean): string => (sameAsPeriod(uses, per, e.recharge) ? "" : rechargeText(e, short));
+
+/**
+ * La recuperación debajo del nombre (1.10, paso 6; maqueta 11.1): una línea por descanso, primero la que recupera más
+ * (pedido al probarlo: «Descanso largo: todos los usos» antes que «Descanso corto: la mitad»), con el largo y el corto
+ * juntos si los dos recuperan todo («Descanso largo o corto: todos los usos»), y la recarga de dado al final
+ * («Recarga 5–6»). Sin usos, la recarga tal cual.
+ */
+function recoveryLines(e: UsesFields, short: boolean): string[] {
+	if (!e.uses) {
+		const r = rechargeText(e, short);
+		return r ? [r] : [];
+	}
+	const per = e.uses_per ?? "day";
+	const r = e.recharge;
+	// Cuánto recupera cada descanso: 3 todo, 2 la mitad, 1 un uso.
+	const ALL = 3;
+	const shortAmount = per === "short" || r === "short" || r === "short_or_long" ? ALL : r === "short_half" ? 2 : r === "short_one" ? 1 : 0;
+	const longAll = per === "long" || r === "long" || r === "short_or_long";
+	const what = (n: number) => tk(n === ALL ? "statblock.recoveryAll" : n === 2 ? "statblock.recoveryHalf" : "statblock.recoveryOne");
+	const lines: { amount: number; text: string }[] = [];
+	if (longAll && shortAmount === ALL) lines.push({ amount: ALL, text: tk("statblock.recoveryLongOrShort", { what: what(ALL) }) });
+	else {
+		if (longAll) lines.push({ amount: ALL, text: tk("statblock.recoveryLong", { what: what(ALL) }) });
+		if (shortAmount) lines.push({ amount: shortAmount, text: tk("statblock.recoveryShort", { what: what(shortAmount) }) });
+	}
+	if (per === "day") lines.push({ amount: ALL, text: tk("statblock.recoveryDay", { what: what(ALL) }) });
+	if (per === "round") lines.push({ amount: ALL, text: tk("statblock.recoveryRound", { what: what(ALL) }) });
+	// De más a menos (`sort` es estable: a igual cantidad, en el orden de arriba).
+	const out = lines.sort((a, b) => b.amount - a.amount).map((l) => l.text);
+	if (typeof r === "number") out.push(rechargeText(e, short));
+	return out;
+}
+
+/**
+ * El texto del origen de una entrada (maqueta 4.4): la clase, la subclase, la especie, el trasfondo o la dote. La dote,
+ * por su nombre (opción A del desarrollador, al probar el paso 6: una dote puede traer dos entradas), y «Dote» si no lo
+ * tiene o si la entrada se llama igual («Maestro del escudo»; sin mayúsculas, marcas ni paréntesis).
+ */
+export function originText(o: EntryOrigin | undefined, sb: Pick<Statblock, "classes" | "species" | "background">, entryName = ""): string {
+	if (!o) return "";
+	if (o.type === "feat") {
+		const base = (s: string) => splitName(plainTags(s).trim().toLowerCase()).base.trim();
+		const feat = plainTags(o.name ?? "").trim();
+		return !feat || base(feat) === base(entryName) ? tk("statblock.originFeat") : feat;
+	}
+	if (o.type === "species") return plainTags(sb.species).trim();
+	if (o.type === "background") return plainTags(sb.background).trim();
+	// La subclase escrita o, sin ella, la primera de la nota que tenga (y si ninguna, su clase).
+	if (o.type === "subclass") return plainTags(o.subclass || sb.classes.find((x) => x.subclass.trim())?.subclass || sb.classes[0]?.class || "").trim();
+	// La clase escrita o, sin ella, la primera de la nota (con una sola no se escribe).
+	return plainTags(o.class || sb.classes[0]?.class || "").trim();
+}
+
+/**
  * «***Nombre (2/día; …):***», en negrita y cursiva como en 2024 pero con dos puntos (decisión del
  * desarrollador), con el paréntesis generado y el propio del nombre juntos.
  */
@@ -884,17 +955,39 @@ function usesBoxes(e: UsesFields, ref: UseRef): Boxes | undefined {
 	return undefined;
 }
 
-function entryBlock(e: StatEntry, short: boolean): LayoutEntry {
+/**
+ * Una entrada. `below` (1.10, paso 6): los usos y la recuperación debajo del nombre (`recovery`), que va solo, en su
+ * línea y sin los dos puntos. `origin`: el texto de su origen, si la plantilla lo muestra.
+ */
+function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string }): LayoutEntry {
 	const boxes = entryBoxes(e);
 	// Sin nombre (y sin usos ni recarga, que van en el paréntesis del nombre): solo el texto. En las
 	// acciones de guarida, como en el libro, en viñeta.
 	const plain = !e.name.trim() && !boxes;
 	const text = keepLinks(e.text).trim();
-	const extra = [usesText(e), rechargeText(e, short)];
-	const markdown = plain ? (e.kind === "lair_actions" ? `- ${text}` : text) : hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
+	const recovery = o.below && !plain ? recoveryLines(e, o.short) : [];
+	const extra = recovery.length ? [] : [usesText(e), addedRecharge(e, e.uses, e.uses_per ?? "day", o.short)];
+	const body = text ? text.split("\n") : [];
+	const markdown = plain
+		? e.kind === "lair_actions"
+			? `- ${text}`
+			: text
+		: recovery.length
+			? [`***${entryHeading(e.name, [])}***`, hardBreaks(body)].filter(Boolean).join("\n\n")
+			: hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
 	const name = plain ? undefined : entryHeading(e.name || "", extra);
 	const kind = e.kind ? { kind: { id: e.kind, title: tk(`statblock.section.${e.kind}`) } } : {};
-	return { target: `entry:${e.list}:${e.index}`, ...kind, markdown, ...(name ? { name } : {}), body: hardBreaks(text ? text.split("\n") : []), ...(boxes ? { boxes } : {}), ...(name && e.collapsible ? { collapsible: e.collapsible } : {}) };
+	return {
+		target: `entry:${e.list}:${e.index}`,
+		...kind,
+		markdown,
+		...(name ? { name } : {}),
+		body: hardBreaks(body),
+		...(boxes ? { boxes } : {}),
+		...(name && e.collapsible ? { collapsible: e.collapsible } : {}),
+		...(o.origin ? { origin: o.origin } : {}),
+		...(recovery.length ? { recovery } : {}),
+	};
 }
 
 /**
@@ -951,7 +1044,7 @@ export const spellEntry = (s: string): { name: string; link?: string; note?: str
 function perDayLabel(p: SpellsPerDay, short: boolean): string {
 	if (p.uses_per === "will") return tk("statblock.atWill");
 	const uses = p.uses ? tk(perKey(p.uses_per), { n: p.uses }) : "";
-	return [uses && p.each ? tk("statblock.usesEach", { uses }) : uses, rechargeText(p, short)].filter(Boolean).join("; ");
+	return [uses && p.each ? tk("statblock.usesEach", { uses }) : uses, addedRecharge(p, p.uses, p.uses_per ?? "day", short)].filter(Boolean).join("; ");
 }
 
 /**
@@ -965,7 +1058,7 @@ function levelLabel(l: SpellLevel, short: boolean, noCount = false): string {
 	const count = noCount ? undefined : l.slots;
 	if (!per && l.recharge === undefined) return count !== undefined ? TC("statblock.levelSlots", { level: l.level, count }) : tk("statblock.level", { level: l.level });
 	const slots = count !== undefined ? `${TC("statblock.slots", { count })}${per ? ` ${per}` : ""}` : noCount && l.slots !== undefined ? per : "";
-	const parts = [slots, rechargeText(l, short)].filter(Boolean).join("; ");
+	const parts = [slots, addedRecharge(l, l.slots, l.uses_per ?? "long", short)].filter(Boolean).join("; ");
 	return parts ? tk("statblock.levelWith", { level: l.level, parts }) : tk("statblock.level", { level: l.level });
 }
 
@@ -983,7 +1076,8 @@ function listBoxes(uses: number | undefined, recharge: Recharge | undefined, use
 function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean, short: boolean): LayoutEntry {
 	// Usos y recarga del bloque entero («Protective Magic (3/día)»), con sus casillas tras el nombre.
 	const blockName = b.name || tk("statblock.spellcastingName");
-	const markdown = hardBreaks(entryLines(entryTitle(blockName, [usesText(b), rechargeText(b, short)]), b.text));
+	const blockRecharge = addedRecharge(b, b.uses, b.uses_per ?? "day", short);
+	const markdown = hardBreaks(entryLines(entryTitle(blockName, [usesText(b), blockRecharge]), b.text));
 	const bodyText = keepLinks(b.text).trim();
 	const boxes = usesBoxes(b, { kind: "block", block: b.index });
 	const mod = b.ability ? d.mods[b.ability] : undefined;
@@ -1032,7 +1126,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		lines.push({ target: `${target}:level:${l.index}`, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
 	}
 	const footer = keepLinks(b.footer).trim();
-	const extra = [usesText(b), rechargeText(b, short)];
+	const extra = [usesText(b), blockRecharge];
 	const name = entryHeading(blockName, extra);
 	// Plegable, hace falta: es lo que se pulsa.
 	const defaultName = !b.name.trim() && !extra.some(Boolean) && !b.collapsible;
@@ -1171,7 +1265,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	// Las que están fuera, las que no tienen tipo y las de un tipo sin su sección en la plantilla van a «Otras entradas».
 	const inSection = (e: StatEntry): e is StatEntry & { kind: EntrySection } => !e.loose && !!e.kind && !!sectionBlock(template.blocks, e.kind);
 	const laid = sb.entries.flatMap((e) => {
-		const le = entryBlock(e, template.shortRecharge === true);
+		const le = entryBlock(e, { short: template.shortRecharge === true, below: template.recovery === "below", origin: template.showOrigin ? originText(e.origin, sb, e.name) : "" });
 		const home: SectionId = inSection(e) ? e.kind : "loose";
 		const sections: SectionId[] = e.kind && e.kind !== home ? [e.kind, home] : [home];
 		return pick(sections, e.name, le) ? [] : [{ le, home }];

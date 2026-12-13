@@ -307,6 +307,8 @@ export interface StatEntry {
 	loose: boolean;
 	/** Plegable (1.9.3), cerrada o abierta al dibujarla: se ve su nombre con sus usos y, dentro, lo demás. */
 	collapsible?: FoldMode;
+	/** De dónde viene (1.10, paso 6; maqueta 5.1): su clase, subclase, especie, trasfondo o dote. */
+	origin?: EntryOrigin;
 	/** La lista de la nota de la que viene: `entries` o, en las notas de antes, la de su sección (`actions`…). */
 	list: string;
 	/** Posición en esa lista (para la clave de sus casillas; las entradas vacías no se leen). */
@@ -385,6 +387,33 @@ export interface PcUsed {
 	inspiration: number;
 	successes: number;
 	failures: number;
+}
+
+/** Los orígenes de una entrada (1.10, paso 6). */
+export const ORIGIN_TYPES = ["class", "subclass", "species", "background", "feat"] as const;
+export type OriginType = (typeof ORIGIN_TYPES)[number];
+/**
+ * El origen de una entrada (maqueta 5.1): `{ type: class, class: Druida }`, `{ type: subclass, subclass: Círculo de las
+ * Estrellas }`, `{ type: species }`, `{ type: feat, name: Tocado por las Hadas }`. `class` y `subclass`: cuál de las
+ * de la nota (con una sola, no hace falta). La subclase va por su nombre (pedido al probar el paso 6): puede haber dos
+ * veces la misma clase con subclases distintas, o una subclase sin clase.
+ */
+export interface EntryOrigin {
+	type: OriginType;
+	class?: string;
+	subclass?: string;
+	name?: string;
+}
+
+/** El origen escrito en una entrada, o undefined. */
+export function readOrigin(v: unknown): EntryOrigin | undefined {
+	if (!isObj(v)) return undefined;
+	const type = pick(v.type, ORIGIN_TYPES);
+	if (!type) return undefined;
+	const cls = str(v.class).trim();
+	const subclass = str(v.subclass).trim();
+	const name = str(v.name).trim();
+	return { type, ...(cls ? { class: cls } : {}), ...(subclass ? { subclass } : {}), ...(name ? { name } : {}) };
 }
 
 export interface PcClass {
@@ -695,6 +724,8 @@ function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[]
 		if (k) e.kind = k;
 		const fold = pick(x.collapsible, FOLD_MODES);
 		if (fold) e.collapsible = fold;
+		const origin = readOrigin(x.origin);
+		if (origin) e.origin = origin;
 		const attack = readAttackRoll(x.attack);
 		const saveRoll = attack ? undefined : readSaveRoll(x.save);
 		if (attack) e.attack = attack;

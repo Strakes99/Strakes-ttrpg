@@ -2452,6 +2452,37 @@ input[type="number"].strakes-fog-size-number {
 }
 /* Lo resaltado de los ataques y salvaciones con campos (1.5.2): bono, daño, CD, característica, área. Por defecto, el
    color de acento (decidido por el desarrollador el 2026-12-01); la plantilla elige cómo (paso 3). */
+/* La recuperación debajo del nombre de una entrada (1.10, paso 6; estilo «Recuperación»): sin cambiar, como el texto
+   de la entrada, pero en gris. */
+.strakes-stat-recovery {
+	font-family: var(--sb-recovery-font);
+	font-size: var(--sb-recovery-size);
+	font-weight: var(--sb-recovery-weight);
+	font-variant: var(--sb-recovery-variant);
+	font-style: var(--sb-recovery-style);
+	color: var(--sb-recovery-color, var(--text-muted));
+}
+/* El origen de una entrada (1.10, paso 6; maqueta 4.4): a la derecha de la línea del nombre, en pequeño y en gris. En
+   un párrafo flota (si no cabe, baja); en una tarjeta con icono, a su izquierda. */
+.strakes-stat-origin {
+	float: inline-end;
+	margin-inline-start: var(--size-4-2);
+	font-family: var(--font-text);
+	font-size: var(--font-smallest);
+	font-weight: var(--font-normal);
+	font-variant: normal;
+	font-style: normal;
+	text-transform: none;
+	color: var(--text-muted);
+}
+.strakes-stat-card-title.has-icon > .strakes-stat-origin {
+	order: 1;
+	margin-inline-start: auto;
+}
+.strakes-stat-card-title.has-icon:has(> .strakes-stat-origin) > .strakes-stat-icon {
+	order: 2;
+	margin-inline-start: var(--size-2-2);
+}
 .strakes-stat-hl {
 	font-family: var(--sb-highlight-font);
 	font-size: var(--sb-highlight-size);
@@ -2557,6 +2588,14 @@ input[type="number"].strakes-fog-size-number {
 	font-variant: var(--sb-large-variant);
 	font-style: var(--sb-large-style);
 	color: var(--sb-large-color, var(--h2-color));
+}
+.strakes-statblock .strakes-stat-as-recovery {
+	font-family: var(--sb-recovery-font, var(--font-text));
+	font-size: var(--sb-recovery-size, var(--sb-base-size));
+	font-weight: var(--sb-recovery-weight, normal);
+	font-variant: var(--sb-recovery-variant, normal);
+	font-style: var(--sb-recovery-style, normal);
+	color: var(--sb-recovery-color, var(--text-muted));
 }
 /* «Entradas sueltas» (1.6, paso 6): no es un bloque, sino entradas seguidas; se parte entre columnas entre una y otra. */
 .strakes-stat-section.is-loose {
@@ -2799,6 +2838,34 @@ input[type="number"].strakes-fog-size-number {
 	display: none;
 }
 
+/* Las vistas previas del formulario de statblocks y del editor de plantillas (1.10; `fitPreviewWidth`): con el ancho que
+   tendría en la nota, a dos columnas solo si caben con él; o, con los botones de la barra, en una sola columna a todo
+   el ancho o con todas sus columnas a todo el ancho. */
+.strakes-sb-preview .strakes-statblock.is-preview-fit,
+.strakes-tpl-preview .strakes-statblock.is-preview-fit {
+	width: min(100%, var(--strakes-preview-width));
+	column-count: 1;
+}
+.strakes-sb-preview .strakes-statblock.is-preview-fit.is-preview-two,
+.strakes-tpl-preview .strakes-statblock.is-preview-fit.is-preview-two {
+	column-count: 2;
+}
+.strakes-sb-preview .strakes-statblock.is-preview-full,
+.strakes-tpl-preview .strakes-statblock.is-preview-full {
+	width: 100%;
+	column-count: 1;
+}
+.strakes-sb-preview .strakes-statblock.is-preview-columns,
+.strakes-tpl-preview .strakes-statblock.is-preview-columns {
+	width: 100%;
+	column-count: var(--strakes-preview-columns, 1);
+}
+/* El botón de la barra activo: el icono sobre el color de acento. */
+.workspace-leaf-content[data-type="strakes-template-editor"] .view-action.is-active,
+.workspace-leaf-content[data-type="strakes-statblock-editor"] .view-action.is-active {
+	color: var(--text-on-accent);
+	background-color: var(--interactive-accent);
+}
 /* Formulario de statblock: el formulario a la izquierda y la vista previa a la derecha; uno debajo de
    otro si la pestaña es estrecha. */
 .strakes-sb-editor {
@@ -3303,6 +3370,10 @@ input[type="number"].strakes-fog-size-number {
 .strakes-sb-or > .strakes-sb-label,
 .strakes-sb-dc > .strakes-sb-label {
 	flex: none;
+}
+/* «Recarga» o «Además» sin nada que ofrecer (1.10, paso 6). */
+.strakes-sb-recharge.is-hidden {
+	display: none;
 }
 .strakes-sb-recharge > .strakes-sb-select {
 	flex: 0 1 auto;

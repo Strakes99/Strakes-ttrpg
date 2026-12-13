@@ -500,6 +500,11 @@ export interface StrakesSettings {
 	 * plantilla del statblock no dibuja van a la sección plegada «No se muestran en esta plantilla».
 	 */
 	statblockFormShowAll: boolean;
+	/**
+	 * El ancho de las vistas previas del formulario de statblocks y del editor de plantillas (1.10, pedido al probar el
+	 * paso 6; los botones de su barra): el de la nota, una columna a todo el ancho o todas las columnas (`previewWidth.ts`).
+	 */
+	statblockPreviewWidth: "note" | "full" | "columns";
 	/** Statblocks (1.6, paso 7): las habilidades del formulario, agrupadas por característica o en orden alfabético. */
 	statblockSkillOrder: "ability" | "alpha";
 	/** «Traducir el contenido» (1.4): desactivado, solo se traduce la interfaz; el contenido sale en inglés. */
@@ -581,6 +586,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockTemplate: "dnd5e-2024",
 	statblockTemplates: [],
 	statblockFormShowAll: false,
+	statblockPreviewWidth: "note",
 	statblockSkillOrder: "ability",
 	translateContent: true,
 	altSpanish: false,

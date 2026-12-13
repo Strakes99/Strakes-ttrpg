@@ -4,9 +4,10 @@ import { attackMarkdown, PhraseContext, saveMarkdown } from "../src/statblock/at
 import { appearanceCss, normalizeAppearance, setSameAsText, TemplateAppearance, unsetSameAsText } from "../src/statblock/appearance";
 import { derive, pbForLevel } from "../src/statblock/compute";
 import { bestiaryBaseYaml, PC_BASE_FORMULAS, pcBaseYaml } from "../src/statblock/bestiary";
-import { nameFromNote, pcLevel, readAttackRoll, readGear, readSaveRoll, readStatblock } from "../src/statblock/data";
+import { nameFromNote, pcLevel, readAttackRoll, readGear, readOrigin, readSaveRoll, readStatblock } from "../src/statblock/data";
+import { previewFit } from "../src/statblock/previewWidth";
 import { equipmentOf, gearArmorClass, markedWeapon, missingWeaponAttacks } from "../src/statblock/equipment";
-import { hasBoxes, headerLine, statblockLayout, StatblockLayout } from "../src/statblock/layout";
+import { hasBoxes, headerLine, originText, sameAsPeriod, statblockLayout, StatblockLayout } from "../src/statblock/layout";
 import { applyUsed, useKey } from "../src/statblock/uses";
 import { cleanDraft } from "../src/statblock/notes";
 import { BUILTIN_TEMPLATE, DND2014_TEMPLATE, normalizeTemplate, StatblockTemplate } from "../src/statblock/template";
@@ -365,4 +366,96 @@ const cone = { area: { shape: "cone", size: 15 } };
 		],
 	);
 	t("plantilla: guarda «Sin el número de espacios»", normalizeTemplate({ name: "A", blocks: [{ type: "section", field: "spellcasting", noSlotCount: true }] })?.blocks, [{ type: "section", field: "spellcasting", noSlotCount: true }]);
+}
+
+// ---------- Paso 6: origen y recuperación ----------
+{
+	setLocale("es");
+	const lay6 = (entries: Record<string, unknown>[], template: Partial<StatblockTemplate> = {}, extra: Record<string, unknown> = {}) =>
+		statblockLayout(readStatblock({ statblock: "dnd5e-2024", name: "X", entries, ...extra }, "X"), { template: { ...BUILTIN_TEMPLATE, ...template }, catalog: { customConditions: [], conditionOverrides: {} } })
+			.sections.flatMap((s) => s.entries);
+	t(
+		"origen: se lee; sin tipo conocido, nada",
+		[readOrigin({ type: "class", class: " Druida " }), readOrigin({ type: "subclass", subclass: "Círculo" }), readOrigin({ type: "feat", name: "Alerta" }), readOrigin({ type: "otro" }), readOrigin("class")],
+		[{ type: "class", class: "Druida" }, { type: "subclass", subclass: "Círculo" }, { type: "feat", name: "Alerta" }, undefined, undefined],
+	);
+	t("origen: va con la entrada", readStatblock({ statblock: "dnd5e-2024", entries: [{ name: "A", origin: { type: "species" } }] }, "X").entries[0].origin, { type: "species" });
+	const pc = { classes: [{ class: "Druida", level: 3, subclass: "Círculo de las Estrellas" }, { class: "Pícaro", level: 1 }], species: "Humano", background: "{@background Ermitaño}" };
+	const of = (o: Record<string, unknown>) => originText(readOrigin(o), readStatblock({ statblock: "dnd5e-2024", ...pc }, "X"));
+	t(
+		"origen: su texto",
+		[of({ type: "class" }), of({ type: "class", class: "Pícaro" }), of({ type: "subclass" }), of({ type: "subclass", subclass: "Juramento de Venganza" }), of({ type: "species" }), of({ type: "background" }), of({ type: "feat", name: "Alerta" })],
+		["Druida", "Pícaro", "Círculo de las Estrellas", "Juramento de Venganza", "Humano", "Ermitaño", "Alerta"],
+	);
+	const feat = (name: string | undefined, entry: string) => originText(readOrigin({ type: "feat", name }), readStatblock({ statblock: "dnd5e-2024" }, "X"), entry);
+	t(
+		"origen: la dote por su nombre; «Dote» sin nombre o si la entrada se llama igual",
+		[feat("Tocado por las Hadas", "Paso brumoso"), feat("Maestro del escudo", "{@feat Maestro del Escudo} (1/turno)"), feat(undefined, "A")],
+		["Tocado por las Hadas", "Dote", "Dote"],
+	);
+	const wild = { kind: "traits", name: "Forma Salvaje", text: "Te transformas.", uses: 2, uses_per: "long", recharge: "short_one", origin: { type: "class" } };
+	t("origen: solo con la opción", [lay6([wild], {}, pc)[0].origin, lay6([wild], { showOrigin: true }, pc)[0].origin], [undefined, "Druida"]);
+
+	const lucky = { kind: "traits", name: "Suertuda", text: "x", uses: 3, uses_per: "long", recharge: "long" };
+	t("sin redundancia: la recarga que dice lo mismo que el periodo no se escribe", lay6([lucky])[0].name, "Suertuda (3/descanso largo)");
+	t("sin redundancia: la que añade algo, sí", lay6([wild])[0].name, "Forma Salvaje (2/descanso largo; Recupera 1 tras un descanso corto)");
+	t("sin redundancia: sin usos, la recarga es lo que hay", lay6([{ kind: "traits", name: "A", text: "x", recharge: "long" }])[0].name, "A (Se recarga tras un descanso largo)");
+	t("sin redundancia: en los niveles de conjuros", sameAsPeriod(2, "long", "long"), true);
+
+	const below = (e: Record<string, unknown>) => lay6([{ kind: "traits", name: "A", text: "Texto.", ...e }], { recovery: "below" })[0].recovery;
+	t(
+		"debajo del nombre: una línea por descanso, primero la que recupera más",
+		[
+			below({ uses: 2, uses_per: "long" }),
+			below({ uses: 2, uses_per: "long", recharge: "short_one" }),
+			below({ uses: 5, uses_per: "long", recharge: "short_half" }),
+			below({ uses: 3 }),
+			below({ uses: 1, uses_per: "short" }),
+			below({ recharge: 5 }),
+			below({}),
+			below({ uses: 2, uses_per: "long", recharge: "short" }),
+			below({ uses: 2, uses_per: "long", recharge: "short_or_long" }),
+			below({ uses: 2, uses_per: "day", recharge: "short_one" }),
+			below({ uses: 2, uses_per: "day", recharge: 6 }),
+		],
+		[
+			["Descanso largo: todos los usos"],
+			["Descanso largo: todos los usos", "Descanso corto: 1 uso"],
+			["Descanso largo: todos los usos", "Descanso corto: la mitad"],
+			["Cada día: todos los usos"],
+			["Descanso corto: todos los usos"],
+			["Recarga 5–6"],
+			undefined,
+			["Descanso largo o corto: todos los usos"],
+			["Descanso largo o corto: todos los usos"],
+			["Cada día: todos los usos", "Descanso corto: 1 uso"],
+			["Cada día: todos los usos", "Recarga 6"],
+		],
+	);
+	const e = lay6([wild], { recovery: "below" })[0];
+	t("debajo del nombre: el nombre solo, en su línea, y el texto en otro párrafo", [e.name, e.markdown, e.boxes?.total], ["Forma Salvaje", "***Forma Salvaje***\n\nTe transformas.", 2]);
+	t(
+		"plantilla: guarda el origen y la recuperación",
+		normalizeTemplate({ name: "A", blocks: [], showOrigin: true, recovery: "below" }),
+		{ id: "", name: "A", columns: 1, metric: false, blocks: [], showOrigin: true, recovery: "below" },
+	);
+}
+
+// ---------- Ancho de la vista previa del formulario ----------
+{
+	// Letra de 16 px, hueco de 32 px, nota de 700 px (la lectura cómoda).
+	const fit = (avail: number, columns: 1 | 2, columnWidth?: number, noteWidth = 700) => previewFit({ avail, noteWidth, base: 16, gap: 32, columns, columnWidth });
+	t(
+		"vista previa: dos columnas solo si caben con el ancho de la nota; si no, una con el de una columna",
+		[fit(800, 2), fit(600, 2), fit(800, 2, 20), fit(600, 2, 20), fit(400, 2, 30)],
+		[
+			{ columns: 2, width: 700 },
+			{ columns: 1, width: 334 },
+			{ columns: 2, width: 672 },
+			{ columns: 1, width: 320 },
+			{ columns: 1, width: 400 },
+		],
+	);
+	t("vista previa: una columna, la mitad de la nota o su ancho de columna", [fit(800, 1), fit(800, 1, 25), fit(300, 1)], [{ columns: 1, width: 350 }, { columns: 1, width: 400 }, { columns: 1, width: 300 }]);
+	t("vista previa: con la nota estrecha (menos de 40em), una columna a todo su ancho", [fit(500, 2, undefined, 500), fit(500, 1, undefined, 500)], [{ columns: 1, width: 500 }, { columns: 1, width: 500 }]);
 }

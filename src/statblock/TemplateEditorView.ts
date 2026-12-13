@@ -13,6 +13,7 @@ import { spellChoices } from "../spells/notes";
 import { plainTags, StatblockLayout, statblockLayout } from "./layout";
 import { notesWithLayout, renameLayout } from "./notes";
 import { renderStatblock } from "./render";
+import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
 import { applyUsed, readUsed } from "./uses";
 import {
 	allSpellTemplates,
@@ -158,6 +159,8 @@ export class TemplateEditorView extends ItemView {
 	private previewPending = false;
 	/** La maqueta de la vista previa (los nombres de sus entradas, para el bloque «entrada»). */
 	private previewLayout: StatblockLayout | null = null;
+	/** Marca el botón de ancho activo (`addPreviewWidthActions`). */
+	private syncWidthButtons: (() => void) | null = null;
 	/** El bloque elegido en el árbol (el mismo objeto que el de la plantilla). */
 	private block: Block | null = null;
 	/** Lo que dibujó cada bloque en la vista previa, y al revés. */
@@ -231,6 +234,11 @@ export class TemplateEditorView extends ItemView {
 		const preview = body.createDiv("strakes-tpl-preview");
 		this.previewHeadEl = preview.createDiv("strakes-tpl-preview-head");
 		this.previewEl = preview.createDiv("strakes-tpl-preview-inner");
+		// Como en el formulario (1.10): la vista previa con el ancho de la nota o el de los botones (el mismo ajuste).
+		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
+		const observer = new ResizeObserver(() => this.fitPreview());
+		observer.observe(preview);
+		this.register(() => observer.disconnect());
 		this.history = [{ data: this.data(), selected: this.selected }];
 		this.historyIndex = 0;
 
@@ -900,6 +908,15 @@ export class TemplateEditorView extends ItemView {
 		}, 100);
 	}
 
+	/** El ancho de la vista previa (`fitPreviewWidth`), con las columnas de la plantilla. */
+	private fitPreview(): void {
+		this.syncWidthButtons?.();
+		const el = this.previewEl?.querySelector<HTMLElement>(".strakes-statblock");
+		if (!el) return;
+		const t = this.template();
+		fitPreviewWidth(el, this.previewEl.clientWidth, { columns: t.columns, ...(t.appearance?.columnWidth !== undefined ? { columnWidth: t.appearance.columnWidth } : {}) }, this.plugin.settings.statblockPreviewWidth);
+	}
+
 	/** Marca en la vista previa lo que dibujó el bloque elegido. */
 	private highlightPreview(): void {
 		for (const el of Array.from(this.previewEl?.querySelectorAll(".is-tpl-selected") ?? [])) el.removeClass("is-tpl-selected");
@@ -975,6 +992,7 @@ export class TemplateEditorView extends ItemView {
 		this.elBlocks = elBlocks;
 		this.previewEl.empty();
 		this.previewEl.appendChild(holder);
+		this.fitPreview();
 		this.highlightPreview();
 		// Los valores por defecto, para las opciones de «General» y «Apariencia» (paso 7b): el panel se rehace con ellos,
 		// salvo mientras se escribe o se arrastra en él.

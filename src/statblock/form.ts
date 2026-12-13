@@ -18,6 +18,7 @@ import {
 	ENTRY_SECTIONS,
 	HABITATS,
 	HIT_DICE,
+	ORIGIN_TYPES,
 	Proficiency,
 	readAttackRoll,
 	readDamagePart,
@@ -285,21 +286,85 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// La etiqueta y su desplegable, juntos: el desplegable se estrecha para seguir en la fila y, si aun así no cabe, pasan
 		// los dos a la siguiente (antes saltaba solo el desplegable, que mide lo que su opción más larga).
 		const rg = r.createSpan("strakes-sb-recharge");
-		lab(rg, T("sbForm.recharge"));
+		const rechargeLabel = lab(rg, T("sbForm.recharge"));
 		const recharge = select(rg, RECHARGE, () => display(obj.recharge), (v) => (v ? (obj.recharge = /^\d$/.test(v) ? Number(v) : v) : delete obj.recharge));
+		/**
+		 * «Además» (1.10, paso 6; maqueta 11.2): con usos, solo lo que añade algo a su periodo: la recarga de dado y, tras un
+		 * descanso largo, lo que se recupera en uno corto. Lo que ya tenga escrito se queda en la lista. Sin usos, «Recarga»
+		 * con todo.
+		 */
+		const rechargeOptions = () => {
+			const n = obj[o.key ?? "uses"];
+			if (!(typeof n === "number" && n > 0)) return { also: false, options: RECHARGE };
+			const per = typeof obj.uses_per === "string" ? obj.uses_per : o.byDefault;
+			// La recarga de dado siempre (pedido al probar el paso 6: «2/día» y «Recarga 6»).
+			const options: [string, string][] = [["", "—"], ...RECHARGE.filter(([v]) => /^\d$/.test(v))];
+			if (per === "long") options.push(["short_one", T("sbForm.rechargeOptShortOne")], ["short_half", T("sbForm.rechargeOptShortHalf")], ["short", T("sbForm.rechargeOptShortAll")]);
+			const now = display(obj.recharge);
+			const own = RECHARGE.find(([v]) => v === now);
+			if (now && own && !options.some(([v]) => v === now)) options.push(own);
+			return { also: true, options };
+		};
 		// «A voluntad»: sin usos, cada uno ni recarga (desactivados en su sitio; lo escrito se conserva).
 		const sync = () => {
+			const { also, options } = rechargeOptions();
+			rechargeLabel.setText(also ? T("sbForm.rechargeAlso") : T("sbForm.recharge"));
+			recharge.empty();
+			for (const [value, label] of options) recharge.createEl("option", { value, text: label });
+			recharge.value = display(obj.recharge);
+			rg.toggleClass("is-hidden", options.length < 2);
 			const will = obj.uses_per === "will";
 			for (const el of [uses, each, recharge]) if (el) el.disabled = will;
 			// Una lista sin usos ni recarga es de uno al día (lo que dibuja el statblock; revisión de la 1.6).
 			if (o.each) uses.placeholder = will || obj.recharge !== undefined ? "" : "1";
 		};
 		per.addEventListener("change", sync);
+		uses.addEventListener("input", sync);
 		recharge.addEventListener("change", sync);
 		sync();
 		return r;
 	};
 
+
+	/**
+	 * El origen de una entrada de un PJ (1.10, paso 6; maqueta 5.1): ninguno, clase, subclase, especie, trasfondo o dote.
+	 * Con clase y más de una clase en la nota, cuál; con subclase y más de una subclase, cuál (por su nombre: puede
+	 * haber dos veces la misma clase o una subclase sin clase); con dote, su nombre.
+	 */
+	const ORIGINS: [string, string][] = [["", "—"], ...ORIGIN_TYPES.map((t): [string, string] => [t, T(`sbForm.origin.${t}`)])];
+	const originRow = (parent: HTMLElement, e: Obj) => {
+		const r = fieldRow(parent, "strakes-sb-origin");
+		lab(r, T("sbForm.origin"));
+		const origin = isObj(e.origin) ? e.origin : undefined;
+		const type = typeof origin?.type === "string" ? origin.type : "";
+		select(r, ORIGINS, () => type, (v) => {
+			if (!v) {
+				delete e.origin;
+				return;
+			}
+			// Lo de cada tipo se queda solo si sirve al nuevo.
+			const keep = ({ class: "class", subclass: "subclass", feat: "name" } as Record<string, string>)[v];
+			const value = keep ? origin?.[keep] : undefined;
+			e.origin = { type: v, ...(keep && typeof value === "string" ? { [keep]: value } : {}) };
+		}).addEventListener("change", rerender);
+		if (!origin) return;
+		if (type === "class" || type === "subclass") {
+			const key = type;
+			// Las de la nota, sin repetir y sin crear la lista si no la hay (`listAt` la crearía).
+			const raw: unknown[] = Array.isArray(draft.classes) ? draft.classes : [draft.classes];
+			const names = [
+				...new Set(
+					raw
+						.filter(isObj)
+						.map((c) => display(c[key]).trim())
+						.filter(Boolean),
+				),
+			];
+			const now = origin[key];
+			if (names.length > 1) select(r, names.map((c): [string, string] => [c, c]), () => (typeof now === "string" ? now : names[0]), (v) => (origin[key] = v));
+		}
+		if (type === "feat") input(r, origin, "name", { placeholder: T("sbForm.originFeatName") });
+	};
 
 	// ------------------------------------------------------------ General
 
@@ -1461,6 +1526,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const loose = boolCheck(where, T("sbForm.entryLoose"), e, "loose");
 			loose.disabled = !e.kind;
 			keySelect(where, e, "collapsible", FOLDS);
+			if (pc) originRow(card, e);
 			const kind = entryKind(card, e);
 			textarea(card, e, "text").placeholder = kind === "text" ? T("sbForm.entryText") : T("sbForm.textAfter");
 		});
