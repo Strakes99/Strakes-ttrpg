@@ -3198,6 +3198,10 @@ input[type="number"].strakes-fog-size-number {
 	color: var(--text-warning);
 	font-size: var(--font-ui-smaller);
 }
+/* Un aviso dentro de una fila flexible, en su propia fila (el de sintonizados, bajo las etiquetas del equipo). */
+.strakes-sb-warning.is-row {
+	flex-basis: 100%;
+}
 .strakes-sb-subfield {
 	padding-left: var(--size-4-4);
 	display: flex;
@@ -3255,6 +3259,22 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-sb-tag-remove:hover {
 	color: var(--text-normal);
+}
+/* Sintonizar un objeto del equipo (1.10, paso 3): el ✦, hueco y tenue; sintonizado, relleno y en el color de acento. */
+.strakes-sb-tag-flag {
+	display: inline-flex;
+	cursor: pointer;
+	color: var(--text-faint);
+	--icon-size: var(--icon-xs);
+}
+.strakes-sb-tag-flag:hover {
+	color: var(--text-normal);
+}
+.strakes-sb-tag-flag.is-on {
+	color: var(--text-accent);
+}
+.strakes-sb-tag-flag.is-on svg {
+	fill: currentColor;
 }
 /* El campo para escribir sigue al lado de las etiquetas mientras le quepan 4em (antes saltaba debajo). */
 .strakes-sb-tag-input {

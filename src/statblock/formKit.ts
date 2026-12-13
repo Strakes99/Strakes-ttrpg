@@ -427,27 +427,60 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			placeholder?: string;
 			/** Cómo se guarda lo escrito (p. ej. con la marca de conjuro). */
 			toValue?: (x: string) => string;
+			/**
+			 * Elementos que también pueden ser objetos con su texto en `item` (el equipo, 1.10, paso 3: `{ item, attuned: true }`).
+			 * Con `flag`, cada etiqueta lleva un icono que lo marca (el objeto) o lo desmarca (vuelve a ser un texto).
+			 */
+			objects?: { item: string; flag?: { key: string; icon: string; label: string } };
 		} = {},
 	) => {
 		const wrap = parent.createDiv("strakes-sb-tags");
 		const chips = wrap.createDiv("strakes-sb-tag-list");
 		const field = wrap.createEl("input", { type: "text", cls: "strakes-sb-input strakes-sb-tag-input", placeholder: opts.placeholder ?? "" });
+		const objects = opts.objects;
+		/** Los elementos tal como están (con `objects`, textos y objetos; si no, solo textos). */
+		const items = (): unknown[] => {
+			if (!objects) return stringsAt(obj, key);
+			const v = obj[key];
+			return Array.isArray(v) ? v : v === undefined || v === null || v === "" ? [] : [v];
+		};
+		const textOf = (x: unknown): string => {
+			if (objects && x && typeof x === "object" && !Array.isArray(x)) return display((x as Obj)[objects.item]);
+			return display(x);
+		};
+		const texts = () => items().map(textOf).filter(Boolean);
 		const draw = () => {
 			chips.empty();
-			for (const x of stringsAt(obj, key)) {
-				if (opts.only && !opts.only(x)) continue;
-				const chip = chips.createSpan({ cls: "strakes-sb-tag", text: opts.label ? opts.label(x) : x });
+			items().forEach((x, i) => {
+				const text = textOf(x);
+				if (!text || (opts.only && !opts.only(text))) return;
+				const chip = chips.createSpan("strakes-sb-tag");
+				const flag = objects?.flag;
+				if (flag) {
+					const on = typeof x === "object" && x !== null && (x as Obj)[flag.key] === true;
+					const icon = chip.createSpan({ cls: "strakes-sb-tag-flag", attr: { "aria-label": flag.label } });
+					icon.toggleClass("is-on", on);
+					setIcon(icon, flag.icon);
+					icon.addEventListener("click", () => {
+						const list = items().slice();
+						list[i] = on ? text : { [objects.item]: text, [flag.key]: true };
+						obj[key] = list;
+						draw();
+						changed();
+					});
+				}
+				chip.createSpan({ text: opts.label ? opts.label(text) : text });
 				const rm = chip.createSpan({ cls: "strakes-sb-tag-remove", attr: { "aria-label": T("sbForm.remove") } });
 				setIcon(rm, "x");
 				rm.addEventListener("click", () => {
-					obj[key] = stringsAt(obj, key).filter((y) => y !== x);
+					obj[key] = items().filter((_y, j) => j !== i);
 					draw();
 					changed();
 				});
-			}
+			});
 		};
 		const options = () => {
-			const have = stringsAt(obj, key).map((x) => x.toLowerCase());
+			const have = texts().map((x) => x.toLowerCase());
 			return (opts.suggest?.() ?? []).filter((o) => !have.includes(o.value.toLowerCase()));
 		};
 		const add = (value: string) => {
@@ -460,8 +493,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				field.addClass("is-invalid");
 				return;
 			} else if (opts.toValue) v = opts.toValue(v);
-			const list = stringsAt(obj, key);
-			if (!list.some((x) => x.toLowerCase() === v.toLowerCase())) obj[key] = [...list, v];
+			if (!texts().some((x) => x.toLowerCase() === v.toLowerCase())) obj[key] = [...items(), v];
 			field.value = "";
 			draw();
 			changed();

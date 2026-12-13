@@ -2,7 +2,9 @@
 import { setTranslateContent, TC } from "../src/i18n";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "../src/statblock/attacks";
 import { derive, pbForLevel } from "../src/statblock/compute";
-import { nameFromNote, pcLevel, readAttackRoll, readSaveRoll, readStatblock } from "../src/statblock/data";
+import { bestiaryBaseYaml, PC_BASE_FORMULAS, pcBaseYaml } from "../src/statblock/bestiary";
+import { nameFromNote, pcLevel, readAttackRoll, readGear, readSaveRoll, readStatblock } from "../src/statblock/data";
+import { equipmentOf, gearArmorClass } from "../src/statblock/equipment";
 import { statblockLayout, StatblockLayout } from "../src/statblock/layout";
 import { cleanDraft } from "../src/statblock/notes";
 import { BUILTIN_TEMPLATE, DND2014_TEMPLATE, normalizeTemplate, StatblockTemplate } from "../src/statblock/template";
@@ -209,4 +211,54 @@ const cone = { area: { shape: "cone", size: 15 } };
 	t("hoja: sin nivel, solo la experiencia", line({ xp: 6500 }), "Experiencia 6500");
 
 	t("nombre de la nota: sin el prefijo de los statblocks o el de los PJ", [nameFromNote("PJ-Danavar", ["ST-", "PJ-"], ""), nameFromNote("ST-Goblin", ["ST-", "PJ-"], ""), nameFromNote("Goblin", "ST-", "")], ["Danavar", "Goblin", "Goblin"]);
+}
+
+// ---------- Paso 3: defensa sin armadura, sintonizado y Bases ----------
+{
+	setLocale("es");
+	setTranslateContent(true);
+	const sb = (fm: Record<string, unknown>) => readStatblock({ statblock: "dnd5e-2024", name: "Monje", dex: 14, wis: 16, ...fm }, "X");
+	const gear = sb({ gear: ["{@weapon Bastón}", { item: "Capa élfica", attuned: true }, { item: "Anillo", attuned: false }, { attuned: true }, "Cuerda"] });
+	t("equipo: los textos de los objetos, sueltos o en objetos; sin texto, fuera", gear.gear, ["{@weapon Bastón}", "Capa élfica", "Anillo", "Cuerda"]);
+	t("equipo: los sintonizados", gear.attuned, ["Capa élfica"]);
+	t("equipo: lectura con sus marcas", readGear(["A", { item: "B", attuned: true }]), [{ item: "A", attuned: false }, { item: "B", attuned: true }]);
+
+	const cat = equipmentOf({});
+	const ac = (fm: Record<string, unknown>) => {
+		const g = gearArmorClass(sb(fm), cat);
+		return [g.ac, g.unarmored];
+	};
+	t("sin armadura: 10 + Des + Sab", ac({ ac_unarmored: "wis" }), [15, true]);
+	t("sin armadura: con escudo, se suma", ac({ ac_unarmored: "wis", gear: ["{@armor shield}"] }), [17, true]);
+	t("sin armadura y «Sin escudo» con escudo: la de siempre", ac({ ac_unarmored: "wis", ac_unarmored_no_shield: true, gear: ["{@armor shield}"] }), [14, false]);
+	t("sin armadura y con armadura: la de la armadura", ac({ ac_unarmored: "wis", gear: ["{@armor leather}"] }), [13, false]);
+	t("sin defensa sin armadura ni armaduras: sin CA", ac({}), [undefined, false]);
+	t("una característica que no es: se ignora", sb({ ac_unarmored: "fuerza" }).ac_unarmored, undefined);
+
+	const note = (fm: Record<string, unknown>) => {
+		const all = JSON.stringify(statblockLayout(sb(fm), { template: { ...BUILTIN_TEMPLATE }, catalog: { customConditions: [], conditionOverrides: {} } }));
+		const m = /"label":"CA","value":"([^"]*)"(?:,"parts":\[[^\]]*\])?/.exec(all);
+		return m ? m[0] : "";
+	};
+	t("hoja: la nota nombra la defensa sin armadura", note({ ac_unarmored: "wis" }).includes("Defensa sin armadura"), true);
+	t("hoja: con la CA escrita, sin nota calculada", note({ ac_unarmored: "wis", ac: 16 }).includes("Defensa sin armadura"), false);
+	t("defensa sin armadura: se guarda", Object.keys(cleanDraft({ ac: "", ac_note: "", ac_unarmored: "wis", ac_unarmored_no_shield: true })), ["ac_unarmored", "ac_unarmored_no_shield"]);
+
+	const best = bestiaryBaseYaml();
+	t("Base de bestiario: sin los PJ", best.includes("    - file.hasProperty(\"statblock\")\n    - 'if(pc, false, true)'\n"), true);
+	const pcs = pcBaseYaml();
+	t("Base de personajes: solo los PJ", pcs.includes("    - file.hasProperty(\"statblock\")\n    - 'if(pc, true, false)'\n"), true);
+	t("Base de personajes: las fórmulas, entre comillas simples y sin ellas dentro", Object.entries(PC_BASE_FORMULAS).map(([k, f]) => pcs.includes(`  ${k}: '${f}'`) && !f.includes("'")), Object.keys(PC_BASE_FORMULAS).map(() => true));
+	t("Base de personajes: columnas en orden", pcs.split("    order:\n")[1].split("    sort:")[0].trim().split("\n").map((x) => x.trim().slice(2)), [
+		"file.name",
+		"formula.classes",
+		"formula.level",
+		"species",
+		"ac",
+		"hp",
+		"formula.passive_perception",
+		"formula.passive_insight",
+		"formula.passive_investigation",
+		"languages",
+	]);
 }

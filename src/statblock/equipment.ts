@@ -1,5 +1,6 @@
 import type { CustomArmor, CustomRule, CustomWeapon, EquipmentOverride, RuleOverride } from "../types";
 import { Armor, ARMOR_IDS, armorName, ARMORS } from "./armor";
+import type { Ability } from "./data";
 import { TC, TranslationKey, translationsOf } from "../i18n";
 import { normalizeName } from "../links/linkTags";
 import { ammoName, masteryName, masteryText, propertyName, propertyText, Weapon, WEAPON_IDS, WEAPON_MASTERIES, WEAPON_PROPERTIES, weaponName, WEAPONS } from "./weapons";
@@ -249,6 +250,25 @@ export function armorClass(armors: readonly Armor[], dexScore: number | undefine
 	const dex = (d: Armor["dex"]) => (d === true ? mod : typeof d === "number" ? Math.min(mod, d) : 0);
 	const base = body ? body.ac + dex(body.dex) : 10 + mod;
 	return base + armors.filter((a) => a.adds).reduce((sum, a) => sum + a.ac, 0);
+}
+
+/**
+ * La CA que sale del equipo (1.7, paso 4) y de la «Defensa sin armadura» (1.10, paso 3): sin armadura (el escudo no
+ * cuenta), 10 + Destreza + la característica de `ac_unarmored`, más los escudos; con `ac_unarmored_no_shield` (Monje) y un
+ * escudo, no vale y queda la de siempre (10 + Destreza + escudo). `unarmored` dice si se aplicó. Sin armaduras ni defensa
+ * sin armadura, sin CA.
+ */
+export function gearArmorClass(
+	sb: { gear: readonly string[]; scores: Partial<Record<Ability, number>>; ac_unarmored?: Ability; ac_unarmored_no_shield: boolean },
+	c: EquipmentCatalog,
+): { ac?: number; armors: { mark: string; armor: ArmorInfo }[]; unarmored: boolean } {
+	const armors = gearArmors(sb.gear, c);
+	const shields = armors.filter((a) => a.armor.adds);
+	const unarmored = !!sb.ac_unarmored && armors.every((a) => a.armor.adds) && !(sb.ac_unarmored_no_shield && shields.length);
+	if (!unarmored || !sb.ac_unarmored) return { ac: armorClass(armors.map((a) => a.armor), sb.scores.dex), armors, unarmored: false };
+	const mod = (score: number | undefined) => Math.floor(((score ?? 10) - 10) / 2);
+	const ac = 10 + mod(sb.scores.dex) + mod(sb.scores[sb.ac_unarmored]) + shields.reduce((sum, a) => sum + a.armor.ac, 0);
+	return { ac, armors, unarmored: true };
 }
 
 /**

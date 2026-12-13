@@ -58,7 +58,7 @@ import { openTemplateEditor } from "./TemplateEditorView";
 import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
 import { FormVis, shownBy, templateUsage } from "./formVisibility";
 import { fillAttackFrom, WEAPON_IDS, weaponId } from "./weapons";
-import { allArmors, allWeapons, armorClass, findWeapon, gearArmors, gearMark, weaponProficientIn } from "./equipment";
+import { allArmors, allWeapons, findWeapon, gearArmorClass, gearMark, weaponProficientIn } from "./equipment";
 import { spellSuggestions } from "../links/linkResolve";
 
 /**
@@ -605,19 +605,30 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					lab(el, tk("statblock.ac"));
 					// 1.7, paso 4 (maqueta 3.1): vacías, la CA y la nota salen de las armaduras del equipo, en gris. Con la CA
 					// escrita, la nota no se calcula.
-					const armors = (sb: Statblock) => gearArmors(sb.gear, settings);
-					input(el, draft, "ac", { kind: "numOrText", cls: "is-tiny", computed: (sb) => String(armorClass(armors(sb).map((a) => a.armor), sb.scores.dex) ?? "") });
+					// 1.10, paso 3: con la «Defensa sin armadura», la nota calculada la nombra (con los escudos detrás).
+					input(el, draft, "ac", { kind: "numOrText", cls: "is-tiny", computed: (sb) => String(gearArmorClass(sb, settings).ac ?? "") });
 					lab(el, T("sbForm.acNote"));
-					input(el, draft, "ac_note", { cls: "is-wide", computed: (sb) => (sb.ac === undefined ? armors(sb).map((a) => a.armor.name).join(", ") : "") });
+					input(el, draft, "ac_note", {
+						cls: "is-wide",
+						computed: (sb) => {
+							if (sb.ac !== undefined) return "";
+							const g = gearArmorClass(sb, settings);
+							return [...(g.unarmored ? [tk("statblock.unarmoredDefense")] : []), ...g.armors.filter((a) => !g.unarmored || a.armor.adds).map((a) => a.armor.name)].join(", ");
+						},
+					});
 				},
 			},
+		]);
+		h.line([
 			{
-				vis: "initiative",
-				target: "initiative",
+				// «Defensa sin armadura» (1.10, paso 3; maqueta 3, Combate), en su línea: la característica que se suma (cualquiera,
+				// con su nombre entero) y si vale con escudo.
+				vis: "ac",
+				target: "ac",
 				build: (el) => {
-					lab(el, tk("statblock.initiative"));
-					profChecks(el, () => readProf(draft.initiative_proficiency), (p) => (p === "none" ? delete draft.initiative_proficiency : (draft.initiative_proficiency = p)));
-					input(el, draft, "initiative", { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (typeof d.initiative === "number" ? signed(d.initiative) : "") });
+					lab(el, T("sbForm.unarmored"));
+					keySelect(el, draft, "ac_unarmored", abilityList("—"));
+					boolCheck(el, T("sbForm.unarmoredNoShield"), draft, "ac_unarmored_no_shield");
 				},
 			},
 		]);
@@ -638,6 +649,16 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					});
 					lab(el, T("sbForm.hpFormula"));
 					input(el, draft, "hp_formula", { cls: "is-wide" });
+				},
+			},
+			{
+				// Junto a los PG desde la 1.10 (paso 3): la línea de la CA lleva la defensa sin armadura.
+				vis: "initiative",
+				target: "initiative",
+				build: (el) => {
+					lab(el, tk("statblock.initiative"));
+					profChecks(el, () => readProf(draft.initiative_proficiency), (p) => (p === "none" ? delete draft.initiative_proficiency : (draft.initiative_proficiency = p)));
+					input(el, draft, "initiative", { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (typeof d.initiative === "number" ? signed(d.initiative) : "") });
 				},
 			},
 		]);
@@ -895,10 +916,22 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					// 1.7, paso 4 (maqueta 3.2): sugiere las armas y armaduras (sin las ocultas); elegir una guarda su marca, y lo
 					// escrito que es exactamente una (con o sin cantidad, «Jabalina (6)») pasa a su marca. La etiqueta se ve sin la
 					// marca, como los conjuros de las listas («Jabalina (6)»; pedido del desarrollador el 2026-12-06).
-					tags(el, draft, "gear", {
+					const wrap = tags(el, draft, "gear", {
 						label: plainTags,
 						suggest: () => [...allWeapons(settings).map((w) => ({ value: `{@weapon ${w.name}}`, label: w.name })), ...allArmors(settings).map((a) => ({ value: `{@armor ${a.name}}`, label: a.name }))],
 						toValue: (x) => gearMark(x, settings),
+						// 1.10, paso 3 (maqueta 3, Equipo): los objetos pueden ser `{ item, attuned: true }`; en un PJ, el icono los
+						// sintoniza, con un aviso si pasan del límite de los ajustes (0, sin aviso).
+						objects: { item: "item", ...(pc ? { flag: { key: "attuned", icon: "sparkle", label: T("sbForm.attune") } } : {}) },
+					});
+					if (!pc) return;
+					// Debajo de las etiquetas y del campo, no a su lado.
+					const warn = wrap.createDiv({ cls: "strakes-sb-warning is-row" });
+					refreshers.push((sb) => {
+						const limit = settings.attunementLimit;
+						const over = limit > 0 && sb.attuned.length > limit;
+						warn.setText(over ? T("sbForm.attunedOver", { count: sb.attuned.length, limit }) : "");
+						warn.toggleClass("is-hidden", !over);
 					});
 				},
 			},

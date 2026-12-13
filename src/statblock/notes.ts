@@ -65,6 +65,8 @@ export const STATBLOCK_KEYS = [
 	"alignment",
 	"ac",
 	"ac_note",
+	"ac_unarmored",
+	"ac_unarmored_no_shield",
 	"initiative_proficiency",
 	"initiative",
 	"hp",

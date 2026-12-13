@@ -409,6 +409,9 @@ export interface Statblock {
 
 	ac?: NumOrText;
 	ac_note: string;
+	/** «Defensa sin armadura» (1.10, paso 3): la característica que se suma a 10 + Des sin armadura, y si no vale con escudo (Monje). */
+	ac_unarmored?: Ability;
+	ac_unarmored_no_shield: boolean;
 	initiative_proficiency: Proficiency;
 	initiative?: NumOrText;
 	hp?: NumOrText;
@@ -435,7 +438,10 @@ export interface Statblock {
 	resistances: string[];
 	immunities: string[];
 	condition_immunities: string[];
+	/** El equipo: cada objeto, su texto (`{ item, attuned }` → `item`). */
 	gear: string[];
+	/** Los objetos sintonizados del equipo (1.10, paso 3), con su texto como en `gear`. */
+	attuned: string[];
 	senses: Partial<Record<(typeof SENSES)[number], NumOrText>>;
 	senses_other: string[];
 	passive_perception?: NumOrText;
@@ -782,6 +788,18 @@ export function entriesOf(sb: Pick<Statblock, "entries">, kind: EntrySection): S
 }
 
 /** Las clases de un PJ (`classes`): las que tienen nombre; el nivel, entero y al menos 1; el dado, uno de las reglas. */
+/**
+ * El equipo (1.10, paso 3): cada objeto es un texto o `{ item, attuned }` (sintonizado, como los conjuros `{ spell, prepared }`).
+ * Sin texto, se ignora.
+ */
+export function readGear(v: unknown): { item: string; attuned: boolean }[] {
+	const items = Array.isArray(v) ? v : v === undefined || v === null ? [] : [v];
+	return items.flatMap((x) => {
+		const item = isObj(x) ? str(x.item) : str(x);
+		return item ? [{ item, attuned: isObj(x) && bool(x.attuned) }] : [];
+	});
+}
+
 function readClasses(v: unknown): PcClass[] {
 	if (!Array.isArray(v)) return [];
 	return v.flatMap((x): PcClass[] => {
@@ -837,6 +855,8 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 
 		ac: numOrText(fm.ac),
 		ac_note: str(fm.ac_note),
+		ac_unarmored: pick(fm.ac_unarmored, ABILITIES),
+		ac_unarmored_no_shield: bool(fm.ac_unarmored_no_shield),
 		initiative_proficiency: prof(fm.initiative_proficiency) ?? "none",
 		initiative: numOrText(fm.initiative),
 		hp: numOrText(fm.hp),
@@ -861,7 +881,8 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		resistances: list(fm.resistances),
 		immunities: list(fm.immunities),
 		condition_immunities: list(fm.condition_immunities),
-		gear: list(fm.gear),
+		gear: readGear(fm.gear).map((g) => g.item),
+		attuned: readGear(fm.gear).flatMap((g) => (g.attuned ? [g.item] : [])),
 		senses: record(fm.senses, SENSES, numOrText),
 		senses_other: list(fm.senses_other),
 		passive_perception: numOrText(fm.passive_perception),

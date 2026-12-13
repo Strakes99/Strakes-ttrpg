@@ -8,7 +8,7 @@ import { AnyFieldId, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propert
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
-import { armorClass, EquipmentCatalog, equipmentOf, gearArmors, weaponProficiencyMark } from "./equipment";
+import { EquipmentCatalog, equipmentOf, gearArmorClass, weaponProficiencyMark } from "./equipment";
 import {
 	ABILITIES,
 	Ability,
@@ -648,9 +648,11 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 	// como enlaces. Lo escrito manda: con la CA escrita, la nota solo sale si también está escrita (como las criaturas de 2024
 	// importadas, que traen la CA y no la nota; decisión del desarrollador el 2026-12-05).
 	const equipment = equipmentOf(opts.catalog);
-	const armors = gearArmors(sb.gear, equipment);
-	const ac = sb.ac ?? armorClass(armors.map((a) => a.armor), sb.scores.dex);
-	const acNote = sb.ac_note ? knownPhrases(sb.ac_note, ARMOR, "statblock.armor") : sb.ac === undefined ? armors.map((a) => a.mark).join(", ") || undefined : undefined;
+	// Con la «Defensa sin armadura» (1.10, paso 3), la nota la nombra, con los escudos detrás.
+	const geared = gearArmorClass(sb, equipment);
+	const ac = sb.ac ?? geared.ac;
+	const computedNote = [...(geared.unarmored ? [tk("statblock.unarmoredDefense")] : []), ...geared.armors.filter((a) => !geared.unarmored || a.armor.adds).map((a) => a.mark)].join(", ");
+	const acNote = sb.ac_note ? knownPhrases(sb.ac_note, ARMOR, "statblock.armor") : sb.ac === undefined ? computedNote || undefined : undefined;
 	const values: Record<FieldId, LabelValue | undefined> = {
 		ac: ac !== undefined ? lvParts("statblock.ac", val(ac), acNote) : undefined,
 		initiative:

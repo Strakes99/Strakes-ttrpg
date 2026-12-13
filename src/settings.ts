@@ -10,7 +10,7 @@ import { unitOptions } from "./map/mapData";
 import { importStatblocks } from "./statblock/importUi";
 import { importSpells } from "./spells/importUi";
 import { createSpellBase } from "./spells/base";
-import { createBestiaryBase } from "./statblock/bestiary";
+import { createBestiaryBase, createPcBase } from "./statblock/bestiary";
 import { allSpellTemplates, allTemplates, defaultSpellTemplate, defaultTemplate } from "./statblock/template";
 import { openTemplateEditor } from "./statblock/TemplateEditorView";
 import { armorAcText } from "./statblock/armor";
@@ -403,6 +403,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 						control: { type: "text", key: "pcPrefix", placeholder: T("settings.pcPrefixDefault") },
 					},
 					{
+						name: T("settings.attunementLimit"),
+						desc: T("settings.attunementLimitDesc"),
+						control: { key: "attunementLimit", ...px(0, 99) },
+					},
+					{
 						name: T("settings.statblockFormShowAll"),
 						desc: T("settings.statblockFormShowAllDesc"),
 						control: { type: "toggle", key: "statblockFormShowAll" },
@@ -412,6 +417,13 @@ export class StrakesSettingTab extends PluginSettingTab {
 						desc: T("settings.bestiaryBaseDesc"),
 						render: (setting: Setting) => {
 							setting.addButton((b) => b.setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createBestiaryBase(this.plugin)));
+						},
+					},
+					{
+						name: T("settings.pcBase"),
+						desc: T("settings.pcBaseDesc"),
+						render: (setting: Setting) => {
+							setting.addButton((b) => b.setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createPcBase(this.plugin)));
 						},
 					},
 					this.templatesPage(),

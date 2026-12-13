@@ -464,6 +464,8 @@ export interface StrakesSettings {
 	 */
 	pcFolder: string;
 	pcPrefix: string;
+	/** Objetos sintonizados de un PJ por encima de los que el formulario avisa (1.10, paso 3); 0, sin aviso. */
+	attunementLimit: number;
 	/** Conjuros (1.8): prefijo y sufijo del nombre de sus notas y carpeta de las nuevas, como los de los statblocks. */
 	spellPrefix: string;
 	spellSuffix: string;
@@ -563,6 +565,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockFolder: "Statblocks",
 	pcFolder: "Statblocks/PC",
 	pcPrefix: "PC-",
+	attunementLimit: 3,
 	spellPrefix: "SP-",
 	spellSuffix: "",
 	spellFolder: "Spells",
