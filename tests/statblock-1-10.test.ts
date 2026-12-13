@@ -4,8 +4,9 @@ import { attackMarkdown, PhraseContext, saveMarkdown } from "../src/statblock/at
 import { derive, pbForLevel } from "../src/statblock/compute";
 import { bestiaryBaseYaml, PC_BASE_FORMULAS, pcBaseYaml } from "../src/statblock/bestiary";
 import { nameFromNote, pcLevel, readAttackRoll, readGear, readSaveRoll, readStatblock } from "../src/statblock/data";
-import { equipmentOf, gearArmorClass } from "../src/statblock/equipment";
-import { statblockLayout, StatblockLayout } from "../src/statblock/layout";
+import { equipmentOf, gearArmorClass, markedWeapon, missingWeaponAttacks } from "../src/statblock/equipment";
+import { hasBoxes, headerLine, statblockLayout, StatblockLayout } from "../src/statblock/layout";
+import { applyUsed, useKey } from "../src/statblock/uses";
 import { cleanDraft } from "../src/statblock/notes";
 import { BUILTIN_TEMPLATE, DND2014_TEMPLATE, normalizeTemplate, StatblockTemplate } from "../src/statblock/template";
 import { setLocale, t } from "./helpers";
@@ -183,8 +184,8 @@ const cone = { area: { shape: "cone", size: 15 } };
 	});
 	t("PJ: marca, especie y trasfondo", [sb.pc, sb.species, sb.background], [true, "Humano", "Ermitaño"]);
 	t("PJ: las clases con nombre; nivel y dado, solo si valen", sb.classes, [
-		{ class: "Druida", level: 5, subclass: "Círculo de las Estrellas", hit_die: 8 },
-		{ class: "Pícaro", subclass: "" },
+		{ index: 0, class: "Druida", level: 5, subclass: "Círculo de las Estrellas", hit_die: 8 },
+		{ index: 2, class: "Pícaro", subclass: "" },
 	]);
 	t("PJ: d4 y d20 también valen como dado", pc({ classes: [{ class: "A", hit_die: 4 }, { class: "B", hit_die: 20 }] }).classes.map((c) => c.hit_die), [4, 20]);
 	const saved = cleanDraft({ name: "Danavar", pc: true, species: "Humano", background: "Ermitaño", classes: [{ class: "Druida", level: 5 }], cr: "5" });
@@ -202,9 +203,8 @@ const cone = { area: { shape: "cone", size: 15 } };
 
 	const line = (fm: Record<string, unknown>) => {
 		const layout = statblockLayout(pc(fm), { template: { ...BUILTIN_TEMPLATE }, catalog: { customConditions: [], conditionOverrides: {} } });
-		const all = JSON.stringify(layout);
-		const m = /"label":"(Nivel|Experiencia|VD|PX)","value":"([^"]*)"/.exec(all);
-		return m ? `${m[1]} ${m[2]}` : "";
+		const v = layout.values.challenge;
+		return v ? `${v.label} ${v.value}` : "";
 	};
 	t("hoja: «Nivel 5 (Experiencia Por hitos)»", line({ classes: two, xp: "Por hitos" }), "Nivel 5 (Experiencia Por hitos)");
 	t("hoja: sin experiencia, solo el nivel", line({ classes: two }), "Nivel 5");
@@ -261,4 +261,69 @@ const cone = { area: { shape: "cone", size: 15 } };
 		"formula.passive_investigation",
 		"languages",
 	]);
+}
+
+// ---------- Paso 4: plantilla de PJ, ataques de las armas y maestría ----------
+{
+	setLocale("es");
+	setTranslateContent(true);
+	const fm = {
+		statblock: "dnd5e-2024",
+		name: "Magnus",
+		pc: true,
+		size: ["medium"],
+		type: ["humanoid"],
+		alignment: "neutral",
+		species: "Humano",
+		background: "Soldado",
+		classes: [{ class: "Luchador", level: 3, subclass: "Maestro de Batalla", hit_die: 10 }, { class: "" }, { class: "Paladín", level: 2, hit_die: 10 }],
+		gear: ["{@weapon Lanza}", { item: "Capa élfica", attuned: true }],
+	};
+	const sb = readStatblock(fm, "X");
+	t("tipo de PJ: sin opciones, como una criatura", headerLine(sb), "Humanoide Mediano, Neutral");
+	t("tipo de PJ: con la especie, las clases (nivel) y el trasfondo", headerLine(sb, { species: "with", classes: "level", withBackground: true }), "Humanoide Mediano (Humano), Luchador nivel 3 (Maestro de Batalla), Paladín nivel 2, Soldado, Neutral");
+	t("tipo de PJ: la especie en lugar del tipo, clases con número", headerLine(sb, { species: "instead", classes: "number", withAlignment: false }), "Humano (Mediano), Luchador 3 (Maestro de Batalla), Paladín 2");
+	t("tipo: en una criatura, las opciones de PJ no cambian nada", headerLine(readStatblock({ ...fm, pc: false }, "X"), { species: "with", classes: "level", withBackground: true }), "Humanoide Mediano, Neutral");
+
+	const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "property", field, ...extra });
+	const tpl = (blocks: unknown[]) => normalizeTemplate({ name: "PJ", blocks }) as StatblockTemplate;
+	const layoutOf = (s: typeof sb, blocks: unknown[], limit?: number) => statblockLayout(s, { template: tpl(blocks), catalog: { customConditions: [], conditionOverrides: {}, ...(limit !== undefined ? { attunementLimit: limit } : {}) } });
+	const fields = ["classes", "level", "experience", "species", "background", "attunement", "hitDice", "inspiration", "deathSaves"];
+	const all = layoutOf(sb, fields.map((f) => prop(f)));
+	t("campos de PJ: clases, nivel, especie, trasfondo y sintonización", [all.values.classes?.value, all.values.level?.value, all.values.species?.value, all.values.background?.value, all.values.attunement?.value], ["Luchador 3 (Maestro de Batalla), Paladín 2", "5", "Humano", "Soldado", "Capa élfica"]);
+	t("dados de golpe: por clase, con sus casillas", all.values.hitDice?.pieces?.map((p) => ("text" in p ? p.text : `[${p.boxes.total}/${p.boxes.used} ${useKey(p.boxes.ref)}]`)), ["3d10 ", "[3/0 hit_dice.0]", " + 2d10 ", "[2/0 hit_dice.2]"]);
+	t("inspiración y salvaciones contra la muerte: casillas", [all.values.inspiration?.pieces?.length, all.values.deathSaves?.pieces?.map((p) => ("text" in p ? p.text : useKey(p.boxes.ref)))], [1, ["Éxitos ", "death_saves.success", " Fallos ", "death_saves.failure"]]);
+	t("con casillas de PJ, «Restablecer usos»", hasBoxes(all), true);
+	t("sin esos bloques en la plantilla, no hay casillas", [layoutOf(sb, [prop("classes")]).values.hitDice, hasBoxes(layoutOf(sb, [prop("classes")]))], [undefined, false]);
+	t("sintonización con huecos: hasta el límite", layoutOf(sb, [prop("attunement", { slots: true })], 3).values.attunement?.value, "Capa élfica · ____________ · ____________");
+	t("sintonización con huecos: con el límite en 0, tres", layoutOf(sb, [prop("attunement", { slots: true })], 0).values.attunement?.value, "Capa élfica · ____________ · ____________");
+	t("en una criatura, los campos de PJ no salen", layoutOf(readStatblock({ ...fm, pc: false }, "X"), fields.map((f) => prop(f))).values.classes, undefined);
+	t("plantilla: guarda las opciones nuevas", [normalizeTemplate({ name: "A", blocks: [{ type: "subtitle", species: "instead", classes: "level", withBackground: true }, prop("attunement", { slots: true })] })?.blocks], [[{ type: "subtitle", field: "typeLine", withBackground: true, species: "instead", classes: "level" }, { type: "property", field: "attunement", slots: true }]]);
+
+	const used = readStatblock(fm, "X");
+	applyUsed(used, new Map([["hit_dice.2", 1], ["inspiration", 1], ["death_saves.failure", 2]]));
+	t("lo marcado de un PJ, del bloque de la nota", used.pc_used, { hitDice: { 0: 0, 2: 1 }, inspiration: 1, successes: 0, failures: 2 });
+
+	const cat = equipmentOf({});
+	t("arma de un texto: su marca, sin la cantidad", [markedWeapon("{@weapon Jabalina} (6)", cat)?.mark, markedWeapon("{@weapon Dagger|Daga de Plata}", cat)?.weapon.id, markedWeapon("{@armor shield}", cat), markedWeapon("Cuerda", cat)], ["{@weapon Jabalina}", "dagger", null, null]);
+	const made = missingWeaponAttacks(
+		["{@weapon Lanza}", "{@weapon Jabalina} (6)", "{@weapon spear}", "Cuerda", "{@weapon dagger}", "{@weapon Dagger|Daga de Plata}", "{@weapon dagger|Daga +1}", "{@weapon dagger|daga +1}"],
+		[{ name: "{@weapon Daga}", attack: {} }, { name: "{@weapon Jabalina}", text: "sin ataque" }],
+		cat,
+		(a, w) => (a.weapon = w.id),
+	);
+	t("ataques que faltan: uno por arma y texto propio, sin las que ya tienen ataque", made, [
+		{ name: "{@weapon Lanza}", kind: "actions", attack: { weapon: "spear" } },
+		{ name: "{@weapon Jabalina}", kind: "actions", attack: { weapon: "javelin" } },
+		{ name: "{@weapon Dagger|Daga de Plata}", kind: "actions", attack: { weapon: "dagger" } },
+		{ name: "{@weapon dagger|Daga +1}", kind: "actions", attack: { weapon: "dagger" } },
+	]);
+	const spear = { kind: "melee", ability: "str", damage: [{ parts: [{ dice: "1d6", mod: true, type: "piercing" }] }] };
+	const text = (attack: Record<string, unknown>, name = "{@weapon Lanza}") => {
+		const s = readStatblock({ statblock: "dnd5e-2024", name: "X", str: 16, entries: [{ name, kind: "actions", attack, text: "Detrás." }] }, "X");
+		return JSON.stringify(statblockLayout(s, { template: { ...BUILTIN_TEMPLATE }, catalog: { customConditions: [], conditionOverrides: {} } }).sections);
+	};
+	t("maestría marcada: al final de la entrada, con su enlace", text({ ...spear, mastery: true }).includes("Detrás. *Maestría:* {@mastery sap|Debilitar}"), true);
+	t("maestría sin marcar, o en un ataque que no es un arma: nada", [text(spear).includes("Maestría"), text({ ...spear, mastery: true }, "Mordisco").includes("Maestría")], [false, false]);
+	t("maestría: se lee del ataque", [readAttackRoll({ kind: "melee", mastery: true })?.mastery, readAttackRoll({ kind: "melee" })?.mastery], [true, undefined]);
 }

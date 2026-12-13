@@ -15,7 +15,7 @@ import { ENTRY_SECTIONS, EntrySection } from "./data";
  */
 
 /** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
-export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "type", "typeBase", "alignment", "name", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge", "source", "page", "habitat", "treasure", "tools", "armorProficiencies", "weaponProficiencies"] as const;
+export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "type", "typeBase", "alignment", "name", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge", "source", "page", "habitat", "treasure", "tools", "armorProficiencies", "weaponProficiencies", "classes", "level", "experience", "species", "background", "attunement", "hitDice", "inspiration", "deathSaves"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 
 /**
@@ -84,6 +84,8 @@ export interface PropertyBlock {
 	detail?: boolean;
 	/** Velocidad (1.6, paso 7a): «Caminar» escrito delante de la velocidad a pie, aunque sea la única. Por defecto, no. */
 	walkLabel?: boolean;
+	/** Sintonización (1.10, paso 4): con huecos («____») hasta el límite de sintonización de los ajustes (con 0, tres). Por defecto, no. */
+	slots?: boolean;
 	/**
 	 * Opciones de los campos de conjuro (1.8, paso 2; maqueta final, 5.4), del primer bloque del campo. Tiempo de
 	 * lanzamiento: `withNumber` («1 acción» en lugar de «Acción»; por defecto, no), `withRitual` («Acción o Ritual»;
@@ -153,6 +155,15 @@ export interface TypeLineParts {
 	withType?: boolean;
 	withSubtype?: boolean;
 	withAlignment?: boolean;
+	/**
+	 * De un PJ (1.10, paso 4; maqueta 4.2), sin efecto en las criaturas. `species`: `with`, la especie detrás del tipo,
+	 * entre paréntesis («Humanoide Mediano (Elfa del Ocaso)»); `instead`, en su lugar, con el tamaño entre paréntesis
+	 * («Elfa del Ocaso (Mediano)»). `classes`: `number` («Hechicera 5») o `level` («Hechicera nivel 5»), con la subclase
+	 * entre paréntesis. `withBackground`: el trasfondo al final, antes del alineamiento.
+	 */
+	species?: "with" | "instead";
+	classes?: "number" | "level";
+	withBackground?: boolean;
 }
 
 /**
@@ -702,12 +713,12 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "title":
 			return { type: "title", field: "name" };
 		case "subtitle":
-			return pick<Block>(raw, { type: "subtitle", field: "typeLine" }, { bools: ["withSize", "withType", "withSubtype", "withAlignment"] });
+			return pick<Block>(raw, { type: "subtitle", field: "typeLine" }, { bools: ["withSize", "withType", "withSubtype", "withAlignment", "withBackground"], enums: { species: ["with", "instead"], classes: ["number", "level"] } });
 		case "property": {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
 			});

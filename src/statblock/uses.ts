@@ -14,7 +14,8 @@ import { ENTRY_SECTIONS, STATBLOCK_BLOCK, Statblock } from "./data";
  * Claves (\`useKey\`): `legendary`, `entries.3` (lista e índice de la entrada en la nota; en las notas de antes de la
  * 1.6, la lista de su sección: `traits.3`), `spellcasting.0`
  * (el bloque), `spellcasting.0.per_day.1` (una lista al día; en «cada uno», `…per_day.1/Fireball`) y
- * `spellcasting.0.levels.2` (un nivel).
+ * `spellcasting.0.levels.2` (un nivel). De un PJ (1.10, paso 4): `hit_dice.1` (los dados de golpe de la clase 1 de la lista),
+ * `inspiration`, `death_saves.success` y `death_saves.failure`.
  *
  * Los índices son posiciones en las listas de la nota: al mover o quitar algo en el formulario,
  * `remapUsed` cambia las claves para que lo gastado siga a su entrada (deshacer y rehacer no lo hacen).
@@ -26,7 +27,10 @@ export type UseRef =
 	| { kind: "block"; block: number }
 	| { kind: "entry"; list: string; index: number }
 	| { kind: "perDay"; block: number; index: number; spell?: string }
-	| { kind: "level"; block: number; index: number };
+	| { kind: "level"; block: number; index: number }
+	| { kind: "hitDice"; index: number }
+	| { kind: "inspiration" }
+	| { kind: "deathSaves"; failure: boolean };
 
 export function useKey(ref: UseRef): string {
 	switch (ref.kind) {
@@ -40,6 +44,12 @@ export function useKey(ref: UseRef): string {
 			return `spellcasting.${ref.block}.per_day.${ref.index}${ref.spell !== undefined ? `/${ref.spell}` : ""}`;
 		case "level":
 			return `spellcasting.${ref.block}.levels.${ref.index}`;
+		case "hitDice":
+			return `hit_dice.${ref.index}`;
+		case "inspiration":
+			return "inspiration";
+		case "deathSaves":
+			return ref.failure ? "death_saves.failure" : "death_saves.success";
 	}
 }
 
@@ -98,6 +108,7 @@ export function remapListKeys(used: Map<string, number>, list: string, move: Ind
 /** ¿Es por ronda la casilla? (entrada o bloque de conjuros con `uses_per: round`; 1.5). */
 export function isPerRound(sb: Statblock, ref: UseRef): boolean {
 	if (ref.kind === "entry") return sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.uses_per === "round";
+	if (ref.kind === "hitDice" || ref.kind === "inspiration" || ref.kind === "deathSaves") return false;
 	// Desde el paso 7a de la 1.6, también las listas y los niveles de conjuros.
 	const block = ref.kind === "legendary" ? undefined : sb.spellcasting.find((b) => b.index === ref.block);
 	if (ref.kind === "block") return block?.uses_per === "round";
@@ -109,6 +120,12 @@ export function isPerRound(sb: Statblock, ref: UseRef): boolean {
 /** Pone en el statblock leído de las propiedades lo gastado del bloque. */
 export function applyUsed(sb: Statblock, used: Map<string, number>): void {
 	sb.legendary_used = used.get("legendary") ?? 0;
+	sb.pc_used = {
+		hitDice: Object.fromEntries(sb.classes.map((c) => [c.index, used.get(useKey({ kind: "hitDice", index: c.index })) ?? 0])),
+		inspiration: used.get("inspiration") ?? 0,
+		successes: used.get(useKey({ kind: "deathSaves", failure: false })) ?? 0,
+		failures: used.get(useKey({ kind: "deathSaves", failure: true })) ?? 0,
+	};
 	for (const e of sb.entries) e.used = used.get(useKey({ kind: "entry", list: e.list, index: e.index })) ?? 0;
 	for (const b of sb.spellcasting) {
 		b.used = used.get(useKey({ kind: "block", block: b.index })) ?? 0;

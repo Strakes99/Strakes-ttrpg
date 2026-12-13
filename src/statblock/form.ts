@@ -51,14 +51,15 @@ import {
 	toolName,
 } from "./layout";
 import { Draft } from "./notes";
-import { IndexMove } from "./uses";
+import { IndexMove, removeMove } from "./uses";
+import { notify } from "../ui/notify";
 import { createFormKit, display, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, placeholder, Slot, stringsAt, tk } from "./formKit";
 import { allTemplates, defaultTemplate, templateFor } from "./template";
 import { openTemplateEditor } from "./TemplateEditorView";
 import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
 import { FormVis, shownBy, templateUsage } from "./formVisibility";
 import { fillAttackFrom, WEAPON_IDS, weaponId } from "./weapons";
-import { allArmors, allWeapons, findWeapon, gearArmorClass, gearMark, weaponProficientIn } from "./equipment";
+import { allArmors, allWeapons, findWeapon, gearArmorClass, gearMark, markedWeapon, missingWeaponAttacks, weaponProficientIn } from "./equipment";
 import { spellSuggestions } from "../links/linkResolve";
 
 /**
@@ -511,7 +512,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					changed();
 				},
 			);
-			iconRemove(r, () => list.splice(i, 1));
+			// Las casillas de dados de golpe de las clases de detrás siguen a la suya (1.10, paso 4).
+			iconRemove(r, () => {
+				list.splice(i, 1);
+				ctx.remapUsed("hit_dice", removeMove(i));
+			});
 		});
 		addButton(el, T("sbForm.addClass"), () => list.push({ class: "" }));
 	};
@@ -924,6 +929,21 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 						// sintoniza, con un aviso si pasan del límite de los ajustes (0, sin aviso).
 						objects: { item: "item", ...(pc ? { flag: { key: "attuned", icon: "sparkle", label: T("sbForm.attune") } } : {}) },
 					});
+					// «Crear ataques de las armas» (1.10, paso 4; maqueta 15.1), en todos los statblocks: detrás de la última Acción.
+					addButton(el, T("sbForm.weaponAttacks"), () => {
+						const sb = readStatblock(draft, ctx.fallbackName);
+						const entries = listAt(draft, "entries");
+						const added = missingWeaponAttacks(sb.gear, entries, settings, (attack, w) => fillAttackFrom(attack, w, sb.scores, weaponProficientIn(w, sb.weapon_proficiencies, settings)));
+						if (!added.length) {
+							notify(T("sbForm.weaponAttacksNone"));
+							return;
+						}
+						const last = entries.map((e) => e.kind).lastIndexOf("actions");
+						const at = last < 0 ? entries.length : last + 1;
+						if (at < entries.length) ctx.remapUsed("entries", (x) => (x >= at ? x + added.length : x));
+						entries.splice(at, 0, ...added);
+						notify(T("sbForm.weaponAttacksAdded", { count: added.length }));
+					});
 					if (!pc) return;
 					// Debajo de las etiquetas y del campo, no a su lado.
 					const warn = wrap.createDiv({ cls: "strakes-sb-warning is-row" });
@@ -1207,6 +1227,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				return at ? signed(attackBonus(at, calc(sb, d))) : "";
 			},
 		});
+		// «Maestría» (1.10, paso 4; maqueta 15.2): solo en los ataques cuyo nombre es un arma.
+		if (typeof e.name === "string" && markedWeapon(e.name, settings)) boolCheck(r2, T("sbForm.mastery"), a, "mastery");
 		// El bonificador alternativo: la misma fila que el principal, más su condición.
 		const alt = isObj(a.to_hit_alt) ? a.to_hit_alt : undefined;
 		if (alt) {

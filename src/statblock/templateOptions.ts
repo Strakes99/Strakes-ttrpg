@@ -66,6 +66,16 @@ export const FIELD_LABELS: Record<AnyFieldId, TranslationKey> = {
 	tools: "statblock.tools",
 	armorProficiencies: "statblock.armorProficiencies",
 	weaponProficiencies: "statblock.weaponProficiencies",
+	// De PJ (1.10, paso 4).
+	classes: "statblock.classes",
+	level: "statblock.pcLevel",
+	experience: "statblock.pcXp",
+	species: "statblock.species",
+	background: "statblock.background",
+	attunement: "statblock.attunement",
+	hitDice: "statblock.hitDice",
+	inspiration: "statblock.inspiration",
+	deathSaves: "statblock.deathSaves",
 };
 
 /** Las etiquetas cortas del plugin (las de un bloque sin etiqueta propia), para el texto de ejemplo del campo. */
@@ -240,6 +250,8 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 				toggle(opt("withoutSelf"), "withoutSelf", false, opt("withoutSelfDesc"));
 			}
 			if (b.field === "duration") toggle(opt("withoutConcentration"), "withoutConcentration", false, opt("withoutConcentrationDesc"));
+			// Sintonización de un PJ (1.10, paso 4; maqueta 4.3).
+			if (b.field === "attunement") toggle(opt("slots"), "slots", false, opt("slotsDesc"));
 			text(opt("ifMissing"), "ifMissing", "—", opt("ifMissingDesc"));
 			toggle(opt("hideEmpty"), "hideEmpty", true, opt("hideEmptyDesc"));
 			toggle(opt("lineBefore"), "lineBefore", false);
@@ -252,6 +264,19 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			toggle(opt("typeLineType"), "withType", true);
 			toggle(opt("typeLineSubtype"), "withSubtype", true);
 			toggle(opt("alignment"), "withAlignment", true);
+			// De un PJ (1.10, paso 4; maqueta 4.2): sin efecto en las criaturas.
+			dropdown(opt("typeLineSpecies"), "species", [
+				["", opt("typeLineNo")],
+				["with", opt("typeLineSpeciesWith")],
+				["instead", opt("typeLineSpeciesInstead")],
+			]);
+			dropdown(opt("typeLineClasses"), "classes", [
+				["", opt("typeLineNo")],
+				["number", opt("typeLineClassesNumber")],
+				["level", opt("typeLineClassesLevel")],
+			]);
+			toggle(opt("typeLineBackground"), "withBackground", false, opt("typeLineBackgroundDesc"));
+			hint("typeLinePcHint");
 			return;
 		case "text":
 			text(opt("text"), "text", "", opt("textDesc"), true, true);

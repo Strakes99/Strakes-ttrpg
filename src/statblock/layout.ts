@@ -8,7 +8,7 @@ import { AnyFieldId, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propert
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
-import { EquipmentCatalog, equipmentOf, gearArmorClass, weaponProficiencyMark } from "./equipment";
+import { allMasteries, EquipmentCatalog, equipmentOf, gearArmorClass, markedWeapon, weaponProficiencyMark } from "./equipment";
 import {
 	ABILITIES,
 	Ability,
@@ -23,6 +23,7 @@ import {
 	TREASURES,
 	EntrySection,
 	NumOrText,
+	PcClass,
 	SENSES,
 	SPEEDS,
 	ListPer,
@@ -52,7 +53,7 @@ export interface StatblockOptions {
 	 * Para dar el nombre traducido de las inmunidades a condiciones del SRD y, desde la 1.7 (paso 4), las armas y armaduras
 	 * (la CA y su nota desde el equipo, las competencias con armas como enlaces). Lo que falte del catálogo de armas, vacío.
 	 */
-	catalog: ConditionCatalog & Partial<EquipmentCatalog>;
+	catalog: ConditionCatalog & Partial<EquipmentCatalog> & { attunementLimit?: number };
 }
 
 /** Textos de contenido: en el idioma del contenido (ajuste «Traducir el contenido»). */
@@ -71,7 +72,7 @@ export function listOr(items: string[]): string {
 }
 
 /** ¿Es una marca de enlace? (las demás son de los bestiarios: su texto va en la tercera parte). */
-const isLinkTag = (tag: string) => /^(condition|creature|spell|weapon|armor)$/i.test(tag);
+const isLinkTag = (tag: string) => /^(condition|creature|spell|weapon|armor|mastery)$/i.test(tag);
 
 /**
  * Las marcas que queden en un texto: solo su texto (para nombres y conjuros de las listas). En las de enlace
@@ -322,6 +323,8 @@ const listName = (prefix: string, ids: readonly string[]) => (x: string) => (ids
 export function headerLine(sb: Statblock, parts: TypeLineParts = {}): string {
 	const gender = typeGender(sb.type);
 	const show = { size: parts.withSize !== false, type: parts.withType !== false, subtype: parts.withSubtype !== false, alignment: parts.withAlignment !== false };
+	// La especie de un PJ (1.10, paso 4): solo si tiene una.
+	const species = sb.pc && sb.species ? parts.species : undefined;
 	let line: string;
 	if (sb.swarm_creature_size.length && sb.type.length && !show.type) line = show.size ? listOr(sb.size.map((s) => sizeName(s, "m"))) : "";
 	else if (sb.swarm_creature_size.length && sb.type.length && !show.size) line = swarmType(sb);
@@ -331,12 +334,21 @@ export function headerLine(sb: Statblock, parts: TypeLineParts = {}): string {
 			creatureSize: listOr(sb.swarm_creature_size.map((s) => sizeName(s, gender, true))),
 			types: listOr(sb.type.map((t) => typeName(t, true))),
 		}).trim();
+	} else if (species === "instead") {
+		// La especie en lugar del tipo (1.10, paso 4), con el tamaño entre paréntesis, en masculino (como categoría).
+		const size = show.size ? listOr(sb.size.map((s) => sizeName(s, "m"))) : "";
+		line = size ? `${sb.species} (${size})` : sb.species;
 	} else {
 		const size = show.size ? listOr(sb.size.map((s) => sizeName(s, gender))) : "";
 		const type = show.type ? listOr(sb.type.map((t) => typeName(t))) : "";
 		line = size && type ? tk("statblock.sizeType", { size, type }) : size || type;
 	}
-	if (sb.subtype.length && show.subtype) line += `${line ? " " : ""}(${sb.subtype.join(", ")})`;
+	// El subtipo y, con `species: "with"`, la especie, en el mismo paréntesis.
+	const inner = [...(show.subtype && species !== "instead" ? sb.subtype : []), ...(species === "with" ? [sb.species] : [])];
+	if (inner.length) line += `${line ? " " : ""}(${inner.join(", ")})`;
+	// Las clases y el trasfondo de un PJ, antes del alineamiento.
+	const extra = [...(sb.pc && parts.classes ? sb.classes.map((c) => classText(c, parts.classes === "level")) : []), ...(sb.pc && parts.withBackground && sb.background ? [sb.background] : [])];
+	if (extra.length) line += `${line ? ", " : ""}${extra.join(", ")}`;
 	if (sb.alignment && show.alignment) line += line ? `${sb.type.length > 1 ? ";" : ","} ${alignmentName(sb.alignment, gender)}` : alignmentName(sb.alignment, gender);
 	return line;
 }
@@ -429,6 +441,11 @@ export interface LabelValue {
 	value: string;
 	/** Campo del formulario al que lleva un clic en la vista previa («ac», «senses»…). */
 	field?: string;
+	/**
+	 * El valor en trozos de texto y casillas (1.10, paso 4: dados de golpe, inspiración, salvaciones contra la muerte): se
+	 * dibuja así en lugar de `value`, que queda para los textos compuestos.
+	 */
+	pieces?: ({ text: string } | { boxes: Boxes })[];
 }
 
 /** Una característica: abreviatura, puntuación, modificador y salvación («—» si falta). */
@@ -614,6 +631,64 @@ function pcChallenge(
 	return v && { ...v, field: "cr" };
 }
 
+/** Los campos de PJ (1.10, paso 4), vacíos hasta `pcFieldValues`. */
+const EMPTY_PC_FIELDS = { classes: undefined, level: undefined, experience: undefined, species: undefined, background: undefined, attunement: undefined, hitDice: undefined, inspiration: undefined, deathSaves: undefined };
+
+/** Una clase con su nivel y su subclase: «Druida 5 (Círculo de las Estrellas)»; con `withWord`, «Druida nivel 5 (…)». */
+export function classText(c: PcClass, withWord = false): string {
+	const name = c.level === undefined ? c.class : withWord ? tk("statblock.classWithLevel", { class: c.class, level: c.level }) : `${c.class} ${c.level}`;
+	return c.subclass ? `${name} (${c.subclass})` : name;
+}
+
+/**
+ * Los campos de un PJ (1.10, paso 4; maqueta 4.1 y 4.3). En una criatura, vacíos. Los de casillas (dados de golpe,
+ * inspiración heroica y salvaciones contra la muerte) solo si la plantilla los tiene, para que el botón «Restablecer usos»
+ * no salga por ellos en las demás.
+ */
+function pcFieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, label: (key: string) => string): Partial<Record<FieldId, LabelValue>> {
+	if (!sb.pc) return {};
+	const blocks = opts.template.blocks;
+	const lv = (key: string, value: string | undefined, field: string): LabelValue | undefined => (value ? { label: label(key), value, field } : undefined);
+	const has = (field: FieldId) => propertyBlock(blocks, field) !== undefined;
+	const out: Partial<Record<FieldId, LabelValue>> = {
+		classes: lv("statblock.classes", sb.classes.map((c) => classText(c)).join(", "), "classes"),
+		level: lv("statblock.pcLevel", d.level !== undefined ? val(d.level) : undefined, "cr"),
+		experience: lv("statblock.pcXp", d.xp !== undefined ? val(d.xp) : undefined, "xp"),
+		species: lv("statblock.species", sb.species, "species"),
+		background: lv("statblock.background", sb.background, "background"),
+	};
+	// «Sintonización Capa élfica · ____ · ____»: con huecos hasta el límite de los ajustes (maqueta 4.3).
+	const attuned = sb.attuned.map(keepLinks);
+	const limit = opts.catalog.attunementLimit || 3;
+	if (propertyBlock(blocks, "attunement")?.slots) {
+		const slots = [...attuned, ...Array.from({ length: Math.max(0, limit - attuned.length) }, () => "____________")];
+		out.attunement = lv("statblock.attunement", slots.join(" · "), "gear");
+	} else out.attunement = lv("statblock.attunement", attuned.join(", "), "gear");
+	// «Dados de golpe 3d10 ☐☐☐ + 2d10 ☐☐»: los de cada clase con nivel y dado.
+	const dice = sb.classes.filter((c) => c.level !== undefined && c.hit_die !== undefined);
+	if (has("hitDice") && dice.length) {
+		const pieces: NonNullable<LabelValue["pieces"]> = [];
+		dice.forEach((c, i) => {
+			pieces.push({ text: `${i ? " + " : ""}${c.level}d${c.hit_die} ` });
+			pieces.push({ boxes: { total: c.level ?? 0, used: sb.pc_used.hitDice[c.index] ?? 0, ref: { kind: "hitDice", index: c.index } } });
+		});
+		out.hitDice = { label: label("statblock.hitDice"), value: dice.map((c) => `${c.level}d${c.hit_die}`).join(" + "), field: "classes", pieces };
+	}
+	if (has("inspiration")) out.inspiration = { label: label("statblock.inspiration"), value: "", pieces: [{ boxes: { total: 1, used: sb.pc_used.inspiration, ref: { kind: "inspiration" } } }] };
+	if (has("deathSaves"))
+		out.deathSaves = {
+			label: label("statblock.deathSaves"),
+			value: "",
+			pieces: [
+				{ text: `${tk("statblock.deathSuccesses")} ` },
+				{ boxes: { total: 3, used: sb.pc_used.successes, ref: { kind: "deathSaves", failure: false } } },
+				{ text: ` ${tk("statblock.deathFailures")} ` },
+				{ boxes: { total: 3, used: sb.pc_used.failures, ref: { kind: "deathSaves", failure: true } } },
+			],
+		};
+	return out;
+}
+
 /** Las etiquetas que tienen forma larga (`statblock.long.*`, paso 4c). */
 const LONG_LABELS = new Set(["statblock.ac", "statblock.hp", "statblock.pb", "statblock.saves", "statblock.vulnerabilities", "statblock.resistances", "statblock.cr"]);
 
@@ -700,6 +775,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900». En un PJ (1.10, paso 2), «Nivel 5
 		// (Experiencia Por hitos)»: el nivel escrito o el de sus clases, y la experiencia escrita.
+		...EMPTY_PC_FIELDS,
 		challenge: sb.pc
 			? pcChallenge(d, option("challenge", "cr"), option("challenge", "xp"), lv, lvParts)
 			: sb.cr && option("challenge", "cr")
@@ -708,6 +784,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 					? lv("statblock.xp", xpAfter)
 					: lv("statblock.xp", xp),
 	};
+	Object.assign(values, pcFieldValues(sb, d, opts, label));
 	const out: Partial<Record<FieldId, LabelValue>> = {};
 	for (const [field, v] of Object.entries(values) as [FieldId, LabelValue | undefined][]) {
 		const block = propertyBlock(blocks, field);
@@ -716,7 +793,9 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		if (v) out[field] = v;
 		else if (missing) {
 			const typeLine: Partial<Record<FieldId, string>> = { size: "statblock.sizeField", type: "statblock.typeField", typeBase: "statblock.typeField", alignment: "statblock.alignmentField" };
-			const key = field === "challenge" ? (sb.pc ? "statblock.pcLevel" : "statblock.cr") : field === "name" ? "statblock.nameField" : (typeLine[field] ?? `statblock.${field}`);
+			// Los de PJ con otra clave (1.10, paso 4): el Nivel y la Experiencia.
+			const pcKeys: Partial<Record<FieldId, string>> = { level: "statblock.pcLevel", experience: "statblock.pcXp" };
+			const key = field === "challenge" ? (sb.pc ? "statblock.pcLevel" : "statblock.cr") : field === "name" ? "statblock.nameField" : (typeLine[field] ?? pcKeys[field] ?? `statblock.${field}`);
 			out[field] = { label: label(key), value: missing, field: field === "challenge" ? "cr" : typeLine[field] ? "subtitle" : field };
 		}
 	}
@@ -956,7 +1035,8 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 /** ¿Tiene el statblock alguna casilla? (para el botón «Restablecer usos»). */
 export function hasBoxes(layout: StatblockLayout): boolean {
 	const entryBoxes = (e: LayoutEntry) => e.boxes || e.spell?.lines.some((l) => l.boxes || l.spells.some((x) => x.boxes));
-	return layout.sections.some((s) => s.boxes || s.entries.some(entryBoxes)) || layout.placed.some((p) => entryBoxes(p.entry));
+	const fieldBoxes = Object.values(layout.values).some((v) => v?.pieces?.some((p) => "boxes" in p));
+	return fieldBoxes || layout.sections.some((s) => s.boxes || s.entries.some(entryBoxes)) || layout.placed.some((p) => entryBoxes(p.entry));
 }
 
 /**
@@ -1013,7 +1093,7 @@ const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 
  * textos de los campos. Lo resaltado va en `strakes-stat-hl` (por ahora, el color de acento; en la 1.6, el de la
  * plantilla).
  */
-function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeReach: boolean, classic: boolean): Statblock {
+function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeReach: boolean, classic: boolean, equipment: EquipmentCatalog): Statblock {
 	if (!sb.entries.some((e) => e.attack || e.save)) return sb;
 	const d = derive(sb);
 	const ctx: PhraseContext = {
@@ -1034,9 +1114,15 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeR
 		// Las distancias escritas en los objetivos (paso 7a, regla 8).
 		prose: (text) => distancesIn(text, metric, feet),
 	};
+	// «Maestría» (1.10, paso 4): al final de la entrada, «*Maestría:* Debilitar», con el enlace a su ficha.
+	const mastery = (e: StatEntry): string => {
+		const id = e.attack?.mastery ? markedWeapon(e.name, equipment)?.weapon.mastery : undefined;
+		const rule = id ? allMasteries(equipment, { includeHidden: true }).find((m) => m.id === id) : undefined;
+		return rule ? `${tk("sbAttack.mastery")} {@mastery ${rule.id}|${rule.name}}` : "";
+	};
 	const entries = sb.entries.map((e) => {
 		const phrase = e.attack ? attackMarkdown(e.attack, ctx) : e.save ? saveMarkdown(e.save, ctx) : "";
-		return phrase ? { ...e, text: `${phrase} ${e.text}`.trim() } : e;
+		return phrase ? { ...e, text: [phrase, e.text, mastery(e)].filter((x) => x.trim()).join(" ").trim() } : e;
 	});
 	return { ...sb, entries };
 }
@@ -1044,7 +1130,7 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeR
 /** La maqueta completa de un statblock. */
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
 	const { template } = opts;
-	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word", template.hideMeleeReach === true, template.attackPhrases === "weapon"));
+	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word", template.hideMeleeReach === true, template.attackPhrases === "weapon", equipmentOf(opts.catalog)));
 	const allSkills = propertyBlock(template.blocks, "skills")?.all === true;
 	const d = derive(sb, allSkills);
 	const sections: LayoutSection[] = [];

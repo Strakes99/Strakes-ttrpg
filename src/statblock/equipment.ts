@@ -224,7 +224,7 @@ export function equipmentOf(c: Partial<EquipmentCatalog>): EquipmentCatalog {
 }
 
 /** Una etiqueta del equipo que empieza por la marca de un arma o una armadura: su tipo, su nombre y la marca. */
-const GEAR_MARK = /^\s*(\{@(weapon|armor)\s+([^{}|]+?)(?:\|[^{}]*)?\})/i;
+const GEAR_MARK = /^\s*(\{@(weapon|armor)\s+([^{}|]+?)(?:\|([^{}]*))?\})/i;
 
 /**
  * Las armaduras del equipo de un statblock (las etiquetas con la marca `{@armor}`, maqueta 3.1), en su orden, con su
@@ -250,6 +250,40 @@ export function armorClass(armors: readonly Armor[], dexScore: number | undefine
 	const dex = (d: Armor["dex"]) => (d === true ? mod : typeof d === "number" ? Math.min(mod, d) : 0);
 	const base = body ? body.ac + dex(body.dex) : 10 + mod;
 	return base + armors.filter((a) => a.adds).reduce((sum, a) => sum + a.ac, 0);
+}
+
+/**
+ * El arma con la que empieza un texto (una etiqueta del equipo o el nombre de un ataque, `{@weapon …}`; 1.10, paso 4), con
+ * su marca (sin lo de detrás: la cantidad); si no empieza por una que exista, null.
+ */
+export function markedWeapon(text: string, c: EquipmentCatalog): { mark: string; weapon: WeaponInfo; key: string } | null {
+	const m = GEAR_MARK.exec(text);
+	if (!m || m[2].toLowerCase() !== "weapon") return null;
+	const hit = findWeapon(m[3], c);
+	// `key`: el arma y su texto propio (`{@weapon dagger|Daga +1}`), que distingue dos de la misma arma (pedido del
+	// desarrollador al probar el paso 4: pueden tener bonificadores distintos).
+	const own = (m[4] ?? "").split("|")[0].trim().toLowerCase();
+	return hit ? { mark: m[1], weapon: hit.info, key: `${hit.info.id}|${own}` } : null;
+}
+
+/**
+ * Los ataques que faltan para las armas del equipo («Crear ataques de las armas», 1.10, paso 4; maqueta 15.1): una entrada
+ * de Acción por cada arma sin una entrada con ataque cuyo nombre sea esa arma con el mismo texto propio (`{@weapon dagger}`,
+ * `{@weapon dagger|Daga de Plata}` y `{@weapon dagger|Daga +1}` son tres), con la marca del equipo como nombre y el ataque
+ * rellenado por `fill`. Una misma marca dos veces en el equipo, una sola entrada.
+ */
+export function missingWeaponAttacks(gear: readonly string[], entries: readonly Record<string, unknown>[], c: EquipmentCatalog, fill: (attack: Record<string, unknown>, w: WeaponInfo) => void): Record<string, unknown>[] {
+	const have = new Set(entries.flatMap((e) => (e.attack && typeof e.attack === "object" && typeof e.name === "string" ? [markedWeapon(e.name, c)?.key] : [])));
+	const out: Record<string, unknown>[] = [];
+	for (const g of gear) {
+		const hit = markedWeapon(g, c);
+		if (!hit || have.has(hit.key)) continue;
+		have.add(hit.key);
+		const attack: Record<string, unknown> = {};
+		fill(attack, hit.weapon);
+		out.push({ name: hit.mark, kind: "actions", attack });
+	}
+	return out;
 }
 
 /**

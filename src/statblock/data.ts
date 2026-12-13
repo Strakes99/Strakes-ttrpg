@@ -272,6 +272,8 @@ export interface AttackRoll {
 	expertise?: boolean;
 	magic?: number;
 	adjust?: number;
+	/** «Maestría» (1.10, paso 4): el personaje domina el arma del ataque (su nombre); la maestría es la del arma. */
+	mastery?: boolean;
 	to_hit?: number;
 	to_hit_alt?: AltBonus;
 	range?: string;
@@ -378,7 +380,16 @@ export interface Tool {
 }
 
 /** Una clase de un personaje jugador (1.10, paso 2): clase, nivel, subclase y dado de golpe (6, 8, 10 o 12). */
+export interface PcUsed {
+	hitDice: Record<number, number>;
+	inspiration: number;
+	successes: number;
+	failures: number;
+}
+
 export interface PcClass {
+	/** Su posición en la lista de la nota (1.10, paso 4: la clave de sus casillas de dados de golpe, `hit_dice.N`). */
+	index: number;
 	class: string;
 	level?: number;
 	subclass: string;
@@ -459,6 +470,8 @@ export interface Statblock {
 	legendary_uses_lair?: number;
 	/** Usos de acción legendaria gastados (casillas, paso 4). */
 	legendary_used: number;
+	/** Lo marcado en las casillas de un PJ (1.10, paso 4): dados de golpe por clase (su `index`), inspiración y salvaciones contra la muerte. */
+	pc_used: PcUsed;
 	legendary_header: string;
 	/** Introducción de las acciones de guarida («On initiative count 20…»). */
 	lair_actions_header: string;
@@ -660,6 +673,7 @@ export function readAttackRoll(v: unknown): AttackRoll | undefined {
 		...readAttackProficiency(v.proficient),
 		magic: int(v.magic) || undefined,
 		adjust: int(v.adjust) || undefined,
+		mastery: bool(v.mastery) || undefined,
 		to_hit: int(v.to_hit),
 		to_hit_alt: readAltBonus(v.to_hit_alt),
 		range: /^\d+(\/\d+)?(, \d+(\/\d+)?)?$/.test(range) ? range : undefined,
@@ -802,12 +816,13 @@ export function readGear(v: unknown): { item: string; attuned: boolean }[] {
 
 function readClasses(v: unknown): PcClass[] {
 	if (!Array.isArray(v)) return [];
-	return v.flatMap((x): PcClass[] => {
+	return v.flatMap((x, index): PcClass[] => {
 		if (!isObj(x) || !str(x.class)) return [];
 		const level = num(x.level);
 		const die = num(x.hit_die);
 		return [
 			clean({
+				index,
 				class: str(x.class),
 				level: level !== undefined && level >= 1 ? Math.round(level) : undefined,
 				subclass: str(x.subclass),
@@ -896,6 +911,7 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		legendary_uses: legendary !== undefined && legendary > 0 ? Math.round(legendary) : undefined,
 		legendary_uses_lair: legendaryLair !== undefined && legendaryLair > 0 ? Math.round(legendaryLair) : undefined,
 		legendary_used: 0,
+		pc_used: { hitDice: {}, inspiration: 0, successes: 0, failures: 0 },
 		legendary_header: typeof fm.legendary_header === "string" ? fm.legendary_header.trim() : "",
 		lair_actions_header: typeof fm.lair_actions_header === "string" ? fm.lair_actions_header.trim() : "",
 		short_name: str(fm.short_name),

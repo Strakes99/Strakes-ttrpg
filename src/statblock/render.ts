@@ -108,6 +108,12 @@ export async function renderStatblock(
 				flagMark(el, c.on);
 			});
 			if (!main && v.parts?.sub) el.appendText(` (${v.parts.sub})`);
+		} else if (v.pieces) {
+			// Texto y casillas (1.10, paso 4: dados de golpe, inspiración, salvaciones contra la muerte).
+			for (const p of v.pieces) {
+				if ("text" in p) el.appendText(p.text);
+				else el.appendChild(renderBoxes(p.boxes, onUse));
+			}
 		} else el.appendText(main ? (v.parts?.main ?? v.value) : v.value);
 		if (sp?.castIcon && b?.field === "castingTime" && b.withIcon) {
 			// Un espacio entre el texto y el icono (pedido del desarrollador el 2026-12-06).
@@ -392,7 +398,7 @@ export async function renderStatblock(
 				tag(mark(host().createDiv({ cls: "strakes-stat-name", text: layout.name }), "name"), b);
 				return;
 			case "subtitle": {
-				const line = b.withSize === false || b.withType === false || b.withSubtype === false || b.withAlignment === false ? layout.subtitleWith(b) : layout.subtitle;
+				const line = layout.subtitleWith(b);
 				if (line) tag(mark(host().createDiv({ cls: "strakes-stat-subtitle", text: line }), "subtitle"), b);
 				return;
 			}
