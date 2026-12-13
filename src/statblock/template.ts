@@ -135,6 +135,11 @@ export interface SectionBlock {
 	cards?: boolean;
 	/** Paso 4c: sin título (los rasgos de 2014 van detrás de las líneas, sin «Rasgos»). */
 	showTitle?: boolean;
+	/**
+	 * La de lanzamiento de conjuros (1.10, paso 5; maqueta 6.3): «Nivel 1: ☐☐☐☐» y no «Nivel 1 (4 espacios): ☐☐☐☐»; las
+	 * casillas ya lo dicen. Solo en los niveles con casillas.
+	 */
+	noSlotCount?: boolean;
 }
 
 /**
@@ -748,7 +753,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle"], strings: ["label"] });
+			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount"], strings: ["label"] });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });

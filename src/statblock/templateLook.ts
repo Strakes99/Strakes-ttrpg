@@ -1,6 +1,7 @@
-import { App, Setting } from "obsidian";
+import { App, ExtraButtonComponent, Setting } from "obsidian";
 import { numberLocale, T, TranslationKey } from "../i18n";
-import { appearanceValue, setAppearanceValue } from "./appearance";
+import { confirmDialog } from "../ui/modals";
+import { appearanceValue, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
 import { FeetStyle, StatblockTemplate, templateKind } from "./template";
 import { NameSuggest } from "./templateOptions";
 import { LookMeasured, LookSample } from "./lookPick";
@@ -106,6 +107,26 @@ function numberSetting(
 
 export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
 	const { readOnly } = ctx;
+	const spell = t.kind === "spell";
+	// Por secciones (1.10, paso 5; maqueta 10): Disposición, Medidas y Textos (las de conjuro, solo con lo que les sirve).
+	const heading = (key: string) => new Setting(el).setName(L(key)).setHeading();
+	/** Una opción de sí o no que, desactivada, no se escribe. */
+	const flag = (key: "shortRecharge" | "hideMeleeReach") =>
+		new Setting(el)
+			.setName(L(key))
+			.setDesc(L(`${key}Desc`))
+			.addToggle((c) =>
+				c
+					.setValue(!!t[key])
+					.setDisabled(readOnly)
+					.onChange((v) =>
+						ctx.commit(() => {
+							if (v) t[key] = true;
+							else delete t[key];
+						}),
+					),
+			);
+	heading("sectionLayout");
 	new Setting(el)
 		.setName(L("columns"))
 		.setDesc(L("columnsDesc"))
@@ -123,6 +144,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	const inTimes = (n: number | undefined) => (n === undefined || !m?.base ? undefined : n / m.base);
 	numberSetting(el, t, ctx, L("columnWidth"), ["columnWidth"], { min: 10, max: 80, step: 1, start: 30, unit: times, seen: inTimes(m?.columnWidth) });
 	numberSetting(el, t, ctx, L("minHeight"), ["minHeight"], { min: 5, max: 100, step: 1, start: 30, unit: times, seen: inTimes(m?.minHeight) });
+	heading("sectionMeasures");
 	new Setting(el)
 		.setName(L("metric"))
 		.setDesc(L("metricDesc"))
@@ -148,6 +170,9 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 				}),
 			);
 	});
+	// Solo en las de statblock: los conjuros no tienen alcance de ataque ni recarga.
+	if (!spell) flag("hideMeleeReach");
+	heading("sectionTexts");
 	new Setting(el)
 		.setName(L("longLabels"))
 		.setDesc(L("longLabelsDesc"))
@@ -162,23 +187,8 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
-	// Solo en las de statblock: los conjuros no tienen recarga ni alcance de ataque.
-	if (t.kind === "spell") return;
-	for (const key of ["shortRecharge", "hideMeleeReach"] as const)
-		new Setting(el)
-			.setName(L(key))
-			.setDesc(L(`${key}Desc`))
-			.addToggle((c) =>
-				c
-					.setValue(!!t[key])
-					.setDisabled(readOnly)
-					.onChange((v) =>
-						ctx.commit(() => {
-							if (v) t[key] = true;
-							else delete t[key];
-						}),
-					),
-			);
+	if (spell) return;
+	flag("shortRecharge");
 	// Las frases de los ataques y las salvaciones (1.10, paso 1): las de 2024 o las de 2014.
 	new Setting(el)
 		.setName(L("attackPhrases"))
@@ -208,19 +218,39 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	const get = (path: string[]) => appearanceValue(t.appearance, path);
 	const put = (path: string[], value: unknown) => setAppearanceValue(t, path, value);
 
-	/** Un grupo plegable; se recuerda si estaba abierto. */
-	const group = (key: string, title: string, desc?: string) => {
+	/**
+	 * Un grupo plegable; se recuerda si estaba abierto. Con `resetAll` (los de texto; 1.10, paso 5, maqueta 12), un ⟲ al
+	 * lado del nombre que lo borra entero, con confirmación; sin nada cambiado, desactivado.
+	 */
+	const group = (key: string, title: string, desc?: string, resetAll?: boolean) => {
 		// `data-look-group`: para abrirlo desde la vista previa (1.8, paso 7b).
 		const details = el.createEl("details", { cls: "strakes-tpl-group", attr: { "data-look-group": key } });
 		details.open = ctx.open.has(key);
 		details.addEventListener("toggle", () => (details.open ? ctx.open.add(key) : ctx.open.delete(key)));
-		details.createEl("summary", { text: title });
+		const summary = details.createEl("summary", { text: title });
+		if (resetAll) {
+			const changed = Object.keys((get([key]) as object | undefined) ?? {}).length > 0;
+			const b = new ExtraButtonComponent(summary.createSpan("strakes-tpl-group-reset"))
+				.setIcon("rotate-ccw")
+				.setTooltip(L("resetAll"))
+				.setDisabled(readOnly || !changed)
+				.onClick(() => {
+					void confirmDialog(ctx.app, L("resetAll"), L("resetAllConfirm", { name: title }), L("resetAll")).then((ok) => {
+						if (ok) ctx.commit(() => put([key], undefined));
+					});
+				});
+			// Que pulsarlo no abra ni cierre el grupo.
+			b.extraSettingsEl.addEventListener("click", (e) => e.preventDefault());
+		}
 		const body = details.createDiv("strakes-tpl-group-body");
 		if (desc) body.createDiv({ cls: "strakes-tpl-hint", text: desc });
 		return body;
 	};
-	/** Una lista con «Por defecto» primero (borra la opción; con el valor que se ve, `measured`) y los de `options`. */
-	const choice = (parent: HTMLElement, name: string, path: string[], options: [unknown, string][], measured?: string) =>
+	/**
+	 * Una lista con «Por defecto» primero (borra la opción; con el valor que se ve, `measured`) y los de `options`.
+	 * `off`: bloqueada («Igual a Texto»).
+	 */
+	const choice = (parent: HTMLElement, name: string, path: string[], options: [unknown, string][], measured?: string, off = false) =>
 		new Setting(parent).setName(name).addDropdown((d) => {
 			d.addOption("", byDefault(measured));
 			options.forEach(([, label], i) => {
@@ -229,7 +259,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 			const now = get(path);
 			const i = options.findIndex(([v]) => v === now);
 			d.setValue(i < 0 ? "" : String(i))
-				.setDisabled(readOnly)
+				.setDisabled(readOnly || off)
 				.onChange((v) => ctx.commit(() => put(path, v === "" ? undefined : options[Number(v)][0])));
 		});
 	/** Sí o no; «no» no se escribe. */
@@ -245,7 +275,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	};
 	const number = (parent: HTMLElement, name: string, path: string[], o: Parameters<typeof numberSetting>[5]) => numberSetting(parent, t, ctx, name, path, o);
 	/** Un color: los del tema (cambian con el modo claro u oscuro) o uno propio, con su selector. */
-	const color = (parent: HTMLElement, name: string, path: string[], measured?: string) => {
+	const color = (parent: HTMLElement, name: string, path: string[], measured?: string, off = false) => {
 		const now = get(path);
 		const current = typeof now === "string" ? now : undefined;
 		const own = current !== undefined && !(THEME_COLORS as readonly string[]).includes(current);
@@ -255,14 +285,14 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 			for (const c of THEME_COLORS) d.addOption(c, L(`color.${c}`));
 			d.addOption("own", L("colorOwn"));
 			d.setValue(own ? "own" : (current ?? ""))
-				.setDisabled(readOnly)
+				.setDisabled(readOnly || off)
 				.onChange((v) => ctx.commit(() => put(path, v === "" ? undefined : v === "own" ? (own ? current : "#888888") : v)));
 		});
 		if (own)
 			s.addColorPicker((c) =>
 				c
 					.setValue(/^#[0-9a-f]{6}$/i.test(current) ? current : "#888888")
-					.setDisabled(readOnly)
+					.setDisabled(readOnly || off)
 					.onChange((v) => ctx.commit(() => put(path, v))),
 			);
 	};
@@ -275,48 +305,73 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	const weightLabel = (w: number) => (w === 400 ? L("weightNormal") : w === 700 ? L("weightBold") : String(w));
 	const yesNo = (v: boolean | undefined) => (v === undefined ? undefined : L(v ? "yes" : "no"));
 	for (const part of TEXT_GROUPS) {
-		const seen: LookSample = m?.text[part] ?? {};
 		if (spell && part === "heading") continue;
-		const body = spell && part === "subtitle" ? group(part, L("part.levelLine"), L("part.levelLineDesc")) : group(part, L(`part.${part}`), L(`part.${part}Desc`));
-		const font = (get([part, "font"]) as string | undefined) ?? "";
+		const body =
+			spell && part === "subtitle" ? group(part, L("part.levelLine"), L("part.levelLineDesc"), true) : group(part, L(`part.${part}`), L(`part.${part}Desc`), true);
+		// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.
+		const same = part !== "text" && get([part, "sameAsText"]) === true;
+		if (part !== "text")
+			new Setting(body)
+				.setName(L("sameAsText"))
+				.setDesc(L("sameAsTextDesc"))
+				.addToggle((c) =>
+					c
+						.setValue(same)
+						.setDisabled(readOnly)
+						.onChange((v) => ctx.commit(() => (v ? setSameAsText(t, part) : unsetSameAsText(t, part, m?.text.text, m?.base)))),
+				);
+		const from = same ? "text" : part;
+		const seen: LookSample = m?.text[from] ?? {};
+		const off = readOnly || same;
+		const font = (get([from, "font"]) as string | undefined) ?? "";
 		new Setting(body)
 			.setName(L("font"))
 			.setDesc(L("fontDesc"))
 			.addText((c) => {
-				c.setValue(font).setPlaceholder(byDefault(seen.font)).setDisabled(readOnly);
+				c.setValue(font).setPlaceholder(byDefault(seen.font)).setDisabled(off);
 				c.onChange((v) => ctx.live(() => put([part, "font"], v.trim() ? v.trim() : undefined)));
 				c.inputEl.addEventListener("change", () => ctx.done(false));
-				if (!readOnly) new NameSuggest(ctx.app, c.inputEl, systemFonts, (v) => ctx.commit(() => put([part, "font"], v)));
+				if (!off) new NameSuggest(ctx.app, c.inputEl, systemFonts, (v) => ctx.commit(() => put([part, "font"], v)));
 			});
-		number(body, L("size"), [part, "size"], { min: 0.5, max: 3, step: 0.05, start: 1, unit: (v) => timesText(v, m?.base), seen: seen.size !== undefined && m?.base ? seen.size / m.base : undefined });
+		numberSetting(body, t, same ? { ...ctx, readOnly: true } : ctx, L("size"), [from, "size"], {
+			min: 0.5,
+			max: 3,
+			step: 0.05,
+			start: 1,
+			unit: (v) => timesText(v, m?.base),
+			seen: seen.size !== undefined && m?.base ? seen.size / m.base : undefined,
+		});
 		choice(
 			body,
 			L("weight"),
-			[part, "weight"],
+			[from, "weight"],
 			WEIGHTS.map((w): [number, string] => [w, weightLabel(w)]),
 			seen.weight === undefined ? undefined : weightLabel(seen.weight),
+			same,
 		);
 		choice(
 			body,
 			L("smallCaps"),
-			[part, "smallCaps"],
+			[from, "smallCaps"],
 			[
 				[true, L("yes")],
 				[false, L("no")],
 			],
 			yesNo(seen.smallCaps),
+			same,
 		);
 		choice(
 			body,
 			L("italic"),
-			[part, "italic"],
+			[from, "italic"],
 			[
 				[true, L("yes")],
 				[false, L("no")],
 			],
 			yesNo(seen.italic),
+			same,
 		);
-		color(body, L("color"), [part, "color"], seen.color);
+		color(body, L("color"), [from, "color"], seen.color, same);
 		if (part === "heading") toggle(body, L("lineBelow"), ["heading", "lineBelow"]);
 	}
 

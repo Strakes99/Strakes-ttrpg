@@ -251,6 +251,7 @@ export async function renderStatblock(
 		if (s.intro) renders.push(markdown(mark(sec.createDiv("strakes-stat-entry"), introTarget), s.intro));
 		// «Lanzamiento de conjuros» bajo el título de su sección sobra (1.9.3): solo su texto y sus listas.
 		const bare = (e: LayoutEntry): LayoutEntry => {
+			if (b?.noSlotCount && e.spell) e = { ...e, spell: { ...e.spell, lines: e.spell.lines.map((l) => (l.bareLabel ? { ...l, label: l.bareLabel } : l)) } };
 			if (!e.defaultName || b?.showTitle === false) return e;
 			const { name: _name, ...rest } = e;
 			return { ...rest, markdown: e.body };

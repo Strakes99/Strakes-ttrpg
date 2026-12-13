@@ -2806,8 +2806,10 @@ input[type="number"].strakes-fog-size-number {
 	padding: 0;
 }
 /* Sin hueco entre la barra de desplazamiento del formulario y la vista previa: solo la barra (pedido del desarrollador). */
+/* El mismo reparto que el editor de plantillas (26em y 28em; pedido del desarrollador el 2026-12-13): así las dos vistas
+   previas tienen el mismo ancho y pasan a una columna a la vez. */
 .strakes-sb-editor > .strakes-sb-form {
-	flex: 1 1 32em;
+	flex: 1 1 26em;
 	min-width: 0;
 	overflow-y: auto;
 	padding: var(--size-4-3) var(--size-4-1) var(--size-4-3) var(--size-4-3);
@@ -3022,6 +3024,11 @@ input[type="number"].strakes-fog-size-number {
 	padding: var(--size-4-2) 0;
 	font-weight: var(--font-semibold);
 	cursor: var(--cursor);
+}
+/* «Restablecer todo» de un estilo de texto (1.10, paso 5), al final de la línea del nombre. */
+.strakes-tpl-group-reset {
+	float: inline-end;
+	margin-block: calc(var(--size-4-1) * -1);
 }
 .strakes-tpl-group-body {
 	padding: 0 0 var(--size-4-2) var(--size-4-3);

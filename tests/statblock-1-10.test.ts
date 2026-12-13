@@ -1,6 +1,7 @@
 // 1.10, paso 1: un nivel de conjuros con espacios y sin conjuros, y las frases de 2014 de los ataques y las salvaciones.
 import { setTranslateContent, TC } from "../src/i18n";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "../src/statblock/attacks";
+import { appearanceCss, normalizeAppearance, setSameAsText, TemplateAppearance, unsetSameAsText } from "../src/statblock/appearance";
 import { derive, pbForLevel } from "../src/statblock/compute";
 import { bestiaryBaseYaml, PC_BASE_FORMULAS, pcBaseYaml } from "../src/statblock/bestiary";
 import { nameFromNote, pcLevel, readAttackRoll, readGear, readSaveRoll, readStatblock } from "../src/statblock/data";
@@ -326,4 +327,42 @@ const cone = { area: { shape: "cone", size: 15 } };
 	t("maestría marcada: al final de la entrada, con su enlace", text({ ...spear, mastery: true }).includes("Detrás. *Maestría:* {@mastery sap|Debilitar}"), true);
 	t("maestría sin marcar, o en un ataque que no es un arma: nada", [text(spear).includes("Maestría"), text({ ...spear, mastery: true }, "Mordisco").includes("Maestría")], [false, false]);
 	t("maestría: se lee del ataque", [readAttackRoll({ kind: "melee", mastery: true })?.mastery, readAttackRoll({ kind: "melee" })?.mastery], [true, undefined]);
+}
+
+// ---------- Paso 5: «Igual a Texto» y «Sin el número de espacios» ----------
+{
+	setLocale("es");
+	const css = appearanceCss({ text: { size: 1.2 }, heading: { sameAsText: true, size: 2, lineBelow: true }, title: { size: 2 } });
+	t(
+		"igual a Texto: cada opción, la del Texto o la que tiene sin cambiar; lo suyo no cuenta",
+		[css.props["--sb-heading-size"], css.props["--sb-heading-color"], css.props["--sb-title-size"], css.classes.includes("has-heading-line")],
+		["var(--sb-text-size, var(--sb-base-size))", "var(--sb-text-color, var(--text-normal))", "calc(var(--sb-base-size) * 2)", true],
+	);
+	t("igual a Texto: se lee en los estilos, no en el Texto", normalizeAppearance({ text: { sameAsText: true, size: 1 }, highlight: { sameAsText: true } }), { text: { size: 1 }, highlight: { sameAsText: true } });
+	const tpl: { appearance?: TemplateAppearance } = { appearance: { heading: { size: 2, color: "red", lineBelow: true } } };
+	setSameAsText(tpl, "heading");
+	t("activarla borra los valores del estilo; la línea se queda", tpl.appearance, { heading: { lineBelow: true, sameAsText: true } });
+	tpl.appearance = { ...tpl.appearance, text: { color: "accent" } };
+	unsetSameAsText(tpl, "heading", { font: "Georgia", size: 16, weight: 400, smallCaps: false, italic: false, color: "#222222" }, 16);
+	t("quitarla escribe lo que se ve en el Texto (lo cambiado del Texto antes que lo medido)", tpl.appearance?.heading, { lineBelow: true, font: "Georgia", size: 1, weight: 400, smallCaps: false, italic: false, color: "accent" });
+
+	const fm = {
+		statblock: "dnd5e-2024",
+		name: "X",
+		spellcasting: [{ ability: "wis", levels: [{ level: 0, spells: ["Guía"] }, { level: 1, slots: 4, spells: ["Bendición"] }, { level: 3, slots: 2, uses_per: "short" }, { level: 4, spells: ["Muro"] }] }],
+	};
+	const spell = statblockLayout(readStatblock(fm, "X"), { template: BUILTIN_TEMPLATE, catalog: { customConditions: [], conditionOverrides: {} } })
+		.sections.flatMap((s) => s.entries)
+		.find((e) => e.spell)!.spell!;
+	t(
+		"sin el número de espacios: solo en los niveles con casillas",
+		spell.lines.map((l) => [l.label, l.bareLabel]),
+		[
+			["Trucos", undefined],
+			["Nivel 1 (4 espacios)", "Nivel 1"],
+			["Nivel 3 (2 espacios por descanso corto)", "Nivel 3 (por descanso corto)"],
+			["Nivel 4", undefined],
+		],
+	);
+	t("plantilla: guarda «Sin el número de espacios»", normalizeTemplate({ name: "A", blocks: [{ type: "section", field: "spellcasting", noSlotCount: true }] })?.blocks, [{ type: "section", field: "spellcasting", noSlotCount: true }]);
 }

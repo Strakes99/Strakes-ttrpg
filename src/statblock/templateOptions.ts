@@ -308,6 +308,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			toggle(opt("showTitle"), "showTitle", true);
 			if (b.field === "legendary_actions") toggle(opt("intro"), "intro", true);
 			toggle(opt("cards"), "cards", false);
+			if (b.field === "spellcasting") toggle(opt("noSlotCount"), "noSlotCount", false, opt("noSlotCountDesc"));
 			toggle(opt("lineBefore"), "lineBefore", false);
 			toggle(opt("lineAfter"), "lineAfter", false);
 			toggle(opt("atBottom"), "atBottom", false, opt("atBottomDesc"));

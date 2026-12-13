@@ -25,7 +25,15 @@ export interface TextAppearance {
 	smallCaps?: boolean;
 	italic?: boolean;
 	color?: string;
+	/**
+	 * «Igual a Texto» (1.10, paso 5; maqueta 12): toma todo lo del Texto (y lo sigue si cambia); lo demás de este estilo
+	 * no cuenta. El Texto no la tiene.
+	 */
+	sameAsText?: boolean;
 }
+
+/** Lo de cada opción de un estilo en el Texto sin cambiar (lo que hereda de la nota), para «Igual a Texto». */
+const TEXT_DEFAULTS = { font: "var(--font-text)", size: "var(--sb-base-size)", weight: "normal", variant: "normal", style: "normal", color: "var(--text-normal)" } as const;
 
 export interface TemplateAppearance {
 	/** El nombre. */
@@ -154,6 +162,11 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 	for (const part of TEXT_PARTS) {
 		const t = a[part];
 		if (!t) continue;
+		// Cada opción, la del Texto (o la que tiene el Texto sin cambiar): así lo sigue si cambia.
+		if (t.sameAsText && part !== "text") {
+			for (const [k, d] of Object.entries(TEXT_DEFAULTS)) props[`--sb-${part}-${k}`] = `var(--sb-text-${k}, ${d})`;
+			continue;
+		}
 		const font = typeof t.font === "string" ? fontList(t.font) : "";
 		if (font) props[`--sb-${part}-font`] = `${font}, ${FONT_FALLBACK[part]}`;
 		const size = num(t.size, 0.3, 5);
@@ -226,7 +239,8 @@ export function normalizeAppearance(raw: unknown): TemplateAppearance | undefine
 	const TEXT = { font: "string", size: "number", weight: "number", smallCaps: "boolean", italic: "boolean", color: "string" } as const;
 	const out: Record<string, unknown> = {};
 	for (const p of TEXT_PARTS) {
-		const t = part(a[p], p === "heading" ? { ...TEXT, lineBelow: "boolean" } : TEXT);
+		const keys = p === "text" ? TEXT : { ...TEXT, sameAsText: "boolean" as const };
+		const t = part(a[p], p === "heading" ? { ...keys, lineBelow: "boolean" } : keys);
 		if (t) out[p] = t;
 	}
 	const border = part(a.border, { color: "string", width: "number", radius: "number" });
@@ -246,6 +260,34 @@ export function normalizeAppearance(raw: unknown): TemplateAppearance | undefine
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+const STYLE_KEYS = ["font", "size", "weight", "smallCaps", "italic", "color"] as const;
+
+/** Activa «Igual a Texto» en un estilo (1.10, paso 5): sus valores de texto se borran; lo demás (la línea) se queda. */
+export function setSameAsText(t: { appearance?: TemplateAppearance }, part: TextPart): void {
+	if (part === "text") return;
+	for (const k of STYLE_KEYS) setAppearanceValue(t, [part, k], undefined);
+	setAppearanceValue(t, [part, "sameAsText"], true);
+}
+
+/**
+ * Quita «Igual a Texto» de un estilo (1.10, paso 5; maqueta 12): se queda con lo que se ve en el Texto, escrito en sus
+ * opciones para que nada cambie a la vista, aunque venga del tema (si no, el Nombre volvería a ser grande). De cada
+ * opción, la del Texto si la tiene y si no la medida en la vista previa (`seen`; el tamaño, en px, pasa a veces `base`).
+ */
+export function unsetSameAsText(
+	t: { appearance?: TemplateAppearance },
+	part: TextPart,
+	seen: { font?: string; size?: number; weight?: number; smallCaps?: boolean; italic?: boolean; color?: string } | undefined,
+	base: number | undefined,
+): void {
+	if (part === "text") return;
+	setAppearanceValue(t, [part, "sameAsText"], undefined);
+	const text = t.appearance?.text ?? {};
+	const size = seen?.size !== undefined && base ? Math.round((seen.size / base) * 100) / 100 : undefined;
+	const values = { font: seen?.font, size, weight: seen?.weight, smallCaps: seen?.smallCaps, italic: seen?.italic, color: seen?.color };
+	for (const k of STYLE_KEYS) setAppearanceValue(t, [part, k], text[k] ?? values[k]);
+}
 
 /** El valor de una opción de la apariencia (`path`: `["title", "size"]`…), o undefined (la del tema). */
 export function appearanceValue(a: TemplateAppearance | undefined, path: readonly string[]): unknown {

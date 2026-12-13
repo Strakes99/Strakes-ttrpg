@@ -483,6 +483,8 @@ export interface SpellLine {
 	spells: { name: string; link?: string; note?: string; boxes?: Boxes }[];
 	/** Casillas de la lista entera (al día sin «cada uno», o los espacios de un nivel), tras la etiqueta. */
 	boxes?: Boxes;
+	/** La etiqueta sin el número de espacios, si las casillas ya lo dicen («Nivel 1»; 1.10, paso 5, `noSlotCount`). */
+	bareLabel?: string;
 }
 
 /** Una entrada: Markdown (con el nombre al principio) y, si las tiene, sus casillas tras el nombre. */
@@ -955,12 +957,14 @@ function perDayLabel(p: SpellsPerDay, short: boolean): string {
 /**
  * La etiqueta de un nivel: «Trucos», «Nivel 3», «Nivel 3 (2 espacios)» y, desde el paso 7a, con el periodo si no es el
  * descanso largo y la recarga: «Nivel 5 (2 espacios por descanso corto; Recupera la mitad tras un descanso corto)».
+ * `noCount` (1.10, paso 5): sin el número de espacios («Nivel 5 (por descanso corto; …)»).
  */
-function levelLabel(l: SpellLevel, short: boolean): string {
+function levelLabel(l: SpellLevel, short: boolean, noCount = false): string {
 	if (l.level === 0) return tk("statblock.cantrips");
 	const per = l.uses_per ? tk(`statblock.slotsPer.${l.uses_per}`) : "";
-	if (!per && l.recharge === undefined) return l.slots !== undefined ? TC("statblock.levelSlots", { level: l.level, count: l.slots }) : tk("statblock.level", { level: l.level });
-	const slots = l.slots !== undefined ? `${TC("statblock.slots", { count: l.slots })}${per ? ` ${per}` : ""}` : "";
+	const count = noCount ? undefined : l.slots;
+	if (!per && l.recharge === undefined) return count !== undefined ? TC("statblock.levelSlots", { level: l.level, count }) : tk("statblock.level", { level: l.level });
+	const slots = count !== undefined ? `${TC("statblock.slots", { count })}${per ? ` ${per}` : ""}` : noCount && l.slots !== undefined ? per : "";
 	const parts = [slots, rechargeText(l, short)].filter(Boolean).join("; ");
 	return parts ? tk("statblock.levelWith", { level: l.level, parts }) : tk("statblock.level", { level: l.level });
 }
@@ -1022,7 +1026,10 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 	}
 	for (const l of b.levels) {
 		const slots = l.level > 0 ? listBoxes(l.slots, l.recharge, l.used, { kind: "level" as const, block: b.index, index: l.index }) : undefined;
-		lines.push({ target: `${target}:level:${l.index}`, label: levelLabel(l, short), spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
+		const label = levelLabel(l, short);
+		// Sin el número, solo si hay casillas que lo digan.
+		const bareLabel = slots && l.slots ? levelLabel(l, short, true) : undefined;
+		lines.push({ target: `${target}:level:${l.index}`, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
 	}
 	const footer = keepLinks(b.footer).trim();
 	const extra = [usesText(b), rechargeText(b, short)];
