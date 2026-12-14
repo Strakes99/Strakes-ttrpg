@@ -11,7 +11,8 @@ import type { TextPart } from "./appearance";
  * bloque (`strakes-stat-as-…`, «Estilo» de una propiedad) gana a la de siempre, como en el CSS (va con más clases).
  */
 export const LOOK_SELECTORS: readonly [TextPart, string][] = [
-	["highlight", ".strakes-stat-hl"],
+	// El segundo: un daño resaltado, con la letra del «Resaltado» si no se cambia la del daño (paso 10a).
+	["highlight", ".strakes-stat-hl, .strakes-statblock .strakes-stat-hl.strakes-dmg"],
 	["entryName", ".strakes-stat-entry-name"],
 	["boxLabel", ".strakes-stat-boxed-label"],
 	["label", ".strakes-stat-key, .strakes-stat-ability-label, .strakes-stat-row-label"],
@@ -38,7 +39,10 @@ const LINES = ".strakes-stat-rule, .strakes-stat-vrule";
 /** Cualquier texto con estilo propio, para buscar el más cercano a un clic entre líneas. */
 const ANY_TEXT = [...LOOK_SELECTORS.map(([, sel]) => sel), '[class*="strakes-stat-as-"]'].join(", ");
 
-export type LookGroup = TextPart | "frame" | "other";
+export type LookGroup = TextPart | "frame" | "other" | "damage";
+
+/** Un daño o una curación (1.10, paso 10a): su estilo, «Daño y curación», gana al del texto en el que está. */
+const DAMAGE = ".strakes-dmg";
 
 /**
  * El texto cuyo estilo lleva un elemento (subiendo desde él hasta `root`), o null si no está dentro de ninguno (un
@@ -78,6 +82,7 @@ function onFrameEdge(root: Element, x: number, y: number): boolean {
 /**
  * El grupo de lo pulsado: `el`, el elemento del texto pulsado (`overText`) o, fuera de un texto, el elemento pulsado;
  * `root`, el statblock; `point`, dónde (sin él, no se busca el texto más cercano ni el borde). Fuera del statblock, null.
+ * - Sobre un daño o una curación: «Daño y curación» (paso 10a).
  * - Sobre un texto: el de su estilo.
  * - Fuera: una línea separadora, «Marco»; un cuadro, una casilla o un círculo, «Otros»; el borde, la barra o el margen
  *   interior, «Marco». **Entre líneas de texto, el texto** (tras la primera prueba: el marco, solo cuando está claro): el
@@ -85,6 +90,8 @@ function onFrameEdge(root: Element, x: number, y: number): boolean {
  */
 export function lookGroupAt(el: Element | null, root: Element, overText: boolean, point?: { x: number; y: number }): LookGroup | null {
 	if (!el || !root.contains(el)) return null;
+	const damage = el.closest(DAMAGE);
+	if (damage && root.contains(damage)) return "damage";
 	if (overText) return textGroupOf(el, root) ?? "frame";
 	if (el.closest(LINES)) return "frame";
 	const other = el.closest(OTHER);
@@ -157,6 +164,8 @@ export interface LookMeasured {
 	padding?: [number, number];
 	paddingUnit?: [number, number];
 	boxes?: string;
+	/** Un daño o una curación (paso 10a), si la vista previa tiene alguno. */
+	damage?: LookSample;
 	/** El ancho de una columna y la altura mínima, en px. */
 	columnWidth?: number;
 	minHeight?: number;
@@ -177,6 +186,22 @@ export function hexColor(v: string): string | undefined {
 	return `#${hex(+m[1])}${hex(+m[2])}${hex(+m[3])}${alpha < 1 ? hex(alpha * 255) : ""}`;
 }
 
+/**
+ * Un color de CSS (`var(--color-red)`, `var(--sb-dmg-fire)`…) en hexadecimal de seis cifras, para el selector de
+ * «Propio» (1.10, paso 10a; pedido del desarrollador: que empiece en el color que se veía). Se calcula en un elemento
+ * oculto con la clase del statblock dentro de `parent`, para que le lleguen las variables del tema y de la paleta.
+ */
+export function resolveColor(parent: HTMLElement, css: string): string | undefined {
+	const box = parent.createDiv("strakes-tpl-measure");
+	try {
+		const probe = box.createDiv("strakes-statblock");
+		probe.setCssStyles({ color: css });
+		return hexColor(probe.win.getComputedStyle(probe).color)?.slice(0, 7);
+	} finally {
+		box.remove();
+	}
+}
+
 /** La primera fuente de una lista de CSS, sin comillas. */
 export function firstFont(v: string): string | undefined {
 	const f = v.split(",")[0]?.trim().replace(/^["']|["']$/g, "");
@@ -189,11 +214,9 @@ export function measureLook(root: HTMLElement): LookMeasured {
 	const style = (el: Element) => win.getComputedStyle(el);
 	const s = style(root);
 	const out: LookMeasured = { text: {}, base: px(s.fontSize) };
-	for (const [part, sel] of LOOK_SELECTORS) {
-		const el = root.querySelector(`${sel}, .strakes-stat-as-${part}`);
-		if (!el) continue;
+	const sample = (el: Element): LookSample => {
 		const c = style(el);
-		out.text[part] = {
+		return {
 			size: px(c.fontSize),
 			font: firstFont(c.fontFamily),
 			weight: parseInt(c.fontWeight, 10) || undefined,
@@ -201,7 +224,13 @@ export function measureLook(root: HTMLElement): LookMeasured {
 			italic: c.fontStyle === "italic" || c.fontStyle.startsWith("oblique"),
 			color: hexColor(c.color),
 		};
+	};
+	for (const [part, sel] of LOOK_SELECTORS) {
+		const el = root.querySelector(`${sel}, .strakes-stat-as-${part}`);
+		if (el) out.text[part] = sample(el);
 	}
+	const damage = root.querySelector(".strakes-dmg");
+	if (damage) out.damage = sample(damage);
 	out.background = hexColor(s.backgroundColor);
 	out.radius = px(s.borderTopLeftRadius);
 	if (root.hasClass("has-border")) out.border = { color: hexColor(s.borderLeftColor), width: px(s.borderLeftWidth) };

@@ -2764,6 +2764,108 @@ input[type="number"].strakes-fog-size-number {
 	font-style: var(--sb-highlight-style);
 	color: var(--sb-highlight-color, var(--text-accent));
 }
+/* Colores del daño (1.10, paso 10a; maqueta 13): con «Por tipo», cada tipo con el suyo (Open Color; los físicos en marrón);
+   con «Rojo y verde», el daño en rojo y la curación en verde. Dos tonos por color: más oscuro en modo claro y más claro en
+   el oscuro. Un color cambiado en la plantilla (--sb-damage-…) vale para los dos modos. Sin la opción, nada: el daño de
+   las frases sigue con el «Resaltado». */
+.strakes-statblock {
+	--sb-dmg-acid: #66a80f;
+	--sb-dmg-poison: #2f9e44;
+	--sb-dmg-fire: #e8590c;
+	--sb-dmg-radiant: #f08c00;
+	--sb-dmg-cold: #0c8599;
+	--sb-dmg-lightning: #1971c2;
+	--sb-dmg-thunder: #3b5bdb;
+	--sb-dmg-necrotic: #7048e8;
+	--sb-dmg-force: #9c36b5;
+	--sb-dmg-psychic: #d6336c;
+	--sb-dmg-physical: #8f5b2e;
+	--sb-dmg-healing: #099268;
+	--sb-dmg-red: #e03131;
+	--sb-dmg-red-healing: #2f9e44;
+	/* Los PG temporales: el azul del tema, como en el tracker (cambia solo con el modo). */
+	--sb-dmg-temp: var(--color-blue);
+}
+.theme-dark .strakes-statblock {
+	--sb-dmg-acid: #94d82d;
+	--sb-dmg-poison: #51cf66;
+	--sb-dmg-fire: #ff922b;
+	--sb-dmg-radiant: #fcc419;
+	--sb-dmg-cold: #22b8cf;
+	--sb-dmg-lightning: #339af0;
+	--sb-dmg-thunder: #5c7cfa;
+	--sb-dmg-necrotic: #845ef7;
+	--sb-dmg-force: #cc5de8;
+	--sb-dmg-psychic: #f06595;
+	--sb-dmg-physical: #c99a6e;
+	--sb-dmg-healing: #20c997;
+	--sb-dmg-red: #ff6b6b;
+	--sb-dmg-red-healing: #51cf66;
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-acid {
+	color: var(--sb-damage-acid, var(--sb-dmg-acid));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-poison {
+	color: var(--sb-damage-poison, var(--sb-dmg-poison));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-fire {
+	color: var(--sb-damage-fire, var(--sb-dmg-fire));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-radiant {
+	color: var(--sb-damage-radiant, var(--sb-dmg-radiant));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-cold {
+	color: var(--sb-damage-cold, var(--sb-dmg-cold));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-lightning {
+	color: var(--sb-damage-lightning, var(--sb-dmg-lightning));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-thunder {
+	color: var(--sb-damage-thunder, var(--sb-dmg-thunder));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-necrotic {
+	color: var(--sb-damage-necrotic, var(--sb-dmg-necrotic));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-force {
+	color: var(--sb-damage-force, var(--sb-dmg-force));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-psychic {
+	color: var(--sb-damage-psychic, var(--sb-dmg-psychic));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-physical {
+	color: var(--sb-damage-physical, var(--sb-dmg-physical));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-healing {
+	color: var(--sb-damage-healing, var(--sb-dmg-healing));
+}
+.strakes-statblock.has-damage-type .strakes-dmg.is-temp {
+	color: var(--sb-damage-temp, var(--sb-dmg-temp));
+}
+/* «Daño y curación» (tras la segunda prueba del paso 10a): su letra. Sin cambiar, la del texto en el que está; en lo
+   resaltado (las frases de los ataques), la del «Resaltado». */
+.strakes-statblock .strakes-dmg {
+	font-family: var(--sb-damage-font);
+	font-size: var(--sb-damage-size);
+	font-weight: var(--sb-damage-weight);
+	font-variant: var(--sb-damage-variant);
+	font-style: var(--sb-damage-style);
+}
+.strakes-statblock .strakes-stat-hl.strakes-dmg {
+	font-family: var(--sb-damage-font, var(--sb-highlight-font));
+	font-size: var(--sb-damage-size, var(--sb-highlight-size));
+	font-weight: var(--sb-damage-weight, var(--sb-highlight-weight));
+	font-variant: var(--sb-damage-variant, var(--sb-highlight-variant));
+	font-style: var(--sb-damage-style, var(--sb-highlight-style));
+}
+.strakes-statblock.has-damage-red .strakes-dmg {
+	color: var(--sb-damage-damage, var(--sb-dmg-red));
+}
+.strakes-statblock.has-damage-red .strakes-dmg.is-healing {
+	color: var(--sb-damage-healing, var(--sb-dmg-red-healing));
+}
+.strakes-statblock.has-damage-red .strakes-dmg.is-temp {
+	color: var(--sb-damage-temp, var(--sb-dmg-temp));
+}
 /* Lo que no se parte entre las dos columnas. Las secciones enteras, desde la 1.6 (paso 2, opción A1 del desarrollador):
    una sección más larga que una columna se parte igual, porque no cabe de otra forma. */
 .strakes-stat-head,

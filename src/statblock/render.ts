@@ -1,6 +1,10 @@
 import { App, Component, MarkdownRenderer, Menu, setIcon } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
 import type { MarkRef } from "./prepare";
+import { damageClass, markColor, markDamageWords, textBefore } from "./damageColors";
+
+/** Los campos con tipos de daño (1.10, paso 10a): en las inmunidades, las dos juntas (2024) o solo las de daño (2014). */
+const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, SpellLine, StatblockLayout } from "./layout";
 import { BigData, Block, CardLook, Columns, PropertyBlock, SectionBlock } from "./template";
@@ -81,13 +85,18 @@ export async function renderStatblock(
 	const sb = wrap.createDiv({ cls: `strakes-statblock is-cols-${columns}` });
 	// La apariencia de la plantilla (1.6, paso 3): variables de CSS y clases; sin ella, nada (el HTML de antes).
 	const look = appearanceCss(layout.appearance);
+	/** Los valores de las vulnerabilidades, resistencias e inmunidades, para marcar sus tipos de daño al final. */
+	const damageLines: HTMLElement[] = [];
 	for (const c of look.classes) sb.addClass(c);
 	if (Object.keys(look.props).length) sb.setCssProps(look.props);
 	// Lo resaltado a mano (`==texto==`, 1.9.3), como los dados de los ataques: con el «Resaltado» de la plantilla.
 	const markdown = async (el: HTMLElement, text: string) => {
 		await MarkdownRenderer.render(app, text, el, sourcePath, component);
 		for (const m of Array.from(el.querySelectorAll("mark"))) {
-			const span = createSpan("strakes-stat-hl");
+			// Con el color del tipo de daño que nombre, si nombra uno (1.10, paso 10a; maqueta 13.5), o de la curación o los
+			// PG temporales (con el texto de delante, por si el verbo va fuera: «recupera ==2d8 PG==»).
+			const damage = markColor(m.textContent ?? "", textBefore(m));
+			const span = createSpan(damage ? `strakes-stat-hl ${damageClass(damage)}` : "strakes-stat-hl");
 			span.append(...Array.from(m.childNodes));
 			m.replaceWith(span);
 		}
@@ -136,10 +145,15 @@ export async function renderStatblock(
 		} else if (v.pieces) {
 			// Texto y casillas (1.10, paso 4: dados de golpe, inspiración, salvaciones contra la muerte).
 			for (const p of v.pieces) {
-				if ("text" in p) el.appendText(p.text);
+				// Un trozo de daño o curación (los conjuros, paso 10a), con su color.
+				if ("text" in p) {
+					if (p.damage) el.createSpan({ cls: damageClass(p.damage), text: p.text });
+					else el.appendText(p.text);
+				}
 				else el.appendChild(renderBoxes(p.boxes, onUse));
 			}
 		} else el.appendText(main ? (v.parts?.main ?? v.value) : v.value);
+		if (v.field && DAMAGE_FIELDS.has(v.field)) damageLines.push(el);
 		if (sp?.castIcon && b?.field === "castingTime" && b.withIcon) {
 			// Un espacio entre el texto y el icono (pedido del desarrollador el 2026-12-06).
 			el.appendText(" ");
@@ -615,6 +629,9 @@ export async function renderStatblock(
 	});
 	await Promise.all(renders);
 	linkify?.(sb);
+	// Las palabras de los tipos de daño de las vulnerabilidades, resistencias e inmunidades (1.10, paso 10a; maqueta 13.4),
+	// después de los enlaces: así las condiciones de las inmunidades quedan como están.
+	for (const el of damageLines) markDamageWords(el);
 	return wrap;
 }
 

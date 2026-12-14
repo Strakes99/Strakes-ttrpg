@@ -80,6 +80,8 @@
 	"templateEditor.deleteConfirmUsedSpell_other": "¿Eliminar la plantilla «{{name}}»? La usan {{count}} hechizos, que pasarán a usar la plantilla por defecto.",
 	"templateEditor.look.longLabelsDesc": "«Armadura», «Puntos de vida», «Desafío»… en lugar de «A», «PV», «VD»…",
 	"templateEditor.look.part.labelDesc": "Las de delante de los valores («A», «Sentidos»…), las abreviaturas de la tabla de características, «Mod» y «Salv», y los títulos de la tabla de habilidades.",
+	"templateEditor.look.damageTemp": "PV temporales",
+	"templateEditor.look.damageDesc": "El daño de las frases de ataques y salvaciones, las palabras de los tipos en las vulnerabilidades, resistencias e inmunidades, lo resaltado a mano que nombre un tipo, una curación («recupera 2d8 PV») o PV temporales, y los campos «Daño» y «Curación» de los hechizos. Lo que no cambies es lo del texto en el que está. Un color cambiado vale para los dos modos; sin cambiar, cada uno tiene un tono para el modo claro y otro para el oscuro.",
 	"templateEditor.look.countersDesc": "Las casillas de usos y, en los hechizos, las Casillas de Ritual y Concentración y los círculos de los componentes.",
 	"templateEditor.look.part.boxLabelDesc": "Las que van encima de los valores con estilo «Cuadro» («A», «Tamaño»…). Sin cambiar, pequeñas y en versalitas.",
 	"templateEditor.look.part.entryNameDesc": "El nombre de cada rasgo, acción o bloque de hechizos delante de su texto («Multiataque:»). Sin cambiar, en negrita y cursiva, con la fuente y el color del tema (no los de «Texto»).",

@@ -165,8 +165,10 @@ setLocale("en");
 		return l.sections.flatMap((s) => s.entries.map((e) => e.markdown));
 	};
 	const hl = (x: string) => `<span class="strakes-stat-hl">${x}</span>`;
-	t("maqueta: la frase, resaltada, y el texto detrás con {@Name}", md(false)[0], `***Scimitar:*** *Melee Attack Roll:* ${hl("+4")}, reach 5 ft. *Hit:* ${hl("5 (1d6 + 2) Slashing damage")}. The goblin grins.`);
-	t("maqueta: rango largo con metros", md(true)[1], `***Shortbow:*** *Ranged Attack Roll:* ${hl("+4")}, range 80/320 ft. (24/96 m). *Hit:* ${hl("5 (1d6 + 2) Piercing damage")}.`);
+	// Con la marca de su daño (1.10, paso 10a): el color lo pone el CSS con «Colores del daño».
+	const dmg = (s: string) => `<span class="strakes-stat-hl strakes-dmg is-physical">${s}</span>`;
+	t("maqueta: la frase, resaltada, y el texto detrás con {@Name}", md(false)[0], `***Scimitar:*** *Melee Attack Roll:* ${hl("+4")}, reach 5 ft. *Hit:* ${dmg("5 (1d6 + 2) Slashing damage")}. The goblin grins.`);
+	t("maqueta: rango largo con metros", md(true)[1], `***Shortbow:*** *Ranged Attack Roll:* ${hl("+4")}, range 80/320 ft. (24/96 m). *Hit:* ${dmg("5 (1d6 + 2) Piercing damage")}.`);
 	t("maqueta: salvación en las acciones adicionales", md(false)[2], `***Spit:*** *${hl("Dexterity")} Saving Throw:* ${hl("DC 12")}, each creature in a ${hl("15-foot-long, 5-foot-wide Line")}.`);
 }
 

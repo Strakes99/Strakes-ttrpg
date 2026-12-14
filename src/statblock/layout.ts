@@ -1,4 +1,5 @@
 import { contentLanguage, TC, TranslationKey, translationsOf } from "../i18n";
+import { damageClass, DamageColorKey } from "./damageColors";
 import en from "../i18n/locales/en.json";
 import { allConditions, ConditionCatalog, conditionById } from "../initiative/conditions";
 import { derive, Derived, signed, signedValue } from "./compute";
@@ -445,9 +446,10 @@ export interface LabelValue {
 	field?: string;
 	/**
 	 * El valor en trozos de texto y casillas (1.10, paso 4: dados de golpe, inspiración, salvaciones contra la muerte): se
-	 * dibuja así en lugar de `value`, que queda para los textos compuestos.
+	 * dibuja así en lugar de `value`, que queda para los textos compuestos. `damage` (paso 10a): un trozo con el color de
+	 * ese daño (los campos «Daño» y «Curación» de los conjuros).
 	 */
-	pieces?: ({ text: string } | { boxes: Boxes })[];
+	pieces?: ({ text: string; damage?: DamageColorKey } | { boxes: Boxes })[];
 }
 
 /** Una característica: abreviatura, puntuación, modificador y salvación («—» si falta). */
@@ -1447,7 +1449,8 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeR
 		},
 		hideMeleeReach,
 		classic,
-		hl: (text) => `<span class="strakes-stat-hl">${text}</span>`,
+		// Con el color de su daño (1.10, paso 10a): lo pone el CSS con «Colores del daño».
+		hl: (text, damage) => `<span class="${damage ? `strakes-stat-hl ${damageClass(damage)}` : "strakes-stat-hl"}">${text}</span>`,
 		// Las distancias escritas en los objetivos (paso 7a, regla 8).
 		prose: (text) => distancesIn(text, metric, feet),
 	};

@@ -2,6 +2,7 @@ import { contentLanguage, TC, TranslationKey } from "../i18n";
 import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
 import { DAMAGE_TYPES } from "../statblock/data";
+import { damageOfType } from "../statblock/damageColors";
 import { conditionName, distance, feetText, keepLinks, LabelValue, listOr, StatblockLayout } from "../statblock/layout";
 import { FeetStyle, PropertyBlock, propertyBlock, SpellFieldId, StatblockTemplate } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
@@ -187,6 +188,9 @@ const effectWithLevel = (p: SpellDamagePart | Healing, withLevel: boolean, cantr
 	return up && text ? `${text} (${up})` : text;
 };
 
+/** Un valor con sus trozos (`pieces`; los del daño, con su color); sin valor, nada. */
+const withPieces = (v: LabelValue | undefined, pieces: (v: LabelValue) => NonNullable<LabelValue["pieces"]>): LabelValue | undefined => (v ? { ...v, pieces: pieces(v) } : v);
+
 /**
  * El valor de cada campo de conjuro con su etiqueta. Los vacíos no están, salvo con `ifMissing` o `hideEmpty: false`. Las
  * opciones salen del primer bloque del campo.
@@ -209,6 +213,21 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 		return v && b?.withCircles ? { ...v, parts: { main: c.main, ...(c.sub ? { sub: c.sub } : {}) } } : v;
 	};
 	const damageLevel = block("damage")?.withPerLevel === true;
+	/**
+	 * «Daño» en trozos con su color (1.10, paso 10a; tras la segunda prueba, si una plantilla lo añade): cada parte con el
+	 * de su tipo, como en las frases de los ataques; los «+» y los «o», sin color.
+	 */
+	const damageLv = (): LabelValue | undefined => {
+		const plus = tk("sbAttack.plus");
+		const or = ` ${tk("spell.or")} `;
+		const v = lv("damage", sp.damage.map((o) => o.parts.map((p) => effectWithLevel(p, damageLevel, cantrip)).join(plus)).join(or));
+		return withPieces(v, () =>
+			sp.damage.flatMap((o, i) => [
+				...(i ? [{ text: or }] : []),
+				...o.parts.flatMap((p, j) => [...(j ? [{ text: plus }] : []), { text: effectWithLevel(p, damageLevel, cantrip), damage: damageOfType(p.type) }]),
+			]),
+		);
+	};
 	const book = sp.source && sp.page !== undefined ? tk("spell.book", { source: sp.source, page: sp.page }) : sp.source ?? (sp.page !== undefined ? tk("spell.pageOnly", { page: sp.page }) : "");
 	const values: Record<SpellFieldId, LabelValue | undefined> = {
 		level: lv("level", sp.level === undefined ? "" : sp.level === 0 ? tk("spell.cantrip") : String(sp.level)),
@@ -225,8 +244,11 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 		concentration: lv("concentration", yes(sp.duration?.concentration === true)),
 		attack: lv("attack", sp.attack ? tk(`sbForm.kind.${sp.attack}`) : ""),
 		save: lv("save", sp.save.length ? listOr(sp.save.map((a) => tk(`sbAttack.ability.${a}`))) : ""),
-		damage: lv("damage", sp.damage.map((o) => o.parts.map((p) => effectWithLevel(p, damageLevel, cantrip)).join(tk("sbAttack.plus"))).join(` ${tk("spell.or")} `)),
-		healing: lv("healing", sp.healing ? effectWithLevel(sp.healing, block("healing")?.withPerLevel === true, cantrip) : ""),
+		damage: damageLv(),
+		healing: withPieces(
+			lv("healing", sp.healing ? effectWithLevel(sp.healing, block("healing")?.withPerLevel === true, cantrip) : ""),
+			(v) => [{ text: v.value, damage: "healing" }],
+		),
 		conditions: lv("conditions", sp.conditions.map((c) => conditionName(c, opts.catalog)).join(", ")),
 		origin: lv("origin", sp.origin.join(", ")),
 		book: lv("book", book),

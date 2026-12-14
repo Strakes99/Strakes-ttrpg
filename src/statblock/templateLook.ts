@@ -1,11 +1,12 @@
 import { App, ExtraButtonComponent, Setting } from "obsidian";
 import { numberLocale, T, TranslationKey } from "../i18n";
 import { confirmDialog } from "../ui/modals";
-import { appearanceValue, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
+import { appearanceValue, cssColor, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
 import { readColumns } from "./data";
+import { DAMAGE_COLOR_KEYS, DamageColorKey } from "./damageColors";
 import { FeetStyle, StatblockTemplate, templateKind } from "./template";
 import { NameSuggest } from "./templateOptions";
-import { LookMeasured, LookSample } from "./lookPick";
+import { LookMeasured, LookSample, resolveColor } from "./lookPick";
 
 /**
  * Las pestañas «General» y «Apariencia» del editor de plantillas (1.6, paso 5c; maqueta aprobada el 2026-12-02).
@@ -382,11 +383,61 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 		);
 	};
 	const number = (parent: HTMLElement, name: string, path: string[], o: Parameters<typeof numberSetting>[5]) => numberSetting(parent, t, ctx, name, path, o);
-	/** Un color: los del tema (cambian con el modo claro u oscuro) o uno propio, con su selector. */
-	const color = (parent: HTMLElement, name: string, path: string[], measured?: string, off = false) => {
+	/** «Sí» o «No», con «Por defecto» primero (lo que se ve, `seen`). */
+	const yesNoChoice = (parent: HTMLElement, name: string, path: string[], seen: boolean | undefined, off: boolean) =>
+		choice(
+			parent,
+			name,
+			path,
+			[
+				[true, L("yes")],
+				[false, L("no")],
+			],
+			seen === undefined ? undefined : L(seen ? "yes" : "no"),
+			off,
+		);
+	/** La fuente de un texto (`path`; `value`, la escrita): con las del sistema sugeridas. */
+	const fontSetting = (parent: HTMLElement, path: string[], value: string, seen: string | undefined, off: boolean) =>
+		new Setting(parent)
+			.setName(L("font"))
+			.setDesc(L("fontDesc"))
+			.addText((c) => {
+				c.setValue(value).setPlaceholder(byDefault(seen)).setDisabled(off);
+				c.onChange((v) => ctx.live(() => put(path, v.trim() ? v.trim() : undefined)));
+				c.inputEl.addEventListener("change", () => ctx.done(false));
+				if (!off) new NameSuggest(ctx.app, c.inputEl, systemFonts, (v) => ctx.commit(() => put(path, v)));
+			});
+	/** El tamaño de un texto, en veces la letra de la nota (`seen`: el que se ve, en px). `off`: bloqueado. */
+	const sizeSetting = (parent: HTMLElement, path: string[], seen: number | undefined, off: boolean) => {
+		const base = ctx.measured?.base;
+		numberSetting(parent, t, off ? { ...ctx, readOnly: true } : ctx, L("size"), path, {
+			min: 0.5,
+			max: 3,
+			step: 0.05,
+			start: 1,
+			unit: (v) => timesText(v, base),
+			seen: seen !== undefined && base ? seen / base : undefined,
+		});
+	};
+	/**
+	 * Un color: los del tema (cambian con el modo claro u oscuro) o uno propio. El selector de al lado enseña siempre el
+	 * tono que se ve; cambiarlo lo hace «Propio». `fallback`: el color de
+	 * CSS que se ve por defecto cuando no se puede medir (los del daño: su tono de la paleta).
+	 */
+	const color = (parent: HTMLElement, name: string, path: string[], measured?: string, off = false, fallback?: string) => {
 		const now = get(path);
 		const current = typeof now === "string" ? now : undefined;
 		const own = current !== undefined && !(THEME_COLORS as readonly string[]).includes(current);
+		/**
+		 * El color que se veía, en hexadecimal, para que «Propio» empiece en él (1.10, paso 10a; pedido del desarrollador):
+		 * el del tema elegido, el medido por defecto o el de `fallback`.
+		 */
+		const seen = (): string | undefined => {
+			const theme = current === undefined ? undefined : cssColor(current);
+			if (theme) return resolveColor(parent, theme);
+			if (measured && /^#[0-9a-f]{6}/i.test(measured)) return measured.slice(0, 7);
+			return resolveColor(parent, fallback ?? "var(--text-normal)");
+		};
 		const s = new Setting(parent).setName(name);
 		s.addDropdown((d) => {
 			d.addOption("", byDefault(measured));
@@ -394,15 +445,16 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 			d.addOption("own", L("colorOwn"));
 			d.setValue(own ? "own" : (current ?? ""))
 				.setDisabled(readOnly || off)
-				.onChange((v) => ctx.commit(() => put(path, v === "" ? undefined : v === "own" ? (own ? current : "#888888") : v)));
+				.onChange((v) => ctx.commit(() => put(path, v === "" ? undefined : v === "own" ? (own ? current : (seen() ?? "#888888")) : v)));
 		});
-		if (own)
-			s.addColorPicker((c) =>
-				c
-					.setValue(/^#[0-9a-f]{6}$/i.test(current) ? current : "#888888")
-					.setDisabled(readOnly || off)
-					.onChange((v) => ctx.commit(() => put(path, v))),
-			);
+		// El selector siempre, con el tono que se ve (tras la primera prueba del paso 10a; pedido del desarrollador): al
+		// cambiarlo, el color pasa a «Propio».
+		s.addColorPicker((c) =>
+			c
+				.setValue(own && /^#[0-9a-f]{6}$/i.test(current) ? current : (seen() ?? "#888888"))
+				.setDisabled(readOnly || off)
+				.onChange((v) => ctx.commit(() => put(path, v))),
+		);
 	};
 
 	// ---------------------------------------------------------------- textos
@@ -432,24 +484,8 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 		const from = same ? "text" : part;
 		const seen: LookSample = m?.text[from] ?? {};
 		const off = readOnly || same;
-		const font = (get([from, "font"]) as string | undefined) ?? "";
-		new Setting(body)
-			.setName(L("font"))
-			.setDesc(L("fontDesc"))
-			.addText((c) => {
-				c.setValue(font).setPlaceholder(byDefault(seen.font)).setDisabled(off);
-				c.onChange((v) => ctx.live(() => put([part, "font"], v.trim() ? v.trim() : undefined)));
-				c.inputEl.addEventListener("change", () => ctx.done(false));
-				if (!off) new NameSuggest(ctx.app, c.inputEl, systemFonts, (v) => ctx.commit(() => put([part, "font"], v)));
-			});
-		numberSetting(body, t, same ? { ...ctx, readOnly: true } : ctx, L("size"), [from, "size"], {
-			min: 0.5,
-			max: 3,
-			step: 0.05,
-			start: 1,
-			unit: (v) => timesText(v, m?.base),
-			seen: seen.size !== undefined && m?.base ? seen.size / m.base : undefined,
-		});
+		fontSetting(body, [part, "font"], (get([from, "font"]) as string | undefined) ?? "", seen.font, off);
+		sizeSetting(body, [from, "size"], seen.size, same);
 		choice(
 			body,
 			L("weight"),
@@ -458,31 +494,47 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 			seen.weight === undefined ? undefined : weightLabel(seen.weight),
 			same,
 		);
-		choice(
-			body,
-			L("smallCaps"),
-			[from, "smallCaps"],
-			[
-				[true, L("yes")],
-				[false, L("no")],
-			],
-			yesNo(seen.smallCaps),
-			same,
-		);
-		choice(
-			body,
-			L("italic"),
-			[from, "italic"],
-			[
-				[true, L("yes")],
-				[false, L("no")],
-			],
-			yesNo(seen.italic),
-			same,
-		);
+		yesNoChoice(body, L("smallCaps"), [from, "smallCaps"], seen.smallCaps, same);
+		yesNoChoice(body, L("italic"), [from, "italic"], seen.italic, same);
 		color(body, L("color"), [from, "color"], seen.color, same);
 		if (part === "heading") toggle(body, L("lineBelow"), ["heading", "lineBelow"]);
 	}
+
+	// ---------------------------------------------------------------- daño y curación (1.10, paso 10a; maqueta 13)
+	// Tras la segunda prueba (pedido del desarrollador el 2026-12-14): un estilo como los de texto (el grosor, después), entre
+	// «Contador» y «Marco», con el color al final. También en las de conjuro (lo resaltado a mano y sus campos «Daño» y
+	// «Curación»).
+	const damage = group("damage", L("damage"), L("damageDesc"), true);
+	const dSeen: LookSample = m?.damage ?? {};
+	fontSetting(damage, ["damage", "font"], (get(["damage", "font"]) as string | undefined) ?? "", dSeen.font, readOnly);
+	sizeSetting(damage, ["damage", "size"], dSeen.size, false);
+	choice(
+		damage,
+		L("weight"),
+		["damage", "weight"],
+		WEIGHTS.map((w): [number, string] => [w, weightLabel(w)]),
+		dSeen.weight === undefined ? undefined : weightLabel(dSeen.weight),
+	);
+	yesNoChoice(damage, L("smallCaps"), ["damage", "smallCaps"], dSeen.smallCaps, false);
+	yesNoChoice(damage, L("italic"), ["damage", "italic"], dSeen.italic, false);
+	const mode = get(["damage", "colors"]);
+	new Setting(damage).setName(L("color")).addDropdown((d) =>
+		d
+			.addOption("", L("damageNone"))
+			.addOption("red", L("damageRed"))
+			.addOption("type", L("damageType"))
+			.setValue(mode === "red" || mode === "type" ? mode : "")
+			.setDisabled(readOnly)
+			.onChange((v) => ctx.commit(() => put(["damage", "colors"], v === "red" || v === "type" ? v : undefined))),
+	);
+	// Un color por fila: con «Rojo y verde», el daño, la curación y los PG temporales; con «Por tipo», cada tipo («Físico», los tres), la curación y los PG temporales.
+	const typeName = (k: DamageColorKey) =>
+		k === "physical" ? L("damagePhysical") : k === "healing" ? L("damageHealing") : k === "temp" ? L("damageTemp") : T(`statblock.damage.${k}`);
+	if (mode === "red") {
+		color(damage, L("damageDamage"), ["damage", "color", "damage"], undefined, false, "var(--sb-dmg-red)");
+		color(damage, L("damageHealing"), ["damage", "color", "healing"], undefined, false, "var(--sb-dmg-red-healing)");
+		color(damage, L("damageTemp"), ["damage", "color", "temp"], undefined, false, "var(--sb-dmg-temp)");
+	} else if (mode === "type") for (const k of DAMAGE_COLOR_KEYS) color(damage, typeName(k), ["damage", "color", k], undefined, false, `var(--sb-dmg-${k})`);
 
 	// ---------------------------------------------------------------- marco
 	const px = (v: number) => L("px", { n: num(v) });

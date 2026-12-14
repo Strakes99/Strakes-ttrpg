@@ -1,6 +1,7 @@
 import type { TranslationKey } from "../i18n";
 import { abilityMod, signed } from "./compute";
 import { Ability, AltBonus, AttackRoll, DAMAGE_TYPES, DamageOption, DamagePart, SaveRoll, Targets } from "./data";
+import { DamageColorKey, damageOfType } from "./damageColors";
 
 /**
  * Ataques y salvaciones con campos (1.5.2, paso 2): los cálculos (bono de ataque, CD, promedio del daño) y la frase
@@ -31,8 +32,8 @@ export interface PhraseContext {
 	 * failed save, or half as much damage on a successful one.».
 	 */
 	classic?: boolean;
-	/** Envuelve lo que se resalta. */
-	hl: (text: string) => string;
+	/** Envuelve lo que se resalta; `damage`, el color del daño que es (1.10, paso 10a). */
+	hl: (text: string, damage?: DamageColorKey) => string;
 	/**
 	 * Un texto libre de los objetivos («that it can see within 60 feet»), con sus distancias como las del statblock (1.6,
 	 * paso 7a). Sin ella, tal cual.
@@ -138,7 +139,8 @@ export function damageText(options: DamageOption[], ctx: PhraseContext, attackMo
 			// Su texto de detrás, sin resaltar («… Slashing damage if the target is Bloodied plus …»).
 			o.parts
 				.map((p) => {
-					const hl = ctx.hl(partText(p, attackMod, magic, ctx));
+					// Con su color de daño (1.10, paso 10a): el de su tipo o, si es propio, el del primero que nombre.
+					const hl = ctx.hl(partText(p, attackMod, magic, ctx), damageOfType(p.type));
 					return p.text ? after(hl, p.text) : hl;
 				})
 				.join(ctx.t(k("sbAttack.plus"))),

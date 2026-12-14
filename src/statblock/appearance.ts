@@ -1,3 +1,5 @@
+import { DAMAGE_COLOR_KEYS, DamageColorKey } from "./damageColors";
+
 /**
  * Apariencia de una plantilla (1.6, paso 3; aprobada por el desarrollador el 2026-12-02): fuentes, tamaños, grosor,
  * versalitas, cursiva y color de cada texto, y el marco (fondo, borde, barra, líneas y ancho de columna). Lo
@@ -97,6 +99,29 @@ export interface TemplateAppearance {
 	icons?: boolean;
 	/** Las casillas de usos (paso 4b): casillas (por defecto) o círculos (`circle`), que se marcan igual. */
 	counters?: "checkbox" | "circle";
+	/** «Daño y curación» (1.10, paso 10a; maqueta 13): el estilo de los daños y las curaciones marcados. */
+	damage?: DamageAppearance;
+}
+
+/**
+ * El estilo de los daños y las curaciones (`.strakes-dmg`: las frases de los ataques, las palabras de las defensas, lo
+ * resaltado a mano que nombre un tipo y los campos «Daño» y «Curación» de los conjuros). Tras la segunda prueba (pedido
+ * del desarrollador el 2026-12-14), un estilo como los de texto: fuente, tamaño, grosor, versalitas y cursiva (lo
+ * que no se cambia, lo del texto en el que está: el «Resaltado» en las frases) y el color al final.
+ */
+export interface DamageAppearance {
+	font?: string;
+	size?: number;
+	weight?: number;
+	smallCaps?: boolean;
+	italic?: boolean;
+	/** El color: sin color (por defecto), `red` (el daño en rojo y la curación en verde) o `type` (cada tipo con el suyo). */
+	colors?: "red" | "type";
+	/**
+	 * Los colores cambiados (maqueta 13.1): uno por clave de `DAMAGE_COLOR_KEYS` (con «Por tipo») o `damage` (el rojo de
+	 * «Rojo y verde»), del tema o propio; uno solo para los dos modos. Sin cambiar, el par de tonos de `styles.css`.
+	 */
+	color?: Partial<Record<DamageColorKey | "damage", string>>;
 }
 
 const THEME_COLORS: Record<string, string> = {
@@ -215,6 +240,23 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 	if (boxes) props["--sb-box-background"] = boxes;
 	if (a.icons) classes.push("has-icons");
 	if (a.counters === "circle") classes.push("has-circles");
+	// Daño y curación (1.10, paso 10a): su letra, la clase del modo de color y, de los colores cambiados, su variable.
+	const dmg = a.damage;
+	if (dmg) {
+		const font = typeof dmg.font === "string" ? fontList(dmg.font) : "";
+		if (font) props["--sb-damage-font"] = `${font}, var(--font-text)`;
+		const size = num(dmg.size, 0.3, 5);
+		if (size !== undefined) props["--sb-damage-size"] = `calc(var(--sb-base-size) * ${css(size)})`;
+		const weight = num(dmg.weight, 100, 900);
+		if (weight !== undefined) props["--sb-damage-weight"] = String(Math.round(weight));
+		if (typeof dmg.smallCaps === "boolean") props["--sb-damage-variant"] = dmg.smallCaps ? "small-caps" : "normal";
+		if (typeof dmg.italic === "boolean") props["--sb-damage-style"] = dmg.italic ? "italic" : "normal";
+		if (dmg.colors === "red" || dmg.colors === "type") classes.push(dmg.colors === "red" ? "has-damage-red" : "has-damage-type");
+		for (const [k, v] of Object.entries(dmg.color ?? {})) {
+			const color = cssColor(v);
+			if (color && (k === "damage" || (DAMAGE_COLOR_KEYS as readonly string[]).includes(k))) props[`--sb-damage-${k}`] = color;
+		}
+	}
 	const padding = num(a.padding, 0, 5);
 	if (padding !== undefined) props["--sb-padding"] = css(padding);
 	const column = num(a.columnWidth, 5, 200);
@@ -264,6 +306,12 @@ export function normalizeAppearance(raw: unknown): TemplateAppearance | undefine
 	if (typeof a.icons === "boolean") out.icons = a.icons;
 	for (const k of ["columnWidth", "minHeight", "padding"]) if (typeof a[k] === "number") out[k] = a[k];
 	if (a.counters === "checkbox" || a.counters === "circle") out.counters = a.counters;
+	const damage: Record<string, unknown> = part(a.damage, { font: "string", size: "number", weight: "number", smallCaps: "boolean", italic: "boolean" }) ?? {};
+	const colors = obj(a.damage)?.colors;
+	if (colors === "red" || colors === "type") damage.colors = colors;
+	const color = part(obj(a.damage)?.color, Object.fromEntries([...DAMAGE_COLOR_KEYS, "damage"].map((k) => [k, "string" as const])));
+	if (color) damage.color = color;
+	if (Object.keys(damage).length) out.damage = damage;
 	return Object.keys(out).length ? out : undefined;
 }
 
