@@ -764,14 +764,14 @@ function renderBoxes(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void):
 }
 
 /**
- * Un contador en vez de casillas (1.10, paso 7; maqueta 5.3): «[ 3 ] / 5», lo que queda, o, con `countUsed`, «Usados
- * [ 2 ] / 5». Se cambia escribiendo; se guarda lo gastado, como con las casillas. En Live Preview se paran el clic y las
- * teclas, para no entrar a editar el bloque.
+ * Un contador en vez de casillas (1.10, paso 7; maqueta 5.3): «[ 3 ] / 5», lo que queda, o, con `countUsed`, «[ 2 ] de
+ * 5 usados», con el estilo «Texto» detrás del número (2026-12-14: la palabra delante, junto al nombre de la entrada,
+ * parecía parte de él). Se cambia escribiendo; se guarda lo gastado, como con las casillas. En Live Preview se paran el
+ * clic y las teclas, para no entrar a editar el bloque.
  */
 function renderCount(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void): HTMLElement {
 	const span = createSpan("strakes-stat-boxes strakes-stat-count");
 	const used = boxes.countUsed === true;
-	if (used) span.createSpan({ text: T("statblock.usedLabel") });
 	const left = span.createEl("input", {
 		type: "number",
 		cls: "strakes-stat-count-input",
@@ -785,6 +785,7 @@ function renderCount(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void):
 		left.value = String(n);
 		onUse?.(boxes.ref, used ? n : boxes.total - n);
 	});
-	span.appendText(` / ${boxes.total}`);
+	if (used) span.createSpan({ cls: "strakes-stat-as-text", text: T("statblock.usedOfTotal", { count: boxes.total }) });
+	else span.appendText(` / ${boxes.total}`);
 	return span;
 }

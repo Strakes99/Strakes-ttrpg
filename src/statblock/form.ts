@@ -1469,10 +1469,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				tags(r, l, "spells", spellTags());
 			});
 			const adds = card.createDiv("strakes-sb-card-top");
-			// Una lista nueva, de uno al día; un nivel nuevo, con sus espacios tras un descanso largo (1.10, paso 7b: sin nada, no
-			// se recuperarían).
+			// Una lista nueva, de uno al día; un nivel nuevo, sin recuperación (2026-12-14, como las listas: se elige al rellenarlo).
 			addButton(adds, T("sbForm.addList"), () => perDay.push({ uses: 1, spells: [] }));
-			addButton(adds, T("sbForm.addLevel"), () => levels.push({ level: levels.length ? Math.min(9, Math.max(...levels.map((x) => Number(x.level) || 0)) + 1) : 0, recovery: ["long"], spells: [] }));
+			addButton(adds, T("sbForm.addLevel"), () => levels.push({ level: levels.length ? Math.min(9, Math.max(...levels.map((x) => Number(x.level) || 0)) + 1) : 0, spells: [] }));
 			mark(textarea(card, b, "footer"), `spell:${i}:footer`).placeholder = T("sbForm.footer");
 		});
 		addButton(body, T("sbForm.addSpellcasting"), () => blocks.push({ name: "" }));

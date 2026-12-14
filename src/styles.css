@@ -2880,6 +2880,18 @@ input[type="number"].strakes-fog-size-number {
 	font-style: var(--sb-counter-style);
 	color: var(--sb-counter-color);
 }
+/* «de 5 usados» (2026-12-14), con el estilo «Texto». Sin cambiar en la plantilla, sus variables están vacías y heredaría
+   lo del título donde va (el de una tarjeta parece un título de sección): por eso lleva lo del texto normal. */
+.strakes-statblock .strakes-stat-count .strakes-stat-as-text {
+	font-family: var(--sb-text-font, var(--font-text));
+	font-size: var(--sb-text-size, var(--sb-base-size));
+	font-weight: var(--sb-text-weight, var(--font-normal));
+	font-variant: var(--sb-text-variant, normal);
+	font-style: var(--sb-text-style, normal);
+	color: var(--sb-text-color, var(--text-normal));
+	text-transform: none;
+	letter-spacing: normal;
+}
 .strakes-stat-boxes .strakes-stat-count-input {
 	width: 3.5em;
 	height: auto;
