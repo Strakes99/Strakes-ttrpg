@@ -540,6 +540,33 @@ export interface LayoutEntry {
 	 * sea cual sea la opción «Usos y recuperación». Solo con casillas.
 	 */
 	bare?: { name: string; recovery: string[] };
+	/** Las opciones de clase (1.10, paso 8; maqueta 5.4), detrás del texto. */
+	options?: LayoutOptions;
+}
+
+/**
+ * Las opciones de clase de una entrada (1.10, paso 8): el título con la cuenta («Maniobras (3/3)», con máximo) y las que
+ * se ven según la plantilla («Opciones de clase: cuáles»), dibujadas como dice «Opciones de clase: cómo».
+ */
+export interface LayoutOptions {
+	title: string;
+	look: OptionsLook;
+	items: LayoutOption[];
+}
+
+/** Cómo se dibujan las opciones de clase: desplegadas, plegadas (el nombre y, al pulsar, su texto) o solo los nombres. */
+export type OptionsLook = "open" | "folded" | "names";
+
+export interface LayoutOption {
+	/** El nombre con el paréntesis de sus usos, si los tiene; conserva sus marcas (enlaces y Markdown). */
+	name: string;
+	/** El texto (Markdown). */
+	text: string;
+	/** Sin elegir: solo con «Todas», en gris. */
+	chosen: boolean;
+	boxes?: Boxes;
+	/** Con «Usos y recuperación: Debajo del nombre», la recuperación (el nombre va sin paréntesis). */
+	recovery?: string[];
 }
 
 export interface LayoutCounter {
@@ -1037,11 +1064,33 @@ function entryCounters(e: StatEntry, o: { short: boolean; below?: boolean } & Us
 }
 
 /**
+ * Las opciones de clase de una entrada (1.10, paso 8; maqueta 5.4): las elegidas o, con `all`, todas. Sin ninguna que
+ * ver, nada. La cuenta va en el título solo con máximo: «Maniobras (3/3)».
+ */
+function entryOptions(e: StatEntry, o: { short: boolean; below?: boolean; optionsAll?: boolean; optionsLook?: OptionsLook } & UsesLook): LayoutOptions | undefined {
+	const list = e.options;
+	if (!list) return undefined;
+	const shown = list.items.filter((x) => o.optionsAll || x.chosen);
+	if (!shown.length) return undefined;
+	const chosen = list.items.filter((x) => x.chosen).length;
+	const title = keepLinks(list.title) || tk("statblock.optionsTitle");
+	const items = shown.map((x): LayoutOption => {
+		const recovery = o.below ? recoveryLines(x, o.short) : [];
+		const name = entryHeading(x.name, o.below ? [] : [usesText(x), ...recoveryExtras(x.recovery, x.uses, o.short)]).trim();
+		const boxes = usesBoxes(x, { kind: "option", list: e.list, index: e.index, option: x.index }, x.uses_display ?? o.display ?? "auto", o.countUsed);
+		const text = keepLinks(x.text).trim();
+		return { name, text: text ? hardBreaks(text.split("\n")) : "", chosen: x.chosen, ...(boxes ? { boxes } : {}), ...(recovery.length ? { recovery } : {}) };
+	});
+	return { title: list.max ? `${title} (${chosen}/${list.max})` : title, look: o.optionsLook ?? "open", items };
+}
+
+/**
  * Una entrada. `below` (1.10, paso 6): los usos y la recuperación debajo del nombre (`recovery`), que va solo, en su
  * línea y sin los dos puntos. `origin`: el texto de su origen, si la plantilla lo muestra.
  */
-function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string; inline?: boolean } & UsesLook): LayoutEntry {
+function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string; inline?: boolean; optionsAll?: boolean; optionsLook?: OptionsLook } & UsesLook): LayoutEntry {
 	const boxes = entryBoxes(e, o);
+	const options = entryOptions(e, o);
 	// Sin nombre (y sin usos ni recarga, que van en el paréntesis del nombre): solo el texto. En las
 	// acciones de guarida, como en el libro, en viñeta.
 	const plain = !e.name.trim() && !boxes;
@@ -1079,6 +1128,7 @@ function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?:
 		...(e.highlights?.length ? { highlights: e.highlights.map((h) => ({ label: keepLinks(h.label), value: keepLinks(h.value) })) } : {}),
 		...(inline ? { inlineHighlights: true } : {}),
 		...(boxes && !plain ? { bare: { name: entryHeading(e.name, []), recovery: recoveryLines(e, o.short) } } : {}),
+		...(options ? { options } : {}),
 	};
 }
 
@@ -1229,7 +1279,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 
 /** ¿Tiene el statblock alguna casilla? (para el botón «Restablecer usos»). */
 export function hasBoxes(layout: StatblockLayout): boolean {
-	const entryBoxes = (e: LayoutEntry) => e.boxes || e.counters?.some((c) => c.boxes) || e.spell?.lines.some((l) => l.boxes || l.spells.some((x) => x.boxes));
+	const entryBoxes = (e: LayoutEntry) => e.boxes || e.counters?.some((c) => c.boxes) || e.options?.items.some((o) => o.boxes) || e.spell?.lines.some((l) => l.boxes || l.spells.some((x) => x.boxes));
 	const fieldBoxes = Object.values(layout.values).some((v) => v?.pieces?.some((p) => "boxes" in p));
 	return fieldBoxes || layout.sections.some((s) => s.boxes || s.entries.some(entryBoxes)) || layout.placed.some((p) => entryBoxes(p.entry));
 }
@@ -1366,6 +1416,8 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			...(template.usesDisplay ? { display: template.usesDisplay } : {}),
 			...(template.counterShows === "used" ? { countUsed: true } : {}),
 			...(template.highlights === "inline" ? { inline: true } : {}),
+			...(template.optionsShow === "all" ? { optionsAll: true } : {}),
+			...(template.optionsLook ? { optionsLook: template.optionsLook } : {}),
 		});
 		const home: SectionId = inSection(e) ? e.kind : "loose";
 		const sections: SectionId[] = e.kind && e.kind !== home ? [e.kind, home] : [home];

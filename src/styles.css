@@ -2429,6 +2429,47 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-datums {
 	margin-bottom: var(--size-2-2);
 }
+/* Las opciones de clase (1.10, paso 8; maqueta 5.4): el título con la cuenta y, sangradas, las opciones; las no elegidas
+   (con «Todas»), en gris (con opacidad, para que valga con cualquier color de la plantilla). */
+.strakes-stat-options {
+	margin-block: var(--size-2-2);
+}
+.strakes-stat-options-title {
+	font-weight: var(--font-bold);
+}
+.strakes-stat-option {
+	padding-inline-start: 1em;
+}
+.strakes-stat-option > p,
+.strakes-stat-option > div > p {
+	margin-block: var(--size-2-1);
+}
+.strakes-stat-option.is-unchosen,
+.strakes-stat-option-name.is-unchosen {
+	opacity: 0.5;
+}
+.strakes-stat-option > summary {
+	cursor: var(--cursor);
+	margin-block: var(--size-2-1);
+}
+.strakes-stat-option > summary .strakes-stat-option-name > p {
+	display: inline;
+	margin: 0;
+}
+.strakes-stat-options-line {
+	margin-block: var(--size-2-2);
+}
+/* En el formulario: la cuenta de elegidas, en color de aviso si pasa del máximo; el contador propio, sangrado bajo su opción. */
+.strakes-sb-options-count {
+	color: var(--text-muted);
+}
+.strakes-sb-options-count.is-over {
+	color: var(--text-warning);
+}
+.strakes-sb-option,
+.strakes-sb-option-uses {
+	padding-inline-start: var(--size-4-4);
+}
 /* «Datos en grande» (1.10, paso 7c; maqueta 17.2): una fila de celdas de lado a lado de la tarjeta, con una línea encima,
    otra debajo y una entre celdas; el número arriba («Texto grande») y la etiqueta debajo («Etiquetas de cuadro»). Con
    muchas celdas, pasan a otra fila. */
@@ -3944,6 +3985,9 @@ input[type="number"].strakes-fog-size-number {
 	visibility: hidden;
 	white-space: pre-wrap;
 	overflow-wrap: break-word;
+}
+.strakes-caret-mirror.is-single-line {
+	white-space: pre;
 }
 /* Las etiquetas «Enlace» y «Roto» delante de cada selector, en la misma fila. */
 .strakes-link-color-label {

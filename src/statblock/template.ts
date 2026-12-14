@@ -306,6 +306,10 @@ export interface StatblockTemplate {
 	 * el texto (el nombre va entonces solo en su línea). Sin ella, no se ven, salvo en las tarjetas con «Datos en grande».
 	 */
 	highlights?: "inline";
+	/** Las opciones de clase de las entradas (1.10, paso 8; maqueta 5.4): `all`, también las no elegidas (en gris). Sin ella, solo las elegidas. */
+	optionsShow?: "all";
+	/** Cómo se dibujan las opciones de clase (1.10, paso 8): plegadas o solo los nombres en una línea. Sin ella, desplegadas. */
+	optionsLook?: "folded" | "names";
 	blocks: Block[];
 	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
 	appearance?: TemplateAppearance;
@@ -846,6 +850,8 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (raw.usesDisplay === "boxes" || raw.usesDisplay === "counter") out.usesDisplay = raw.usesDisplay;
 	if (raw.counterShows === "used") out.counterShows = "used";
 	if (raw.highlights === "inline") out.highlights = "inline";
+	if (raw.optionsShow === "all") out.optionsShow = "all";
+	if (raw.optionsLook === "folded" || raw.optionsLook === "names") out.optionsLook = raw.optionsLook;
 	const appearance = normalizeAppearance(raw.appearance);
 	if (appearance) out.appearance = appearance;
 	return out;

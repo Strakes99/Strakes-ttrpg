@@ -279,6 +279,40 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
+	// Las opciones de clase (1.10, paso 8; maqueta 5.4): cuáles se ven y cómo.
+	new Setting(el)
+		.setName(L("optionsShow"))
+		.setDesc(L("optionsShowDesc"))
+		.addDropdown((d) =>
+			d
+				.addOption("", L("optionsChosen"))
+				.addOption("all", L("optionsAll"))
+				.setValue(t.optionsShow ?? "")
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v === "all") t.optionsShow = "all";
+						else delete t.optionsShow;
+					}),
+				),
+		);
+	new Setting(el)
+		.setName(L("optionsLook"))
+		.setDesc(L("optionsLookDesc"))
+		.addDropdown((d) =>
+			d
+				.addOption("", L("optionsOpen"))
+				.addOption("folded", L("optionsFolded"))
+				.addOption("names", L("optionsNames"))
+				.setValue(t.optionsLook ?? "")
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v === "folded" || v === "names") t.optionsLook = v;
+						else delete t.optionsLook;
+					}),
+				),
+		);
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */

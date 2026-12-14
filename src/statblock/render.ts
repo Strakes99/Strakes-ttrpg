@@ -1,7 +1,7 @@
 import { App, Component, MarkdownRenderer, setIcon } from "obsidian";
 import { T, TC } from "../i18n";
 import { Statblock } from "./data";
-import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutSection, StatblockLayout } from "./layout";
+import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, StatblockLayout } from "./layout";
 import { Block, CardLook, Columns, PropertyBlock, SectionBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
@@ -321,7 +321,7 @@ export async function renderStatblock(
 		// El origen, a la derecha de la primera de esas líneas o, sin ninguna, en la suya.
 		if (originBelow && e.origin) (recoveryLines[0] ?? el.createDiv("strakes-stat-origin-line")).prepend(originSpan(e.origin));
 		const inline = e.inlineHighlights && !look.bigData && e.highlights?.length ? { inlineHighlights: true, highlights: e.highlights } : {};
-		if (e.body || e.spell || countersLeft.length || "inlineHighlights" in inline)
+		if (e.body || e.spell || countersLeft.length || "inlineHighlights" in inline || e.options)
 			renders.push(
 				renderEntry(
 					el.createDiv("strakes-stat-entry"),
@@ -333,10 +333,14 @@ export async function renderStatblock(
 						...inline,
 						...(countersLeft.length ? { counters: countersLeft } : {}),
 						...(countersLeft.length && e.countersRecovery ? { countersRecovery: e.countersRecovery } : {}),
+						...(e.options ? { options: e.options } : {}),
 					},
 					markdown,
 					onUse,
 					mark,
+					undefined,
+					// Para las opciones plegadas (1.10, paso 8); la tarjeta no pasa `collapsible`, así que ella no se pliega aquí.
+					fold,
 				),
 			);
 		return el;
@@ -744,6 +748,8 @@ async function renderEntry(
 	}
 	// El origen (1.10, paso 6), a la derecha de la primera línea (flota; si no cabe, baja).
 	if (e.origin) (body.querySelector("p") ?? body).prepend(originSpan(e.origin));
+	// Las opciones de clase (1.10, paso 8), detrás del texto; plegada, dentro.
+	if (e.options) await renderOptions(inside, e, e.options, markdown, onUse, fold);
 	if (!e.spell) return;
 	if (e.spell.stats) {
 		const stats = mark(inside.createDiv("strakes-stat-top strakes-stat-spell-stats"), `${e.target}:stats`);
@@ -769,6 +775,74 @@ async function renderEntry(
 		});
 	}
 	if (e.spell.footer) await markdown(mark(inside.createDiv(), `${e.target}:footer`), e.spell.footer);
+}
+
+/** Markdown de una sola línea (un nombre), sin el párrafo que pone `MarkdownRenderer`. */
+async function inlineMarkdown(el: HTMLElement, text: string, markdown: (el: HTMLElement, text: string) => Promise<void>): Promise<void> {
+	await markdown(el, text);
+	const p = el.firstElementChild;
+	if (el.childElementCount === 1 && p?.tagName === "P") p.replaceWith(...Array.from(p.childNodes));
+}
+
+/**
+ * Las opciones de clase de una entrada (1.10, paso 8; maqueta 5.4), como dice la plantilla:
+ * - **desplegadas**: el título con la cuenta («Maniobras (3/3)») y una línea por opción, «***Nombre.*** texto», con sus
+ *   casillas tras el nombre;
+ * - **plegadas**: el nombre con sus casillas y, al pulsarlo, su texto (como las entradas plegables; sin texto, solo el nombre);
+ * - **solo los nombres**: «Maniobras: Ataque de Precisión, Riposte, Trampa.».
+ * Las no elegidas (con «Todas»), en gris. Los nombres conservan sus marcas de enlace, que `linkify` convierte al final.
+ */
+async function renderOptions(
+	host: HTMLElement,
+	e: LayoutEntry,
+	o: LayoutOptions,
+	markdown: (el: HTMLElement, text: string) => Promise<void>,
+	onUse: ((ref: UseRef, used: number) => void) | undefined,
+	fold?: Fold,
+): Promise<void> {
+	const wrap = host.createDiv(`strakes-stat-options is-${o.look}`);
+	const cls = (base: string, x: LayoutOption) => (x.chosen ? base : `${base} is-unchosen`);
+	if (o.look === "names") {
+		const line = wrap.createDiv("strakes-stat-options-line");
+		line.createEl("strong", { cls: "strakes-stat-options-title", text: `${o.title}:` });
+		line.appendText(" ");
+		for (const [i, x] of o.items.entries()) {
+			const name = line.createSpan(cls("strakes-stat-option-name", x));
+			await inlineMarkdown(name, x.name, markdown);
+			if (x.boxes) name.appendChild(renderBoxes(x.boxes, onUse));
+			line.appendText(i < o.items.length - 1 ? ", " : ".");
+		}
+		return;
+	}
+	wrap.createDiv({ cls: "strakes-stat-options-title", text: o.title });
+	for (const [i, x] of o.items.entries()) {
+		const recovery = (parent: HTMLElement) => x.recovery?.length && parent.createDiv({ cls: "strakes-stat-recovery", text: x.recovery.join(" · ") });
+		if (o.look === "folded" && (x.text || x.recovery?.length)) {
+			const details = wrap.createEl("details", { cls: cls("strakes-stat-option", x) });
+			const summary = details.createEl("summary");
+			fold?.(details, summary, { target: `${e.target}:option:${i}`, name: x.name, collapsible: "closed", markdown: "", body: "" });
+			const name = summary.createSpan("strakes-stat-option-name");
+			await inlineMarkdown(name, x.name, markdown);
+			if (x.boxes) summary.appendChild(renderBoxes(x.boxes, onUse));
+			recovery(details);
+			if (x.text) await markdown(details.createDiv(), x.text);
+			continue;
+		}
+		const item = wrap.createDiv(cls("strakes-stat-option", x));
+		// Con la recuperación debajo del nombre, el nombre solo en su línea; si no, el texto detrás de él.
+		const own = o.look === "open" && !x.recovery?.length;
+		await markdown(item, own && x.text ? `***${x.name}.*** ${x.text}` : `***${x.name}***`);
+		const first = item.querySelector("p")?.firstElementChild;
+		const title = first && (first.tagName === "STRONG" || first.tagName === "EM") ? first : null;
+		if (title) title.addClass("strakes-stat-option-name");
+		if (x.boxes) {
+			const boxes = renderBoxes(x.boxes, onUse);
+			if (title) title.after(boxes);
+			else item.prepend(boxes);
+		}
+		recovery(item);
+		if (!own && x.text && o.look === "open") await markdown(item.createDiv(), x.text);
+	}
 }
 
 /**

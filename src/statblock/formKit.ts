@@ -310,7 +310,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		parent: HTMLElement,
 		obj: Obj,
 		key: string,
-		opts: { kind?: "text" | "int" | "numOrText"; placeholder?: string; computed?: (...args: A) => string; cls?: string } = {},
+		/** `links`: sugiere marcas de enlace al escribir `{@` (1.10, paso 8: las opciones de clase). */
+		opts: { kind?: "text" | "int" | "numOrText"; placeholder?: string; computed?: (...args: A) => string; cls?: string; links?: boolean } = {},
 	): HTMLInputElement => {
 		const el = parent.createEl("input", { type: "text", cls: `strakes-sb-input ${opts.cls ?? ""}`.trim() });
 		el.value = display(obj[key]);
@@ -337,6 +338,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			else obj[key] = text;
 			changed();
 		});
+		// Después de guardar el texto en el borrador, como en los cuadros de texto.
+		if (opts.links && ctx.links) attachLinkSuggest(el, ctx.links);
 		const computed = opts.computed;
 		if (computed) refreshers.push((...args) => (el.placeholder = computed(...args)));
 		return el;

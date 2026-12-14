@@ -16,7 +16,7 @@ import type { Recovery } from "./recovery";
  * 1.6, la lista de su sección: `traits.3`), `spellcasting.0`
  * (el bloque), `spellcasting.0.per_day.1` (una lista al día; en «cada uno», `…per_day.1/Fireball`) y
  * `spellcasting.0.levels.2` (un nivel). De un PJ (1.10, paso 4): `hit_dice.1` (los dados de golpe de la clase 1 de la lista),
- * `inspiration`, `death_saves.success` y `death_saves.failure`. Un contador de una entrada (1.10, paso 7): `entries.3.counters.0`.
+ * `inspiration`, `death_saves.success` y `death_saves.failure`. Un contador de una entrada (1.10, paso 7): `entries.3.counters.0`; una opción de clase con usos (paso 8): `entries.3.options.items.2`.
  *
  * Los índices son posiciones en las listas de la nota: al mover o quitar algo en el formulario,
  * `remapUsed` cambia las claves para que lo gastado siga a su entrada (deshacer y rehacer no lo hacen).
@@ -28,6 +28,7 @@ export type UseRef =
 	| { kind: "block"; block: number }
 	| { kind: "entry"; list: string; index: number }
 	| { kind: "counter"; list: string; index: number; counter: number }
+	| { kind: "option"; list: string; index: number; option: number }
 	| { kind: "perDay"; block: number; index: number; spell?: string }
 	| { kind: "level"; block: number; index: number }
 	| { kind: "hitDice"; index: number }
@@ -42,6 +43,8 @@ export function useKey(ref: UseRef): string {
 			return `${ref.list}.${ref.index}`;
 		case "counter":
 			return `${ref.list}.${ref.index}.counters.${ref.counter}`;
+		case "option":
+			return `${ref.list}.${ref.index}.options.items.${ref.option}`;
 		case "block":
 			return `spellcasting.${ref.block}`;
 		case "perDay":
@@ -115,6 +118,7 @@ export function isPerRound(sb: Statblock, ref: UseRef): boolean {
 	const round = (row?: { recovery: Recovery[] }) => !!row?.recovery.some((r) => "rest" in r && r.rest === "round");
 	if (ref.kind === "entry") return round(sb.entries.find((e) => e.list === ref.list && e.index === ref.index));
 	if (ref.kind === "counter") return round(sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.counters?.find((c) => c.index === ref.counter));
+	if (ref.kind === "option") return round(sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.options?.items.find((o) => o.index === ref.option));
 	if (ref.kind === "hitDice" || ref.kind === "inspiration" || ref.kind === "deathSaves") return false;
 	// Desde el paso 7a de la 1.6, también las listas y los niveles de conjuros.
 	const block = ref.kind === "legendary" ? undefined : sb.spellcasting.find((b) => b.index === ref.block);
@@ -136,6 +140,7 @@ export function applyUsed(sb: Statblock, used: Map<string, number>): void {
 	for (const e of sb.entries) {
 		e.used = used.get(useKey({ kind: "entry", list: e.list, index: e.index })) ?? 0;
 		for (const c of e.counters ?? []) c.used = used.get(useKey({ kind: "counter", list: e.list, index: e.index, counter: c.index })) ?? 0;
+		for (const o of e.options?.items ?? []) o.used = used.get(useKey({ kind: "option", list: e.list, index: e.index, option: o.index })) ?? 0;
 	}
 	for (const b of sb.spellcasting) {
 		b.used = used.get(useKey({ kind: "block", block: b.index })) ?? 0;

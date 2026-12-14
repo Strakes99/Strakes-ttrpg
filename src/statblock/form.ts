@@ -1,4 +1,4 @@
-import { setIcon, type TFile } from "obsidian";
+import { Menu, setIcon, type TFile } from "obsidian";
 import { conditionKind, conditionValue, readCondition, Recovery, RECOVERY_DICE, RECOVERY_WORDS, RecoveryWord } from "./recovery";
 import { contentLanguage, T, TranslationKey } from "../i18n";
 import { allConditions } from "../initiative/conditions";
@@ -1480,6 +1480,78 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	// ------------------------------------------------------------ Entradas
 
 	/**
+	 * Las opciones de clase de una entrada (1.10, paso 8; maqueta 5.4), debajo de su texto: «Opciones Título [..] Máximo [..]»
+	 * con la cuenta de elegidas (en color de aviso si pasa del máximo) y una fila por opción: elegida, nombre y texto (los
+	 * dos con sugerencias de enlaces), subir, bajar y quitar. Con contador propio, su fila de usos debajo de la opción.
+	 */
+	const optionsEditor = (card: HTMLElement, e: Obj, i: number) => {
+		const path = `entries.${i}.options.items`;
+		/** ¿Tiene la opción contador? Con algo en su fila de usos (al borrar el número, la fila sigue hasta quitarla). */
+		const hasCounter = (x: Obj) => ["uses", "uses_lair", "recovery", "uses_display"].some((k) => x[k] !== undefined);
+		if (isObj(e.options)) {
+			const opts = e.options;
+			const items = listAt(opts, "items");
+			const head = fieldRow(card, "strakes-sb-options");
+			lab(head, T("sbForm.options"));
+			lab(head, T("sbForm.optionsTitle"));
+			input(head, opts, "title", { placeholder: T("sbForm.optionsTitlePlaceholder"), links: true });
+			lab(head, T("sbForm.optionsMax"));
+			const max = input(head, opts, "max", { kind: "int", cls: "is-tiny" });
+			const count = head.createSpan("strakes-sb-options-count");
+			const refresh = () => {
+				const chosen = items.filter((x) => x.chosen === true).length;
+				const m = typeof opts.max === "number" && opts.max > 0 ? opts.max : undefined;
+				count.setText(m ? T("sbForm.optionsCount", { chosen, max: m }) : T("sbForm.optionsChosen", { count: chosen }));
+				count.toggleClass("is-over", m !== undefined && chosen > m);
+			};
+			max.addEventListener("input", refresh);
+			items.forEach((x, j) => {
+				const row = fieldRow(card, "strakes-sb-option");
+				const chosen = check(row, "", () => x.chosen === true, (v) => (v ? (x.chosen = true) : delete x.chosen), refresh);
+				chosen.setAttr("aria-label", T("sbForm.optionChosen"));
+				input(row, x, "name", { placeholder: T("sbForm.optionName"), links: true });
+				input(row, x, "text", { placeholder: T("sbForm.optionText"), cls: "is-wide", links: true });
+				cardButtons(row, items, j, path);
+				if (!hasCounter(x)) return;
+				const uses = usesRow(card, x, { display: true, lead: (r) => lab(r, T("sbForm.optionCounter", { name: plainTags(display(x.name)) || T("sbForm.optionUnnamed", { n: j + 1 }) })) });
+				uses.addClass("strakes-sb-option-uses");
+				// Quitar el contador: sus usos y lo gastado (la opción se queda).
+				const rm = uses.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.optionCounterRemove") } });
+				setIcon(rm, "trash-2");
+				rm.addEventListener("click", (ev) => {
+					ev.preventDefault();
+					for (const k of ["uses", "uses_lair", "recovery", "uses_display"]) delete x[k];
+					ctx.remapUsed(path, (n) => (n === j ? null : n));
+					changed();
+					rerender();
+				});
+			});
+			refresh();
+		}
+		const adds = card.createDiv("strakes-sb-card-top");
+		addButton(adds, T("sbForm.addClassOption"), () => listAt(objAt(e, "options"), "items").push({ name: "" }));
+		// «Añadir contador a una opción»: la lista de las que no lo tienen; la elegida, con un uso.
+		const without = isObj(e.options) ? listAt(e.options, "items").filter((x) => !hasCounter(x)) : [];
+		if (without.length) {
+			const b = adds.createEl("button", { cls: "strakes-sb-add", text: T("sbForm.addOptionCounter") });
+			b.addEventListener("click", (ev) => {
+				ev.preventDefault();
+				const menu = new Menu();
+				const items = listAt(e.options as Obj, "items");
+				for (const x of without)
+					menu.addItem((it) =>
+						it.setTitle(plainTags(display(x.name)) || T("sbForm.optionUnnamed", { n: items.indexOf(x) + 1 })).onClick(() => {
+							x.uses = 1;
+							changed();
+							rerender();
+						}),
+					);
+				menu.showAtMouseEvent(ev);
+			});
+		}
+	};
+
+	/**
 	 * Las entradas (1.6, paso 6): una sola lista, en el orden en que se ven. Cada una con su sección («Ninguna»: a
 	 * «Entradas sueltas») y «Suelta» (fuera de su sección). Una entrada nueva, de la sección de la última.
 	 */
@@ -1553,6 +1625,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			if (pc) originRow(card, e);
 			const kind = entryKind(card, e);
 			textarea(card, e, "text").placeholder = kind === "text" ? T("sbForm.entryText") : T("sbForm.textAfter");
+			optionsEditor(card, e, i);
 		});
 		addButton(body, T("sbForm.addEntry"), () => {
 			const last = list[list.length - 1]?.kind;

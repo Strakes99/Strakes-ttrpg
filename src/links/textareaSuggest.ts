@@ -30,8 +30,11 @@ function draftTexts(v: unknown, out: string[] = []): string[] {
 	return out;
 }
 
-/** Las sugerencias de marcas en un cuadro de texto. */
-export function attachLinkSuggest(el: HTMLTextAreaElement, source: TextareaSuggestSource): void {
+/** Las sugerencias de marcas en un cuadro de texto o, desde la 1.10 (paso 8, nombres de las opciones de clase), en un campo de una línea. */
+export function attachLinkSuggest(field: HTMLTextAreaElement | HTMLInputElement, source: TextareaSuggestSource): void {
+	// Lo que se usa (el valor, la selección, `setRangeText`) es igual en un campo de texto de una línea, donde la selección
+	// nunca es `null`.
+	const el = field as HTMLTextAreaElement;
 	const { plugin } = source;
 	let popup: HTMLElement | null = null;
 	let items: LinkSuggestItem[] = [];
@@ -215,10 +218,15 @@ const MIRRORED = [
 	"wordSpacing",
 ] as const;
 
-/** Dónde está el cursor de un cuadro de texto en la ventana: una copia invisible con el texto hasta él y una marca al final. */
+/**
+ * Dónde está el cursor de un cuadro de texto en la ventana: una copia invisible con el texto hasta él y una marca al final.
+ * En un campo de una línea, el texto no salta de línea y la lista sale debajo del campo.
+ */
 function caretRect(el: HTMLTextAreaElement): { top: number; bottom: number; left: number } {
 	const style = el.win.getComputedStyle(el);
-	const mirror = el.doc.body.createDiv("strakes-caret-mirror");
+	// Por la etiqueta, no con instanceof: en una ventana emergente, los elementos son de otra ventana.
+	const single = el.tagName === "INPUT";
+	const mirror = el.doc.body.createDiv(single ? "strakes-caret-mirror is-single-line" : "strakes-caret-mirror");
 	mirror.setCssStyles(Object.fromEntries(MIRRORED.map((p) => [p, style[p]])));
 	mirror.setText(el.value.slice(0, el.selectionStart));
 	const mark = mirror.createSpan({ text: "​" });
@@ -227,5 +235,6 @@ function caretRect(el: HTMLTextAreaElement): { top: number; bottom: number; left
 	const left = box.left + el.clientLeft + mark.offsetLeft - el.scrollLeft;
 	const height = mark.offsetHeight;
 	mirror.remove();
+	if (single) return { top: box.top, bottom: box.bottom, left: Math.min(left, box.right) };
 	return { top, bottom: top + height, left };
 }

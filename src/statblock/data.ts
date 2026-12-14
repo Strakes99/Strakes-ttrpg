@@ -125,6 +125,30 @@ export interface EntryCounter {
 	index: number;
 }
 
+/**
+ * Una opción de clase (1.10, paso 8; maqueta 5.4): una maniobra, una invocación, una forma salvaje. El nombre puede llevar
+ * marcas de enlace; el texto es opcional. Con usos, su contador propio (lo gastado: `entries.3.options.items.2`).
+ */
+export interface EntryOption {
+	name: string;
+	text: string;
+	chosen: boolean;
+	uses?: number;
+	uses_lair?: number;
+	recovery: Recovery[];
+	uses_display?: UsesDisplay;
+	used: number;
+	/** Posición en `options.items` de la entrada en la nota. */
+	index: number;
+}
+
+/** La lista de opciones de una entrada (1.10, paso 8): «Maniobras», con cuántas se pueden elegir. */
+export interface EntryOptions {
+	title: string;
+	max?: number;
+	items: EntryOption[];
+}
+
 /** Un dato destacado de una entrada (1.10, paso 7c): su etiqueta y su valor, los dos en texto. */
 export interface EntryHighlight {
 	label: string;
@@ -331,6 +355,8 @@ export interface StatEntry {
 	 * en grande», en su fila de celdas. El valor es texto (puede llevar marcas de enlace).
 	 */
 	highlights?: EntryHighlight[];
+	/** Las opciones de clase (1.10, paso 8; maqueta 5.4), debajo del texto. */
+	options?: EntryOptions;
 	/** Tipo (1.6, paso 6): la sección a la que va. Sin tipo, va a «Otras entradas». */
 	kind?: EntrySection;
 	/** «Fuera de su sección» (1.6, paso 6): va a «Otras entradas» aunque la plantilla tenga su sección. */
@@ -624,6 +650,22 @@ function readHighlights(v: unknown): EntryHighlight[] {
 	return out;
 }
 
+/** Las opciones de clase de una entrada (1.10, paso 8): las que tienen nombre o texto. Sin ninguna ni título, nada. */
+function readOptions(v: unknown): EntryOptions | undefined {
+	if (!isObj(v)) return undefined;
+	const items: EntryOption[] = [];
+	if (Array.isArray(v.items))
+		for (const [index, x] of v.items.entries()) {
+			if (!isObj(x)) continue;
+			const o: EntryOption = { name: str(x.name), text: typeof x.text === "string" ? x.text.trim() : str(x.text), chosen: bool(x.chosen), used: 0, index, ...readUses(x) };
+			if (o.name || o.text) items.push(o);
+		}
+	const title = str(v.title);
+	if (!items.length && !title) return undefined;
+	const max = int(v.max);
+	return { title, items, ...(max !== undefined && max > 0 ? { max } : {}) };
+}
+
 function readUses(x: Raw, kind: RowKind = "entry"): Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "uses_display"> {
 	const out: Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "uses_display"> = { recovery: rowRecovery(x, kind).recovery };
 	const uses = num(x.uses);
@@ -788,11 +830,13 @@ function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[]
 		if (counters.length) e.counters = counters;
 		const highlights = readHighlights(x.highlights);
 		if (highlights.length) e.highlights = highlights;
+		const options = readOptions(x.options);
+		if (options) e.options = options;
 		const attack = readAttackRoll(x.attack);
 		const saveRoll = attack ? undefined : readSaveRoll(x.save);
 		if (attack) e.attack = attack;
 		else if (saveRoll) e.save = saveRoll;
-		if (!e.name && !e.text && !attack && !saveRoll && !counters.length && !highlights.length) continue;
+		if (!e.name && !e.text && !attack && !saveRoll && !counters.length && !highlights.length && !options) continue;
 		out.push({ ...e, ...readUses(x) });
 	}
 	return out;
