@@ -3,7 +3,7 @@ import { T, TC, TranslationKey } from "../i18n";
 import type { MarkRef } from "./prepare";
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, SpellLine, StatblockLayout } from "./layout";
-import { Block, CardLook, Columns, PropertyBlock, SectionBlock } from "./template";
+import { BigData, Block, CardLook, Columns, PropertyBlock, SectionBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
@@ -317,6 +317,8 @@ export async function renderStatblock(
 		// «Datos en grande» (1.10, paso 7c; maqueta 17.2): los datos destacados y, si tiene usos (no solo una recarga), Usos y
 		// Usados en la fila; entonces sus casillas no se repiten junto al nombre.
 		const highlights = look.bigData ? (e.highlights ?? []) : [];
+		// Cómo es cada celda (pedido al probar el 9b: como los estilos de las propiedades).
+		const cellStyle = bigStyle(look.bigData);
 		const usesInRow = look.bigData && e.boxes && !e.boxes.recharge ? e.boxes : undefined;
 		// Los contadores con usos (no solo una recarga), también en la fila: una celda cada uno (pedido al probar el 7c, opción A).
 		const countersInRow = look.bigData ? (e.counters ?? []).filter((c) => c.boxes && !c.boxes.recharge) : [];
@@ -333,7 +335,7 @@ export async function renderStatblock(
 			// El origen (1.10, paso 6), a la izquierda del icono.
 			if (e.origin && !originBelow) head.appendChild(originSpan(e.origin));
 		}
-		if (highlights.length || usesInRow || countersInRow.length) bigNumbers(el, highlights, usesInRow, onUse, countersInRow);
+		if (highlights.length || usesInRow || countersInRow.length) bigNumbers(el, highlights, usesInRow, onUse, countersInRow, cellStyle);
 		// La recuperación debajo del nombre (1.10, paso 6): en una tarjeta, una línea por descanso. Con los usos en la fila,
 		// siempre debajo de ella (su paréntesis repetiría el número).
 		const entryLines = usesInRow && e.bare ? e.bare.recovery : (e.recovery ?? []);
@@ -355,7 +357,17 @@ export async function renderStatblock(
 						target: e.target,
 						markdown: e.body,
 						body: e.body,
-						...(e.spell ? { spell: e.spell } : {}),
+						// Con «Datos en grande», la tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5).
+						...(e.spell
+							? {
+									spell: look.bigData
+										? {
+												...e.spell,
+												card: { ...(look.slotsLayout ? { slots: look.slotsLayout } : {}), ability: look.abilityLine !== false, ...(typeof look.bigData === "string" ? { style: look.bigData } : {}) },
+											}
+										: e.spell,
+								}
+							: {}),
 						...inline,
 						...(countersLeft.length ? { counters: countersLeft } : {}),
 						...(countersLeft.length && e.countersRecovery ? { countersRecovery: e.countersRecovery } : {}),
@@ -783,7 +795,23 @@ async function renderEntry(
 	if (!e.spell) return;
 	// La CD y el ataque y, en un PJ, las cuentas de trucos y preparados (1.10, paso 9): «4» o, con «Marcados y máximo», «3 / 4».
 	const spell = e.spell;
-	const statCells = [...(spell.stats ?? []), ...(spell.counts ?? []).map((c) => ({ label: c.label, value: spell.countsMarked ? `${c.marked} / ${c.max}` : String(c.max) }))];
+	const countCells = (spell.counts ?? []).map((c) => ({ label: c.label, value: spell.countsMarked ? `${c.marked} / ${c.max}` : String(c.max) }));
+	const statCells = spell.card ? [] : [...(spell.stats ?? []), ...countCells];
+	// La tarjeta (paso 9b; maqueta 6.5): con los espacios aparte (en columnas o en filas), los niveles con espacios (no solo
+	// una recarga) van arriba, y sus líneas, sin casillas y sin el número de espacios; un nivel sin conjuros, solo arriba.
+	const inSlots = (l: SpellLine) => spell.card?.slots !== undefined && !!l.level && !!l.boxes && !l.boxes.recharge;
+	let lines = spell.lines;
+	if (spell.card) {
+		spellCard(inside, e.target, spell, countCells, lines.filter(inSlots), onUse, mark);
+		lines = lines.flatMap((l): SpellLine[] => {
+			if (!inSlots(l)) return [l];
+			const { boxes: _boxes, ...line } = l;
+			return l.spells.length ? [{ ...line, label: l.bareLabel ?? l.label }] : [];
+		});
+		// «Conjuros preparados», con «Listas de conjuros» en solo los preparados (con o sin los demás plegados).
+		if (spell.preparedOnly && lines.some((l) => l.level && l.spells.length))
+			inside.createDiv({ cls: "strakes-stat-spell-card-heading strakes-stat-as-boxLabel", text: TC("statblock.spellsPrepared") });
+	}
 	if (statCells.length) {
 		const stats = mark(inside.createDiv("strakes-stat-top strakes-stat-spell-stats"), `${e.target}:stats`);
 		for (const s of statCells) {
@@ -817,7 +845,7 @@ async function renderEntry(
 			});
 		}
 	};
-	spellLines(inside, e.spell.lines, true);
+	spellLines(inside, lines, true);
 	// «Los preparados y los demás plegados» (paso 9a, al probarlo): los no preparados, en un desplegable cerrado.
 	const rest = e.spell.rest ?? [];
 	if (rest.length) {
@@ -851,7 +879,14 @@ function sectionSpells(spell: NonNullable<LayoutEntry["spell"]>, b: SectionBlock
 					})
 					.filter((l) => l.spells.length)
 			: [];
-	return { ...spell, lines, ...(rest.length ? { rest } : {}), ...(b.spellCounts === "marked" ? { countsMarked: true } : {}) };
+	return {
+		...spell,
+		lines,
+		...(rest.length ? { rest } : {}),
+		...(b.spellCounts === "marked" ? { countsMarked: true } : {}),
+		// En la tarjeta (paso 9b), el subtítulo «Conjuros preparados».
+		...(mode === "prepared" || mode === "folded" ? { preparedOnly: true } : {}),
+	};
 }
 
 /**
@@ -990,15 +1025,47 @@ async function renderOptions(
  * - **en contador**: «Usos» (el total) y «Usados» (lo gastado; en blanco con 0, para marcarlo a lápiz) o, si la plantilla
  *   cuenta lo que queda, «Restantes»; se cambian escribiendo, como el contador. En un contador, su nombre encima de las
  *   dos celdas.
- * El número, con el estilo «Texto grande»; la etiqueta debajo, con «Etiquetas de cuadro» (2026-12-14, como en sus hojas).
- * Los valores conservan sus marcas de enlace, que `linkify` convierte al final.
+ * Cada celda, con el estilo de «Datos en grande» (`BigStyle`). Los valores conservan sus marcas de enlace, que `linkify`
+ * convierte al final.
  */
-function bigNumbers(host: HTMLElement, highlights: LabelValue[], boxes: Boxes | undefined, onUse?: (ref: UseRef, used: number) => void, counters: LayoutCounter[] = []): void {
-	const row = host.createDiv("strakes-stat-bignums");
+function bigNumbers(host: HTMLElement, highlights: LabelValue[], boxes: Boxes | undefined, onUse?: (ref: UseRef, used: number) => void, counters: LayoutCounter[] = [], style: BigStyle = "below"): void {
+	const { cell, uses } = bigRow(host, onUse, style);
+	for (const h of highlights) cell(h.label).appendText(h.value);
+	if (boxes) uses(boxes);
+	for (const c of counters) if (c.boxes) uses(c.boxes, c.bare.name);
+}
+
+/**
+ * Una fila de celdas de «Datos en grande» (1.10, paso 7c; para la tarjeta de conjuros, paso 9b): `cell` pone una celda con
+ * su etiqueta y devuelve dónde va el número; `uses`, los usos de una fila con su estilo (ver `bigNumbers`). `style`: cómo
+ * es cada celda (`BigStyle`, como los estilos de las propiedades; pedido al probar el 9b).
+ */
+function bigRow(
+	host: HTMLElement,
+	onUse?: (ref: UseRef, used: number) => void,
+	style: BigStyle = "below",
+): { row: HTMLElement; cell: (label: string, parent?: HTMLElement) => HTMLElement; uses: (b: Boxes, name?: string) => void } {
+	const row = host.createDiv(`strakes-stat-bignums is-${style}`);
+	// «Solo valor» y «Texto grande» van sin etiquetas (tampoco el nombre de un contador).
+	const labeled = style !== "value" && style !== "large";
 	const cell = (label: string, parent: HTMLElement = row): HTMLElement => {
 		const c = parent.createDiv("strakes-stat-bignum");
+		// En línea: «Formas 6», la etiqueta con «Etiquetas» y el valor con «Valores», como los datos en línea (17.3).
+		if (style === "line") {
+			c.createSpan({ cls: "strakes-stat-bignum-label strakes-stat-key", text: label });
+			c.appendText(" ");
+			return c.createSpan("strakes-stat-bignum-value strakes-stat-as-value");
+		}
+		// Cuadro: la etiqueta encima y el valor en su cuadro, como una propiedad «Cuadro, con la etiqueta encima».
+		if (style === "box") {
+			c.createDiv({ cls: "strakes-stat-bignum-label strakes-stat-boxed-label", text: label });
+			return c.createDiv("strakes-stat-bignum-value strakes-stat-boxed-value");
+		}
+		if (style === "value") return c.createDiv("strakes-stat-bignum-value strakes-stat-as-value");
+		const labelDiv = () => c.createDiv({ cls: "strakes-stat-bignum-label strakes-stat-as-boxLabel", text: label });
+		if (style === "above") labelDiv();
 		const value = c.createDiv("strakes-stat-bignum-value strakes-stat-as-large");
-		c.createDiv({ cls: "strakes-stat-bignum-label strakes-stat-as-boxLabel", text: label });
+		if (style === "below") labelDiv();
 		return value;
 	};
 	/**
@@ -1034,15 +1101,86 @@ function bigNumbers(host: HTMLElement, highlights: LabelValue[], boxes: Boxes | 
 			return;
 		}
 		const parent = name === undefined ? row : row.createDiv("strakes-stat-bignum-group");
-		if (name !== undefined) parent.createDiv({ cls: "strakes-stat-bignum-group-label strakes-stat-as-boxLabel", text: name });
+		if (name !== undefined && labeled)
+			parent.createDiv({ cls: `strakes-stat-bignum-group-label ${style === "line" ? "strakes-stat-key" : style === "box" ? "strakes-stat-boxed-label" : "strakes-stat-as-boxLabel"}`, text: name });
 		const cells = name === undefined ? row : parent.createDiv("strakes-stat-bignum-group-cells");
 		cell(TC("statblock.usesCell"), cells).appendText(String(b.total));
 		const label = TC(b.countUsed ? "statblock.usedLabel" : "statblock.leftCell");
 		countInput(cell(label, cells), b, plain ? `${plain}: ${label}` : label);
 	};
-	for (const h of highlights) cell(h.label).appendText(h.value);
-	if (boxes) uses(boxes);
-	for (const c of counters) if (c.boxes) uses(c.boxes, c.bare.name);
+	return { row, cell, uses };
+}
+
+/**
+ * Cómo es cada celda de «Datos en grande» (pedido al probar el 9b, como los estilos de las propiedades): en línea («Formas
+ * 6»), cuadro con la etiqueta encima, solo el valor, o el valor en «Texto grande», sin etiqueta o con ella encima o debajo
+ * (`below`, la de siempre, con `bigData: true`).
+ */
+type BigStyle = Exclude<BigData, boolean> | "below";
+const bigStyle = (v: BigData | undefined): BigStyle => (typeof v === "string" ? v : "below");
+
+/**
+ * La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5), tras el nombre y el texto del bloque y antes de las
+ * listas: «Trucos conocidos | Conjuros preparados» en celdas grandes (los máximos escritos); con los espacios aparte,
+ * «Espacios de conjuro» y los niveles de `slots` en una columna cada uno (el número arriba y las casillas apiladas) o en una
+ * línea cada uno («Nivel 1: ☐☐☐☐», pedido al probar el 9b); un nivel en contador, en celdas Nivel | Usos | Usados;
+ * «Característica de lanzamiento: Sabiduría» (si la plantilla no la quita); y «Bonificador de ataque | Dificultad de
+ * salvación» en celdas grandes. Las celdas, con el estilo de «Datos en grande».
+ */
+function spellCard(
+	host: HTMLElement,
+	target: string,
+	spell: NonNullable<LayoutEntry["spell"]>,
+	counts: LabelValue[],
+	slots: SpellLine[],
+	onUse: ((ref: UseRef, used: number) => void) | undefined,
+	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
+): void {
+	const card = spell.card;
+	const cellStyle = bigStyle(card?.style);
+	if (counts.length) {
+		const { row, cell } = bigRow(host, onUse, cellStyle);
+		mark(row, `${target}:stats`);
+		for (const c of counts) cell(c.label).appendText(c.value);
+	}
+	if (slots.length) {
+		const wrap = host.createDiv("strakes-stat-spell-slots");
+		wrap.createDiv({ cls: "strakes-stat-spell-card-heading strakes-stat-as-boxLabel", text: TC("statblock.spellSlotsCard") });
+		const boxed = slots.filter((l) => !l.boxes?.counter);
+		if (boxed.length && card?.slots === "rows") {
+			// En filas: una línea por nivel, como las de los conjuros, sin conjuros.
+			for (const l of boxed) {
+				const line = mark(wrap.createDiv("strakes-stat-spell-line strakes-stat-slot-row"), l.target);
+				line.createEl("strong", { text: `${l.bareLabel ?? l.label}:` });
+				if (l.boxes) line.appendChild(renderBoxes(l.boxes, onUse));
+			}
+		} else if (boxed.length) {
+			const cols = wrap.createDiv("strakes-stat-slot-columns");
+			for (const l of boxed) {
+				const col = mark(cols.createDiv("strakes-stat-slot-column"), l.target);
+				col.createDiv({ cls: "strakes-stat-slot-level strakes-stat-as-label", text: String(l.num ?? "") });
+				if (l.boxes) col.appendChild(renderBoxes(l.boxes, onUse));
+			}
+		}
+		for (const l of slots.filter((x) => x.boxes?.counter)) {
+			const { row, cell, uses } = bigRow(wrap, onUse, cellStyle);
+			mark(row, l.target);
+			cell(TC("statblock.levelCell")).appendText(String(l.num ?? ""));
+			if (l.boxes) uses(l.boxes);
+		}
+	}
+	if (spell.ability && card?.ability !== false) {
+		const line = mark(host.createDiv("strakes-stat-spell-ability"), `${target}:stats`);
+		line.createSpan({ cls: "strakes-stat-as-label", text: `${TC("statblock.spellAbilityCard")}:` });
+		line.appendText(" ");
+		line.createSpan({ cls: "strakes-stat-as-text", text: spell.ability });
+	}
+	if (spell.attack !== undefined || spell.dc !== undefined) {
+		const { row, cell } = bigRow(host, onUse, cellStyle);
+		mark(row, `${target}:stats`);
+		if (spell.attack !== undefined) cell(TC("statblock.spellAttackCard")).appendText(spell.attack);
+		if (spell.dc !== undefined) cell(TC("statblock.spellSaveDcCard")).appendText(spell.dc);
+	}
 }
 
 /** El origen de una entrada (1.10, paso 6; maqueta 4.4): en pequeño y en gris. */

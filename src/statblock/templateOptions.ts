@@ -192,7 +192,22 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 	/** Las opciones de tarjeta (1.10, paso 7c), en las secciones con tarjetas y en las entradas sueltas como tarjeta. */
 	const cardLook = () => {
 		toggle(opt("centerTitle"), "centerTitle", false);
-		toggle(opt("bigData"), "bigData", false, opt("bigDataDesc"));
+		// «Campos» (antes «Datos en grande»; desplegable desde el 9b, pedido al probarlo): en línea, como siempre, o en una fila de
+		// celdas, cada una con su estilo, como las propiedades.
+		dropdown(
+			opt("bigData"),
+			"bigData",
+			[
+				["", opt("bigDataOff")],
+				["line", opt("bigDataLine")],
+				["box", opt("bigDataBox")],
+				["value", opt("bigDataValue")],
+				["large", opt("bigDataLarge")],
+				["above", opt("bigDataAbove")],
+				["true", opt("bigDataBelow")],
+			],
+			(v) => (v === "true" ? true : v),
+		).setDesc(opt("bigDataDesc"));
 	};
 
 	switch (b.type) {
@@ -357,6 +372,19 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 						["marked", opt("spellCountsMarked")],
 					],
 				).setDesc(opt("spellCountsDesc"));
+				// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): solo con tarjetas y datos en grande.
+				if (b.cards && b.bigData) {
+					dropdown(
+						opt("slotsLayout"),
+						"slotsLayout",
+						[
+							["", opt("slotsLayoutLines")],
+							["columns", opt("slotsLayoutColumns")],
+							["rows", opt("slotsLayoutRows")],
+						],
+					).setDesc(opt("slotsLayoutDesc"));
+					toggle(opt("abilityLine"), "abilityLine", true, opt("abilityLineDesc"));
+				}
 			}
 			toggle(opt("lineBefore"), "lineBefore", false);
 			toggle(opt("lineAfter"), "lineAfter", false);

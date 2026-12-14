@@ -1513,11 +1513,13 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				const line = usesRow(r, l, {
 					title: T("sbForm.levelRow"),
 					key: "slots",
+					// «Mostrar como» (1.10, paso 9b; maqueta 6.5): en la tarjeta, un nivel en contador va en celdas.
+					display: true,
 					lead: (row) => select(row, LEVELS, () => String(typeof l.level === "number" ? l.level : Number(l.level) || 0), (v) => (l.level = Number(v))),
 				});
 				cardButtons(line, levels, j, `spellcasting.${i}.levels`);
 				// En un PJ (1.10, paso 9; maqueta 6.2), cada conjuro con lo que tiene preparado: ○ / ● se pulsa; ★ (siempre
-				// preparado, con su origen) se pone con clic derecho.
+				// preparado) se pone con clic derecho.
 				tags(r, l, "spells", { ...spellTags(), ...(pc ? { objects: { item: "spell", mark: preparedMark(Number(l.level) === 0) } } : {}) });
 			});
 			const adds = card.createDiv("strakes-sb-card-top");

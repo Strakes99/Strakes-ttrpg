@@ -2519,7 +2519,8 @@ input[type="number"].strakes-fog-size-number {
 	gap: var(--size-2-3);
 	vertical-align: middle;
 }
-.strakes-stat-bignum-value.is-boxes .strakes-stat-box {
+/* Solo en «Texto grande» (con su letra, 0,7em es grande); en los otros estilos de celda, del tamaño de siempre. */
+.strakes-stat-bignum-value.strakes-stat-as-large.is-boxes .strakes-stat-box {
 	--checkbox-size: 0.7em;
 	width: var(--checkbox-size);
 	height: var(--checkbox-size);
@@ -2543,6 +2544,27 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-bignum-value {
 	min-height: 1.2em;
 	line-height: 1.2;
+}
+/* Los estilos de celda (pedido al probar el 9b, como los de las propiedades). En línea: «Formas 6» en una línea. */
+.strakes-stat-bignums.is-line .strakes-stat-bignum {
+	display: block;
+	align-self: flex-end;
+}
+/* Cuadro, con la etiqueta encima: sin las líneas de la fila; cada celda, su etiqueta y el valor en su cuadro. */
+.strakes-stat-bignums.is-box {
+	gap: var(--size-4-2);
+	margin-inline: 0;
+	border-block: none;
+}
+.strakes-stat-bignums.is-box > * + *,
+.strakes-stat-bignums.is-box .strakes-stat-bignum + .strakes-stat-bignum {
+	border-inline-start: none;
+}
+.strakes-stat-bignums.is-box .strakes-stat-bignum {
+	padding: 0;
+}
+.strakes-stat-bignums.is-box .strakes-stat-bignum-group-cells {
+	gap: var(--size-4-2);
 }
 /* «Usados»: un campo sin marco, del tamaño del número; en blanco con 0 (para marcarlo a lápiz al imprimir). */
 .strakes-statblock .strakes-stat-bignum-input {
@@ -2568,6 +2590,47 @@ input[type="number"].strakes-fog-size-number {
 .strakes-statblock .strakes-stat-bignum-input:focus {
 	box-shadow: 0 0 0 1px var(--background-modifier-border-hover);
 	border-radius: var(--radius-s);
+}
+/* La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): los subtítulos «Espacios de conjuro» y «Conjuros
+   preparados», centrados; con «Espacios en columnas», una columna por nivel, con el número arriba y las casillas apiladas
+   (en grande, como en la fila); si no caben, pasan a otra fila. */
+.strakes-stat-spell-card-heading {
+	text-align: center;
+	margin-block: var(--size-2-2);
+}
+.strakes-stat-slot-columns {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--size-4-2) var(--size-4-6);
+	margin-bottom: var(--size-4-2);
+}
+.strakes-stat-slot-column {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--size-2-2);
+	min-width: 1.5em;
+}
+.strakes-stat-slot-column .strakes-stat-boxes {
+	flex-direction: column;
+	align-items: center;
+	gap: var(--size-2-3);
+	margin-inline: 0;
+}
+/* Sin el margen que Obsidian pone a las casillas (`input[type=checkbox]`, más específico que `.strakes-stat-box`): las
+   desplazaba a un lado del número (visto al probar el 9b). */
+.strakes-statblock .strakes-stat-slot-column .strakes-stat-box {
+	--checkbox-size: 1.1em;
+	width: var(--checkbox-size);
+	height: var(--checkbox-size);
+	margin: 0;
+}
+.strakes-stat-spell-slots > .strakes-stat-bignums {
+	margin-bottom: var(--size-4-2);
+}
+.strakes-stat-spell-ability {
+	margin-block: var(--size-2-2);
 }
 /* Conjuros (1.8, paso 4b): el círculo de la «Casilla» (Ritual, Concentración) y de los componentes («V ● S ● M ○»).
    Con «Casillas o círculos» en casillas, cuadrado como una casilla; en círculos, redondo. Relleno con el color del

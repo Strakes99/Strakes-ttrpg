@@ -150,6 +150,8 @@
 	"initiativeView.invalidAc": "La Armadura debe ser un número entero",
 	"encounters.colAc": "A",
 	"statblock.spellsPrepared": "Hechizos preparados",
+	"statblock.spellSlotsCard": "Espacios de hechizo",
+	"templateEditor.opt.slotsLayoutDesc": "Aparte, debajo de las cuentas: en una columna por nivel, con el número arriba y las casillas apiladas, o en una línea por nivel. Las líneas de los hechizos quedan sin casillas. Un nivel en «Mostrar como: Contador» va en celdas Nivel | Usos | Usados.",
 	"templateEditor.opt.spellLists": "Listas de hechizos",
 	"templateEditor.opt.spellListsDesc": "En las hojas de personaje, los hechizos de cada nivel: todos (los no preparados, en gris), solo los preparados y los siempre preparados, esos con los demás plegados debajo, o ninguno (para cuando van en una tabla). Las listas al día no cambian. Con clic derecho en un hechizo de la hoja, se prepara o se quita."
 }

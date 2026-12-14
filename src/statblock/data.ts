@@ -414,6 +414,8 @@ export interface SpellLevel {
 	marks: SpellMark[];
 	/** Espacios gastados. */
 	used: number;
+	/** «Mostrar como» del nivel (1.10, paso 9b; maqueta 6.5): en la tarjeta, `counter` va en celdas Nivel | Usos | Usados. */
+	uses_display?: UsesDisplay;
 	/** Posición en `levels` de la nota (se dibujan ordenados por nivel). */
 	index: number;
 }
@@ -924,6 +926,7 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 							level: Math.max(0, Math.round(num(l.level) ?? 0)),
 							slots: slots !== undefined ? Math.round(slots) : undefined,
 							recovery: rowRecovery(l, "level").recovery,
+							uses_display: pick(l.uses_display, USES_DISPLAYS),
 							spells: items.map((x) => x.spell),
 							marks: items.map((x) => x.mark),
 							used: 0,

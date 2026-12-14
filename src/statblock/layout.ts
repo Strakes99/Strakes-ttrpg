@@ -6,7 +6,7 @@ import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
+import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
@@ -497,6 +497,8 @@ export interface SpellLine {
 	level?: boolean;
 	/** La etiqueta sin el número de espacios, si las casillas ya lo dicen («Nivel 1»; 1.10, paso 5, `noSlotCount`). */
 	bareLabel?: string;
+	/** El número del nivel (1.10, paso 9b): encima de su columna con «Espacios en columnas». */
+	num?: number;
 }
 
 /** Cómo tiene un PJ un conjuro de un nivel (1.10, paso 9). */
@@ -541,7 +543,26 @@ export interface LayoutEntry {
 	 * `countsMarked`: las cuentas como «3 / 4»; `rest`: los no preparados de cada nivel, plegados aparte. Los dos los pone el
 	 * dibujo con las opciones de la sección (1.10, paso 9).
 	 */
-	spell?: { stats?: LabelValue[]; lines: SpellLine[]; footer?: string; counts?: SpellCount[]; countsMarked?: boolean; rest?: SpellLine[] };
+	/**
+	 * Para la tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): `ability`, el nombre entero de la característica
+	 * («Sabiduría»); `dc` y `attack`, los de `stats` sin etiqueta. Los pone el dibujo: `card`, en una tarjeta con «Datos en
+	 * grande» (`slots`: los espacios aparte, en columnas o en filas; `ability`: con la línea de la característica; `style`: el
+	 * de las celdas, sin él con la etiqueta debajo), y `preparedOnly`, con «Listas de conjuros» en solo los preparados (con o sin los demás
+	 * plegados), para el subtítulo «Conjuros preparados».
+	 */
+	spell?: {
+		stats?: LabelValue[];
+		lines: SpellLine[];
+		footer?: string;
+		counts?: SpellCount[];
+		countsMarked?: boolean;
+		rest?: SpellLine[];
+		ability?: string;
+		dc?: string;
+		attack?: string;
+		card?: { slots?: "columns" | "rows"; ability: boolean; style?: Exclude<BigData, boolean> };
+		preparedOnly?: boolean;
+	};
 	/** De dónde viene (1.10, paso 6, «Mostrar el origen de las entradas»): «Druida», «Dote»… A la derecha de su nombre. */
 	origin?: string;
 	/**
@@ -1253,7 +1274,7 @@ function listBoxes(uses: number | undefined, recovery: Recovery[], used: number,
  * Un bloque de conjuros. `showStats`: si muestra la CD y el ataque calculados (paso 7a: solo el primer bloque con su
  * característica; los escritos, siempre).
  */
-function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean, short: boolean, pc = false): LayoutEntry {
+function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean, short: boolean, pc = false, look: UsesLook = {}): LayoutEntry {
 	// Usos y recarga del bloque entero («Protective Magic (3/día)»), con sus casillas tras el nombre.
 	const blockName = b.name || tk("statblock.spellcastingName");
 	const extra = [usesText(b), ...recoveryExtras(b.recovery, b.uses, short)];
@@ -1299,7 +1320,11 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		}
 	}
 	for (const l of b.levels) {
-		const slots = l.level > 0 ? listBoxes(l.slots, l.recovery, l.used, { kind: "level" as const, block: b.index, index: l.index }) : undefined;
+		const listed = l.level > 0 ? listBoxes(l.slots, l.recovery, l.used, { kind: "level" as const, block: b.index, index: l.index }) : undefined;
+		// «Mostrar como» del nivel o, sin él, «Usos» de la plantilla (1.10, paso 9b; maqueta 6.5): en contador.
+		const display = l.uses_display ?? look.display ?? "auto";
+		const counter = listed && !listed.recharge && (display === "counter" || (display === "auto" && listed.total >= 6));
+		const slots = listed && counter ? { ...listed, counter: true, ...(look.countUsed ? { countUsed: true } : {}) } : listed;
 		const label = levelLabel(l, short);
 		// Sin el número, solo si hay casillas que lo digan.
 		const bareLabel = slots && l.slots ? levelLabel(l, short, true) : undefined;
@@ -1312,7 +1337,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 			const prep: SpellPrep | undefined = m.always ? undefined : { ref: { kind: "spell", block: b.index, level: l.index, spell: m.index }, cantrip: l.level === 0 };
 			return { ...spellEntry(s), state, ...(prep ? { prep } : {}) };
 		});
-		lines.push({ target: `${target}:level:${l.index}`, level: true, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), spells, ...(slots ? { boxes: slots } : {}) });
+		lines.push({ target: `${target}:level:${l.index}`, level: true, num: l.level, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), spells, ...(slots ? { boxes: slots } : {}) });
 	}
 	// Las cuentas de un PJ (1.10, paso 9): solo las que tienen su máximo escrito. Los siempre preparados no cuentan.
 	const marked = (cantrips: boolean) => b.levels.filter((l) => (l.level === 0) === cantrips).reduce((n, l) => n + l.marks.filter((m) => m.prepared && !m.always).length, 0);
@@ -1326,7 +1351,22 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 	const name = entryHeading(blockName, extra);
 	// Plegable, hace falta: es lo que se pulsa.
 	const defaultName = !b.name.trim() && !extra.some(Boolean) && !b.collapsible;
-	return { target, markdown, name, ...(defaultName ? { defaultName } : {}), ...(b.collapsible ? { collapsible: b.collapsible } : {}), body: hardBreaks(bodyText ? bodyText.split("\n") : []), ...(boxes ? { boxes } : {}), spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}), ...(counts.length ? { counts } : {}) } };
+	// Para la tarjeta (1.10, paso 9b): la característica con su nombre entero, y la CD y el ataque sin etiqueta.
+	const card = {
+		...(b.ability ? { ability: tk(`sbAttack.ability.${b.ability}`) } : {}),
+		...(dc !== undefined ? { dc: String(dc) } : {}),
+		...(attack !== undefined ? { attack: signed(attack) } : {}),
+	};
+	return {
+		target,
+		markdown,
+		name,
+		...(defaultName ? { defaultName } : {}),
+		...(b.collapsible ? { collapsible: b.collapsible } : {}),
+		body: hardBreaks(bodyText ? bodyText.split("\n") : []),
+		...(boxes ? { boxes } : {}),
+		spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}), ...(counts.length ? { counts } : {}), ...card },
+	};
 }
 
 /** ¿Tiene el statblock alguna casilla? (para el botón «Restablecer usos»). */
@@ -1484,7 +1524,10 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			// La CD y el ataque calculados, en el primer bloque de cada característica (paso 7a).
 			const first = !!b.ability && !statsShown.has(b.ability);
 			if (b.ability) statsShown.add(b.ability);
-			const le = spellcastingBlock(b, d, first, template.shortRecharge === true, sb.pc);
+			const le = spellcastingBlock(b, d, first, template.shortRecharge === true, sb.pc, {
+				...(template.usesDisplay ? { display: template.usesDisplay } : {}),
+				...(template.counterShows === "used" ? { countUsed: true } : {}),
+			});
 			return pick(["spellcasting"], b.name || tk("statblock.spellcastingName"), le) ? [] : [le];
 		}),
 	);

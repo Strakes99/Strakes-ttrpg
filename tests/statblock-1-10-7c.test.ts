@@ -55,7 +55,7 @@ void (async () => {
 	t("fila en casillas: las casillas en la celda, ninguna junto al nombre", [card.querySelectorAll(".strakes-stat-bignum-value.is-boxes .strakes-stat-box").length, card.querySelectorAll(".strakes-stat-card-title input").length], [2, 0]);
 	t("fila: el número con «Texto grande» y la etiqueta con «Etiquetas de cuadro»", [!!card.querySelector(".strakes-stat-bignum-value.strakes-stat-as-large"), !!card.querySelector(".strakes-stat-bignum-label.strakes-stat-as-boxLabel")], [true, true]);
 	t("título centrado", card.classList.contains("is-centered"), true);
-	t("fila: debajo del nombre; la recuperación, debajo de ella aunque la plantilla la ponga tras el nombre", Array.from(card.children).map((c) => c.className), ["strakes-stat-card-title", "strakes-stat-bignums", "strakes-stat-recovery", "strakes-stat-entry"]);
+	t("fila: debajo del nombre; la recuperación, debajo de ella aunque la plantilla la ponga tras el nombre", Array.from(card.children).map((c) => c.className), ["strakes-stat-card-title", "strakes-stat-bignums is-below", "strakes-stat-recovery", "strakes-stat-entry"]);
 	t("fila: el nombre sin el paréntesis de los usos", text(card.querySelector(".strakes-stat-card-title")), "Forma Salvaje");
 	t("fila: sin usos en ella, el nombre con su paréntesis", text((await draw({ ...wild, uses: undefined, recovery: [5] }, big)).querySelector(".strakes-stat-card-title")), "Forma Salvaje (Recarga 5–6)");
 	t("fila: «(2 usos)» sin recuperación no sale en el nombre", text((await draw({ ...wild, recovery: [] }, big)).querySelector(".strakes-stat-card-title")), "Forma Salvaje");
