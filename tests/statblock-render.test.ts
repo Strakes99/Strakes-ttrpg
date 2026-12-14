@@ -221,7 +221,7 @@ t("es: entrada de varios párrafos, con salto forzado", entries(lay({ reactions:
 t("es: Nombre propio, sin artículo", creatureRef(sb({ name: "Strahd", named: true })), "Strahd");
 t("es: nombre en el texto con su artículo", [creatureRef(sb({ name: "Arpía", short_name: "la arpía" })), creatureRef(sb({ name: "Goblin Jefe", short_name: "goblin" }))], ["la arpía", "el goblin"]);
 t("es: encabezado legendario escrito, en lugar del generado", lay({ legendary_header: "Cabecera propia.", legendary_actions: [{ name: "A", text: "b" }] }).sections[0].intro, "Cabecera propia.");
-t("es: columnas del statblock (1, 2 o las de los ajustes)", [sb({ columns: 2 }).columns, sb({ columns: "1" }).columns, sb({ columns: 3 }).columns, sb({}).columns], [2, 1, undefined, undefined]);
+t("es: columnas del statblock (1 a 4 o las de los ajustes; 1.10, paso 6b)", [sb({ columns: 2 }).columns, sb({ columns: "1" }).columns, sb({ columns: 3 }).columns, sb({ columns: 4 }).columns, sb({ columns: 5 }).columns, sb({}).columns], [2, 1, 3, 4, undefined, undefined]);
 {
 	const l = lay({
 		cha: 16,

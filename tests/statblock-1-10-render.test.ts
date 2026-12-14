@@ -57,4 +57,64 @@ void (async () => {
 	const card = (await draw(wild, cardTpl)).querySelector(".strakes-stat-card") as HTMLElement;
 	t("tarjeta: el nombre y el origen en la cabecera", [text(card.querySelector(".strakes-stat-card-title")), text(card.querySelector(".strakes-stat-card-title .strakes-stat-origin"))], ["Forma SalvajeDruida", "Druida"]);
 	t("tarjeta: una línea por descanso", Array.from(card.querySelectorAll(".strakes-stat-recovery")).map((x) => text(x)), ["Descanso largo: todos los usos", "Descanso corto: 1 uso"]);
+
+	// 1.10, paso 6b: tres columnas y «Ancho completo». Dentro de un grupo, el bloque va en su propia capa.
+	const wide = dom.window.document.createElement("div");
+	const wideTpl: StatblockTemplate = {
+		...BUILTIN_TEMPLATE,
+		columns: 3,
+		blocks: [{ type: "line", fullWidth: true }, { type: "group", blocks: [{ type: "text", text: "a" }, { type: "text", text: "b", fullWidth: true }, { type: "text", text: "c" }] }],
+	};
+	await renderStatblock({} as never, wide, statblockLayout(readStatblock({ statblock: "dnd5e-2024", name: "X" }, "X"), { template: wideTpl, catalog }), "x.md", {} as never, 3);
+	const root = wide.querySelector(".strakes-statblock") as HTMLElement;
+	t("tres columnas: la clase", root.classList.contains("is-cols-3"), true);
+	// 1.10, paso 7: los contadores, entre el nombre (solo en su línea) y el texto; con contador, «[ 3 ] / 5».
+	const counters = [{ name: "Paso", uses: 1, uses_per: "long" }, { name: "Fuente", uses: 5, uses_per: "long" }];
+	const fey = await draw({ name: "Tocado", text: "Texto.", counters }, {});
+	const fe = fey.querySelector(".strakes-stat-entry") as HTMLElement;
+	t("contadores: el nombre, los contadores y el texto", Array.from(fe.querySelectorAll(":scope > div > *")).map((x) => x.className || x.tagName), ["P", "strakes-stat-counters", "P"]);
+	t(
+		"contadores: uno por línea con su nombre y, si se recuperan igual, la recuperación una vez debajo",
+		Array.from(fe.querySelectorAll(".strakes-stat-counters > *")).map((x) => [x.className, text(x.querySelector(".strakes-stat-counter-name") ?? x)]),
+		[
+			["strakes-stat-counter", "Paso"],
+			["strakes-stat-counter", "Fuente"],
+			["strakes-stat-recovery", "Descanso largo: todos los usos"],
+		],
+	);
+	// Con recuperaciones distintas: debajo de cada uno o en su paréntesis, según la plantilla.
+	const mixed = [{ name: "Puerta", uses: 1, uses_per: "long" }, { name: "Visión", uses: 1, uses_per: "short" }];
+	const rows = async (template: Partial<StatblockTemplate>) =>
+		Array.from((await draw({ name: "Arcano", text: "T.", counters: mixed }, template)).querySelectorAll(".strakes-stat-counters > *")).map((x) => text(x));
+	t("distintas, debajo del nombre: debajo de cada uno", await rows({ recovery: "below" }), ["Puerta", "Descanso largo: todos los usos", "Visión", "Descanso corto: todos los usos"]);
+	t("distintas, tras el nombre: en su paréntesis", await rows({}), ["Puerta (1/descanso largo)", "Visión (1/descanso corto)"]);
+	// Contar lo usado (opción «Contador» de la plantilla); «Usos: Contador» para todas.
+	const usedEl = (await draw({ name: "A", uses: 3, uses_per: "long" }, { usesDisplay: "counter", counterShows: "used" })).querySelector(".strakes-stat-count") as HTMLElement;
+	t("contador de usados: la etiqueta y lo gastado", [text(usedEl), usedEl.querySelector("input")?.value], ["Usados / 3", "0"]);
+	const below = (await draw({ ...wild, counters }, { recovery: "below" })).querySelector(".strakes-stat-entry") as HTMLElement;
+	t(
+		"contadores: debajo de la recuperación",
+		Array.from(below.querySelectorAll(":scope > div > *")).map((x) => x.className || x.tagName),
+		["P", "strakes-stat-recovery", "strakes-stat-counters", "P"],
+	);
+	const foldedC = (await draw({ ...wild, counters, collapsible: "open" }, {})).querySelector("details") as HTMLElement;
+	t("contadores: plegada, dentro y antes del texto", Array.from(foldedC.querySelectorAll(":scope > div")).map((d) => d.className || text(d)), ["strakes-stat-counters", "Te transformas."]);
+	const cardC = (await draw({ ...wild, counters }, { blocks: [{ type: "section", field: "traits", cards: true }] })).querySelector(".strakes-stat-card .strakes-stat-entry") as HTMLElement;
+	t("contadores: en tarjeta, antes del texto", Array.from(cardC.querySelectorAll(":scope > div > *")).map((x) => x.className || x.tagName), ["strakes-stat-counters", "P"]);
+	t(
+		"contadores: una casilla y un contador con lo que queda",
+		[fe.querySelectorAll(".strakes-stat-counters input[type=checkbox]").length, fe.querySelector<HTMLInputElement>(".strakes-stat-count-input")?.value],
+		[1, "5"],
+	);
+
+	t(
+		"ancho completo: el bloque suelto y la capa del grupo con el bloque",
+		Array.from(root.children).map((c) => [c.classList.contains("is-full-width"), text(c)]),
+		[
+			[true, ""],
+			[false, "a"],
+			[true, "b"],
+			[false, "c"],
+		],
+	);
 })();

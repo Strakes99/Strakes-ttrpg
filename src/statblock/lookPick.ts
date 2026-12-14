@@ -24,6 +24,7 @@ export const LOOK_SELECTORS: readonly [TextPart, string][] = [
 		".strakes-stat-line, .strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell, .strakes-stat-boxed > .strakes-stat-boxed-value, .strakes-stat-abilities, .strakes-stat-all-skills",
 	],
 	["recovery", ".strakes-stat-recovery"],
+	["counter", ".strakes-stat-counter-name"],
 	["text", ".strakes-stat-entry, .strakes-stat-text"],
 ];
 
@@ -216,10 +217,12 @@ export function measureLook(root: HTMLElement): LookMeasured {
 	if (unit[0] !== undefined && unit[1] !== undefined) out.paddingUnit = [unit[0], unit[1]];
 	const box = root.querySelector(".strakes-stat-boxed-value");
 	if (box) out.boxes = hexColor(style(box).backgroundColor);
-	// El ancho de una columna: el del statblock sin el margen ni el borde; con dos, menos el hueco y entre dos.
+	// El ancho de una columna: el del statblock sin el margen ni el borde; con varias (hasta cuatro, 1.10 paso 6b), menos
+	// los huecos y entre las columnas.
 	const inner = root.clientWidth - (px(s.paddingLeft) ?? 0) - (px(s.paddingRight) ?? 0);
 	const gap = px(s.columnGap) ?? 0;
-	if (inner > 0) out.columnWidth = Math.round(s.columnCount === "2" ? (inner - gap) / 2 : inner);
+	const count = Math.max(1, parseInt(s.columnCount) || 1);
+	if (inner > 0) out.columnWidth = Math.round((inner - (count - 1) * gap) / count);
 	out.minHeight = px(s.minHeight) ?? 0;
 	return out;
 }

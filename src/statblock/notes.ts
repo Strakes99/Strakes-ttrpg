@@ -123,8 +123,8 @@ export const STATBLOCK_KEYS = [
 
 export type Draft = Record<string, unknown>;
 
-/** Las listas cuyo lo gastado va por posición (`entries.2`, `spellcasting.0.per_day.1`…; ver `uses.ts`). */
-const POSITIONAL = new Set(["entries", "spellcasting", "per_day", "levels"]);
+/** Las listas cuyo lo gastado va por posición (`entries.2`, `spellcasting.0.per_day.1`, `entries.3.counters.0`…; ver `uses.ts`). */
+const POSITIONAL = new Set(["entries", "spellcasting", "per_day", "levels", "counters"]);
 const isEmptyObject = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x) && !Object.keys(x).length;
 
 /**

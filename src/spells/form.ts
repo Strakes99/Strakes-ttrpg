@@ -116,6 +116,8 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 							["", T("sbForm.columnsDefault")],
 							["1", T("settings.oneColumn")],
 							["2", T("settings.twoColumns")],
+							["3", T("settings.threeColumns")],
+							["4", T("settings.fourColumns")],
 						],
 						() => display(draft.columns),
 						(v) => (v ? (draft.columns = Number(v)) : delete draft.columns),

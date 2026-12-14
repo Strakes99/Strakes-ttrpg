@@ -33,6 +33,7 @@ import {
 	SpellLevel,
 	SpellsPerDay,
 	StatEntry,
+	UsesDisplay,
 	Statblock,
 } from "./data";
 
@@ -471,6 +472,10 @@ export interface Boxes {
 	used: number;
 	lairFrom?: number;
 	recharge?: boolean;
+	/** Un contador en vez de casillas (1.10, paso 7; maqueta 5.3): «[ 3 ] / 5», lo que queda. */
+	counter?: boolean;
+	/** El contador cuenta lo gastado («Usados [ 2 ] / 5»; opción «Contador» de la plantilla). */
+	countUsed?: boolean;
 	ref: UseRef;
 }
 
@@ -515,6 +520,26 @@ export interface LayoutEntry {
 	 * («Descanso corto: 1 uso», «Descanso largo: todos los usos»). El nombre va entonces sin el paréntesis de los usos.
 	 */
 	recovery?: string[];
+	/**
+	 * Los contadores con nombre (1.10, paso 7; maqueta 5.2), encima del texto, uno por línea: su nombre (estilo «Contador»)
+	 * y sus casillas. Con recuperaciones distintas, la de cada uno: debajo (`recovery`) o en el paréntesis del nombre,
+	 * según la plantilla.
+	 */
+	counters?: LayoutCounter[];
+	/** La recuperación de los contadores si es la misma en todos: una línea debajo de ellos. */
+	countersRecovery?: string[];
+}
+
+export interface LayoutCounter {
+	name: string;
+	boxes?: Boxes;
+	recovery?: string[];
+}
+
+/** Cómo se ven los usos de una entrada, de la plantilla (1.10, paso 7): `display`, si no lo elige ella; `countUsed`. */
+export interface UsesLook {
+	display?: UsesDisplay;
+	countUsed?: boolean;
 }
 
 export interface LayoutSection {
@@ -942,25 +967,48 @@ function entryLines(title: string, text: string): string[] {
  * Casillas de una entrada: una por uso (y las de la guarida, aparte) o, si no tiene usos pero sí recarga,
  * una sola. Lo gastado nunca pasa del total (si se bajaron los usos).
  */
-function entryBoxes(e: StatEntry): Boxes | undefined {
-	return usesBoxes(e, { kind: "entry", list: e.list, index: e.index });
+function entryBoxes(e: StatEntry, look: UsesLook = {}): Boxes | undefined {
+	return usesBoxes(e, { kind: "entry", list: e.list, index: e.index }, e.uses_display ?? look.display ?? "auto", look.countUsed);
 }
 
-function usesBoxes(e: UsesFields, ref: UseRef): Boxes | undefined {
+/**
+ * `display` (1.10, paso 7; maqueta 5.3), en las entradas y sus contadores: casillas, contador o, en automático, casillas
+ * hasta 4 usos y contador desde 5. Sin él (los conjuros), casillas.
+ */
+function usesBoxes(e: UsesFields, ref: UseRef, display?: UsesDisplay | "auto", countUsed?: boolean): Boxes | undefined {
+	const counter = (total: number) => (display === "counter" || (display === "auto" && total >= 5) ? { counter: true, ...(countUsed ? { countUsed: true } : {}) } : {});
 	if (e.uses) {
 		const total = Math.max(e.uses, e.uses_lair ?? 0);
-		return { total, used: Math.min(e.used, total), ...(total > e.uses ? { lairFrom: e.uses } : {}), ref };
+		return { total, used: Math.min(e.used, total), ...(total > e.uses ? { lairFrom: e.uses } : {}), ...counter(total), ref };
 	}
-	if (e.recharge !== undefined) return { total: 1, used: Math.min(e.used, 1), recharge: true, ref };
+	if (e.recharge !== undefined) return { total: 1, used: Math.min(e.used, 1), recharge: true, ...counter(1), ref };
 	return undefined;
+}
+
+/**
+ * Los contadores de una entrada (1.10, paso 7; maqueta 5.2): su nombre y sus casillas. Si todos se recuperan igual, la
+ * recuperación va una vez debajo de ellos (`shared`); si no, la de cada uno: debajo de él (`below`) o en el paréntesis
+ * de su nombre.
+ */
+function entryCounters(e: StatEntry, o: { short: boolean; below?: boolean } & UsesLook): { items: LayoutCounter[]; shared: string[] } {
+	const list = e.counters ?? [];
+	const lines = list.map((c) => recoveryLines(c, o.short));
+	const same = lines.every((l) => l.join("\n") === lines[0].join("\n"));
+	const items = list.map((c, i): LayoutCounter => {
+		const own = !same && !o.below;
+		const name = entryHeading(c.name, own ? [usesText(c), addedRecharge(c, c.uses, c.uses_per ?? "day", o.short)] : []).trim();
+		const boxes = usesBoxes(c, { kind: "counter", list: e.list, index: e.index, counter: c.index }, c.uses_display ?? o.display ?? "auto", o.countUsed);
+		return { name, ...(boxes ? { boxes } : {}), ...(!same && o.below && lines[i].length ? { recovery: lines[i] } : {}) };
+	});
+	return { items, shared: same ? (lines[0] ?? []) : [] };
 }
 
 /**
  * Una entrada. `below` (1.10, paso 6): los usos y la recuperación debajo del nombre (`recovery`), que va solo, en su
  * línea y sin los dos puntos. `origin`: el texto de su origen, si la plantilla lo muestra.
  */
-function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string }): LayoutEntry {
-	const boxes = entryBoxes(e);
+function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string } & UsesLook): LayoutEntry {
+	const boxes = entryBoxes(e, o);
 	// Sin nombre (y sin usos ni recarga, que van en el paréntesis del nombre): solo el texto. En las
 	// acciones de guarida, como en el libro, en viñeta.
 	const plain = !e.name.trim() && !boxes;
@@ -968,13 +1016,17 @@ function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?:
 	const recovery = o.below && !plain ? recoveryLines(e, o.short) : [];
 	const extra = recovery.length ? [] : [usesText(e), addedRecharge(e, e.uses, e.uses_per ?? "day", o.short)];
 	const body = text ? text.split("\n") : [];
+	// Con contadores (1.10, paso 7), el nombre va solo en su línea: los contadores van entre él y el texto.
+	const { items: counters, shared } = entryCounters(e, o);
 	const markdown = plain
 		? e.kind === "lair_actions"
 			? `- ${text}`
 			: text
 		: recovery.length
 			? [`***${entryHeading(e.name, [])}***`, hardBreaks(body)].filter(Boolean).join("\n\n")
-			: hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
+			: counters.length
+				? [entryTitle(e.name, extra), hardBreaks(body)].filter(Boolean).join("\n\n")
+				: hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
 	const name = plain ? undefined : entryHeading(e.name || "", extra);
 	const kind = e.kind ? { kind: { id: e.kind, title: tk(`statblock.section.${e.kind}`) } } : {};
 	return {
@@ -987,6 +1039,8 @@ function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?:
 		...(name && e.collapsible ? { collapsible: e.collapsible } : {}),
 		...(o.origin ? { origin: o.origin } : {}),
 		...(recovery.length ? { recovery } : {}),
+		...(counters.length ? { counters } : {}),
+		...(shared.length ? { countersRecovery: shared } : {}),
 	};
 }
 
@@ -1135,7 +1189,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 
 /** ¿Tiene el statblock alguna casilla? (para el botón «Restablecer usos»). */
 export function hasBoxes(layout: StatblockLayout): boolean {
-	const entryBoxes = (e: LayoutEntry) => e.boxes || e.spell?.lines.some((l) => l.boxes || l.spells.some((x) => x.boxes));
+	const entryBoxes = (e: LayoutEntry) => e.boxes || e.counters?.some((c) => c.boxes) || e.spell?.lines.some((l) => l.boxes || l.spells.some((x) => x.boxes));
 	const fieldBoxes = Object.values(layout.values).some((v) => v?.pieces?.some((p) => "boxes" in p));
 	return fieldBoxes || layout.sections.some((s) => s.boxes || s.entries.some(entryBoxes)) || layout.placed.some((p) => entryBoxes(p.entry));
 }
@@ -1265,7 +1319,13 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	// Las que están fuera, las que no tienen tipo y las de un tipo sin su sección en la plantilla van a «Otras entradas».
 	const inSection = (e: StatEntry): e is StatEntry & { kind: EntrySection } => !e.loose && !!e.kind && !!sectionBlock(template.blocks, e.kind);
 	const laid = sb.entries.flatMap((e) => {
-		const le = entryBlock(e, { short: template.shortRecharge === true, below: template.recovery === "below", origin: template.showOrigin ? originText(e.origin, sb, e.name) : "" });
+		const le = entryBlock(e, {
+			short: template.shortRecharge === true,
+			below: template.recovery === "below",
+			origin: template.showOrigin ? originText(e.origin, sb, e.name) : "",
+			...(template.usesDisplay ? { display: template.usesDisplay } : {}),
+			...(template.counterShows === "used" ? { countUsed: true } : {}),
+		});
 		const home: SectionId = inSection(e) ? e.kind : "loose";
 		const sections: SectionId[] = e.kind && e.kind !== home ? [e.kind, home] : [home];
 		return pick(sections, e.name, le) ? [] : [{ le, home }];

@@ -540,12 +540,18 @@ input.strakes-portrait-zoom-num {
 	width: 100%;
 }
 /* En el panel, centrado y sin estirarse demasiado: una columna, hasta 32em (unos 512 px con el texto a
-   16 px); dos, hasta 64em. */
+   16 px); dos, hasta 64em; tres y cuatro (1.10, paso 6b), hasta 96em y 128em. */
 .strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-1 {
 	max-width: 32em;
 }
 .strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-2 {
 	max-width: 64em;
+}
+.strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-3 {
+	max-width: 96em;
+}
+.strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-4 {
+	max-width: 128em;
 }
 /* La flotante, en el turno de alguien sin statblock: oculta. */
 .strakes-turn-float.is-empty {
@@ -2184,12 +2190,47 @@ input[type="number"].strakes-fog-size-number {
 	column-count: 2;
 	column-gap: var(--size-4-8);
 }
+/* Tres y cuatro columnas (1.10, paso 6b; maqueta 16.1): toda la nota o su ancho de columna. Con poco sitio pierden
+   columnas de una en una: cada una necesita al menos 20em (por debajo de 40em, una, como siempre). */
+.strakes-statblock.is-cols-3 {
+	width: var(--sb-width-3, 100%);
+	column-count: 3;
+	column-gap: var(--size-4-8);
+}
+.strakes-statblock.is-cols-4 {
+	width: var(--sb-width-4, 100%);
+	column-count: 4;
+	column-gap: var(--size-4-8);
+}
+@container (max-width: 80em) {
+	.strakes-statblock.is-cols-4 {
+		width: var(--sb-width-3, 100%);
+		column-count: 3;
+	}
+}
+@container (max-width: 60em) {
+	.strakes-statblock.is-cols-3,
+	.strakes-statblock.is-cols-4 {
+		width: var(--sb-width-2, 100%);
+		column-count: 2;
+	}
+}
 @container (max-width: 40em) {
 	.strakes-statblock,
-	.strakes-statblock.is-cols-2 {
+	.strakes-statblock.is-cols-2,
+	.strakes-statblock.is-cols-3,
+	.strakes-statblock.is-cols-4 {
 		width: var(--sb-width-1, 100%);
 		column-count: 1;
 	}
+}
+/* «Ancho completo» de un bloque (1.10, paso 6b; maqueta 16.2): ocupa todas las columnas. Dentro de un grupo, la capa
+   del grupo es la que ocupa el ancho; el bloque, dentro, no. */
+.strakes-statblock .is-full-width {
+	column-span: all;
+}
+.strakes-statblock .is-full-width .is-full-width {
+	column-span: none;
 }
 /* Marco de la plantilla (paso 3): con fondo, borde o barra, un margen interior; el borde (1 px si solo tiene color) y
    la barra de arriba y de abajo (4 px si solo tiene color). El margen, por «Margen interior» de la apariencia
@@ -2210,11 +2251,11 @@ input[type="number"].strakes-fog-size-number {
 .strakes-statblock {
 	min-height: var(--sb-min-height, 0);
 }
-.strakes-statblock.has-bottom:not(.is-cols-2) {
+.strakes-statblock.has-bottom.is-cols-1 {
 	display: flex;
 	flex-direction: column;
 }
-.strakes-statblock.has-bottom:not(.is-cols-2) > .strakes-stat-section.is-bottom {
+.strakes-statblock.has-bottom.is-cols-1 > .strakes-stat-section.is-bottom {
 	margin-top: auto;
 }
 /* Líneas separadoras de borde a borde (`lines.fullWidth`): por encima del margen interior del marco. */
@@ -2824,6 +2865,27 @@ input[type="number"].strakes-fog-size-number {
 	opacity: 0.6;
 	border-style: dashed;
 }
+/* Un contador en vez de casillas (1.10, paso 7; maqueta 5.3): «[ 3 ] / 5» o «Usados [ 2 ] / 5». */
+.strakes-stat-count {
+	align-items: center;
+	gap: var(--size-2-2);
+}
+/* El nombre de un contador de una entrada (1.10, paso 7; estilo «Contador»): sin cambiar, como el texto con grosor 700. */
+.strakes-stat-counter-name,
+.strakes-statblock .strakes-stat-as-counter {
+	font-family: var(--sb-counter-font);
+	font-size: var(--sb-counter-size);
+	font-weight: var(--sb-counter-weight, 700);
+	font-variant: var(--sb-counter-variant);
+	font-style: var(--sb-counter-style);
+	color: var(--sb-counter-color);
+}
+.strakes-stat-boxes .strakes-stat-count-input {
+	width: 3.5em;
+	height: auto;
+	padding: 0 var(--size-2-1);
+	text-align: center;
+}
 
 /* Botones bajo el statblock dibujado (Editar, Copiar a nuevo statblock), centrados como el statblock.
    En los statblocks incrustados en otra nota y en la vista previa flotante no se muestran (pedido del
@@ -2839,16 +2901,12 @@ input[type="number"].strakes-fog-size-number {
 }
 
 /* Las vistas previas del formulario de statblocks y del editor de plantillas (1.10; `fitPreviewWidth`): con el ancho que
-   tendría en la nota, a dos columnas solo si caben con él; o, con los botones de la barra, en una sola columna a todo
-   el ancho o con todas sus columnas a todo el ancho. */
+   tendría en la nota y las columnas que caben con él; o, con los botones de la barra, en una sola columna a todo el
+   ancho o con todas sus columnas a todo el ancho. */
 .strakes-sb-preview .strakes-statblock.is-preview-fit,
 .strakes-tpl-preview .strakes-statblock.is-preview-fit {
 	width: min(100%, var(--strakes-preview-width));
-	column-count: 1;
-}
-.strakes-sb-preview .strakes-statblock.is-preview-fit.is-preview-two,
-.strakes-tpl-preview .strakes-statblock.is-preview-fit.is-preview-two {
-	column-count: 2;
+	column-count: var(--strakes-preview-columns, 1);
 }
 .strakes-sb-preview .strakes-statblock.is-preview-full,
 .strakes-tpl-preview .strakes-statblock.is-preview-full {

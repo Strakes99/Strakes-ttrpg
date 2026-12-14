@@ -22,6 +22,11 @@ export interface OptionsContext {
 	entryNames: (section: SectionId) => string[];
 	/** El tipo de la plantilla (1.8, paso 4): los campos de «Propiedad» y de los textos compuestos son los suyos. */
 	kind: TemplateKind;
+	/**
+	 * Si el bloque puede ir a «Ancho completo» (1.10, paso 6b; maqueta 16.2): suelto o dentro de grupos (no de un plegable,
+	 * una fila ni una cuadrícula).
+	 */
+	canSpan?: boolean;
 }
 
 /**
@@ -121,6 +126,22 @@ function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: Option
 }
 
 export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void {
+	renderOwnOptions(el, b, ctx);
+	if (!ctx.canSpan) return;
+	// «Ancho completo» (1.10, paso 6b): en todos los bloques que pueden.
+	new Setting(el)
+		.setName(T("templateEditor.opt.fullWidth"))
+		.setDesc(T("templateEditor.opt.fullWidthDesc"))
+		.addToggle((t) =>
+			t
+				.setValue(b.fullWidth === true)
+				.setDisabled(ctx.readOnly)
+				.onChange((v) => ctx.commit(() => put(b, "fullWidth", v || undefined))),
+		);
+}
+
+/** Las opciones propias de cada tipo de bloque. */
+function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void {
 	const { readOnly } = ctx;
 	const row = (name: string, desc?: string) => {
 		const s = new Setting(el).setName(name);
@@ -375,7 +396,7 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 			return;
 		}
 		default:
-			hint("noOptions");
+			if (!ctx.canSpan) hint("noOptions");
 	}
 }
 

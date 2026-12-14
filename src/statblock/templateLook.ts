@@ -2,6 +2,7 @@ import { App, ExtraButtonComponent, Setting } from "obsidian";
 import { numberLocale, T, TranslationKey } from "../i18n";
 import { confirmDialog } from "../ui/modals";
 import { appearanceValue, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
+import { readColumns } from "./data";
 import { FeetStyle, StatblockTemplate, templateKind } from "./template";
 import { NameSuggest } from "./templateOptions";
 import { LookMeasured, LookSample } from "./lookPick";
@@ -134,9 +135,11 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 			d
 				.addOption("1", L("columnsOne"))
 				.addOption("2", L("columnsTwo"))
+				.addOption("3", L("columnsThree"))
+				.addOption("4", L("columnsFour"))
 				.setValue(String(t.columns))
 				.setDisabled(readOnly)
-				.onChange((v) => ctx.commit(() => (t.columns = v === "2" ? 2 : 1))),
+				.onChange((v) => ctx.commit(() => (t.columns = readColumns(Number(v)) ?? 1))),
 		);
 	// Las medidas, en veces el tamaño del texto de la nota (2026-12-06: pasaron de Apariencia a General).
 	const m = ctx.measured;
@@ -225,10 +228,44 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
+	// Cómo se ven los usos de todas las entradas (1.10, paso 7; maqueta 5.3); cada una puede cambiarlo («Mostrar como»).
+	new Setting(el)
+		.setName(L("usesDisplay"))
+		.setDesc(L("usesDisplayDesc"))
+		.addDropdown((d) =>
+			d
+				.addOption("", L("usesDisplayAuto"))
+				.addOption("boxes", L("usesDisplayBoxes"))
+				.addOption("counter", L("usesDisplayCounter"))
+				.setValue(t.usesDisplay ?? "")
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v === "boxes" || v === "counter") t.usesDisplay = v;
+						else delete t.usesDisplay;
+					}),
+				),
+		);
+	new Setting(el)
+		.setName(L("counterShows"))
+		.setDesc(L("counterShowsDesc"))
+		.addDropdown((d) =>
+			d
+				.addOption("", L("counterRemaining"))
+				.addOption("used", L("counterUsed"))
+				.setValue(t.counterShows ?? "")
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v === "used") t.counterShows = "used";
+						else delete t.counterShows;
+					}),
+				),
+		);
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */
-const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "boxLabel", "value", "text", "entryName", "highlight", "large", "recovery"] as const;
+const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "boxLabel", "value", "text", "entryName", "highlight", "large", "recovery", "counter"] as const;
 const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
@@ -325,7 +362,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	const yesNo = (v: boolean | undefined) => (v === undefined ? undefined : L(v ? "yes" : "no"));
 	for (const part of TEXT_GROUPS) {
 		// Ni títulos de sección ni entradas con usos en los conjuros.
-		if (spell && (part === "heading" || part === "recovery")) continue;
+		if (spell && (part === "heading" || part === "recovery" || part === "counter")) continue;
 		const body =
 			spell && part === "subtitle" ? group(part, L("part.levelLine"), L("part.levelLineDesc"), true) : group(part, L(`part.${part}`), L(`part.${part}Desc`), true);
 		// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.

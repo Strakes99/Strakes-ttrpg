@@ -8,9 +8,9 @@ import { nameFromNote, pcLevel, readAttackRoll, readGear, readOrigin, readSaveRo
 import { previewFit } from "../src/statblock/previewWidth";
 import { equipmentOf, gearArmorClass, markedWeapon, missingWeaponAttacks } from "../src/statblock/equipment";
 import { hasBoxes, headerLine, originText, sameAsPeriod, statblockLayout, StatblockLayout } from "../src/statblock/layout";
-import { applyUsed, useKey } from "../src/statblock/uses";
+import { applyUsed, isPerRound, remapListKeys, removeMove, useKey } from "../src/statblock/uses";
 import { cleanDraft } from "../src/statblock/notes";
-import { BUILTIN_TEMPLATE, DND2014_TEMPLATE, normalizeTemplate, StatblockTemplate } from "../src/statblock/template";
+import { Block, BUILTIN_TEMPLATE, DND2014_TEMPLATE, normalizeTemplate, StatblockTemplate } from "../src/statblock/template";
 import { setLocale, t } from "./helpers";
 
 /** Como en las frases de 2024: Goblin (Fue 8, Des 15), competencia +2; lo resaltado, entre corchetes. */
@@ -444,7 +444,7 @@ const cone = { area: { shape: "cone", size: 15 } };
 // ---------- Ancho de la vista previa del formulario ----------
 {
 	// Letra de 16 px, hueco de 32 px, nota de 700 px (la lectura cómoda).
-	const fit = (avail: number, columns: 1 | 2, columnWidth?: number, noteWidth = 700) => previewFit({ avail, noteWidth, base: 16, gap: 32, columns, columnWidth });
+	const fit = (avail: number, columns: 1 | 2 | 3 | 4, columnWidth?: number, noteWidth = 700) => previewFit({ avail, noteWidth, base: 16, gap: 32, columns, columnWidth });
 	t(
 		"vista previa: dos columnas solo si caben con el ancho de la nota; si no, una con el de una columna",
 		[fit(800, 2), fit(600, 2), fit(800, 2, 20), fit(600, 2, 20), fit(400, 2, 30)],
@@ -458,4 +458,127 @@ const cone = { area: { shape: "cone", size: 15 } };
 	);
 	t("vista previa: una columna, la mitad de la nota o su ancho de columna", [fit(800, 1), fit(800, 1, 25), fit(300, 1)], [{ columns: 1, width: 350 }, { columns: 1, width: 400 }, { columns: 1, width: 300 }]);
 	t("vista previa: con la nota estrecha (menos de 40em), una columna a todo su ancho", [fit(500, 2, undefined, 500), fit(500, 1, undefined, 500)], [{ columns: 1, width: 500 }, { columns: 1, width: 500 }]);
+}
+
+// ---------- 1.10, paso 6b: tres o cuatro columnas y bloques a ancho completo ----------
+{
+	const cols = (v: unknown) => normalizeTemplate({ name: "A", blocks: [], columns: v })?.columns;
+	t("plantilla: de una a cuatro columnas; lo demás, una", [3, 4, "4", 5, 0].map(cols), [3, 4, 4, 1, 1]);
+	t(
+		"plantilla: guarda «Ancho completo», también dentro de un grupo",
+		normalizeTemplate({ name: "A", blocks: [{ type: "line", fullWidth: true }, { type: "group", blocks: [{ type: "text", text: "x", fullWidth: true }, { type: "line", fullWidth: false }] }] })?.blocks,
+		[{ type: "line", fullWidth: true }, { type: "group", blocks: [{ type: "text", text: "x", fullWidth: true }, { type: "line" }] }] as Block[],
+	);
+	t("statblock: lee de una a cuatro columnas", [3, "4", 5].map((v) => readStatblock({ statblock: "dnd5e-2024", name: "X", columns: v }, "X").columns), [3, 4, undefined]);
+
+	// Letra de 16 px, hueco de 32 px: cada columna necesita 20em (320 px) en la nota.
+	const fit = (avail: number, columns: 3 | 4, noteWidth: number, columnWidth?: number) => previewFit({ avail, noteWidth, base: 16, gap: 32, columns, columnWidth });
+	t(
+		"vista previa: tres columnas, y pierde de una en una si no caben",
+		[fit(1100, 3, 1024), fit(800, 3, 1024), fit(500, 3, 1024)],
+		[
+			{ columns: 3, width: 1024 },
+			{ columns: 2, width: 672 },
+			{ columns: 1, width: 320 },
+		],
+	);
+	t(
+		"vista previa: cuatro columnas; con la nota más estrecha, las que caben en ella",
+		[fit(1400, 4, 1376), fit(1100, 4, 1376), fit(2000, 4, 1000), fit(800, 4, 700)],
+		[
+			{ columns: 4, width: 1376 },
+			{ columns: 3, width: 1024 },
+			{ columns: 3, width: 1000 },
+			{ columns: 2, width: 700 },
+		],
+	);
+	t("vista previa: con ancho de columna, las que caben en la nota y en la vista previa", [fit(2000, 3, 1024, 20), fit(2000, 3, 700, 20), fit(500, 4, 1376, 20)], [{ columns: 3, width: 1024 }, { columns: 2, width: 672 }, { columns: 1, width: 320 }]);
+}
+
+// ---------- 1.10, paso 7: contadores con nombre y casillas o contador ----------
+{
+	setLocale("es");
+	const fey = {
+		name: "Tocado por las Hadas",
+		text: "Tu exposición…",
+		counters: [{ name: "Paso brumoso", uses: 1, uses_per: "long" }, "x", { name: "" }, { name: "Bendición", uses: 1, uses_per: "round", recharge: 5, uses_display: "counter" }],
+	};
+	const read = (entries: unknown[]) => readStatblock({ statblock: "dnd5e-2024", name: "X", entries }, "X");
+	const sb = read([fey]);
+	t(
+		"contadores: se leen con su posición; los vacíos y lo que no es un objeto, no",
+		sb.entries[0].counters,
+		[
+			{ name: "Paso brumoso", used: 0, index: 0, uses: 1, uses_per: "long" },
+			{ name: "Bendición", used: 0, index: 3, uses: 1, uses_per: "round", recharge: 5, uses_display: "counter" },
+		],
+	);
+	t("contadores: una entrada con solo contadores se lee", read([{ counters: [{ name: "A", uses: 2 }] }]).entries.length, 1);
+	t("ver: se lee en la entrada; lo desconocido, no", [read([{ name: "A", uses: 5, uses_display: "boxes" }]).entries[0].uses_display, read([{ name: "A", uses: 5, uses_display: "x" }]).entries[0].uses_display], ["boxes", undefined]);
+
+	const ref = { kind: "counter" as const, list: "entries", index: 0, counter: 3 };
+	t("contadores: su clave", useKey(ref), "entries.0.counters.3");
+	applyUsed(sb, new Map([["entries.0.counters.0", 1], ["entries.0", 2]]));
+	t("contadores: lo gastado", [sb.entries[0].used, sb.entries[0].counters?.map((c) => c.used)], [2, [1, 0]]);
+	t("contadores: por ronda", [isPerRound(sb, ref), isPerRound(sb, { ...ref, counter: 0 })], [true, false]);
+	t(
+		"contadores: al quitar uno, lo gastado de los de detrás sube; mover la entrada se los lleva",
+		[
+			[...remapListKeys(new Map([["entries.0.counters.0", 1], ["entries.0.counters.3", 1], ["entries.1.counters.0", 1]]), "entries.0.counters", removeMove(0))],
+			[...remapListKeys(new Map([["entries.0.counters.3", 1]]), "entries", (x) => (x === 0 ? 2 : x))],
+		],
+		[
+			[
+				["entries.0.counters.2", 1],
+				["entries.1.counters.0", 1],
+			],
+			[["entries.2.counters.3", 1]],
+		],
+	);
+	t(
+		"contadores: un hueco en medio se queda al guardar (lo gastado va por posición); los del final, no",
+		cleanDraft({ entries: [{ name: "A", counters: [{ name: "" }, { name: "B", uses: 1 }, { name: "" }] }] }).entries,
+		[{ name: "A", counters: [{}, { name: "B", uses: 1 }] }],
+	);
+
+	const lay7 = (entries: Record<string, unknown>[]) =>
+		statblockLayout(readStatblock({ statblock: "dnd5e-2024", name: "X", entries }, "X"), { template: { ...BUILTIN_TEMPLATE }, catalog: { customConditions: [], conditionOverrides: {} } });
+	const entry = lay7([fey]).sections.flatMap((s) => s.entries)[0];
+	t(
+		"contadores: su nombre con el paréntesis y sus casillas (o su contador)",
+		entry.counters?.map((c) => [c.name, c.boxes?.total, c.boxes?.counter ?? false]),
+		[
+			["Paso brumoso (1/descanso largo)", 1, false],
+			["Bendición (1/ronda; Recarga 5–6)", 1, true],
+		],
+	);
+	t("contadores: la entrada sin usos, sin casillas propias", entry.boxes, undefined);
+	t("contadores: cuentan como casillas (para «Restablecer usos»)", hasBoxes(lay7([{ name: "A", counters: [{ name: "B", uses: 1 }] }])), true);
+	const shown = (o: Record<string, unknown>) => lay7([{ name: "A", ...o }]).sections.flatMap((s) => s.entries)[0].boxes?.counter ?? false;
+	t(
+		"ver: automático, casillas hasta 4 y contador desde 5; o lo elegido",
+		[shown({ uses: 4 }), shown({ uses: 5 }), shown({ uses: 5, uses_display: "boxes" }), shown({ uses: 2, uses_display: "counter" }), shown({ recharge: 5 })],
+		[false, true, false, true, false],
+	);
+}
+
+// ---------- 1.10, paso 7 (revisado): opciones de plantilla ----------
+{
+	setLocale("es");
+	t(
+		"plantilla: «Usos» y «Contador» se guardan; lo desconocido, no",
+		[normalizeTemplate({ name: "A", blocks: [], usesDisplay: "counter", counterShows: "used" }), normalizeTemplate({ name: "A", blocks: [], usesDisplay: "x", counterShows: "x" })].map((x) => [x?.usesDisplay, x?.counterShows]),
+		[
+			["counter", "used"],
+			[undefined, undefined],
+		],
+	);
+	const box = (o: Record<string, unknown>, template: Partial<StatblockTemplate>) =>
+		statblockLayout(readStatblock({ statblock: "dnd5e-2024", name: "X", entries: [{ name: "A", ...o }] }, "X"), { template: { ...BUILTIN_TEMPLATE, ...template }, catalog: { customConditions: [], conditionOverrides: {} } }).sections.flatMap((s) => s.entries)[0].boxes;
+	t(
+		"plantilla: «Usos» manda salvo lo que elija la entrada; «Contador: Usados»",
+		[box({ uses: 2 }, { usesDisplay: "counter" })?.counter, box({ uses: 6 }, { usesDisplay: "boxes" })?.counter, box({ uses: 6, uses_display: "counter" }, { usesDisplay: "boxes" })?.counter, box({ uses: 6 }, { counterShows: "used" })?.countUsed],
+		[true, undefined, true, true],
+	);
+	t("apariencia: el estilo «Contador»", appearanceCss({ counter: { weight: 600 } }).props, { "--sb-counter-weight": "600" });
 }

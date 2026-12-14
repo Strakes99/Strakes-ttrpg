@@ -19,6 +19,7 @@ import {
 	HABITATS,
 	HIT_DICE,
 	ORIGIN_TYPES,
+	USES_DISPLAYS,
 	Proficiency,
 	readAttackRoll,
 	readDamagePart,
@@ -269,7 +270,17 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const usesRow = (
 		parent: HTMLElement,
 		obj: Obj,
-		o: { per: [string, string][]; byDefault: string; key?: "uses" | "slots"; lair?: boolean; each?: boolean; title?: string; lead?: (r: HTMLElement) => void },
+		o: {
+			per: [string, string][];
+			byDefault: string;
+			key?: "uses" | "slots";
+			lair?: boolean;
+			each?: boolean;
+			title?: string;
+			lead?: (r: HTMLElement) => void;
+			/** «Ver» (1.10, paso 7; maqueta 5.3): casillas, contador o automático. */
+			display?: boolean;
+		},
 	): HTMLElement => {
 		const r = fieldRow(parent, "strakes-sb-uses");
 		if (o.title) lab(r, o.title);
@@ -322,8 +333,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		uses.addEventListener("input", sync);
 		recharge.addEventListener("change", sync);
 		sync();
+		if (o.display) {
+			const v = r.createSpan("strakes-sb-recharge");
+			lab(v, T("sbForm.usesDisplay"));
+			select(v, USES_VIEWS, () => display(obj.uses_display), (x) => (x ? (obj.uses_display = x) : delete obj.uses_display));
+		}
 		return r;
 	};
+	const USES_VIEWS: [string, string][] = [["", T("sbForm.usesDisplayTemplate")], ...USES_DISPLAYS.map((d): [string, string] => [d, T(`sbForm.usesDisplay${d === "boxes" ? "Boxes" : "Counter"}`)])];
 
 
 	/**
@@ -1424,7 +1441,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const top = card.createDiv("strakes-sb-card-top");
 			input(top, b, "name", { placeholder: tk("statblock.spellcastingName"), cls: "is-wide" });
 			cardButtons(top, blocks, i, "spellcasting");
-			usesRow(card, b, { per: USES_PER, byDefault: "day", lair: true });
+			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7).
+			usesRow(card, b, { per: USES_PER, byDefault: "day", lair: draft.lair === true });
 			textarea(card, b, "text").placeholder = T("sbForm.spellText");
 			// Característica, CD y ataque (con el calculado en gris; regla 1).
 			const st = mark(fieldRow(card), `spell:${i}:stats`);
@@ -1513,7 +1531,25 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				});
 			}
 			cardButtons(top, list, i, "entries");
-			usesRow(card, e, { per: USES_PER, byDefault: "day", lair: true });
+			// «En guarida», solo si el statblock tiene guarida (pedido al probar el paso 7; la casilla de Desafío).
+			usesRow(card, e, { per: USES_PER, byDefault: "day", lair: draft.lair === true, display: true });
+			// Los contadores con nombre (1.10, paso 7; maqueta 5.2): «Contador [nombre] Usos [n] / [periodo] Además [ ] ↑ ↓ 🗑».
+			const counters: Obj[] = Array.isArray(e.counters) ? (e.counters as Obj[]) : [];
+			counters.forEach((c, j) => {
+				if (!isObj(c)) return;
+				const line = usesRow(card, c, {
+					per: USES_PER,
+					byDefault: "day",
+					display: true,
+					lead: (row) => {
+						lab(row, T("sbForm.counter"));
+						input(row, c, "name", { placeholder: T("sbForm.counterName") });
+					},
+				});
+				// Subir, bajar y quitar (pedido al probar el paso 7); lo gastado sigue a cada contador.
+				cardButtons(line, counters, j, `entries.${i}.counters`);
+			});
+			addButton(card.createDiv("strakes-sb-card-top"), T("sbForm.addCounter"), () => listAt(e, "counters").push({ name: "" }));
 			const where = fieldRow(card);
 			lab(where, T("sbForm.entrySection"));
 			select(where, kinds, () => display(e.kind), (v) => {
@@ -1548,8 +1584,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					lab(el, T("sbForm.legendaryUses"));
 					input(el, draft, "legendary_uses", { kind: "int", cls: "is-tiny", placeholder: String(DEFAULT_LEGENDARY_USES) });
 					el.createSpan({ text: T("sbForm.perRoundShort") });
-					lab(el, T("sbForm.usesLair"));
-					input(el, draft, "legendary_uses_lair", { kind: "int", cls: "is-tiny" });
+					// «En guarida», solo si el statblock tiene guarida (1.10, paso 7); lo escrito se conserva.
+					if (draft.lair === true) {
+						lab(el, T("sbForm.usesLair"));
+						input(el, draft, "legendary_uses_lair", { kind: "int", cls: "is-tiny" });
+					}
 				},
 			},
 		]);
@@ -1639,6 +1678,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 							["", T("sbForm.columnsDefault")],
 							["1", T("settings.oneColumn")],
 							["2", T("settings.twoColumns")],
+							["3", T("settings.threeColumns")],
+							["4", T("settings.fourColumns")],
 						],
 						() => display(draft.columns),
 						(v) => (v ? (draft.columns = Number(v)) : delete draft.columns),

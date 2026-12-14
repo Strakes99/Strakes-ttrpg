@@ -1,5 +1,11 @@
 import { WEAPON_IDS } from "./weapons";
 
+/** Las columnas de un statblock (1.10, paso 6b: hasta cuatro; maqueta 16.1). */
+export type Columns = 1 | 2 | 3 | 4;
+export const COLUMN_COUNTS: readonly Columns[] = [1, 2, 3, 4];
+/** Las columnas leídas de una nota o una plantilla: de 1 a 4, o undefined. */
+export const readColumns = (v: unknown): Columns | undefined => COLUMN_COUNTS.find((n) => n === v || (typeof v === "string" && v.trim() === String(n)));
+
 /**
  * Statblocks (1.4): formato de los datos y lectura de las propiedades de la nota.
  *
@@ -109,6 +115,25 @@ export type ListPer = UsesPer | "will";
  */
 export type Recharge = number | "short" | "long" | "short_or_long" | "short_one" | "short_half";
 export const RECHARGE_RESTS = ["short", "long", "short_or_long", "short_one", "short_half"] as const;
+/** Cómo se ven los usos (1.10, paso 7; maqueta 5.3): casillas o contador. Sin escribir, automático (casillas hasta 4). */
+export const USES_DISPLAYS = ["boxes", "counter"] as const;
+export type UsesDisplay = (typeof USES_DISPLAYS)[number];
+
+/**
+ * Un contador con nombre de una entrada (1.10, paso 7; maqueta 5.2): «Paso brumoso (1/descanso largo) ☐». Va debajo del
+ * texto de la entrada; lo gastado se guarda en el bloque de la nota (`entries.3.counters.0`).
+ */
+export interface EntryCounter {
+	name: string;
+	uses?: number;
+	uses_lair?: number;
+	uses_per?: UsesPer;
+	recharge?: Recharge;
+	uses_display?: UsesDisplay;
+	used: number;
+	/** Posición en `counters` de la entrada en la nota. */
+	index: number;
+}
 
 /** Competencias con armaduras y armas (1.6, paso 7a): las de las reglas; lo demás se escribe tal cual. */
 export const ARMOR_TRAINING = ["light", "medium", "heavy", "shields"] as const;
@@ -299,8 +324,12 @@ export interface StatEntry {
 	uses_lair?: number;
 	uses_per?: UsesPer;
 	recharge?: Recharge;
+	/** Casillas o contador (1.10, paso 7). */
+	uses_display?: UsesDisplay;
 	/** Casillas gastadas (paso 4): usos, o la recarga (1 = gastada). Se leen del bloque de la nota (`uses.ts`, `applyUsed`), no de las propiedades. */
 	used: number;
+	/** Los contadores con nombre (1.10, paso 7), debajo del texto. */
+	counters?: EntryCounter[];
 	/** Tipo (1.6, paso 6): la sección a la que va. Sin tipo, va a «Otras entradas». */
 	kind?: EntrySection;
 	/** «Fuera de su sección» (1.6, paso 6): va a «Otras entradas» aunque la plantilla tenga su sección. */
@@ -512,7 +541,7 @@ export interface Statblock {
 	habitat: string[];
 	treasure: string[];
 	/** Columnas de este statblock; sin valor, las de su plantilla. */
-	columns?: 1 | 2;
+	columns?: Columns;
 	/**
 	 * Plantilla de este statblock (por nombre; propiedad `layout`, antes `preset`: 1.6, paso 1); vacía, la general de
 	 * los ajustes.
@@ -564,8 +593,20 @@ function readRecharge(v: unknown): Recharge | undefined {
 
 
 /** Usos, usos en la guarida, por qué se recuperan y recarga (de una entrada o de un bloque de conjuros). */
-function readUses(x: Raw): Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "recharge"> {
-	const out: Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "recharge"> = {};
+/** Los contadores de una entrada (1.10, paso 7): los que tienen nombre, usos o recarga. */
+function readCounters(v: unknown): EntryCounter[] {
+	if (!Array.isArray(v)) return [];
+	const out: EntryCounter[] = [];
+	for (const [index, x] of v.entries()) {
+		if (!isObj(x)) continue;
+		const c: EntryCounter = { name: str(x.name), used: 0, index, ...readUses(x) };
+		if (c.name || c.uses || c.recharge !== undefined) out.push(c);
+	}
+	return out;
+}
+
+function readUses(x: Raw): Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "recharge" | "uses_display"> {
+	const out: Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "recharge" | "uses_display"> = {};
 	const uses = num(x.uses);
 	if (uses !== undefined && uses > 0) out.uses = Math.round(uses);
 	const lair = num(x.uses_lair);
@@ -574,6 +615,8 @@ function readUses(x: Raw): Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "
 	if (per) out.uses_per = per;
 	const recharge = readRecharge(x.recharge);
 	if (recharge !== undefined) out.recharge = recharge;
+	const shown = pick(x.uses_display, USES_DISPLAYS);
+	if (shown) out.uses_display = shown;
 	return out;
 }
 
@@ -726,11 +769,13 @@ function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[]
 		if (fold) e.collapsible = fold;
 		const origin = readOrigin(x.origin);
 		if (origin) e.origin = origin;
+		const counters = readCounters(x.counters);
+		if (counters.length) e.counters = counters;
 		const attack = readAttackRoll(x.attack);
 		const saveRoll = attack ? undefined : readSaveRoll(x.save);
 		if (attack) e.attack = attack;
 		else if (saveRoll) e.save = saveRoll;
-		if (!e.name && !e.text && !attack && !saveRoll) continue;
+		if (!e.name && !e.text && !attack && !saveRoll && !counters.length) continue;
 		out.push({ ...e, ...readUses(x) });
 	}
 	return out;
@@ -951,7 +996,7 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		page: numOrText(fm.page),
 		habitat: list(fm.habitat),
 		treasure: list(fm.treasure),
-		columns: num(fm.columns) === 1 ? 1 : num(fm.columns) === 2 ? 2 : undefined,
+		columns: readColumns(num(fm.columns)),
 		layout: str(fm.layout),
 	};
 }

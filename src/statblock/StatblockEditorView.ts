@@ -1,7 +1,7 @@
 import { Component, PaneType, TFile, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
-import { ENTRY_SECTIONS, nameFromNote, readStatblock } from "./data";
+import { Columns, ENTRY_SECTIONS, nameFromNote, readStatblock } from "./data";
 import { buildForm, Stash } from "./form";
 import { renderStatblock, statblockColumns } from "./render";
 import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
@@ -30,7 +30,7 @@ export class StatblockEditorView extends NoteFormView {
 	/** Ataques y salvaciones quitados con el selector de una entrada (ver `FormContext.stashed`). */
 	private stashed = new WeakMap<object, Stash>();
 	/** Las columnas y el ancho de columna de lo dibujado en la vista previa, para `fitPreview`. */
-	private fit: { columns: 1 | 2; columnWidth?: number } | null = null;
+	private fit: { columns: Columns; columnWidth?: number } | null = null;
 	/** Marca el botón de ancho activo (`addPreviewWidthActions`). */
 	private syncWidthButtons: (() => void) | null = null;
 

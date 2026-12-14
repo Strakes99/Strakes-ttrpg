@@ -1,7 +1,7 @@
 import { Component, TFile } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { linkifyElement } from "../links/linkify";
-import { isStatblock, nameFromNote, readStatblock } from "../statblock/data";
+import { Columns, isStatblock, nameFromNote, readStatblock } from "../statblock/data";
 import { statblockLayout } from "../statblock/layout";
 import { templateFor } from "../statblock/template";
 import { renderStatblock, statblockColumns } from "../statblock/render";
@@ -35,7 +35,7 @@ export function drawCombatantStatblock(
 	c: Combatant,
 	src: { file: TFile; fm: Record<string, unknown> },
 	component: Component,
-	columns: 1 | 2 | "own" = 1,
+	columns: Columns | "own" = 1,
 	tracker: InitiativeTracker | null = plugin.tracker,
 ): Promise<HTMLElement> {
 	const { app, settings } = plugin;

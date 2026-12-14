@@ -1,6 +1,8 @@
 import { TC } from "../i18n";
 import { normalizeAppearance, TemplateAppearance, TEXT_PARTS, TextPart } from "./appearance";
-import { ENTRY_SECTIONS, EntrySection } from "./data";
+import { Columns, ENTRY_SECTIONS, EntrySection, readColumns } from "./data";
+
+export type { Columns };
 
 /**
  * Plantillas de los statblocks (1.6, paso 1; modelo aprobado por el desarrollador el 2026-12-02): cómo se colocan
@@ -217,7 +219,7 @@ export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: stri
  * lleva una línea detrás; con `lineBefore` (2026-12-06), delante; con `indent` (2026-12-06, «Sangría»; la Tarjeta, sí), la primera línea de cada párrafo va sangrada, `indentSize`
  * veces la letra del texto (por defecto, 1). El nivel superior admite las dos.
  */
-export type Block =
+export type Block = (
 	| { type: "group"; keepTogether?: boolean; labelColumn?: boolean; boxed?: boolean; blocks: Block[] }
 	| { type: "grid"; columns: number; columnLines?: boolean; widths?: GridWidth[]; blocks: Block[] }
 	| { type: "inline"; blocks: Block[] }
@@ -235,7 +237,13 @@ export type Block =
 	| EntryBlock
 	| { type: "levelLine"; ordinal?: boolean; withRitual?: boolean }
 	| { type: "description"; lineBefore?: boolean; lineAfter?: boolean; indent?: boolean; indentSize?: number }
-	| { type: "higherLevel"; title?: string; cantripTitle?: string; lineBefore?: boolean; lineAfter?: boolean };
+	| { type: "higherLevel"; title?: string; cantripTitle?: string; lineBefore?: boolean; lineAfter?: boolean }) & {
+	/**
+	 * «Ancho completo» (1.10, paso 6b; maqueta 16.2): con más de una columna, ocupa todo el ancho (`column-span: all`); lo
+	 * de antes se reparte en columnas por encima y lo de después, por debajo. Solo sueltos o dentro de grupos.
+	 */
+	fullWidth?: boolean;
+};
 
 /** El peso de una columna de rejilla (`widths`): una parte del ancho, o `auto`, lo que mida lo suyo. */
 export type GridWidth = number | "auto";
@@ -250,7 +258,7 @@ export interface StatblockTemplate {
 	name: string;
 	/** 1.8: `spell`, una plantilla de conjuro; sin él, de statblock. */
 	kind?: "spell";
-	columns: 1 | 2;
+	columns: Columns;
 	/** Distancias también en metros, entre paréntesis («60 ft. (18 m)»). */
 	metric: boolean;
 	/** Cómo se escriben los pies (paso 4): la palabra del idioma (por defecto), «ft» o «'». */
@@ -277,6 +285,10 @@ export interface StatblockTemplate {
 	 * largo)»); con `below`, el nombre solo con sus casillas y, debajo, una línea por descanso (estilo «Recuperación»).
 	 */
 	recovery?: "below";
+	/** Cómo se ven los usos (1.10, paso 7; maqueta 5.3): sin ella, automático (casillas hasta 4, contador desde 5). */
+	usesDisplay?: "boxes" | "counter";
+	/** El contador cuenta lo gastado (1.10, paso 7): «Usados [ 2 ] / 5». Sin ella, lo que queda. */
+	counterShows?: "used";
 	blocks: Block[];
 	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
 	appearance?: TemplateAppearance;
@@ -704,7 +716,14 @@ function pick<T extends object>(raw: Record<string, unknown>, out: T, opts: { bo
 
 /** Los bloques leídos de un JSON (los ajustes o «Importar»): los que no se entienden se descartan. */
 function normalizeBlocks(raw: unknown): Block[] {
-	return (Array.isArray(raw) ? raw : []).map(normalizeBlock).filter((b): b is Block => b !== null);
+	return (Array.isArray(raw) ? raw : [])
+		.map((r) => {
+			const b = normalizeBlock(r);
+			// «Ancho completo» (1.10, paso 6b), en cualquier bloque.
+			if (b && isObj(r) && r.fullWidth === true) b.fullWidth = true;
+			return b;
+		})
+		.filter((b): b is Block => b !== null);
 }
 
 function normalizeBlock(raw: unknown): Block | null {
@@ -794,7 +813,7 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	const out: StatblockTemplate = {
 		id: id ?? (typeof raw.id === "string" ? raw.id : ""),
 		name,
-		columns: raw.columns === 2 ? 2 : 1,
+		columns: readColumns(raw.columns) ?? 1,
 		metric: raw.metric === true,
 		blocks: normalizeBlocks(raw.blocks),
 	};
@@ -807,6 +826,8 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (raw.attackPhrases === "weapon") out.attackPhrases = "weapon";
 	if (raw.showOrigin === true) out.showOrigin = true;
 	if (raw.recovery === "below") out.recovery = "below";
+	if (raw.usesDisplay === "boxes" || raw.usesDisplay === "counter") out.usesDisplay = raw.usesDisplay;
+	if (raw.counterShows === "used") out.counterShows = "used";
 	const appearance = normalizeAppearance(raw.appearance);
 	if (appearance) out.appearance = appearance;
 	return out;

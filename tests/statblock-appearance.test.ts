@@ -48,6 +48,8 @@ t("ancho de columna: una y dos columnas, relativo a la letra de la nota", appear
 	"--sb-text-size": "calc(var(--sb-base-size) * 0.8)",
 	"--sb-width-1": "24em",
 	"--sb-width-2": "calc(24em * 2 + var(--size-4-8))",
+	"--sb-width-3": "calc(24em * 3 + var(--size-4-8) * 2)",
+	"--sb-width-4": "calc(24em * 4 + var(--size-4-8) * 3)",
 });
 
 // Paso 4a.

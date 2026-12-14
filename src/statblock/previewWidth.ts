@@ -1,6 +1,7 @@
 import { ItemView } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
+import type { Columns } from "./data";
 
 /**
  * El ancho de las vistas previas del formulario de statblocks y del editor de plantillas (1.10, pedido al probar el paso
@@ -11,20 +12,24 @@ export type PreviewWidth = "note" | "full" | "columns";
 export const PREVIEW_WIDTHS: readonly PreviewWidth[] = ["note", "full", "columns"];
 
 /**
- * El ancho que tendría en la nota y, si con él caben las dos columnas, a dos; si no, a una, con el ancho de una columna
- * de la nota. Como en `styles.css`: una columna mide `columnWidth` (em) o la mitad de la nota; dos, el doble más el
- * hueco, o la nota entera; con la nota por debajo de 40em, una sola. En px: `avail`, lo que hay en la vista previa;
- * `noteWidth`, el ancho de la nota (el de lectura cómoda, o `avail` sin él); `base`, la letra; `gap`, el hueco.
+ * El ancho que tendría en la nota, con tantas columnas como quepan con él (de una en una, hasta las suyas). Como en
+ * `styles.css`: en la nota, cada columna necesita al menos 20em (por debajo de 40em, una sola); una columna mide
+ * `columnWidth` (em) o, sola, la mitad de la nota (toda, si la nota es estrecha); varias, `columnWidth` cada una más los
+ * huecos, o la nota entera repartida. En px: `avail`, lo que hay en la vista previa; `noteWidth`, el ancho de la nota (el
+ * de lectura cómoda, o `avail` sin él); `base`, la letra; `gap`, el hueco.
  */
-export function previewFit(o: { avail: number; noteWidth: number; base: number; gap: number; columns: 1 | 2; columnWidth?: number }): { columns: 1 | 2; width: number } {
+export function previewFit(o: { avail: number; noteWidth: number; base: number; gap: number; columns: Columns; columnWidth?: number }): { columns: Columns; width: number } {
 	const col = o.columnWidth !== undefined && o.columnWidth >= 5 && o.columnWidth <= 200 ? o.columnWidth * o.base : undefined;
-	const wide = o.noteWidth >= 40 * o.base;
-	if (o.columns === 2 && wide) {
-		const two = col !== undefined ? 2 * col + o.gap : o.noteWidth;
-		if (two <= o.avail) return { columns: 2, width: two };
-		return { columns: 1, width: Math.min(o.avail, col ?? (o.noteWidth - o.gap) / 2) };
+	// Las columnas que muestra la nota.
+	let shown: number = o.columns;
+	while (shown > 1 && o.noteWidth < shown * 20 * o.base) shown--;
+	const each = col ?? (shown === 1 ? (o.noteWidth >= 40 * o.base ? o.noteWidth / 2 : o.noteWidth) : (o.noteWidth - (shown - 1) * o.gap) / shown);
+	// Las que caben en la vista previa con ese ancho.
+	for (let k = shown; k > 1; k--) {
+		const width = k * each + (k - 1) * o.gap;
+		if (width <= o.avail) return { columns: k as Columns, width };
 	}
-	return { columns: 1, width: Math.min(o.avail, col ?? (wide ? o.noteWidth / 2 : o.noteWidth)) };
+	return { columns: 1, width: Math.min(o.avail, each) };
 }
 
 /**
@@ -33,7 +38,7 @@ export function previewFit(o: { avail: number; noteWidth: number; base: number; 
  * mide `--file-line-width`; si no, lo de la vista previa. Las variables no empiezan por `--sb-`: así `measureDefaultLook`
  * no las quita (mide el ancho de columna que se ve).
  */
-export function fitPreviewWidth(el: HTMLElement, avail: number, fit: { columns: 1 | 2; columnWidth?: number }, mode: PreviewWidth): void {
+export function fitPreviewWidth(el: HTMLElement, avail: number, fit: { columns: Columns; columnWidth?: number }, mode: PreviewWidth): void {
 	el.toggleClass("is-preview-fit", mode === "note");
 	el.toggleClass("is-preview-full", mode === "full");
 	el.toggleClass("is-preview-columns", mode === "columns");
@@ -46,8 +51,7 @@ export function fitPreviewWidth(el: HTMLElement, avail: number, fit: { columns: 
 	const readable = !views.length || views.some((v) => v.hasClass("is-readable-line-width"));
 	const line = parseFloat(style.getPropertyValue("--file-line-width"));
 	const plan = previewFit({ avail, noteWidth: readable && line > 0 ? line : avail, base, gap, ...fit });
-	el.toggleClass("is-preview-two", plan.columns === 2);
-	el.setCssProps({ "--strakes-preview-width": `${Math.floor(plan.width)}px` });
+	el.setCssProps({ "--strakes-preview-columns": String(plan.columns), "--strakes-preview-width": `${Math.floor(plan.width)}px` });
 }
 
 /**

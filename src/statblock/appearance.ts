@@ -69,6 +69,8 @@ export interface TemplateAppearance {
 	large?: TextAppearance;
 	/** 1.10, paso 6: las líneas de recuperación debajo del nombre de una entrada. Sin cambiar, como el texto pero en gris. */
 	recovery?: TextAppearance;
+	/** 1.10, paso 7: el nombre de los contadores de una entrada. Sin cambiar, como el texto con grosor 700. */
+	counter?: TextAppearance;
 	background?: string;
 	/** Grosor y redondeo en píxeles. */
 	border?: { color?: string; width?: number; radius?: number };
@@ -136,9 +138,10 @@ const FONT_FALLBACK: Record<TextPart, string> = {
 	highlight: "var(--font-text)",
 	large: "var(--h2-font)",
 	recovery: "var(--font-text)",
+	counter: "var(--font-text)",
 };
-export type TextPart = "title" | "subtitle" | "heading" | "label" | "boxLabel" | "text" | "entryName" | "value" | "highlight" | "large" | "recovery";
-export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "boxLabel", "text", "entryName", "value", "highlight", "large", "recovery"];
+export type TextPart = "title" | "subtitle" | "heading" | "label" | "boxLabel" | "text" | "entryName" | "value" | "highlight" | "large" | "recovery" | "counter";
+export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "boxLabel", "text", "entryName", "value", "highlight", "large", "recovery", "counter"];
 
 /** Las familias genéricas de CSS: van sin comillas (entre comillas serían el nombre de una fuente que no existe). */
 const GENERIC_FONTS = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji", "fangsong"]);
@@ -219,6 +222,9 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 		const w = css(column);
 		props["--sb-width-1"] = `${w}em`;
 		props["--sb-width-2"] = `calc(${w}em * 2 + var(--size-4-8))`;
+		// 1.10, paso 6b: tres y cuatro columnas.
+		props["--sb-width-3"] = `calc(${w}em * 3 + var(--size-4-8) * 2)`;
+		props["--sb-width-4"] = `calc(${w}em * 4 + var(--size-4-8) * 3)`;
 	}
 	return { props, classes };
 }

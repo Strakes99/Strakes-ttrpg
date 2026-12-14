@@ -868,7 +868,17 @@ export class TemplateEditorView extends ItemView {
 			done: () => void this.commit(() => {}, { redraw: false }),
 			entryNames: (section) => this.entryNames(section),
 			kind: this.kind(),
+			canSpan: this.canSpan(b),
 		});
+	}
+
+	/** Si un bloque puede ir a «Ancho completo» (1.10, paso 6b): suelto o con solo grupos por encima. */
+	private canSpan(b: Block): boolean {
+		const root = this.template().blocks;
+		const path = findPath(root, b);
+		if (!path) return false;
+		for (let i = 1; i < path.length; i++) if (blockAt(root, path.slice(0, i))?.type !== "group") return false;
+		return true;
 	}
 
 	/**

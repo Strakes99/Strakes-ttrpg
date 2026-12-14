@@ -2,7 +2,7 @@ import { App, Component, MarkdownRenderer, setIcon } from "obsidian";
 import { T, TC } from "../i18n";
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutEntry, LayoutSection, StatblockLayout } from "./layout";
-import { Block, PropertyBlock, SectionBlock } from "./template";
+import { Block, Columns, PropertyBlock, SectionBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
@@ -15,7 +15,7 @@ type Fold = (details: HTMLDetailsElement, summary: HTMLElement, e: LayoutEntry) 
 const foldStates = new Map<string, boolean>();
 
 /** Columnas de un statblock: las suyas (`columns`) o las de su plantilla. */
-export function statblockColumns(sb: Statblock, templateColumns: 1 | 2): 1 | 2 {
+export function statblockColumns(sb: Statblock, templateColumns: Columns): Columns {
 	return sb.columns ?? templateColumns;
 }
 
@@ -45,7 +45,7 @@ export async function renderStatblock(
 	layout: StatblockLayout,
 	sourcePath: string,
 	component: Component,
-	columns: 1 | 2,
+	columns: Columns,
 	/** Al marcar o desmarcar una casilla: cuántas quedan gastadas. Sin él, las casillas no se pueden tocar (vista previa del formulario). */
 	onUse?: (ref: UseRef, used: number) => void,
 	/**
@@ -86,6 +86,8 @@ export async function renderStatblock(
 		if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (x) => x.stopPropagation());
 	};
 	const tag = (el: HTMLElement, b: Block) => {
+		// «Ancho completo» (1.10, paso 6b): ocupa todas las columnas.
+		if (b.fullWidth) el.addClass("is-full-width");
 		onBlock?.(el, b);
 		return el;
 	};
@@ -294,7 +296,23 @@ export async function renderStatblock(
 		}
 		// La recuperación debajo del nombre (1.10, paso 6): en una tarjeta, una línea por descanso.
 		for (const line of e.recovery ?? []) el.createDiv({ cls: "strakes-stat-recovery", text: line });
-		if (e.body || e.spell) renders.push(renderEntry(el.createDiv("strakes-stat-entry"), { target: e.target, markdown: e.body, body: e.body, ...(e.spell ? { spell: e.spell } : {}) }, markdown, onUse, mark));
+		if (e.body || e.spell || e.counters)
+			renders.push(
+				renderEntry(
+					el.createDiv("strakes-stat-entry"),
+					{
+						target: e.target,
+						markdown: e.body,
+						body: e.body,
+						...(e.spell ? { spell: e.spell } : {}),
+						...(e.counters ? { counters: e.counters } : {}),
+						...(e.countersRecovery ? { countersRecovery: e.countersRecovery } : {}),
+					},
+					markdown,
+					onUse,
+					mark,
+				),
+			);
 		return el;
 	};
 
@@ -351,7 +369,7 @@ export async function renderStatblock(
 	 * La última capa de grupo abierta: un grupo del mismo tipo que va justo detrás, sin nada dibujado entre medias,
 	 * sigue en ella (como cuando las partes seguidas de la cabecera o de las líneas iban juntas, antes de las plantillas).
 	 */
-	let open: { parent: HTMLElement; together: boolean; column: boolean; boxed: boolean; el: HTMLElement } | null = null;
+	let open: { parent: HTMLElement; together: boolean; column: boolean; boxed: boolean; full: boolean; el: HTMLElement } | null = null;
 	/**
 	 * Un grupo: su capa se crea con lo primero que se dibuja (un grupo sin nada no deja capa). La tabla de todas las
 	 * habilidades va suelta, fuera de la capa de las líneas, y lo de después sigue en una capa nueva.
@@ -362,10 +380,11 @@ export async function renderStatblock(
 		const column = !!g.labelColumn;
 		// «En recuadro» (paso 4b): un marco alrededor; un grupo con otro marco no sigue en la misma capa.
 		const boxed = !!g.boxed;
-		const host = () => {
-			if (open?.parent !== parentEl || open.together !== together || open.column !== column || open.boxed !== boxed) {
-				const cls = `${together ? "strakes-stat-head" : "strakes-stat-lines"}${column ? " is-label-column" : ""}${boxed ? " is-boxed" : ""}`;
-				open = { parent: parentEl, together, column, boxed, el: tag(parentEl.createDiv(cls), g) };
+		// «Ancho completo» (1.10, paso 6b): un bloque así va en su propia capa, y es la capa la que ocupa todo el ancho.
+		const host = (full: boolean) => {
+			if (open?.parent !== parentEl || open.together !== together || open.column !== column || open.boxed !== boxed || open.full !== full) {
+				const cls = `${together ? "strakes-stat-head" : "strakes-stat-lines"}${column ? " is-label-column" : ""}${boxed ? " is-boxed" : ""}${full ? " is-full-width" : ""}`;
+				open = { parent: parentEl, together, column, boxed, full, el: tag(parentEl.createDiv(cls), g) };
 			}
 			return open.el;
 		};
@@ -376,7 +395,7 @@ export async function renderStatblock(
 				renderAllSkills(tag(mark(parentEl.createDiv(b.allColumns === 1 ? "strakes-stat-all-skills is-one-col" : "strakes-stat-all-skills"), "skills"), b), layout.allSkills, b.allColumns === 1 ? 1 : 2);
 				if (b.lineAfter) rule(parentEl);
 			} else if (b.type === "section" || b.type === "collapsible") block(parentEl, b);
-			else block(host, b);
+			else block(() => host(!!(g.fullWidth || b.fullWidth)), b);
 		}
 	};
 	/**
@@ -643,11 +662,31 @@ async function renderEntry(
 	if (heading) await markdown(body, heading);
 	else body.remove();
 	// La recuperación debajo del nombre (1.10, paso 6), en una línea: tras el párrafo del nombre o, plegada, dentro.
+	let recoveryLine: HTMLElement | null = null;
 	if (e.recovery?.length) {
 		const line = (details ?? body).createDiv({ cls: "strakes-stat-recovery", text: e.recovery.join(" · ") });
 		const nameP = body.querySelector("p");
 		if (details) inner?.before(line);
 		else if (nameP) nameP.after(line);
+		recoveryLine = line;
+	}
+	// Los contadores con nombre (1.10, paso 7; maqueta 5.2), encima del texto (pedido al probar el paso), uno por línea con
+	// su nombre (estilo «Contador») y sus casillas, y la recuperación (la de todos, debajo; o la de cada uno, debajo de él):
+	// tras el nombre y la recuperación; plegada, dentro, antes del texto; sin nombre (en tarjeta), lo primero.
+	if (e.counters?.length) {
+		const line = (details ?? body).createDiv("strakes-stat-counters");
+		for (const c of e.counters) {
+			const item = line.createDiv("strakes-stat-counter");
+			item.createSpan({ cls: "strakes-stat-counter-name", text: c.name });
+			if (c.boxes) item.appendChild(renderBoxes(c.boxes, onUse));
+			if (c.recovery?.length) line.createDiv({ cls: "strakes-stat-recovery", text: c.recovery.join(" · ") });
+		}
+		if (e.countersRecovery?.length) line.createDiv({ cls: "strakes-stat-recovery", text: e.countersRecovery.join(" · ") });
+		const nameP = e.name !== undefined ? body.querySelector("p") : null;
+		if (details) inner?.before(line);
+		else if (recoveryLine) recoveryLine.after(line);
+		else if (nameP) nameP.after(line);
+		else body.prepend(line);
 	}
 	if (inner) await markdown(inner, e.body);
 	// Detrás del nombre (el primer `strong`/`em` del primer párrafo): las casillas y, si se da, el icono de acción.
@@ -700,6 +739,7 @@ function originSpan(text: string): HTMLElement {
  * el clic, para no entrar a editar el bloque.
  */
 function renderBoxes(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void): HTMLElement {
+	if (boxes.counter) return renderCount(boxes, onUse);
 	const span = createSpan("strakes-stat-boxes");
 	const inputs: HTMLInputElement[] = [];
 	for (let i = 0; i < boxes.total; i++) {
@@ -720,5 +760,31 @@ function renderBoxes(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void):
 		});
 		inputs.push(cb);
 	}
+	return span;
+}
+
+/**
+ * Un contador en vez de casillas (1.10, paso 7; maqueta 5.3): «[ 3 ] / 5», lo que queda, o, con `countUsed`, «Usados
+ * [ 2 ] / 5». Se cambia escribiendo; se guarda lo gastado, como con las casillas. En Live Preview se paran el clic y las
+ * teclas, para no entrar a editar el bloque.
+ */
+function renderCount(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void): HTMLElement {
+	const span = createSpan("strakes-stat-boxes strakes-stat-count");
+	const used = boxes.countUsed === true;
+	if (used) span.createSpan({ text: T("statblock.usedLabel") });
+	const left = span.createEl("input", {
+		type: "number",
+		cls: "strakes-stat-count-input",
+		attr: { min: "0", max: String(boxes.total), "aria-label": T(used ? "statblock.usedLabel" : "statblock.usesLeft") },
+	});
+	left.value = String(used ? boxes.used : boxes.total - boxes.used);
+	if (!onUse) left.disabled = true;
+	for (const type of ["mousedown", "click", "keydown"]) left.addEventListener(type, (ev) => ev.stopPropagation());
+	left.addEventListener("change", () => {
+		const n = Math.min(boxes.total, Math.max(0, Math.round(Number(left.value)) || 0));
+		left.value = String(n);
+		onUse?.(boxes.ref, used ? n : boxes.total - n);
+	});
+	span.appendText(` / ${boxes.total}`);
 	return span;
 }

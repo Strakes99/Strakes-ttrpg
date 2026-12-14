@@ -1,5 +1,5 @@
 import { CoinAmount, readCoins } from "./coins";
-import { ABILITIES, Ability, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, DAMAGE_TYPES, parseDice } from "../statblock/data";
+import { ABILITIES, Ability, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DAMAGE_TYPES, parseDice, readColumns } from "../statblock/data";
 
 /**
  * Conjuros (1.8, paso 1): el formato de la nota y su lectura. Como los statblocks, las propiedades llevan los datos y
@@ -119,7 +119,7 @@ export interface Spell {
 	/** La plantilla (por nombre), si no es la de por defecto. */
 	layout?: string;
 	/** Columnas del conjuro dibujado, si no son las de la plantilla. */
-	columns?: 1 | 2;
+	columns?: Columns;
 	/** De 0 a 9; el 0 es un truco. Sin él, no se sabe. */
 	level?: number;
 	school?: School;
@@ -336,7 +336,7 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
 		system: str(fm.spell),
 		name: str(fm.name) || fallbackName,
 		layout: opt(fm.layout),
-		columns: num(fm.columns) === 1 ? 1 : num(fm.columns) === 2 ? 2 : undefined,
+		columns: readColumns(num(fm.columns)),
 		level: level !== undefined && Number.isInteger(level) && level >= 0 && level <= 9 ? level : undefined,
 		school: pick(fm.school, SCHOOLS),
 		ritual: bool(fm.ritual),
