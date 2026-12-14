@@ -5,6 +5,7 @@ import { showLinkPopover } from "./linkPopover";
 import { findCondition } from "./linkResolve";
 import { findArmor, findRule, findWeapon, weaponLinkName } from "../statblock/equipment";
 import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
+import { readableTones } from "./conditionColors";
 
 /**
  * Enlaces en lo ya dibujado (1.4, paso 6): convierte las marcas `{@condition …}`, `{@creature …}` y
@@ -20,14 +21,14 @@ import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
 
 /**
  * ¿Se encuentra lo que nombra el enlace? Y, en las condiciones, armas y armaduras, su nombre (el texto del enlace con
- * «Traducir el contenido», `linkLabel`).
+ * «Traducir el contenido», `linkLabel`); en las condiciones, su color (1.10, paso 10b).
  */
-function resolveLink(plugin: StrakesTTRPG, tag: LinkTag): { found: boolean; name?: string } {
+function resolveLink(plugin: StrakesTTRPG, tag: LinkTag): { found: boolean; name?: string; color?: string } {
 	const s = plugin.settings;
 	switch (tag.kind) {
 		case "condition": {
 			const c = findCondition(tag.name, s);
-			return { found: !!c, name: c?.name };
+			return { found: !!c, name: c?.name, color: c?.color };
 		}
 		case "weapon": {
 			const w = findWeapon(tag.name, s);
@@ -60,13 +61,19 @@ function helpers(doc: Document): typeof window {
 
 /** Elemento de un enlace. */
 export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document = activeDocument): HTMLElement {
-	const { found, name } = resolveLink(plugin, tag);
+	const { found, name, color } = resolveLink(plugin, tag);
 	const text = linkLabel(tag, name, plugin.settings.translateContent !== false);
 	const el = helpers(doc).createSpan({ cls: ["strakes-link", `is-${tag.kind}`], text });
 	if (!found) {
 		el.addClass("is-unresolved");
 		el.setAttr("aria-label", T("links.notFound", { name: tag.name }));
 		return el;
+	}
+	// El color de la condición, en sus dos tonos para leerse (1.10, paso 10b): se ve según el ajuste (una clase del `body`).
+	if (color) {
+		const tones = readableTones(color);
+		el.addClass("has-cond-color");
+		el.setCssProps({ "--strakes-cond-light": tones.light, "--strakes-cond-dark": tones.dark });
 	}
 	// Ctrl/Cmd con el ratón encima (o al pulsarlo con el ratón ya encima): la ficha flotante.
 	let over = false;

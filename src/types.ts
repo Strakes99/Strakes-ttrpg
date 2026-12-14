@@ -2,6 +2,7 @@
 import type { Armor } from "./statblock/armor";
 import type { Weapon } from "./statblock/weapons";
 import type { LinkColors } from "./links/linkColors";
+import type { ConditionLinkColors } from "./links/conditionColors";
 
 export const uid = (): string =>
 	Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -516,6 +517,11 @@ export interface StrakesSettings {
 	/** Enlaces (1.9, paso 3): color de los enlaces de cada tipo y de los rotos; sin elegir, el del tema. */
 	linkColors: LinkColors;
 	linkBrokenColors: LinkColors;
+	/**
+	 * Enlaces (1.10, paso 10b; maqueta 14): el color de cada condición (el del tracker, ajustado para leerse) en sus enlaces:
+	 * no (por defecto, el color de enlace), solo en los statblocks y conjuros, o en todas partes.
+	 */
+	conditionLinkColors: ConditionLinkColors;
 	/** Enlaces (1.9, pasos 3 y 4): al escribir «{» en una nota se completa la marca (`{@}`). */
 	linkAutocomplete: boolean;
 }
@@ -595,6 +601,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	altSpanish: false,
 	linkColors: {},
 	linkBrokenColors: {},
+	conditionLinkColors: "",
 	linkAutocomplete: false,
 };
 

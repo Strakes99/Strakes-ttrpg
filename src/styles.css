@@ -4120,6 +4120,19 @@ input[type="number"].strakes-fog-size-number {
 .strakes-link:hover {
 	color: var(--strakes-lc, var(--link-color-hover));
 }
+/*
+ * El color de cada condición (1.10, paso 10b; ajustes → Enlaces, «Color de cada condición»): cada enlace lleva sus dos tonos
+ * (`conditionColors.ts`); la clase del `body` dice dónde se ven (solo en los statblocks y conjuros, o en todas partes). Los
+ * rotos no los llevan.
+ */
+body.strakes-cond-colors-all .strakes-link.has-cond-color,
+body.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.has-cond-color {
+	color: var(--strakes-cond-light);
+}
+body.theme-dark.strakes-cond-colors-all .strakes-link.has-cond-color,
+body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.has-cond-color {
+	color: var(--strakes-cond-dark);
+}
 /* Los conjuros, en cursiva (1.8, paso 6). */
 .strakes-link.is-spell {
 	font-style: italic;

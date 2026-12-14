@@ -104,6 +104,8 @@ export class StrakesSettingTab extends PluginSettingTab {
 		(this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
 		if (key === "translateContent") setTranslateContent(value === true);
 		await this.save();
+		// El color de cada condición (1.10, paso 10b): una clase del `body` de cada ventana.
+		if (key === "conditionLinkColors") this.plugin.applyLinkColors();
 		// Los nombres de las condiciones del SRD de esta pestaña cambian de idioma.
 		if (key === "translateContent") this.update();
 	}
@@ -571,7 +573,31 @@ export class StrakesSettingTab extends PluginSettingTab {
 						{ name: T("settings.pinPopoverOnDrag"), desc: T("settings.pinPopoverOnDragDesc"), control: { type: "toggle", key: "pinPopoverOnDrag" } },
 					],
 				},
-				{ type: "group", heading: T("settings.linkColors"), items: LINK_KINDS.map((k) => colorRow(k)) },
+				{
+					type: "group",
+					heading: T("settings.linkColors"),
+					// Debajo de «Condiciones», el color de cada condición (1.10, paso 10b; maqueta 14.1).
+					items: LINK_KINDS.flatMap((k) =>
+						k === "condition"
+							? [
+									colorRow(k),
+									{
+										name: T("settings.conditionLinkColors"),
+										desc: T("settings.conditionLinkColorsDesc"),
+										control: {
+											type: "dropdown" as const,
+											key: "conditionLinkColors",
+											options: {
+												"": T("settings.conditionLinkColorsNone"),
+												statblocks: T("settings.conditionLinkColorsStatblocks"),
+												all: T("settings.conditionLinkColorsAll"),
+											},
+										},
+									},
+								]
+							: [colorRow(k)],
+					),
+				},
 			],
 		};
 	}
