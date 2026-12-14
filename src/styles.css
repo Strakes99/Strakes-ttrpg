@@ -3429,13 +3429,33 @@ input[type="number"].strakes-fog-size-number {
 .strakes-sb-dc > .strakes-sb-label {
 	flex: none;
 }
-/* «Recarga» o «Además» sin nada que ofrecer (1.10, paso 6). */
-.strakes-sb-recharge.is-hidden {
-	display: none;
-}
 .strakes-sb-recharge > .strakes-sb-select {
 	flex: 0 1 auto;
 	min-width: 4em;
+}
+/*
+ * La recuperación de los usos (1.10, paso 7b; maqueta 11.4): «Recuperación», una etiqueta por condición y el «+». Juntos
+ * mientras quepan; si no, las etiquetas pasan a la fila siguiente.
+ */
+.strakes-sb-recovery {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1) var(--size-4-2);
+	min-width: 0;
+}
+.strakes-sb-recovery > .strakes-sb-label {
+	flex: none;
+}
+/*
+ * El «+» (pedido al probarlo): a la medida del «+» y la flecha, no de la opción más larga de la lista. El hueco de la
+ * flecha es el de los desplegables de Obsidian (`--size-4-8` a la derecha); a la izquierda, menos que en los demás.
+ */
+.strakes-sb-recovery > .strakes-sb-select {
+	flex: none;
+	padding-inline-start: var(--size-4-2);
+	width: calc(var(--size-4-8) + var(--size-4-2) + 1.75em);
+	min-width: 0;
 }
 /* Salvación: la segunda característica (con «o» y ×) y la CD van cada una con su etiqueta; si no caben, pasan enteras. */
 .strakes-sb-or,

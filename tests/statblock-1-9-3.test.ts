@@ -147,7 +147,7 @@ void (async () => {
 	t("conjuros: sin repetir el nombre bajo el título de la sección", await all({ text: "Es un druida." }), "Lanzamiento de ConjurosEs un druida.Trucos: Luz");
 	t("conjuros: sin texto, ni una línea vacía", [await all({}), (await spells({})).querySelectorAll("p").length], ["Lanzamiento de ConjurosTrucos: Luz", 0]);
 	t("conjuros: con nombre propio, sale", await all({ name: "Magia innata" }), "Lanzamiento de ConjurosMagia innata:Trucos: Luz");
-	t("conjuros: con usos, sale el de siempre", (await all({ uses: 3 }))?.startsWith("Lanzamiento de ConjurosLanzamiento de conjuros (3/día)"), true);
+	t("conjuros: con usos, sale el de siempre", (await all({ uses: 3, recovery: ["day"] }))?.startsWith("Lanzamiento de ConjurosLanzamiento de conjuros (3/día)"), true);
 	t("conjuros: sin el título de la sección, sale", await all({}, { showTitle: false }), "Lanzamiento de conjuros:Trucos: Luz");
 	// Plegable.
 	const folded = (await spells({ text: "Es un druida.", footer: "Fin.", collapsible: "closed" })).querySelector("details");

@@ -1,4 +1,4 @@
-import { Component, Editor, Events, MarkdownView, Menu, normalizePath, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
+import { Component, Editor, Events, MarkdownView, Menu, normalizePath, Notice, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
 import { initNotify, notify } from "./ui/notify";
 import { currentLanguage, setAltSpanish, setTranslateContent, T } from "./i18n";
 import { normalizeUserTemplates } from "./statblock/template";
@@ -53,7 +53,7 @@ import { openSpellEditor, SpellEditorView, VIEW_TYPE_SPELL } from "./spells/Spel
 import { importSpells } from "./spells/importUi";
 import { createSpellBase } from "./spells/base";
 import { NoteFormView } from "./statblock/NoteFormView";
-import { collapseOpenProperties, migratePresetProperty } from "./statblock/notes";
+import { collapseOpenProperties, migratePresetProperty, migrateRecoveryNotes } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
 import { openTemplateEditor, TemplateEditorView, VIEW_TYPE_TEMPLATE_EDITOR } from "./statblock/TemplateEditorView";
@@ -137,6 +137,7 @@ export default class StrakesTTRPG extends Plugin {
 			this.reloadIcons().catch((e) => console.error("Strakes TTRPG: could not load icons", e));
 			this.repairMovedPortraits().catch((e) => console.error("Strakes TTRPG: could not repair portraits", e));
 			migratePresetProperty(this).catch((e) => console.error("Strakes TTRPG: could not rename the preset property", e));
+			this.migrateRecovery().catch((e) => console.error("Strakes TTRPG: could not update the recovery of uses", e));
 		});
 
 		this.registerView(VIEW_TYPE_PLAYER, (leaf) => new PlayerScreenView(leaf, this));
@@ -210,6 +211,18 @@ export default class StrakesTTRPG extends Plugin {
 
 	onunload(): void {
 		// Obsidian cierra las vistas registradas automáticamente.
+	}
+
+	/**
+	 * 1.10, paso 7b: una sola vez, la recuperación de los usos de las notas de statblock al formato nuevo. Avisa de
+	 * cuántas cambió, si alguna.
+	 */
+	private async migrateRecovery(): Promise<void> {
+		if (this.settings.recoveryMigrated) return;
+		const changed = await migrateRecoveryNotes(this);
+		this.settings.recoveryMigrated = true;
+		await this.saveSettings();
+		if (changed > 0) new Notice(T("main.recoveryMigrated", { count: changed }));
 	}
 
 	async loadSettings(): Promise<void> {

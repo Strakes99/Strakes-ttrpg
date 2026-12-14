@@ -2,6 +2,7 @@ import { EquipmentCatalog, findWeapon, gearMark } from "./equipment";
 import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { ABILITIES, defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
+import { migrateRecovery } from "./recovery";
 import { weaponId } from "./weapons";
 import { isSpell } from "../spells/data";
 import type { TemplateKind } from "./template";
@@ -217,7 +218,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 /**
  * Pasa una nota de antes al formato de ahora al abrirla en el formulario (se escribe al guardar): las entradas
  * (`convertEntries`, 1.6, paso 6) y, desde el paso 7a,
- * - la lista `at_will` de cada bloque de conjuros pasa a ser su primera lista, con `uses_per: will` (las demás bajan
+ * - la recuperación de antes (`uses_per` y `recharge`) pasa a `recovery` (1.10, paso 7b; `migrateRecovery`);
+ * - la lista `at_will` de cada bloque de conjuros pasa a ser su primera lista, con `recovery: [will]` (las demás bajan
  *   una posición, y lo gastado con ellas);
  * - `hide_dc` se quita (la CD se muestra sola en el primer bloque de cada característica);
  * - el `value` del bonificador alternativo de los ataques pasa a `to_hit`;
@@ -230,6 +232,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
  */
 export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<string, string> {
 	const keys = convertEntries(draft);
+	migrateRecovery(draft);
 	if (Array.isArray(draft.spellcasting))
 		draft.spellcasting.forEach((b, i) => {
 			if (!isRecord(b)) return;
@@ -240,7 +243,7 @@ export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<stri
 			if (!atWill.length) return;
 			const lists: unknown[] = Array.isArray(b.per_day) ? b.per_day : isRecord(b.per_day) ? [b.per_day] : [];
 			lists.forEach((_, j) => keys.set(`spellcasting.${i}.per_day.${j}`, `spellcasting.${i}.per_day.${j + 1}`));
-			b.per_day = [{ uses_per: "will", spells: atWill }, ...lists];
+			b.per_day = [{ recovery: ["will"], spells: atWill }, ...lists];
 		});
 	// Las frases de daño no mágico, con la de sus botones del formulario (paso 7): «from nonmagical weapons» pasa a
 	// «… attacks», y las mayúsculas, a las de los Manuales.
@@ -348,6 +351,25 @@ export async function migratePresetProperty(plugin: StrakesTTRPG): Promise<numbe
 		const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
 		if (!fm || !isStatblock(fm) || !Object.prototype.hasOwnProperty.call(fm, "preset")) continue;
 		await plugin.app.fileManager.processFrontMatter(file, renamePresetKey);
+		changed++;
+	}
+	return changed;
+}
+
+/**
+ * 1.10, paso 7b: la recuperación de los usos pasa al formato nuevo (`recovery`) en todas las notas de statblock. Se
+ * hace una sola vez, al arrancar por primera vez la 1.10 o una posterior (`recoveryMigrated` en los ajustes); las
+ * notas con el formato anterior se siguen leyendo igual. Con usos y sin periodo, el de antes (`day`, `long` en los
+ * niveles). Devuelve cuántas notas cambió.
+ */
+export async function migrateRecoveryNotes(plugin: StrakesTTRPG): Promise<number> {
+	let changed = 0;
+	for (const file of plugin.app.vault.getMarkdownFiles()) {
+		const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+		if (!fm || !isStatblock(fm) || !migrateRecovery(structuredClone(fm) as Record<string, unknown>, true)) continue;
+		await plugin.app.fileManager.processFrontMatter(file, (data: Record<string, unknown>) => {
+			migrateRecovery(data, true);
+		});
 		changed++;
 	}
 	return changed;

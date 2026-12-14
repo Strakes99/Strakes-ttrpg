@@ -64,7 +64,7 @@ const aboleth = {
 	skill_proficiencies: { history: "expertise", perception: "expertise" },
 	senses: { darkvision: 120 },
 	languages: ["Deep Speech", "telepathy 120 ft."],
-	traits: [{ name: "Legendary Resistance", text: "If the aboleth fails a saving throw, it can choose to succeed instead.", uses: 3, uses_lair: 4 }],
+	traits: [{ name: "Legendary Resistance", text: "If the aboleth fails a saving throw, it can choose to succeed instead.", uses: 3, uses_lair: 4, recovery: ["day"] }],
 	actions: [
 		{ name: "Multiattack", text: "The aboleth makes two Tentacle attacks." },
 		{ name: "Consume Memories", text: "Wisdom Saving Throw.", recharge: 5 },
@@ -232,11 +232,11 @@ t("es: columnas del statblock (1 a 4 o las de los ajustes; 1.10, paso 6b)", [sb(
 				ability: "cha",
 				text: "The creature casts one of the following spells.",
 				at_will: ["{@spell Mage Hand||XPHB}", "Prestidigitation"],
-				per_day: [{ uses: 1, each: true, spells: ["Fireball", "Fly"] }],
+				per_day: [{ uses: 1, each: true, recovery: ["day"], spells: ["Fireball", "Fly"] }],
 				levels: [{ level: 1, slots: 4, spells: ["Shield"] }, { level: 0, spells: ["Light"] }],
 				footer: "Pie.",
 			},
-			{ name: "Counterspell (2/Day)", ability: "cha", text: "x", per_day: { uses: 2, spells: ["Counterspell"] } },
+			{ name: "Counterspell (2/Day)", ability: "cha", text: "x", per_day: { uses: 2, recovery: ["day"], spells: ["Counterspell"] } },
 		],
 	});
 	const text = entries(l);
@@ -389,7 +389,7 @@ t("números del contenido sin separador de miles (también en español)", lines(
 
 // ---------- Bloques de conjuros con usos propios y sin CD (2026-11-24) ----------
 {
-	const l = layUsed({ int: 16, cr: "5", spellcasting: [{ name: "Protective Magic", ability: "int", uses: 3, hide_dc: true, text: "Casts {@spell Shield}." }] }, "spellcasting.0: 1");
+	const l = layUsed({ int: 16, cr: "5", spellcasting: [{ name: "Protective Magic", ability: "int", uses: 3, recovery: ["day"], hide_dc: true, text: "Casts {@spell Shield}." }] }, "spellcasting.0: 1");
 	const e = l.sections[0].entries[0];
 	t("bloque con usos: paréntesis y casillas tras el nombre", [e.markdown, e.boxes], ["***Protective Magic (3/día):*** Casts {@spell Shield}.", { total: 3, used: 1, ref: { kind: "block", block: 0 } }]);
 	t("bloque con hide_dc: se ignora desde el paso 7a (es el primero con su característica: con CD y ataque)", e.spell?.stats?.map((s) => s.value), ["14", "+6"]);

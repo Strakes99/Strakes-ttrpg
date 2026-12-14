@@ -4,6 +4,7 @@ import { ABILITIES, DEFENSE_PHRASES, defensePhrase, SKILLS } from "./data";
 import { findNameRef, insertNameTags } from "./nameTags";
 import { weaponId } from "./weapons";
 import { armorId } from "./armor";
+import { migrateRecovery } from "./recovery";
 
 /**
  * Importar statblocks (1.4, paso 5): convierte una criatura en el formato JSON de 5etools en las
@@ -1350,6 +1351,9 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 	if (source) data.source = source;
 	if (typeof m.page === "number") data.page = m.page;
 
+	// La recuperación, en el formato de la 1.10 (paso 7b): lo de arriba la escribe con el de antes (`uses_per`, `recharge`),
+	// y con usos y sin nada, al día (como se importaba).
+	migrateRecovery(data, true);
 	return { name: str(m.name).trim(), source, data, body: body.join("\n\n") };
 }
 

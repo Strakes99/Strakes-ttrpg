@@ -1,4 +1,5 @@
-import type { TFile } from "obsidian";
+import { setIcon, type TFile } from "obsidian";
+import { conditionKind, conditionValue, readCondition, Recovery, RECOVERY_DICE, RECOVERY_WORDS, RecoveryWord } from "./recovery";
 import { contentLanguage, T, TranslationKey } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
@@ -241,44 +242,29 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		suggest: () => [...spellSuggestions(plugin.spells.notes(), T("spellForm.cantrip")), ...brokenSpellOptions(plugin)],
 	});
 
-	/**
-	 * Las opciones de la Recarga, cortas (2026-12-07, pedido del desarrollador): «Recarga» ya está en la etiqueta, y las
-	 * frases del statblock («Se recarga tras un descanso corto») no cabían. El statblock sigue con las suyas.
-	 */
-	const RECHARGE: [string, string][] = [
-		["", "—"],
-		["6", "6"],
-		...["5", "4", "3", "2"].map((n): [string, string] => [n, `${n}–6`]),
-		["short", T("sbForm.rechargeOptShort")],
-		["long", T("sbForm.rechargeOptLong")],
-		["short_or_long", T("sbForm.rechargeOptShortOrLong")],
-		["short_one", T("sbForm.rechargeOptShortOne")],
-		["short_half", T("sbForm.rechargeOptShortHalf")],
-	];
-	const USES_PER: [string, string][] = [
-		["day", T("sbForm.perDay")],
-		["short", T("sbForm.perShortRest")],
-		["long", T("sbForm.perLongRest")],
-		["round", T("sbForm.perRound")],
-	];
+	/** Las condiciones de la recuperación (1.10, paso 7b; maqueta 11.4), en el orden del «+». */
+	const RECOVERY_OPTIONS: (RecoveryWord | number)[] = [...RECOVERY_WORDS, ...RECOVERY_DICE];
+	const recoveryLabel = (v: string | number): string =>
+		typeof v === "number" ? (v >= 6 ? T("sbForm.recoveryOpt.dice6") : T("sbForm.recoveryOpt.dice", { n: v })) : T(`sbForm.recoveryOpt.${v.replace(/_(\w)/, (_m, c: string) => c.toUpperCase())}` as TranslationKey);
 
 	/**
-	 * La fila de usos (regla 4 de la maqueta), igual en todas partes: `Usos [ ] / [Día >]   En guarida [ ]   Recarga [ >]`.
-	 * En las listas de conjuros, con «Cada uno» y sin la guarida, y «A voluntad» desactiva lo demás; en los niveles,
-	 * «Espacios» (`key: slots`) y por defecto tras un descanso largo. `title` va delante y `lead`, entre él y los usos.
+	 * La fila de usos (regla 4 de la maqueta), igual en todas partes: `Usos [ ]   En guarida [ ]   Recuperación [×] [+]`
+	 * (1.10, paso 7b: un solo campo con varias condiciones, `recovery`; sin ninguna, no se recupera). En las listas de
+	 * conjuros, con «Cada uno» y «A voluntad» (`will`, que va sola y desactiva lo demás); en los niveles, «Espacios»
+	 * (`key: slots`). `title` va delante y `lead`, entre él y los usos.
 	 */
 	const usesRow = (
 		parent: HTMLElement,
 		obj: Obj,
 		o: {
-			per: [string, string][];
-			byDefault: string;
 			key?: "uses" | "slots";
 			lair?: boolean;
 			each?: boolean;
+			/** «A voluntad» entre las condiciones (las listas de conjuros). */
+			will?: boolean;
 			title?: string;
 			lead?: (r: HTMLElement) => void;
-			/** «Ver» (1.10, paso 7; maqueta 5.3): casillas, contador o automático. */
+			/** «Mostrar como» (1.10, paso 7; maqueta 5.3): según la plantilla, casillas o contador. */
 			display?: boolean;
 		},
 	): HTMLElement => {
@@ -287,52 +273,50 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		o.lead?.(r);
 		lab(r, o.key === "slots" ? T("sbForm.slots") : T("sbForm.uses"));
 		const uses = input(r, obj, o.key ?? "uses", { kind: "int", cls: "is-tiny" });
-		r.createSpan({ text: "/" });
-		const per = select(r, o.per, () => (typeof obj.uses_per === "string" ? obj.uses_per : o.byDefault), (v) => (v === o.byDefault ? delete obj.uses_per : (obj.uses_per = v)));
 		if (o.lair) {
 			lab(r, T("sbForm.usesLair"));
 			input(r, obj, "uses_lair", { kind: "int", cls: "is-tiny" });
 		}
 		const each = o.each ? boolCheck(r, T("sbForm.each"), obj, "each") : undefined;
-		// La etiqueta y su desplegable, juntos: el desplegable se estrecha para seguir en la fila y, si aun así no cabe, pasan
-		// los dos a la siguiente (antes saltaba solo el desplegable, que mide lo que su opción más larga).
-		const rg = r.createSpan("strakes-sb-recharge");
-		const rechargeLabel = lab(rg, T("sbForm.recharge"));
-		const recharge = select(rg, RECHARGE, () => display(obj.recharge), (v) => (v ? (obj.recharge = /^\d$/.test(v) ? Number(v) : v) : delete obj.recharge));
-		/**
-		 * «Además» (1.10, paso 6; maqueta 11.2): con usos, solo lo que añade algo a su periodo: la recarga de dado y, tras un
-		 * descanso largo, lo que se recupera en uno corto. Lo que ya tenga escrito se queda en la lista. Sin usos, «Recarga»
-		 * con todo.
-		 */
-		const rechargeOptions = () => {
-			const n = obj[o.key ?? "uses"];
-			if (!(typeof n === "number" && n > 0)) return { also: false, options: RECHARGE };
-			const per = typeof obj.uses_per === "string" ? obj.uses_per : o.byDefault;
-			// La recarga de dado siempre (pedido al probar el paso 6: «2/día» y «Recarga 6»).
-			const options: [string, string][] = [["", "—"], ...RECHARGE.filter(([v]) => /^\d$/.test(v))];
-			if (per === "long") options.push(["short_one", T("sbForm.rechargeOptShortOne")], ["short_half", T("sbForm.rechargeOptShortHalf")], ["short", T("sbForm.rechargeOptShortAll")]);
-			const now = display(obj.recharge);
-			const own = RECHARGE.find(([v]) => v === now);
-			if (now && own && !options.some(([v]) => v === now)) options.push(own);
-			return { also: true, options };
-		};
-		// «A voluntad»: sin usos, cada uno ni recarga (desactivados en su sitio; lo escrito se conserva).
-		const sync = () => {
-			const { also, options } = rechargeOptions();
-			rechargeLabel.setText(also ? T("sbForm.rechargeAlso") : T("sbForm.recharge"));
-			recharge.empty();
-			for (const [value, label] of options) recharge.createEl("option", { value, text: label });
-			recharge.value = display(obj.recharge);
-			rg.toggleClass("is-hidden", options.length < 2);
-			const will = obj.uses_per === "will";
-			for (const el of [uses, each, recharge]) if (el) el.disabled = will;
-			// Una lista sin usos ni recarga es de uno al día (lo que dibuja el statblock; revisión de la 1.6).
-			if (o.each) uses.placeholder = will || obj.recharge !== undefined ? "" : "1";
-		};
-		per.addEventListener("change", sync);
-		uses.addEventListener("input", sync);
-		recharge.addEventListener("change", sync);
-		sync();
+		// La recuperación: una etiqueta por condición, con su ×, y el «+» con lo que no choca con lo puesto (un periodo o
+		// descanso de cada tipo y una recarga de dado). La etiqueta y lo suyo, juntos.
+		const rec = r.createSpan("strakes-sb-recovery");
+		lab(rec, T("sbForm.recovery"));
+		const raw = (): unknown[] => (Array.isArray(obj.recovery) ? obj.recovery : obj.recovery === undefined || obj.recovery === null || obj.recovery === "" ? [] : [obj.recovery]);
+		const isWill = (x: unknown) => typeof x === "string" && x.trim().toLowerCase() === "will";
+		const will = raw().some(isWill);
+		const chips = rec.createSpan("strakes-sb-tag-list");
+		raw().forEach((x, i) => {
+			const c = readCondition(x);
+			const chip = chips.createSpan("strakes-sb-tag");
+			chip.createSpan({ text: isWill(x) ? recoveryLabel("will") : c ? recoveryLabel(conditionValue(c)) : display(x) });
+			const rm = chip.createSpan({ cls: "strakes-sb-tag-remove", attr: { "aria-label": T("sbForm.remove") } });
+			setIcon(rm, "x");
+			rm.addEventListener("click", () => {
+				const rest = raw().filter((_y, j) => j !== i);
+				if (rest.length) obj.recovery = rest;
+				else delete obj.recovery;
+				changed();
+				rerender();
+			});
+		});
+		const kinds = new Set(raw().map((x) => readCondition(x)).filter((c): c is Recovery => !!c).map(conditionKind));
+		const options: (string | number)[] = will ? [] : RECOVERY_OPTIONS.filter((v) => !kinds.has(conditionKind(readCondition(v) as Recovery)));
+		if (o.will && !raw().length) options.unshift("will");
+		if (options.length) {
+			const add = select(rec, [["", T("sbForm.recoveryAdd")], ...options.map((v): [string, string] => [String(v), recoveryLabel(v)])], () => "", (v) => {
+				if (!v) return;
+				obj.recovery = v === "will" ? ["will"] : [...raw(), /^\d$/.test(v) ? Number(v) : v];
+			});
+			add.setAttr("aria-label", T("sbForm.recoveryAddLabel"));
+			add.addEventListener("change", rerender);
+		}
+		// «A voluntad»: sin usos ni «cada uno» (desactivados en su sitio; lo escrito se conserva). Una lista sin usos tiene uno
+		// (lo que dibuja el statblock), salvo con solo recarga de dado.
+		uses.disabled = will;
+		if (each) each.disabled = will;
+		const onlyDice = kinds.size === 1 && kinds.has("dice");
+		if (o.each) uses.placeholder = will || onlyDice ? "" : "1";
 		if (o.display) {
 			const v = r.createSpan("strakes-sb-recharge");
 			lab(v, T("sbForm.usesDisplay"));
@@ -1426,12 +1410,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		["closed", T("sbForm.foldClosed")],
 		["open", T("sbForm.foldOpen")],
 	];
-	const LEVEL_PER: [string, string][] = [
-		["day", T("sbForm.perDay")],
-		["short", T("sbForm.perShortRest")],
-		["long", T("sbForm.perLongRest")],
-		["round", T("sbForm.perRound")],
-	];
 	const LEVELS: [string, string][] = Array.from({ length: 10 }, (_, n): [string, string] => [String(n), n === 0 ? T("sbForm.cantrips") : T(`sbForm.levelOrdinal.${n}` as TranslationKey)]);
 
 	const spellcastingEditor = (body: HTMLElement) => {
@@ -1442,7 +1420,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			input(top, b, "name", { placeholder: tk("statblock.spellcastingName"), cls: "is-wide" });
 			cardButtons(top, blocks, i, "spellcasting");
 			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7).
-			usesRow(card, b, { per: USES_PER, byDefault: "day", lair: draft.lair === true });
+			usesRow(card, b, { lair: draft.lair === true });
 			textarea(card, b, "text").placeholder = T("sbForm.spellText");
 			// Característica, CD y ataque (con el calculado en gris; regla 1).
 			const st = mark(fieldRow(card), `spell:${i}:stats`);
@@ -1474,7 +1452,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const perDay = listAt(b, "per_day");
 			perDay.forEach((p, j) => {
 				const r = mark(card.createDiv("strakes-sb-spell-list"), `spell:${i}:perDay:${j}`);
-				const line = usesRow(r, p, { title: T("sbForm.list"), per: [["will", T("sbForm.perWill")], ...USES_PER], byDefault: "day", each: true });
+				const line = usesRow(r, p, { title: T("sbForm.list"), each: true, will: true });
 				cardButtons(line, perDay, j, `spellcasting.${i}.per_day`);
 				tags(r, p, "spells", spellTags());
 			});
@@ -1485,16 +1463,16 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				const line = usesRow(r, l, {
 					title: T("sbForm.levelRow"),
 					key: "slots",
-					per: LEVEL_PER,
-					byDefault: "long",
 					lead: (row) => select(row, LEVELS, () => String(typeof l.level === "number" ? l.level : Number(l.level) || 0), (v) => (l.level = Number(v))),
 				});
 				cardButtons(line, levels, j, `spellcasting.${i}.levels`);
 				tags(r, l, "spells", spellTags());
 			});
 			const adds = card.createDiv("strakes-sb-card-top");
+			// Una lista nueva, de uno al día; un nivel nuevo, con sus espacios tras un descanso largo (1.10, paso 7b: sin nada, no
+			// se recuperarían).
 			addButton(adds, T("sbForm.addList"), () => perDay.push({ uses: 1, spells: [] }));
-			addButton(adds, T("sbForm.addLevel"), () => levels.push({ level: levels.length ? Math.min(9, Math.max(...levels.map((x) => Number(x.level) || 0)) + 1) : 0, spells: [] }));
+			addButton(adds, T("sbForm.addLevel"), () => levels.push({ level: levels.length ? Math.min(9, Math.max(...levels.map((x) => Number(x.level) || 0)) + 1) : 0, recovery: ["long"], spells: [] }));
 			mark(textarea(card, b, "footer"), `spell:${i}:footer`).placeholder = T("sbForm.footer");
 		});
 		addButton(body, T("sbForm.addSpellcasting"), () => blocks.push({ name: "" }));
@@ -1532,14 +1510,12 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			}
 			cardButtons(top, list, i, "entries");
 			// «En guarida», solo si el statblock tiene guarida (pedido al probar el paso 7; la casilla de Desafío).
-			usesRow(card, e, { per: USES_PER, byDefault: "day", lair: draft.lair === true, display: true });
+			usesRow(card, e, { lair: draft.lair === true, display: true });
 			// Los contadores con nombre (1.10, paso 7; maqueta 5.2): «Contador [nombre] Usos [n] / [periodo] Además [ ] ↑ ↓ 🗑».
 			const counters: Obj[] = Array.isArray(e.counters) ? (e.counters as Obj[]) : [];
 			counters.forEach((c, j) => {
 				if (!isObj(c)) return;
 				const line = usesRow(card, c, {
-					per: USES_PER,
-					byDefault: "day",
 					display: true,
 					lead: (row) => {
 						lab(row, T("sbForm.counter"));

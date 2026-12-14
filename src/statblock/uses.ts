@@ -1,5 +1,6 @@
 import { App, MarkdownView, TFile } from "obsidian";
 import { ENTRY_SECTIONS, STATBLOCK_BLOCK, Statblock } from "./data";
+import type { Recovery } from "./recovery";
 
 /**
  * Casillas de usos de los statblocks (1.4, paso 4): usos al día o por descanso, recargas (una casilla:
@@ -108,17 +109,18 @@ export function remapListKeys(used: Map<string, number>, list: string, move: Ind
 	return out;
 }
 
-/** ¿Es por ronda la casilla? (entrada o bloque de conjuros con `uses_per: round`; 1.5). */
+/** ¿Es por ronda la casilla? (entrada o bloque de conjuros por ronda; 1.5). */
 export function isPerRound(sb: Statblock, ref: UseRef): boolean {
-	if (ref.kind === "entry") return sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.uses_per === "round";
-	if (ref.kind === "counter")
-		return sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.counters?.find((c) => c.index === ref.counter)?.uses_per === "round";
+	// Desde la 1.10, paso 7b: con la condición «Por ronda» en su recuperación.
+	const round = (row?: { recovery: Recovery[] }) => !!row?.recovery.some((r) => "rest" in r && r.rest === "round");
+	if (ref.kind === "entry") return round(sb.entries.find((e) => e.list === ref.list && e.index === ref.index));
+	if (ref.kind === "counter") return round(sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.counters?.find((c) => c.index === ref.counter));
 	if (ref.kind === "hitDice" || ref.kind === "inspiration" || ref.kind === "deathSaves") return false;
 	// Desde el paso 7a de la 1.6, también las listas y los niveles de conjuros.
 	const block = ref.kind === "legendary" ? undefined : sb.spellcasting.find((b) => b.index === ref.block);
-	if (ref.kind === "block") return block?.uses_per === "round";
-	if (ref.kind === "perDay") return block?.per_day.find((p) => p.index === ref.index)?.uses_per === "round";
-	if (ref.kind === "level") return block?.levels.find((l) => l.index === ref.index)?.uses_per === "round";
+	if (ref.kind === "block") return round(block);
+	if (ref.kind === "perDay") return round(block?.per_day.find((p) => p.index === ref.index));
+	if (ref.kind === "level") return round(block?.levels.find((l) => l.index === ref.index));
 	return false;
 }
 

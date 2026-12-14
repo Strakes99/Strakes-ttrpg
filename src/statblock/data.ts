@@ -1,4 +1,5 @@
 import { WEAPON_IDS } from "./weapons";
+import { hasOldRecovery, migrateRow, readRecovery, Recovery, RowKind } from "./recovery";
 
 /** Las columnas de un statblock (1.10, paso 6b: hasta cuatro; maqueta 16.1). */
 export type Columns = 1 | 2 | 3 | 4;
@@ -104,17 +105,6 @@ export type Proficiency = "none" | "proficient" | "expertise";
 /** Un valor que puede ser un número o un texto («14 + the spell's level»). */
 export type NumOrText = number | string;
 
-/** Usos al día (por defecto), por descanso corto o largo, o por ronda (pedido del desarrollador, 2026-11-26). */
-export type UsesPer = "day" | "short" | "long" | "round";
-/** El periodo de una lista de conjuros (1.6, paso 7a): los de los usos o `will`, «A voluntad» (sin usos). */
-export type ListPer = UsesPer | "will";
-/**
- * Recarga: el número mínimo del d6 (5 → «Recarga 5–6»), tras un descanso o, desde el paso 7a de la 1.6 (para las hojas
- * de personaje y el homebrew), la recarga parcial: `short_one`, «recupera 1 tras un descanso corto», y `short_half`,
- * «recupera la mitad tras un descanso corto».
- */
-export type Recharge = number | "short" | "long" | "short_or_long" | "short_one" | "short_half";
-export const RECHARGE_RESTS = ["short", "long", "short_or_long", "short_one", "short_half"] as const;
 /** Cómo se ven los usos (1.10, paso 7; maqueta 5.3): casillas o contador. Sin escribir, automático (casillas hasta 4). */
 export const USES_DISPLAYS = ["boxes", "counter"] as const;
 export type UsesDisplay = (typeof USES_DISPLAYS)[number];
@@ -127,8 +117,8 @@ export interface EntryCounter {
 	name: string;
 	uses?: number;
 	uses_lair?: number;
-	uses_per?: UsesPer;
-	recharge?: Recharge;
+	/** Cuándo se recuperan los usos (1.10, paso 7b; `recovery.ts`). Sin nada, no se recuperan. */
+	recovery: Recovery[];
 	uses_display?: UsesDisplay;
 	used: number;
 	/** Posición en `counters` de la entrada en la nota. */
@@ -322,8 +312,8 @@ export interface StatEntry {
 	save?: SaveRoll;
 	uses?: number;
 	uses_lair?: number;
-	uses_per?: UsesPer;
-	recharge?: Recharge;
+	/** Cuándo se recuperan los usos (1.10, paso 7b; `recovery.ts`). Sin nada, no se recuperan. */
+	recovery: Recovery[];
 	/** Casillas o contador (1.10, paso 7). */
 	uses_display?: UsesDisplay;
 	/** Casillas gastadas (paso 4): usos, o la recarga (1 = gastada). Se leen del bloque de la nota (`uses.ts`, `applyUsed`), no de las propiedades. */
@@ -345,13 +335,15 @@ export interface StatEntry {
 }
 
 /**
- * Una lista de conjuros. Desde el paso 7a de la 1.6 lleva periodo (`uses_per`; `will`, «A voluntad», que sustituye a la
+ * Una lista de conjuros. Desde el paso 7a de la 1.6 lleva periodo (desde la 1.10, paso 7b, `recovery`; `will`, «A voluntad», que sustituye a la
  * lista fija `at_will` de antes) y recarga, como la fila de usos de las entradas. Sin usos ni recarga, al día, un uso.
  */
 export interface SpellsPerDay {
 	uses?: number;
-	uses_per?: ListPer;
-	recharge?: Recharge;
+	/** Cuándo se recuperan sus usos (1.10, paso 7b). */
+	recovery: Recovery[];
+	/** «A voluntad» (`recovery: [will]`; antes `uses_per: will`): sin usos ni recuperación. */
+	will?: boolean;
 	/** Cada conjuro de la lista tiene sus propios usos («1/día cada uno»). */
 	each: boolean;
 	spells: string[];
@@ -366,9 +358,8 @@ export interface SpellLevel {
 	/** 0 = trucos. */
 	level: number;
 	slots?: number;
-	/** Cuándo vuelven los espacios (paso 7a; sin él, tras un descanso largo) y su recarga (la parcial, p. ej.). */
-	uses_per?: UsesPer;
-	recharge?: Recharge;
+	/** Cuándo vuelven los espacios (1.10, paso 7b; antes, sin escribir, tras un descanso largo). */
+	recovery: Recovery[];
 	spells: string[];
 	/** Espacios gastados. */
 	used: number;
@@ -385,8 +376,8 @@ export interface SpellcastingBlock {
 	/** Usos y recarga del bloque entero (p. ej. «Protective Magic (3/Day)»), con sus casillas tras el nombre. */
 	uses?: number;
 	uses_lair?: number;
-	uses_per?: UsesPer;
-	recharge?: Recharge;
+	/** Cuándo se recuperan los usos (1.10, paso 7b; `recovery.ts`). Sin nada, no se recuperan. */
+	recovery: Recovery[];
 	used: number;
 	/**
 	 * CD de salvación y bonificador de ataque escritos (paso 7a): mandan sobre los calculados. Se muestran en el primer
@@ -394,7 +385,7 @@ export interface SpellcastingBlock {
 	 */
 	dc?: number;
 	attack?: number;
-	/** Las listas (paso 7a: «A voluntad» es una más, con `uses_per: will`; la `at_will` de antes se lee como la primera). */
+	/** Las listas (paso 7a: «A voluntad» es una más, con `will`; la `at_will` de antes se lee como la primera). */
 	per_day: SpellsPerDay[];
 	levels: SpellLevel[];
 	footer: string;
@@ -585,10 +576,15 @@ function record<T>(v: unknown, keys: readonly string[], read: (x: unknown) => T 
 	return out;
 }
 
-function readRecharge(v: unknown): Recharge | undefined {
-	const n = num(v);
-	if (n !== undefined) return n >= 1 && n <= 6 ? Math.round(n) : undefined;
-	return pick(v, RECHARGE_RESTS);
+/**
+ * La recuperación de una fila (1.10, paso 7b): `recovery` o, en una nota de antes (con `uses_per` o `recharge`), lo
+ * que decía (`migrateRow`, sin cambiar la nota).
+ */
+function rowRecovery(x: Raw, kind: RowKind): { recovery: Recovery[]; will: boolean } {
+	if ("recovery" in x || !hasOldRecovery(x)) return readRecovery(x.recovery);
+	const copy: Raw = { uses: x.uses, slots: x.slots, uses_per: x.uses_per, recharge: x.recharge };
+	migrateRow(copy, kind);
+	return readRecovery(copy.recovery);
 }
 
 
@@ -600,21 +596,17 @@ function readCounters(v: unknown): EntryCounter[] {
 	for (const [index, x] of v.entries()) {
 		if (!isObj(x)) continue;
 		const c: EntryCounter = { name: str(x.name), used: 0, index, ...readUses(x) };
-		if (c.name || c.uses || c.recharge !== undefined) out.push(c);
+		if (c.name || c.uses || c.recovery.length) out.push(c);
 	}
 	return out;
 }
 
-function readUses(x: Raw): Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "recharge" | "uses_display"> {
-	const out: Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "recharge" | "uses_display"> = {};
+function readUses(x: Raw, kind: RowKind = "entry"): Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "uses_display"> {
+	const out: Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "uses_display"> = { recovery: rowRecovery(x, kind).recovery };
 	const uses = num(x.uses);
 	if (uses !== undefined && uses > 0) out.uses = Math.round(uses);
 	const lair = num(x.uses_lair);
 	if (lair !== undefined && lair > 0) out.uses_lair = Math.round(lair);
-	const per = pick(x.uses_per, ["day", "short", "long", "round"] as const);
-	if (per) out.uses_per = per;
-	const recharge = readRecharge(x.recharge);
-	if (recharge !== undefined) out.recharge = recharge;
 	const shown = pick(x.uses_display, USES_DISPLAYS);
 	if (shown) out.uses_display = shown;
 	return out;
@@ -762,7 +754,7 @@ function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[]
 	const out: StatEntry[] = [];
 	for (const [index, x] of v.entries()) {
 		if (!isObj(x)) continue;
-		const e: StatEntry = { name: str(x.name), text: typeof x.text === "string" ? x.text : str(x.text), loose: kind ? false : bool(x.loose), list, used: 0, index };
+		const e: StatEntry = { name: str(x.name), text: typeof x.text === "string" ? x.text : str(x.text), loose: kind ? false : bool(x.loose), list, recovery: [], used: 0, index };
 		const k = kind ?? pick(x.kind, ENTRY_SECTIONS);
 		if (k) e.kind = k;
 		const fold = pick(x.collapsible, FOLD_MODES);
@@ -793,22 +785,19 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 		const levels = withIndex(Array.isArray(x.levels) ? x.levels : []);
 		const lists: SpellsPerDay[] = perDay
 			.map(({ item: p, i }): SpellsPerDay => {
-				const per = pick(p.uses_per, ["will", "day", "short", "long", "round"] as const);
-				const recharge = readRecharge(p.recharge);
+				const { recovery, will } = rowRecovery(p, "list");
 				const uses = num(p.uses);
-				const list_: SpellsPerDay = { each: bool(p.each), spells: list(p.spells), used: 0, usedEach: {}, index: i };
-				if (per && per !== "day") list_.uses_per = per;
-				if (per === "will") return list_;
-				// Sin usos ni recarga, un uso al día (como antes); con solo recarga, sin usos.
+				const list_: SpellsPerDay = { each: bool(p.each), spells: list(p.spells), recovery, used: 0, usedEach: {}, index: i };
+				if (will) return { ...list_, will: true };
+				// Sin usos, uno (como antes); con solo recarga de dado, sin usos (una casilla).
 				if (uses !== undefined && uses > 0) list_.uses = Math.round(uses);
-				else if (recharge === undefined) list_.uses = 1;
-				if (recharge !== undefined) list_.recharge = recharge;
+				else if (!recovery.length || !recovery.every((r) => "dice" in r)) list_.uses = 1;
 				return list_;
 			})
 			.filter((p) => p.spells.length);
 		// La lista fija «A voluntad» de antes del paso 7a: la primera, como en los libros (sin posición en la nota).
 		const atWill = list(x.at_will);
-		if (atWill.length) lists.unshift({ uses_per: "will", each: false, spells: atWill, used: 0, usedEach: {}, index: -1 });
+		if (atWill.length) lists.unshift({ will: true, recovery: [], each: false, spells: atWill, used: 0, usedEach: {}, index: -1 });
 		const dc = int(x.dc);
 		const attack = int(x.attack);
 		out.push(
@@ -824,12 +813,10 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 				levels: levels
 					.map(({ item: l, i }) => {
 						const slots = num(l.slots);
-						const per = pick(l.uses_per, ["day", "short", "long", "round"] as const);
 						return clean({
 							level: Math.max(0, Math.round(num(l.level) ?? 0)),
 							slots: slots !== undefined ? Math.round(slots) : undefined,
-							uses_per: per && per !== "long" ? per : undefined,
-							recharge: readRecharge(l.recharge),
+							recovery: rowRecovery(l, "level").recovery,
 							spells: list(l.spells),
 							used: 0,
 							index: i,
@@ -839,7 +826,7 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 					.filter((l) => l.spells.length || (l.slots !== undefined && l.slots > 0))
 					.sort((a, b) => a.level - b.level),
 				footer: typeof x.footer === "string" ? x.footer : "",
-				...readUses(x),
+				...readUses(x, "block"),
 				used: 0,
 			}),
 		);

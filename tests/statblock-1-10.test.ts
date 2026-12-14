@@ -7,7 +7,7 @@ import { bestiaryBaseYaml, PC_BASE_FORMULAS, pcBaseYaml } from "../src/statblock
 import { nameFromNote, pcLevel, readAttackRoll, readGear, readOrigin, readSaveRoll, readStatblock } from "../src/statblock/data";
 import { previewFit } from "../src/statblock/previewWidth";
 import { equipmentOf, gearArmorClass, markedWeapon, missingWeaponAttacks } from "../src/statblock/equipment";
-import { hasBoxes, headerLine, originText, sameAsPeriod, statblockLayout, StatblockLayout } from "../src/statblock/layout";
+import { hasBoxes, headerLine, originText, statblockLayout, StatblockLayout } from "../src/statblock/layout";
 import { applyUsed, isPerRound, remapListKeys, removeMove, useKey } from "../src/statblock/uses";
 import { cleanDraft } from "../src/statblock/notes";
 import { Block, BUILTIN_TEMPLATE, DND2014_TEMPLATE, normalizeTemplate, StatblockTemplate } from "../src/statblock/template";
@@ -400,7 +400,6 @@ const cone = { area: { shape: "cone", size: 15 } };
 	t("sin redundancia: la recarga que dice lo mismo que el periodo no se escribe", lay6([lucky])[0].name, "Suertuda (3/descanso largo)");
 	t("sin redundancia: la que añade algo, sí", lay6([wild])[0].name, "Forma Salvaje (2/descanso largo; Recupera 1 tras un descanso corto)");
 	t("sin redundancia: sin usos, la recarga es lo que hay", lay6([{ kind: "traits", name: "A", text: "x", recharge: "long" }])[0].name, "A (Se recarga tras un descanso largo)");
-	t("sin redundancia: en los niveles de conjuros", sameAsPeriod(2, "long", "long"), true);
 
 	const below = (e: Record<string, unknown>) => lay6([{ kind: "traits", name: "A", text: "Texto.", ...e }], { recovery: "below" })[0].recovery;
 	t(
@@ -422,7 +421,7 @@ const cone = { area: { shape: "cone", size: 15 } };
 			["Descanso largo: todos los usos"],
 			["Descanso largo: todos los usos", "Descanso corto: 1 uso"],
 			["Descanso largo: todos los usos", "Descanso corto: la mitad"],
-			["Cada día: todos los usos"],
+			undefined,
 			["Descanso corto: todos los usos"],
 			["Recarga 5–6"],
 			undefined,
@@ -501,7 +500,7 @@ const cone = { area: { shape: "cone", size: 15 } };
 	const fey = {
 		name: "Tocado por las Hadas",
 		text: "Tu exposición…",
-		counters: [{ name: "Paso brumoso", uses: 1, uses_per: "long" }, "x", { name: "" }, { name: "Bendición", uses: 1, uses_per: "round", recharge: 5, uses_display: "counter" }],
+		counters: [{ name: "Paso brumoso", uses: 1, recovery: ["long"] }, "x", { name: "" }, { name: "Bendición", uses: 1, recovery: ["round", 5], uses_display: "counter" }],
 	};
 	const read = (entries: unknown[]) => readStatblock({ statblock: "dnd5e-2024", name: "X", entries }, "X");
 	const sb = read([fey]);
@@ -509,8 +508,8 @@ const cone = { area: { shape: "cone", size: 15 } };
 		"contadores: se leen con su posición; los vacíos y lo que no es un objeto, no",
 		sb.entries[0].counters,
 		[
-			{ name: "Paso brumoso", used: 0, index: 0, uses: 1, uses_per: "long" },
-			{ name: "Bendición", used: 0, index: 3, uses: 1, uses_per: "round", recharge: 5, uses_display: "counter" },
+			{ name: "Paso brumoso", used: 0, index: 0, recovery: [{ rest: "long", amount: "all" }], uses: 1 },
+			{ name: "Bendición", used: 0, index: 3, recovery: [{ rest: "round", amount: "all" }, { dice: 5 }], uses: 1, uses_display: "counter" },
 		],
 	);
 	t("contadores: una entrada con solo contadores se lee", read([{ counters: [{ name: "A", uses: 2 }] }]).entries.length, 1);

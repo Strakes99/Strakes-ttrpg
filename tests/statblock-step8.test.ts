@@ -7,7 +7,7 @@ import { t } from "./helpers";
 	const draft: Record<string, unknown> = { spellcasting: [{ name: "Spellcasting", at_will: "Mage Hand", per_day: [{ uses: 1, spells: ["Fly"] }] }] };
 	const keys = convertDraft(draft);
 	t("un conjuro suelto en «at_will» no se pierde", (draft.spellcasting as Record<string, unknown>[])[0].per_day, [
-		{ uses_per: "will", spells: ["Mage Hand"] },
+		{ recovery: ["will"], spells: ["Mage Hand"] },
 		{ uses: 1, spells: ["Fly"] },
 	]);
 	t("y lo gastado de las demás listas baja una posición", keys.get("spellcasting.0.per_day.0"), "spellcasting.0.per_day.1");

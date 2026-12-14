@@ -293,7 +293,7 @@ void test("pies como «'» y como «ft»: también el tamaño de las áreas", as
 });
 
 // 1.6, paso 4b: entradas sueltas y en tarjetas, valores en partes y círculos.
-const withUses = { ...base, actions: [{ name: "Lanza", text: "Ataque." }, { name: "Grito (Solo de día)", uses: 2, text: "Asusta." }] };
+const withUses = { ...base, actions: [{ name: "Lanza", text: "Ataque." }, { name: "Grito (Solo de día)", uses: 2, recovery: ["day"], text: "Asusta." }] };
 
 void test("entrada suelta: se coloca donde dice el bloque y sale de su sección", async () => {
 	const sb = await draw([{ type: "entry", section: "actions", name: "lanza" }, { type: "section", field: "actions" }], withUses);

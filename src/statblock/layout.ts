@@ -4,6 +4,7 @@ import { allConditions, ConditionCatalog, conditionById } from "../initiative/co
 import { derive, Derived, signed, signedValue } from "./compute";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
+import { Recovery, RecoveryRest } from "./recovery";
 import { AnyFieldId, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
@@ -27,8 +28,6 @@ import {
 	PcClass,
 	SENSES,
 	SPEEDS,
-	ListPer,
-	Recharge,
 	SpellcastingBlock,
 	SpellLevel,
 	SpellsPerDay,
@@ -846,74 +845,93 @@ function splitName(name: string): { base: string; own: string } {
 }
 
 /** Lo que tienen en común una entrada y un bloque de conjuros para sus usos y casillas. */
-type UsesFields = Pick<StatEntry, "uses" | "uses_lair" | "uses_per" | "recharge" | "used">;
+type UsesFields = Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "used">;
 
-/** La clave de «N/día», «N/descanso corto»… */
-const perKey = (per: ListPer | undefined) => (per === "short" ? "statblock.usesShort" : per === "long" ? "statblock.usesLong" : per === "round" ? "statblock.usesRound" : "statblock.usesDay");
+/** El periodo de los usos (1.10, paso 7b): la condición de «todos» que manda; con el corto y el largo, los dos juntos. */
+type Period = RecoveryRest | "shortOrLong";
+const hasAll = (list: Recovery[], rest: RecoveryRest): boolean => list.some((r) => "rest" in r && r.rest === rest && r.amount === "all");
+function periodOf(list: Recovery[]): Period | undefined {
+	if (hasAll(list, "short") && hasAll(list, "long")) return "shortOrLong";
+	return (["day", "round", "short", "long"] as const).find((p) => hasAll(list, p));
+}
 
-function usesText(e: UsesFields): string {
+/** La clave de «N/día», «N/descanso corto»…; sin periodo, ninguna («3 usos»). */
+const PER_KEYS: Record<Period, string> = {
+	day: "statblock.usesDay",
+	round: "statblock.usesRound",
+	short: "statblock.usesShort",
+	long: "statblock.usesLong",
+	shortOrLong: "statblock.usesShortOrLong",
+};
+
+/** «3/día», «3/descanso largo», «3, o 4 en su guarida» o, sin periodo (1.10, paso 7b: no se recupera), «3 usos». */
+function usesText(e: Pick<UsesFields, "uses" | "uses_lair" | "recovery">): string {
 	if (!e.uses) return "";
-	const per = perKey(e.uses_per);
-	const uses = tk(per, { n: e.uses });
-	return e.uses_lair ? tk("statblock.usesLair", { uses, lair: tk(per, { n: e.uses_lair }) }) : uses;
+	const period = periodOf(e.recovery);
+	const n = (count: number) => (period ? tk(PER_KEYS[period], { n: count }) : TC("statblock.usesTotal", { count }));
+	const uses = n(e.uses);
+	return e.uses_lair ? tk("statblock.usesLair", { uses, lair: n(e.uses_lair) }) : uses;
 }
 
 /**
- * La recarga: «Recarga 5–6», «Se recarga tras un descanso corto»… Con `short` (la opción «Recarga abreviada» de la
- * plantilla, 2026-12-07), las de descanso como en el formulario: «Recarga: descanso corto», «Recarga: descanso corto, 1 uso».
+ * Una condición como recarga: «Recarga 5–6», «Se recarga tras un descanso corto», «Recupera 1 tras un descanso largo»…
+ * Con `short` (la opción «Recarga abreviada» de la plantilla, 2026-12-07), las de descanso como en el formulario:
+ * «Recarga: descanso corto», «Recarga: descanso corto, 1 uso».
  */
-function rechargeText(e: { recharge?: Recharge }, short = false): string {
-	const r = e.recharge;
-	if (r === undefined) return "";
+function conditionText(r: Recovery | "shortOrLong", short: boolean): string {
 	const s = short ? "Abbr" : "";
-	if (r === "short") return tk(`statblock.rechargeShort${s}`);
-	if (r === "long") return tk(`statblock.rechargeLong${s}`);
-	if (r === "short_or_long") return tk(`statblock.rechargeShortOrLong${s}`);
-	if (r === "short_one") return tk(`statblock.rechargeShortOne${s}`);
-	if (r === "short_half") return tk(`statblock.rechargeShortHalf${s}`);
-	return r >= 6 ? tk("statblock.recharge6") : tk("statblock.recharge", { n: r });
+	if (r === "shortOrLong") return tk(`statblock.rechargeShortOrLong${s}`);
+	if ("dice" in r) return r.dice >= 6 ? tk("statblock.recharge6") : tk("statblock.recharge", { n: r.dice });
+	const rest = r.rest[0].toUpperCase() + r.rest.slice(1);
+	const amount = r.amount === "all" ? "" : r.amount === "half" ? "Half" : "One";
+	return tk(`statblock.recharge${rest}${amount}${s}`);
 }
 
 /**
- * ¿Dice la recarga lo mismo que el periodo de los usos? (1.10, paso 6; maqueta 11.2): «3/descanso largo; Se recarga
- * tras un descanso largo». Entonces no se escribe. Sin usos, la recarga es lo único que hay.
+ * Lo que añade la recuperación al periodo de los usos (1.10, paso 7b): las demás condiciones, como recargas, con la de
+ * dado al final. Sin usos, todas (la casilla se recarga con ellas). El corto y el largo con todo, juntos.
  */
-export function sameAsPeriod(uses: number | undefined, per: ListPer, r: Recharge | undefined): boolean {
-	return !!uses && ((r === "long" && per === "long") || (r === "short" && per === "short"));
+function recoveryExtras(list: Recovery[], uses: number | undefined, short: boolean): string[] {
+	const period = uses ? periodOf(list) : undefined;
+	const inPeriod = (r: Recovery) => "rest" in r && r.amount === "all" && (r.rest === period || (period === "shortOrLong" && (r.rest === "short" || r.rest === "long")));
+	let rest = list.filter((r) => !inPeriod(r));
+	const out: (Recovery | "shortOrLong")[] = [];
+	if (hasAll(rest, "short") && hasAll(rest, "long")) {
+		out.push("shortOrLong");
+		rest = rest.filter((r) => !("rest" in r && r.amount === "all" && (r.rest === "short" || r.rest === "long")));
+	}
+	out.push(...rest.filter((r) => "rest" in r), ...rest.filter((r) => "dice" in r));
+	return out.map((r) => conditionText(r, short));
 }
-
-/** La recarga que añade algo al periodo de los usos (`per`, con el de por defecto ya puesto). */
-const addedRecharge = (e: { recharge?: Recharge }, uses: number | undefined, per: ListPer, short: boolean): string => (sameAsPeriod(uses, per, e.recharge) ? "" : rechargeText(e, short));
 
 /**
  * La recuperación debajo del nombre (1.10, paso 6; maqueta 11.1): una línea por descanso, primero la que recupera más
  * (pedido al probarlo: «Descanso largo: todos los usos» antes que «Descanso corto: la mitad»), con el largo y el corto
  * juntos si los dos recuperan todo («Descanso largo o corto: todos los usos»), y la recarga de dado al final
- * («Recarga 5–6»). Sin usos, la recarga tal cual.
+ * («Recarga 5–6»). Sin usos, las recargas tal cual.
  */
-function recoveryLines(e: UsesFields, short: boolean): string[] {
-	if (!e.uses) {
-		const r = rechargeText(e, short);
-		return r ? [r] : [];
-	}
-	const per = e.uses_per ?? "day";
-	const r = e.recharge;
+function recoveryLines(e: Pick<UsesFields, "uses" | "recovery">, short: boolean): string[] {
+	if (!e.uses) return recoveryExtras(e.recovery, undefined, short);
 	// Cuánto recupera cada descanso: 3 todo, 2 la mitad, 1 un uso.
 	const ALL = 3;
-	const shortAmount = per === "short" || r === "short" || r === "short_or_long" ? ALL : r === "short_half" ? 2 : r === "short_one" ? 1 : 0;
-	const longAll = per === "long" || r === "long" || r === "short_or_long";
+	const amount = (rest: RecoveryRest) => {
+		const r = e.recovery.find((x) => "rest" in x && x.rest === rest);
+		return !r || !("rest" in r) ? 0 : r.amount === "all" ? ALL : r.amount === "half" ? 2 : 1;
+	};
+	const shortAmount = amount("short");
+	const longAmount = amount("long");
 	const what = (n: number) => tk(n === ALL ? "statblock.recoveryAll" : n === 2 ? "statblock.recoveryHalf" : "statblock.recoveryOne");
 	const lines: { amount: number; text: string }[] = [];
-	if (longAll && shortAmount === ALL) lines.push({ amount: ALL, text: tk("statblock.recoveryLongOrShort", { what: what(ALL) }) });
+	if (longAmount === ALL && shortAmount === ALL) lines.push({ amount: ALL, text: tk("statblock.recoveryLongOrShort", { what: what(ALL) }) });
 	else {
-		if (longAll) lines.push({ amount: ALL, text: tk("statblock.recoveryLong", { what: what(ALL) }) });
+		if (longAmount) lines.push({ amount: longAmount, text: tk("statblock.recoveryLong", { what: what(longAmount) }) });
 		if (shortAmount) lines.push({ amount: shortAmount, text: tk("statblock.recoveryShort", { what: what(shortAmount) }) });
 	}
-	if (per === "day") lines.push({ amount: ALL, text: tk("statblock.recoveryDay", { what: what(ALL) }) });
-	if (per === "round") lines.push({ amount: ALL, text: tk("statblock.recoveryRound", { what: what(ALL) }) });
+	if (amount("day")) lines.push({ amount: ALL, text: tk("statblock.recoveryDay", { what: what(ALL) }) });
+	if (amount("round")) lines.push({ amount: ALL, text: tk("statblock.recoveryRound", { what: what(ALL) }) });
 	// De más a menos (`sort` es estable: a igual cantidad, en el orden de arriba).
 	const out = lines.sort((a, b) => b.amount - a.amount).map((l) => l.text);
-	if (typeof r === "number") out.push(rechargeText(e, short));
+	for (const r of e.recovery) if ("dice" in r) out.push(conditionText(r, short));
 	return out;
 }
 
@@ -981,7 +999,7 @@ function usesBoxes(e: UsesFields, ref: UseRef, display?: UsesDisplay | "auto", c
 		const total = Math.max(e.uses, e.uses_lair ?? 0);
 		return { total, used: Math.min(e.used, total), ...(total > e.uses ? { lairFrom: e.uses } : {}), ...counter(total), ref };
 	}
-	if (e.recharge !== undefined) return { total: 1, used: Math.min(e.used, 1), recharge: true, ...counter(1), ref };
+	if (e.recovery.length) return { total: 1, used: Math.min(e.used, 1), recharge: true, ...counter(1), ref };
 	return undefined;
 }
 
@@ -996,7 +1014,7 @@ function entryCounters(e: StatEntry, o: { short: boolean; below?: boolean } & Us
 	const same = lines.every((l) => l.join("\n") === lines[0].join("\n"));
 	const items = list.map((c, i): LayoutCounter => {
 		const own = !same && !o.below;
-		const name = entryHeading(c.name, own ? [usesText(c), addedRecharge(c, c.uses, c.uses_per ?? "day", o.short)] : []).trim();
+		const name = entryHeading(c.name, own ? [usesText(c), ...recoveryExtras(c.recovery, c.uses, o.short)] : []).trim();
 		const boxes = usesBoxes(c, { kind: "counter", list: e.list, index: e.index, counter: c.index }, c.uses_display ?? o.display ?? "auto", o.countUsed);
 		return { name, ...(boxes ? { boxes } : {}), ...(!same && o.below && lines[i].length ? { recovery: lines[i] } : {}) };
 	});
@@ -1014,7 +1032,7 @@ function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?:
 	const plain = !e.name.trim() && !boxes;
 	const text = keepLinks(e.text).trim();
 	const recovery = o.below && !plain ? recoveryLines(e, o.short) : [];
-	const extra = recovery.length ? [] : [usesText(e), addedRecharge(e, e.uses, e.uses_per ?? "day", o.short)];
+	const extra = recovery.length ? [] : [usesText(e), ...recoveryExtras(e.recovery, e.uses, o.short)];
 	const body = text ? text.split("\n") : [];
 	// Con contadores (1.10, paso 7), el nombre va solo en su línea: los contadores van entre él y el texto.
 	const { items: counters, shared } = entryCounters(e, o);
@@ -1096,9 +1114,9 @@ export const spellEntry = (s: string): { name: string; link?: string; note?: str
  * detrás («3/día; Recupera 1 tras un descanso corto») o solo la recarga.
  */
 function perDayLabel(p: SpellsPerDay, short: boolean): string {
-	if (p.uses_per === "will") return tk("statblock.atWill");
-	const uses = p.uses ? tk(perKey(p.uses_per), { n: p.uses }) : "";
-	return [uses && p.each ? tk("statblock.usesEach", { uses }) : uses, addedRecharge(p, p.uses, p.uses_per ?? "day", short)].filter(Boolean).join("; ");
+	if (p.will) return tk("statblock.atWill");
+	const uses = usesText(p);
+	return [uses && p.each ? tk("statblock.usesEach", { uses }) : uses, ...recoveryExtras(p.recovery, p.uses, short)].filter(Boolean).join("; ");
 }
 
 /**
@@ -1108,18 +1126,21 @@ function perDayLabel(p: SpellsPerDay, short: boolean): string {
  */
 function levelLabel(l: SpellLevel, short: boolean, noCount = false): string {
 	if (l.level === 0) return tk("statblock.cantrips");
-	const per = l.uses_per ? tk(`statblock.slotsPer.${l.uses_per}`) : "";
+	// El descanso largo es lo normal en los espacios: no se escribe (1.10, paso 7b: tampoco sin recuperación).
+	const period = l.slots ? periodOf(l.recovery) : undefined;
+	const per = period && period !== "long" ? tk(`statblock.slotsPer.${period}`) : "";
+	const extras = recoveryExtras(l.recovery, l.slots, short);
 	const count = noCount ? undefined : l.slots;
-	if (!per && l.recharge === undefined) return count !== undefined ? TC("statblock.levelSlots", { level: l.level, count }) : tk("statblock.level", { level: l.level });
+	if (!per && !extras.length) return count !== undefined ? TC("statblock.levelSlots", { level: l.level, count }) : tk("statblock.level", { level: l.level });
 	const slots = count !== undefined ? `${TC("statblock.slots", { count })}${per ? ` ${per}` : ""}` : noCount && l.slots !== undefined ? per : "";
-	const parts = [slots, addedRecharge(l, l.slots, l.uses_per ?? "long", short)].filter(Boolean).join("; ");
+	const parts = [slots, ...extras].filter(Boolean).join("; ");
 	return parts ? tk("statblock.levelWith", { level: l.level, parts }) : tk("statblock.level", { level: l.level });
 }
 
 /** Casillas de una lista: los usos o, sin ellos y con recarga, una («gastada»). */
-function listBoxes(uses: number | undefined, recharge: Recharge | undefined, used: number, ref: UseRef): Boxes | undefined {
+function listBoxes(uses: number | undefined, recovery: Recovery[], used: number, ref: UseRef): Boxes | undefined {
 	if (uses) return { total: uses, used: Math.min(used, uses), ref };
-	if (recharge !== undefined) return { total: 1, used: Math.min(used, 1), recharge: true, ref };
+	if (recovery.length) return { total: 1, used: Math.min(used, 1), recharge: true, ref };
 	return undefined;
 }
 
@@ -1130,8 +1151,8 @@ function listBoxes(uses: number | undefined, recharge: Recharge | undefined, use
 function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean, short: boolean): LayoutEntry {
 	// Usos y recarga del bloque entero («Protective Magic (3/día)»), con sus casillas tras el nombre.
 	const blockName = b.name || tk("statblock.spellcastingName");
-	const blockRecharge = addedRecharge(b, b.uses, b.uses_per ?? "day", short);
-	const markdown = hardBreaks(entryLines(entryTitle(blockName, [usesText(b), blockRecharge]), b.text));
+	const extra = [usesText(b), ...recoveryExtras(b.recovery, b.uses, short)];
+	const markdown = hardBreaks(entryLines(entryTitle(blockName, extra), b.text));
 	const bodyText = keepLinks(b.text).trim();
 	const boxes = usesBoxes(b, { kind: "block", block: b.index });
 	const mod = b.ability ? d.mods[b.ability] : undefined;
@@ -1152,7 +1173,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 	for (const p of b.per_day) {
 		const lineTarget = `${target}:perDay:${p.index + shift}`;
 		const label = perDayLabel(p, short);
-		if (p.uses_per === "will") {
+		if (p.will) {
 			lines.push({ target: lineTarget, label, spells: p.spells.map(spellEntry) });
 			continue;
 		}
@@ -1163,24 +1184,23 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 				label,
 				spells: p.spells.map((s) => {
 					const e = spellEntry(s);
-					const spellBoxes = listBoxes(p.uses, p.recharge, p.usedEach[e.name] ?? 0, { ...ref, spell: e.name });
+					const spellBoxes = listBoxes(p.uses, p.recovery, p.usedEach[e.name] ?? 0, { ...ref, spell: e.name });
 					return { ...e, ...(spellBoxes ? { boxes: spellBoxes } : {}) };
 				}),
 			});
 		else {
-			const listBox = listBoxes(p.uses, p.recharge, p.used, ref);
+			const listBox = listBoxes(p.uses, p.recovery, p.used, ref);
 			lines.push({ target: lineTarget, label, spells: p.spells.map(spellEntry), ...(listBox ? { boxes: listBox } : {}) });
 		}
 	}
 	for (const l of b.levels) {
-		const slots = l.level > 0 ? listBoxes(l.slots, l.recharge, l.used, { kind: "level" as const, block: b.index, index: l.index }) : undefined;
+		const slots = l.level > 0 ? listBoxes(l.slots, l.recovery, l.used, { kind: "level" as const, block: b.index, index: l.index }) : undefined;
 		const label = levelLabel(l, short);
 		// Sin el número, solo si hay casillas que lo digan.
 		const bareLabel = slots && l.slots ? levelLabel(l, short, true) : undefined;
 		lines.push({ target: `${target}:level:${l.index}`, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
 	}
 	const footer = keepLinks(b.footer).trim();
-	const extra = [usesText(b), blockRecharge];
 	const name = entryHeading(blockName, extra);
 	// Plegable, hace falta: es lo que se pulsa.
 	const defaultName = !b.name.trim() && !extra.some(Boolean) && !b.collapsible;

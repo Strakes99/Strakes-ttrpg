@@ -507,6 +507,8 @@ export interface StrakesSettings {
 	statblockPreviewWidth: "note" | "full" | "columns";
 	/** Statblocks (1.6, paso 7): las habilidades del formulario, agrupadas por característica o en orden alfabético. */
 	statblockSkillOrder: "ability" | "alpha";
+	/** 1.10, paso 7b: la recuperación de los usos de las notas, ya pasada al formato nuevo (`migrateRecoveryNotes`). */
+	recoveryMigrated: boolean;
 	/** «Traducir el contenido» (1.4): desactivado, solo se traduce la interfaz; el contenido sale en inglés. */
 	translateContent: boolean;
 	/** Español alternativo (1.9, paso 2): solo con el comando «Alternar el español alternativo», sin ajuste visible. */
@@ -588,6 +590,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockFormShowAll: false,
 	statblockPreviewWidth: "note",
 	statblockSkillOrder: "ability",
+	recoveryMigrated: false,
 	translateContent: true,
 	altSpanish: false,
 	linkColors: {},

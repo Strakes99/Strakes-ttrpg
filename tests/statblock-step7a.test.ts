@@ -96,7 +96,7 @@ t(
 
 // ---------- Conjuros ----------
 {
-	const old = lay({ cr: "5", int: 16, spellcasting: [{ ability: "int", at_will: ["{@spell Light}"], per_day: [{ uses: 1, spells: ["{@spell Fly}"] }] }] });
+	const old = lay({ cr: "5", int: 16, spellcasting: [{ ability: "int", at_will: ["{@spell Light}"], per_day: [{ uses: 1, recovery: ["day"], spells: ["{@spell Fly}"] }] }] });
 	t(
 		"nota de antes: «A voluntad» es la primera lista, y el clic lleva a donde estará al guardar",
 		spellLines(old).map((x) => [x.label, x.target, !!x.boxes]),
@@ -202,7 +202,7 @@ t(
 			[
 				{
 					per_day: [
-						{ uses_per: "will", spells: ["{@spell Light}"] },
+						{ recovery: ["will"], spells: ["{@spell Light}"] },
 						{ uses: 1, spells: ["{@spell Fly}"] },
 						{ uses: 2, each: true, spells: ["{@spell Fog}"] },
 					],
