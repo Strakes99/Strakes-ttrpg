@@ -555,8 +555,8 @@ const cone = { area: { shape: "cone", size: 15 } };
 	t("contadores: cuentan como casillas (para «Restablecer usos»)", hasBoxes(lay7([{ name: "A", counters: [{ name: "B", uses: 1 }] }])), true);
 	const shown = (o: Record<string, unknown>) => lay7([{ name: "A", ...o }]).sections.flatMap((s) => s.entries)[0].boxes?.counter ?? false;
 	t(
-		"ver: automático, casillas hasta 4 y contador desde 5; o lo elegido",
-		[shown({ uses: 4 }), shown({ uses: 5 }), shown({ uses: 5, uses_display: "boxes" }), shown({ uses: 2, uses_display: "counter" }), shown({ recharge: 5 })],
+		"ver: automático, casillas hasta 5 y contador desde 6 (2026-12-14); o lo elegido",
+		[shown({ uses: 5 }), shown({ uses: 6 }), shown({ uses: 6, uses_display: "boxes" }), shown({ uses: 2, uses_display: "counter" }), shown({ recharge: 5 })],
 		[false, true, false, true, false],
 	);
 }

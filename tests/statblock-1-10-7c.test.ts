@@ -48,24 +48,38 @@ void (async () => {
 		{ type: "entry", section: "traits", name: "A", card: true, bigData: true },
 	]);
 
-	// Con «Datos en grande»: los datos, luego Usos y Usados; sin casillas junto al nombre; Usados en blanco con 0.
+	// Con «Datos en grande»: los datos y luego los usos, con su estilo (pedido al probar el 7c). En casillas (automático,
+	// hasta 5): una celda con las casillas en grande y «Usos» debajo; sin casillas junto al nombre.
 	const card = (await draw(wild, big)).querySelector(".strakes-stat-card") as HTMLElement;
-	t("fila: los datos, Usos y Usados, por este orden", cells(card), [["6", "Formas"], ["2", "Usos"], ["", "Usados"]]);
-	t("fila: sin casillas junto al nombre", card.querySelectorAll(".strakes-stat-card-title input").length, 0);
-	t("fila: Usados en blanco con nada gastado", (card.querySelector(".strakes-stat-bignum-input") as HTMLInputElement).value, "");
+	t("fila en casillas: los datos y una celda con las casillas", cells(card), [["6", "Formas"], ["", "Usos"]]);
+	t("fila en casillas: las casillas en la celda, ninguna junto al nombre", [card.querySelectorAll(".strakes-stat-bignum-value.is-boxes .strakes-stat-box").length, card.querySelectorAll(".strakes-stat-card-title input").length], [2, 0]);
 	t("fila: el número con «Texto grande» y la etiqueta con «Etiquetas de cuadro»", [!!card.querySelector(".strakes-stat-bignum-value.strakes-stat-as-large"), !!card.querySelector(".strakes-stat-bignum-label.strakes-stat-as-boxLabel")], [true, true]);
 	t("título centrado", card.classList.contains("is-centered"), true);
-	t("fila: debajo del nombre y antes del texto", Array.from(card.children).map((c) => c.className), ["strakes-stat-card-title", "strakes-stat-bignums", "strakes-stat-entry"]);
+	t("fila: debajo del nombre; la recuperación, debajo de ella aunque la plantilla la ponga tras el nombre", Array.from(card.children).map((c) => c.className), ["strakes-stat-card-title", "strakes-stat-bignums", "strakes-stat-recovery", "strakes-stat-entry"]);
+	t("fila: el nombre sin el paréntesis de los usos", text(card.querySelector(".strakes-stat-card-title")), "Forma Salvaje");
+	t("fila: sin usos en ella, el nombre con su paréntesis", text((await draw({ ...wild, uses: undefined, recovery: [5] }, big)).querySelector(".strakes-stat-card-title")), "Forma Salvaje (Recarga 5–6)");
+	t("fila: «(2 usos)» sin recuperación no sale en el nombre", text((await draw({ ...wild, recovery: [] }, big)).querySelector(".strakes-stat-card-title")), "Forma Salvaje");
 
-	// Escribir en Usados guarda lo gastado (sin pasar del total); con 0, en blanco.
+	// En contador: Usos y Usados (con «Contador: Usados») o Restantes (lo que queda, por defecto).
+	const counterUsed: Partial<StatblockTemplate> = { ...big, usesDisplay: "counter", counterShows: "used" };
+	const usedCard = (await draw(wild, counterUsed)).querySelector(".strakes-stat-card") as HTMLElement;
+	t("fila en contador: Usos y Usados, en blanco con nada gastado", cells(usedCard), [["6", "Formas"], ["2", "Usos"], ["", "Usados"]]);
+	t("fila en contador, lo que queda: Usos y Restantes", cells((await draw(wild, { ...big, usesDisplay: "counter" })) as HTMLElement).slice(1).map((c) => c[1]), ["Usos", "Restantes"]);
+	t("fila en contador, lo que queda: el total sin gastar", ((await draw(wild, { ...big, usesDisplay: "counter" })).querySelector(".strakes-stat-bignum-input") as HTMLInputElement).value, "2");
+
+	// Escribir en Usados guarda lo gastado (sin pasar del total); con 0, en blanco. En Restantes, guarda lo gastado.
 	const saved: number[] = [];
-	const editable = (await draw(wild, big, (_ref, used) => saved.push(used))).querySelector(".strakes-stat-bignum-input") as HTMLInputElement;
+	const editable = (await draw(wild, counterUsed, (_ref, used) => saved.push(used))).querySelector(".strakes-stat-bignum-input") as HTMLInputElement;
 	editable.value = "5";
 	editable.dispatchEvent(new dom.window.Event("change"));
 	editable.value = "0";
 	editable.dispatchEvent(new dom.window.Event("change"));
 	t("Usados: guarda lo gastado, como mucho el total", [saved, editable.value], [[2, 0], ""]);
-
+	const savedLeft: number[] = [];
+	const left = (await draw(wild, { ...big, usesDisplay: "counter" }, (_ref, used) => savedLeft.push(used))).querySelector(".strakes-stat-bignum-input") as HTMLInputElement;
+	left.value = "1";
+	left.dispatchEvent(new dom.window.Event("change"));
+	t("Restantes: guarda lo gastado", savedLeft, [1]);
 	// Sin la opción, la tarjeta queda como antes: casillas junto al nombre y sin fila.
 	const plain = (await draw(wild, { blocks: [{ type: "section", field: "traits", cards: true }] })).querySelector(".strakes-stat-card") as HTMLElement;
 	t("sin la opción: casillas junto al nombre, sin fila ni centrado", [plain.querySelectorAll(".strakes-stat-card-title input").length, plain.querySelector(".strakes-stat-bignums"), plain.classList.contains("is-centered")], [2, null, false]);
@@ -78,15 +92,20 @@ void (async () => {
 	// Solo datos, sin usos: la fila con los datos.
 	t("solo datos: la fila sin Usos ni Usados", cells((await draw({ name: "Ataque", highlights: [{ label: "Ataque", value: "+7" }] }, big)) as HTMLElement), [["+7", "Ataque"]]);
 
-	// Contadores en la fila (pedido al probar el 7c, opción A): una celda cada uno, «[ ] / 1» con su nombre; su
-	// recuperación, debajo de la fila; los que no tienen usos siguen en sus líneas.
+	// Contadores en la fila (pedido al probar el 7c): con su estilo. En casillas, una celda con sus casillas y su nombre
+	// debajo; en contador, su nombre encima de Usos y Usados. Su recuperación, debajo de la fila; los que no tienen usos
+	// siguen en sus líneas.
 	const fey = { name: "Tocado por las Hadas", text: "T.", counters: [{ name: "Bendición", uses: 1, recovery: ["long"] }, { name: "Paso Brumoso", uses: 1, recovery: ["long"] }, { name: "Nota" }] };
 	const feyCard = (await draw(fey, { ...big, recovery: "below" })).querySelector(".strakes-stat-card") as HTMLElement;
-	t("contadores en la fila: una celda cada uno", cells(feyCard), [["/ 1", "Bendición"], ["/ 1", "Paso Brumoso"]]);
-	t("contadores en la fila: un campo para lo gastado en cada uno", feyCard.querySelectorAll(".strakes-stat-bignum-input.is-inline").length, 2);
-	const twoFey = (await draw({ ...fey, counters: fey.counters.slice(0, 2) }, { ...big, recovery: "below" })).querySelector(".strakes-stat-card") as HTMLElement;
+	t("contadores en casillas: una celda cada uno, con su nombre debajo", cells(feyCard), [["", "Bendición"], ["", "Paso Brumoso"]]);
+	t("contadores en casillas: sus casillas en grande", feyCard.querySelectorAll(".strakes-stat-bignum-value.is-boxes .strakes-stat-box").length, 2);
+	const feyCounter = (await draw(fey, { ...big, recovery: "below", usesDisplay: "counter", counterShows: "used" })).querySelector(".strakes-stat-card") as HTMLElement;
+	t("contadores en contador: su nombre encima de cada grupo", Array.from(feyCounter.querySelectorAll(".strakes-stat-bignum-group-label")).map((x) => text(x)), ["Bendición", "Paso Brumoso"]);
+	t("contadores en contador: Usos y Usados en cada uno", cells(feyCounter), [["1", "Usos"], ["", "Usados"], ["1", "Usos"], ["", "Usados"]]);	const twoFey = (await draw({ ...fey, counters: fey.counters.slice(0, 2) }, { ...big, recovery: "below" })).querySelector(".strakes-stat-card") as HTMLElement;
 	t("contadores en la fila: la recuperación de todos, una vez debajo de la fila", Array.from(twoFey.querySelectorAll(":scope > .strakes-stat-recovery")).map((x) => text(x)), ["Descanso largo: todos los usos"]);
-	t("contadores en la fila, recuperaciones distintas: la de cada uno con su nombre", Array.from(feyCard.querySelectorAll(":scope > .strakes-stat-recovery")).map((x) => text(x)), ["Bendición: Descanso largo: todos los usos", "Paso Brumoso: Descanso largo: todos los usos"]);
+	t("contadores en la fila: la misma recuperación en los de la fila, una vez (el que no tiene usos no cuenta)", Array.from(feyCard.querySelectorAll(":scope > .strakes-stat-recovery")).map((x) => text(x)), ["Descanso largo: todos los usos"]);
+	const mixedFey = (await draw({ ...fey, counters: [fey.counters[0], { name: "Paso Brumoso", uses: 1, recovery: ["short"] }] }, big)).querySelector(".strakes-stat-card") as HTMLElement;
+	t("contadores en la fila, recuperaciones distintas: la de cada uno con su nombre, aunque la plantilla la ponga tras el nombre", [Array.from(mixedFey.querySelectorAll(":scope > .strakes-stat-recovery")).map((x) => text(x)), cells(mixedFey).map((c) => c[1])], [["Bendición: Descanso largo: todos los usos", "Paso Brumoso: Descanso corto: todos los usos"], ["Bendición", "Paso Brumoso"]]);
 	t("contadores en la fila: el que no tiene usos, en su línea", Array.from(feyCard.querySelectorAll(".strakes-stat-counter-name")).map((x) => text(x)), ["Nota"]);
 	t("contadores sin «Datos en grande»: en sus líneas", (await draw(fey, { blocks: [{ type: "section", field: "traits", cards: true }] })).querySelectorAll(".strakes-stat-counter-name").length, 3);
 
@@ -95,8 +114,8 @@ void (async () => {
 	const centered = (await draw(origin, { ...big, showOrigin: true, recovery: "below" })).querySelector(".strakes-stat-card") as HTMLElement;
 	t("centrado: el origen, no en el título", centered.querySelector(".strakes-stat-card-title .strakes-stat-origin"), null);
 	t("centrado: el origen, al principio de la primera línea de recuperación", centered.querySelector(".strakes-stat-recovery")?.firstElementChild?.className, "strakes-stat-origin");
-	const alone = (await draw(origin, { ...big, showOrigin: true })).querySelector(".strakes-stat-card") as HTMLElement;
-	t("centrado sin recuperación debajo: el origen en su línea", !!alone.querySelector(".strakes-stat-origin-line > .strakes-stat-origin"), true);
+	const alone = (await draw({ ...origin, uses: undefined, recovery: [] }, { ...big, showOrigin: true })).querySelector(".strakes-stat-card") as HTMLElement;
+	t("centrado sin líneas de recuperación: el origen en su línea", !!alone.querySelector(".strakes-stat-origin-line > .strakes-stat-origin"), true);
 	const notCentered = (await draw(origin, { blocks: [{ type: "section", field: "traits", cards: true, bigData: true }], showOrigin: true })).querySelector(".strakes-stat-card") as HTMLElement;
 	t("sin centrar: el origen en el título", !!notCentered.querySelector(".strakes-stat-card-title .strakes-stat-origin"), true);
 

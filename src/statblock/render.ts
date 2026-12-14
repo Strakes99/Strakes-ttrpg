@@ -298,7 +298,9 @@ export async function renderStatblock(
 		// Con el título centrado, el origen baja a la línea de la recuperación, a la derecha (pedido al probar el 7c).
 		const originBelow = look.centerTitle === true && !!e.origin;
 		if (e.name || e.boxes) {
-			const head = el.createEl(details ? "summary" : "div", { cls: "strakes-stat-card-title", text: e.name ?? "" });
+			// Con los usos en la fila, el nombre sin su paréntesis de usos (lo dice la fila; al probar el 7c salía «(2 usos)»).
+			const name = usesInRow && e.bare ? e.bare.name : (e.name ?? "");
+			const head = el.createEl(details ? "summary" : "div", { cls: "strakes-stat-card-title", text: name });
 			if (details) fold(details, head, e);
 			if (e.boxes && !usesInRow) head.appendChild(renderBoxes(e.boxes, onUse));
 			if (key) actionIcon(head, key, sectionTitle ?? "");
@@ -306,14 +308,18 @@ export async function renderStatblock(
 			if (e.origin && !originBelow) head.appendChild(originSpan(e.origin));
 		}
 		if (highlights.length || usesInRow || countersInRow.length) bigNumbers(el, highlights, usesInRow, onUse, countersInRow);
-		// La recuperación debajo del nombre (1.10, paso 6): en una tarjeta, una línea por descanso.
-		const recoveryLines = (e.recovery ?? []).map((line) => el.createDiv({ cls: "strakes-stat-recovery", text: line }));
+		// La recuperación debajo del nombre (1.10, paso 6): en una tarjeta, una línea por descanso. Con los usos en la fila,
+		// siempre debajo de ella (su paréntesis repetiría el número).
+		const entryLines = usesInRow && e.bare ? e.bare.recovery : (e.recovery ?? []);
+		const recoveryLines = entryLines.map((line) => el.createDiv({ cls: "strakes-stat-recovery", text: line }));
+		// La de los contadores de la fila, también debajo de ella: si es la misma en todos, una vez; si no, la de cada uno con
+		// su nombre delante.
+		const withLines = countersInRow.filter((c) => c.bare.recovery.length);
+		const same = withLines.length === countersInRow.length && withLines.every((c) => c.bare.recovery.join("\n") === withLines[0].bare.recovery.join("\n"));
+		if (withLines.length && same) recoveryLines.push(...withLines[0].bare.recovery.map((line) => el.createDiv({ cls: "strakes-stat-recovery", text: line })));
+		else for (const c of withLines) recoveryLines.push(el.createDiv({ cls: "strakes-stat-recovery", text: `${c.bare.name}: ${c.bare.recovery.join(" · ")}` }));
+		// El origen, a la derecha de la primera de esas líneas o, sin ninguna, en la suya.
 		if (originBelow && e.origin) (recoveryLines[0] ?? el.createDiv("strakes-stat-origin-line")).prepend(originSpan(e.origin));
-		// La recuperación de los contadores de la fila, debajo de ella: la de todos, una vez; la de cada uno, con su nombre.
-		if (countersInRow.length) {
-			for (const c of countersInRow) if (c.recovery?.length) el.createDiv({ cls: "strakes-stat-recovery", text: `${c.name}: ${c.recovery.join(" · ")}` });
-			if (!countersLeft.length && e.countersRecovery?.length) el.createDiv({ cls: "strakes-stat-recovery", text: e.countersRecovery.join(" · ") });
-		}
 		const inline = e.inlineHighlights && !look.bigData && e.highlights?.length ? { inlineHighlights: true, highlights: e.highlights } : {};
 		if (e.body || e.spell || countersLeft.length || "inlineHighlights" in inline)
 			renders.push(
@@ -766,48 +772,67 @@ async function renderEntry(
 }
 
 /**
- * La fila de «Datos en grande» de una tarjeta (1.10, paso 7c; maqueta 17.2): una celda por dato destacado y, con usos,
- * «Usos» (el total) y «Usados» (lo gastado: se cambia escribiendo, como el contador, y queda en blanco con 0, para
- * marcarlo a lápiz si se imprime). El número, con el estilo «Texto grande»; la etiqueta debajo, con «Etiquetas de cuadro» (2026-12-14, como en sus hojas). Los
- * valores conservan sus marcas de enlace, que `linkify` convierte al final.
+ * La fila de «Datos en grande» de una tarjeta (1.10, paso 7c; maqueta 17.2): una celda por dato destacado y después los
+ * usos de la entrada y los de sus contadores. Los usos siguen su estilo (pedido al probar el 7c: «Usos» de la plantilla o
+ * «Mostrar como» de la fila):
+ * - **en casillas**: una celda con las casillas en grande y debajo «Usos» o el nombre del contador (como en sus hojas
+ *   impresas);
+ * - **en contador**: «Usos» (el total) y «Usados» (lo gastado; en blanco con 0, para marcarlo a lápiz) o, si la plantilla
+ *   cuenta lo que queda, «Restantes»; se cambian escribiendo, como el contador. En un contador, su nombre encima de las
+ *   dos celdas.
+ * El número, con el estilo «Texto grande»; la etiqueta debajo, con «Etiquetas de cuadro» (2026-12-14, como en sus hojas).
+ * Los valores conservan sus marcas de enlace, que `linkify` convierte al final.
  */
 function bigNumbers(host: HTMLElement, highlights: LabelValue[], boxes: Boxes | undefined, onUse?: (ref: UseRef, used: number) => void, counters: LayoutCounter[] = []): void {
 	const row = host.createDiv("strakes-stat-bignums");
-	const cell = (label: string): HTMLElement => {
-		const c = row.createDiv("strakes-stat-bignum");
+	const cell = (label: string, parent: HTMLElement = row): HTMLElement => {
+		const c = parent.createDiv("strakes-stat-bignum");
 		const value = c.createDiv("strakes-stat-bignum-value strakes-stat-as-large");
 		c.createDiv({ cls: "strakes-stat-bignum-label strakes-stat-as-boxLabel", text: label });
 		return value;
 	};
-	/** Lo gastado, que se cambia escribiendo (como el contador) y queda en blanco con 0. */
-	const usedInput = (parent: HTMLElement, b: Boxes, label: string, cls = "") => {
+	/**
+	 * Lo gastado (`countUsed`; en blanco con 0) o lo que queda, que se cambia escribiendo, como el contador. Se guarda
+	 * siempre lo gastado.
+	 */
+	const countInput = (parent: HTMLElement, b: Boxes, label: string) => {
+		const used = b.countUsed === true;
 		const input = parent.createEl("input", {
 			type: "number",
-			cls: `strakes-stat-bignum-input ${cls}`.trim(),
+			cls: "strakes-stat-bignum-input",
 			attr: { min: "0", max: String(b.total), "aria-label": label },
 		});
-		input.value = b.used ? String(b.used) : "";
+		const show = (spent: number) => (used ? (spent ? String(spent) : "") : String(b.total - spent));
+		input.value = show(b.used);
 		if (!onUse) input.disabled = true;
 		// En Live Preview se paran el clic y las teclas, para no entrar a editar el bloque (como en el contador).
 		for (const type of ["mousedown", "click", "keydown"]) input.addEventListener(type, (ev) => ev.stopPropagation());
 		input.addEventListener("change", () => {
 			const n = Math.min(b.total, Math.max(0, Math.round(Number(input.value)) || 0));
-			input.value = n ? String(n) : "";
-			onUse?.(b.ref, n);
+			const spent = used ? n : b.total - n;
+			input.value = show(spent);
+			onUse?.(b.ref, spent);
 		});
 	};
+	/** Los usos de una fila con su estilo; `name`, el del contador (sin él, los de la entrada). */
+	const uses = (b: Boxes, name?: string) => {
+		const plain = name?.replace(/\{@\w+\s+([^|}]*)[^}]*\}/g, "$1");
+		if (!b.counter) {
+			const value = cell(name ?? TC("statblock.usesCell"));
+			value.addClass("is-boxes");
+			value.appendChild(renderBoxes(b, onUse));
+			return;
+		}
+		const parent = name === undefined ? row : row.createDiv("strakes-stat-bignum-group");
+		if (name !== undefined) parent.createDiv({ cls: "strakes-stat-bignum-group-label strakes-stat-as-boxLabel", text: name });
+		const cells = name === undefined ? row : parent.createDiv("strakes-stat-bignum-group-cells");
+		cell(TC("statblock.usesCell"), cells).appendText(String(b.total));
+		const label = TC(b.countUsed ? "statblock.usedLabel" : "statblock.leftCell");
+		countInput(cell(label, cells), b, plain ? `${plain}: ${label}` : label);
+	};
 	for (const h of highlights) cell(h.label).appendText(h.value);
-	if (boxes) {
-		cell(TC("statblock.usesCell")).appendText(String(boxes.total));
-		usedInput(cell(TC("statblock.usedLabel")), boxes, T("statblock.usedLabel"));
-	}
-	// Los contadores (pedido al probar el 7c, opción A): una celda cada uno, «[ ] / 1» con su nombre debajo.
-	for (const c of counters) {
-		if (!c.boxes) continue;
-		const value = cell(c.name);
-		usedInput(value, c.boxes, `${c.name.replace(/\{@\w+\s+([^|}]*)[^}]*\}/g, "$1")}: ${T("statblock.usedLabel")}`, "is-inline");
-		value.appendText(` / ${c.boxes.total}`);
-	}
+	if (boxes) uses(boxes);
+	for (const c of counters) if (c.boxes) uses(c.boxes, c.bare.name);
 }
 
 /** El origen de una entrada (1.10, paso 6; maqueta 4.4): en pequeño y en gris. */

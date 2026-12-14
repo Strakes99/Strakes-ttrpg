@@ -105,7 +105,7 @@ export type Proficiency = "none" | "proficient" | "expertise";
 /** Un valor que puede ser un número o un texto («14 + the spell's level»). */
 export type NumOrText = number | string;
 
-/** Cómo se ven los usos (1.10, paso 7; maqueta 5.3): casillas o contador. Sin escribir, automático (casillas hasta 4). */
+/** Cómo se ven los usos (1.10, paso 7; maqueta 5.3): casillas o contador. Sin escribir, automático (casillas hasta 5; hasta 4 antes del 2026-12-14). */
 export const USES_DISPLAYS = ["boxes", "counter"] as const;
 export type UsesDisplay = (typeof USES_DISPLAYS)[number];
 

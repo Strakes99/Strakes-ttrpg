@@ -69,7 +69,7 @@ void (async () => {
 	const root = wide.querySelector(".strakes-statblock") as HTMLElement;
 	t("tres columnas: la clase", root.classList.contains("is-cols-3"), true);
 	// 1.10, paso 7: los contadores, entre el nombre (solo en su línea) y el texto; con contador, «[ 3 ] / 5».
-	const counters = [{ name: "Paso", uses: 1, uses_per: "long" }, { name: "Fuente", uses: 5, uses_per: "long" }];
+	const counters = [{ name: "Paso", uses: 1, uses_per: "long" }, { name: "Fuente", uses: 6, uses_per: "long" }];
 	const fey = await draw({ name: "Tocado", text: "Texto.", counters }, {});
 	const fe = fey.querySelector(".strakes-stat-entry") as HTMLElement;
 	t("contadores: el nombre, los contadores y el texto", Array.from(fe.querySelectorAll(":scope > div > *")).map((x) => x.className || x.tagName), ["P", "strakes-stat-counters", "P"]);
@@ -104,7 +104,7 @@ void (async () => {
 	t(
 		"contadores: una casilla y un contador con lo que queda",
 		[fe.querySelectorAll(".strakes-stat-counters input[type=checkbox]").length, fe.querySelector<HTMLInputElement>(".strakes-stat-count-input")?.value],
-		[1, "5"],
+		[1, "6"],
 	);
 
 	t(

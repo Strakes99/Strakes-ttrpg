@@ -297,7 +297,7 @@ export interface StatblockTemplate {
 	 * largo)»); con `below`, el nombre solo con sus casillas y, debajo, una línea por descanso (estilo «Recuperación»).
 	 */
 	recovery?: "below";
-	/** Cómo se ven los usos (1.10, paso 7; maqueta 5.3): sin ella, automático (casillas hasta 4, contador desde 5). */
+	/** Cómo se ven los usos (1.10, paso 7; maqueta 5.3): sin ella, automático (casillas hasta 5, contador desde 6). */
 	usesDisplay?: "boxes" | "counter";
 	/** El contador cuenta lo gastado (1.10, paso 7): «Usados [ 2 ] / 5». Sin ella, lo que queda. */
 	counterShows?: "used";

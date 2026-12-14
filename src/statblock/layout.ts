@@ -534,12 +534,20 @@ export interface LayoutEntry {
 	highlights?: LabelValue[];
 	/** Con «Datos destacados: En línea» de la plantilla (y datos): una línea entre la recuperación y el texto. */
 	inlineHighlights?: boolean;
+	/**
+	 * Para la fila de «Datos en grande» (1.10, paso 7c, al probarlo): con los usos en la fila, el nombre va sin el
+	 * paréntesis de los usos («Tocado por las Hadas», no «… (2 usos)») y la recuperación, en sus líneas debajo de la fila,
+	 * sea cual sea la opción «Usos y recuperación». Solo con casillas.
+	 */
+	bare?: { name: string; recovery: string[] };
 }
 
 export interface LayoutCounter {
 	name: string;
 	boxes?: Boxes;
 	recovery?: string[];
+	/** Como `LayoutEntry.bare`: su nombre sin paréntesis y sus líneas de recuperación, para la fila de «Datos en grande». */
+	bare: { name: string; recovery: string[] };
 }
 
 /** Cómo se ven los usos de una entrada, de la plantilla (1.10, paso 7): `display`, si no lo elige ella; `countUsed`. */
@@ -998,10 +1006,10 @@ function entryBoxes(e: StatEntry, look: UsesLook = {}): Boxes | undefined {
 
 /**
  * `display` (1.10, paso 7; maqueta 5.3), en las entradas y sus contadores: casillas, contador o, en automático, casillas
- * hasta 4 usos y contador desde 5. Sin él (los conjuros), casillas.
+ * hasta 5 usos y contador desde 6 (2026-12-14, pedido por el desarrollador; antes, hasta 4). Sin él (los conjuros), casillas.
  */
 function usesBoxes(e: UsesFields, ref: UseRef, display?: UsesDisplay | "auto", countUsed?: boolean): Boxes | undefined {
-	const counter = (total: number) => (display === "counter" || (display === "auto" && total >= 5) ? { counter: true, ...(countUsed ? { countUsed: true } : {}) } : {});
+	const counter = (total: number) => (display === "counter" || (display === "auto" && total >= 6) ? { counter: true, ...(countUsed ? { countUsed: true } : {}) } : {});
 	if (e.uses) {
 		const total = Math.max(e.uses, e.uses_lair ?? 0);
 		return { total, used: Math.min(e.used, total), ...(total > e.uses ? { lairFrom: e.uses } : {}), ...counter(total), ref };
@@ -1023,7 +1031,7 @@ function entryCounters(e: StatEntry, o: { short: boolean; below?: boolean } & Us
 		const own = !same && !o.below;
 		const name = entryHeading(c.name, own ? [usesText(c), ...recoveryExtras(c.recovery, c.uses, o.short)] : []).trim();
 		const boxes = usesBoxes(c, { kind: "counter", list: e.list, index: e.index, counter: c.index }, c.uses_display ?? o.display ?? "auto", o.countUsed);
-		return { name, ...(boxes ? { boxes } : {}), ...(!same && o.below && lines[i].length ? { recovery: lines[i] } : {}) };
+		return { name, ...(boxes ? { boxes } : {}), ...(!same && o.below && lines[i].length ? { recovery: lines[i] } : {}), bare: { name: entryHeading(c.name, []).trim(), recovery: lines[i] } };
 	});
 	return { items, shared: same ? (lines[0] ?? []) : [] };
 }
@@ -1070,6 +1078,7 @@ function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?:
 		...(shared.length ? { countersRecovery: shared } : {}),
 		...(e.highlights?.length ? { highlights: e.highlights.map((h) => ({ label: keepLinks(h.label), value: keepLinks(h.value) })) } : {}),
 		...(inline ? { inlineHighlights: true } : {}),
+		...(boxes && !plain ? { bare: { name: entryHeading(e.name, []), recovery: recoveryLines(e, o.short) } } : {}),
 	};
 }
 

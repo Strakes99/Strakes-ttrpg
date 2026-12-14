@@ -2439,15 +2439,49 @@ input[type="number"].strakes-fog-size-number {
 	margin-bottom: var(--size-2-2);
 	border-block: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
+/* El contenido de cada celda, abajo: así los números de las celdas sueltas quedan a la altura de los de un contador, que
+   lleva su nombre encima (al probar el 7c, los de la entrada salían más arriba). */
 .strakes-stat-bignum {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
 	flex: 1 1 0;
 	min-width: 4.5em;
 	padding: var(--size-2-2) var(--size-2-1);
 	text-align: center;
 	overflow-wrap: anywhere;
 }
+.strakes-stat-bignums > * + *,
 .strakes-stat-bignum + .strakes-stat-bignum {
 	border-inline-start: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+}
+/* Usos en casillas en la fila (pedido al probar el 7c): las casillas en grande, como en sus hojas impresas. */
+.strakes-stat-bignum-value.is-boxes .strakes-stat-boxes {
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--size-2-3);
+	vertical-align: middle;
+}
+.strakes-stat-bignum-value.is-boxes .strakes-stat-box {
+	--checkbox-size: 0.7em;
+	width: var(--checkbox-size);
+	height: var(--checkbox-size);
+}
+/* Un contador en contador en la fila (pedido al probar el 7c, opción B): su nombre encima de sus celdas. */
+.strakes-stat-bignum-group {
+	display: flex;
+	flex: 2 1 0;
+	flex-direction: column;
+	min-width: 9em;
+}
+.strakes-stat-bignum-group-label {
+	padding: var(--size-2-2) var(--size-2-1) 0;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+.strakes-stat-bignum-group-cells {
+	display: flex;
+	flex: 1;
 }
 .strakes-stat-bignum-value {
 	min-height: 1.2em;
@@ -2467,11 +2501,6 @@ input[type="number"].strakes-fog-size-number {
 	text-align: center;
 	-moz-appearance: textfield;
 	appearance: textfield;
-}
-/* El de un contador («[ ] / 1»): del ancho de dos cifras, con el total al lado. */
-.strakes-statblock .strakes-stat-bignum-input.is-inline {
-	width: 1.6em;
-	border-bottom: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
 .strakes-statblock .strakes-stat-bignum-input::-webkit-inner-spin-button,
 .strakes-statblock .strakes-stat-bignum-input::-webkit-outer-spin-button {
