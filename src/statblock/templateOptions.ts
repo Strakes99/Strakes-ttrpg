@@ -336,7 +336,28 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 			toggle(opt("cards"), "cards", false);
 			// Con tarjetas (1.10, paso 7c; maqueta 17.2): el nombre centrado y la fila de datos en grande.
 			if (b.cards) cardLook();
-			if (b.field === "spellcasting") toggle(opt("noSlotCount"), "noSlotCount", false, opt("noSlotCountDesc"));
+			if (b.field === "spellcasting") {
+				toggle(opt("noSlotCount"), "noSlotCount", false, opt("noSlotCountDesc"));
+				// Los conjuros preparados de un PJ (1.10, paso 9; maqueta 6.3 y 6.5).
+				dropdown(
+					opt("spellLists"),
+					"spellLists",
+					[
+						["", opt("spellListsAll")],
+						["prepared", opt("spellListsPrepared")],
+						["folded", opt("spellListsFolded")],
+						["none", opt("spellListsNone")],
+					],
+				).setDesc(opt("spellListsDesc"));
+				dropdown(
+					opt("spellCounts"),
+					"spellCounts",
+					[
+						["", opt("spellCountsMax")],
+						["marked", opt("spellCountsMarked")],
+					],
+				).setDesc(opt("spellCountsDesc"));
+			}
 			toggle(opt("lineBefore"), "lineBefore", false);
 			toggle(opt("lineAfter"), "lineAfter", false);
 			toggle(opt("atBottom"), "atBottom", false, opt("atBottomDesc"));

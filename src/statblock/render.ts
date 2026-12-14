@@ -1,18 +1,29 @@
-import { App, Component, MarkdownRenderer, setIcon } from "obsidian";
-import { T, TC } from "../i18n";
+import { App, Component, MarkdownRenderer, Menu, setIcon } from "obsidian";
+import { T, TC, TranslationKey } from "../i18n";
+import type { MarkRef } from "./prepare";
 import { Statblock } from "./data";
-import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, StatblockLayout } from "./layout";
+import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, SpellLine, StatblockLayout } from "./layout";
 import { Block, CardLook, Columns, PropertyBlock, SectionBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
 /** Prepara una entrada plegable (1.9.3): abierta o cerrada, y que se recuerde. */
 type Fold = (details: HTMLDetailsElement, summary: HTMLElement, e: LayoutEntry) => void;
+/** Preparar un conjuro o elegir una opción desde la hoja (1.10, paso 9a): `on`, si queda preparado o elegido. */
+type OnMark = (ref: MarkRef, on: boolean) => void;
 /**
- * Las entradas plegables que se han abierto o cerrado a mano, hasta cerrar Obsidian: marcar una casilla vuelve a dibujar el
- * statblock, y sin esto se cerrarían. Con el modo de la entrada en la clave: al cambiarlo en el formulario, se empieza de cero.
+ * Lo plegable que se ha abierto o cerrado a mano, por nota: marcar una casilla o preparar un conjuro vuelve a dibujar el
+ * statblock, y sin esto se cerraría. Desde el 2026-12-14 (pedido al probar el 9a; antes, hasta cerrar Obsidian), solo
+ * mientras la nota está abierta en alguna pestaña: al cerrarla o cambiar a otra nota, `forgetFolds` lo olvida y todo vuelve
+ * a como dicen la entrada o la plantilla (abierto o cerrado por defecto). Con el modo de la entrada en la clave: al
+ * cambiarlo en el formulario, se empieza de cero.
  */
-const foldStates = new Map<string, boolean>();
+const foldStates = new Map<string, Map<string, boolean>>();
+
+/** Olvida lo plegado a mano de las notas que no están en `open` (las rutas de las notas abiertas en alguna pestaña). */
+export function forgetFolds(open: ReadonlySet<string>): void {
+	for (const path of [...foldStates.keys()]) if (!open.has(path)) foldStates.delete(path);
+}
 
 /** Columnas de un statblock: las suyas (`columns`) o las de su plantilla. */
 export function statblockColumns(sb: Statblock, templateColumns: Columns): Columns {
@@ -60,6 +71,11 @@ export async function renderStatblock(
 	 * un clic elija su bloque. Sin él, el HTML es el mismo.
 	 */
 	onBlock?: (el: HTMLElement, block: Block) => void,
+	/**
+	 * Preparar conjuros y elegir opciones de clase desde la hoja (1.10, paso 9a, al probarlo), con clic derecho. Solo la hoja
+	 * de la nota lo da: lo guarda en sus propiedades (`prepare.ts`).
+	 */
+	onMark?: OnMark,
 ): Promise<HTMLElement> {
 	const wrap = parent.createDiv("strakes-stat-wrap");
 	const sb = wrap.createDiv({ cls: `strakes-statblock is-cols-${columns}` });
@@ -76,12 +92,19 @@ export async function renderStatblock(
 			m.replaceWith(span);
 		}
 	};
-	/** Una entrada plegable (1.9.3): como se dejó la última vez o, si no se ha tocado, como dice la entrada. */
-	const fold: Fold = (details, summary, e) => {
-		const key = [sourcePath, e.target, e.name, e.collapsible].join("|");
-		details.open = foldStates.get(key) ?? e.collapsible === "open";
+	/** Abierto o cerrado como se dejó a mano (mientras la nota sigue abierta) o, si no, `byDefault`. */
+	const remember = (details: HTMLDetailsElement, summary: HTMLElement, key: string, byDefault: boolean) => {
+		let states = foldStates.get(sourcePath);
+		details.open = states?.get(key) ?? byDefault;
 		// Antes de plegarse o desplegarse: lo contrario de lo que hay.
-		summary.addEventListener("click", () => foldStates.set(key, !details.open));
+		summary.addEventListener("click", () => {
+			if (!states) foldStates.set(sourcePath, (states = new Map()));
+			states.set(key, !details.open);
+		});
+	};
+	/** Una entrada plegable (1.9.3): como se dejó o, si no se ha tocado, como dice la entrada. */
+	const fold: Fold = (details, summary, e) => {
+		remember(details, summary, [e.target, e.name, e.collapsible].join("|"), e.collapsible === "open");
 		// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
 		if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (x) => x.stopPropagation());
 	};
@@ -233,6 +256,8 @@ export async function renderStatblock(
 	const rule = (parentEl: HTMLElement) => parentEl.createDiv("strakes-stat-rule");
 
 	const renders: Promise<void>[] = [];
+	/** Cuántos bloques «Plegable» de la plantilla van dibujados (para su clave en `remember`). */
+	let collapsibles = 0;
 	const section = (parentEl: HTMLElement, s: LayoutSection, b?: SectionBlock) => {
 		const sec = parentEl.createDiv("strakes-stat-section");
 		// «Entradas sueltas» (paso 6) se parte entre las columnas, como entradas seguidas; cada una lleva el icono de su tipo.
@@ -254,13 +279,14 @@ export async function renderStatblock(
 		// «Lanzamiento de conjuros» bajo el título de su sección sobra (1.9.3): solo su texto y sus listas.
 		const bare = (e: LayoutEntry): LayoutEntry => {
 			if (b?.noSlotCount && e.spell) e = { ...e, spell: { ...e.spell, lines: e.spell.lines.map((l) => (l.bareLabel ? { ...l, label: l.bareLabel } : l)) } };
+			if (b && e.spell) e = { ...e, spell: sectionSpells(e.spell, b) };
 			if (!e.defaultName || b?.showTitle === false) return e;
 			const { name: _name, ...rest } = e;
 			return { ...rest, markdown: e.body };
 		};
 		for (const e of s.entries.map(bare)) {
 			if (b?.cards) card(sec, e, loose ? e.kind?.id : s.key, loose ? e.kind?.title : s.title, b);
-			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark, loose && e.kind ? iconFor(e.kind.id, e.kind.title) : undefined, fold));
+			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark, loose && e.kind ? iconFor(e.kind.id, e.kind.title) : undefined, fold, onMark));
 		}
 		return sec;
 	};
@@ -341,6 +367,7 @@ export async function renderStatblock(
 					undefined,
 					// Para las opciones plegadas (1.10, paso 8); la tarjeta no pasa `collapsible`, así que ella no se pliega aquí.
 					fold,
+					onMark,
 				),
 			);
 		return el;
@@ -495,8 +522,10 @@ export async function renderStatblock(
 				open = null;
 				const details = host().createEl("details", { cls: "strakes-stat-collapsible" });
 				tag(details, b);
-				details.open = !b.collapsed;
 				const summary = details.createEl("summary", { cls: "strakes-stat-section-title", text: b.title });
+				// Como se dejó (2026-12-14: antes, al marcar una casilla, volvía a como dice la plantilla). Su clave: su orden entre
+				// los plegables de la plantilla y su título.
+				remember(details, summary, `collapsible:${collapsibles++}:${b.title}`, !b.collapsed);
 				// En Live Preview, que el clic pliegue sin entrar a editar el bloque (como las casillas).
 				for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (e) => e.stopPropagation());
 				for (const x of b.blocks) {
@@ -513,7 +542,7 @@ export async function renderStatblock(
 				// Fuera de su sección, el icono de su tipo (o de la sección) va detrás de su nombre (2026-12-04; en tarjeta, en su cabecera).
 				const key = p.entry.kind?.id ?? p.section;
 				if (b.card) tag(card(host(), p.entry, key, p.sectionTitle, b), b);
-				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(key, p.sectionTitle), fold));
+				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(key, p.sectionTitle), fold, onMark));
 				return;
 			}
 			case "levelLine": {
@@ -681,6 +710,7 @@ async function renderEntry(
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
 	icon?: HTMLElement,
 	fold?: Fold,
+	onMark?: OnMark,
 ): Promise<void> {
 	const details = fold && e.collapsible && e.name ? el.createEl("details", { cls: "strakes-stat-entry-fold" }) : null;
 	const summary = details?.createEl("summary");
@@ -749,32 +779,105 @@ async function renderEntry(
 	// El origen (1.10, paso 6), a la derecha de la primera línea (flota; si no cabe, baja).
 	if (e.origin) (body.querySelector("p") ?? body).prepend(originSpan(e.origin));
 	// Las opciones de clase (1.10, paso 8), detrás del texto; plegada, dentro.
-	if (e.options) await renderOptions(inside, e, e.options, markdown, onUse, fold);
+	if (e.options) await renderOptions(inside, e, e.options, markdown, onUse, fold, onMark);
 	if (!e.spell) return;
-	if (e.spell.stats) {
+	// La CD y el ataque y, en un PJ, las cuentas de trucos y preparados (1.10, paso 9): «4» o, con «Marcados y máximo», «3 / 4».
+	const spell = e.spell;
+	const statCells = [...(spell.stats ?? []), ...(spell.counts ?? []).map((c) => ({ label: c.label, value: spell.countsMarked ? `${c.marked} / ${c.max}` : String(c.max) }))];
+	if (statCells.length) {
 		const stats = mark(inside.createDiv("strakes-stat-top strakes-stat-spell-stats"), `${e.target}:stats`);
-		for (const s of e.spell.stats) {
+		for (const s of statCells) {
 			const cell = stats.createDiv("strakes-stat-top-cell");
 			cell.createSpan({ cls: "strakes-stat-key", text: s.label });
 			cell.appendText(` ${s.value}`);
 		}
 	}
-	for (const line of e.spell.lines) {
-		const row = mark(inside.createDiv("strakes-stat-spell-line"), line.target);
-		row.createEl("strong", { text: `${line.label}:` });
-		if (line.boxes) row.appendChild(renderBoxes(line.boxes, onUse));
-		row.appendText(" ");
-		line.spells.forEach((s, i) => {
-			if (i) row.appendText(", ");
-			// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro (1.8, paso 6).
-			row.createEl("em", { text: s.link ?? s.name });
-			// La nota, en texto normal, como en los libros («*Invisibilidad* (solo sobre sí mismo)»). Sus marcas
-			// de enlace las convierte `linkify` al final.
-			if (s.note) row.appendText(s.note);
-			if (s.boxes) row.appendChild(renderBoxes(s.boxes, onUse));
-		});
+	const spellLines = (parent: HTMLElement, lines: SpellLine[], gray: boolean) => {
+		for (const line of lines) {
+			const row = mark(parent.createDiv("strakes-stat-spell-line"), line.target);
+			row.createEl("strong", { text: `${line.label}:` });
+			if (line.boxes) row.appendChild(renderBoxes(line.boxes, onUse));
+			row.appendText(" ");
+			line.spells.forEach((s, i) => {
+				if (i) row.appendText(", ");
+				// Sin preparar (un PJ, 1.10, paso 9), en gris: el conjuro, su nota y sus casillas. En el desplegable de los no
+				// preparados, no (ya están aparte).
+				const item = row.createSpan(gray && s.state === "unprepared" ? "strakes-stat-spell-item strakes-stat-spell-unprepared" : "strakes-stat-spell-item");
+				// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro (1.8, paso 6).
+				item.createEl("em", { text: s.link ?? s.name });
+				// La nota, en texto normal, como en los libros («*Invisibilidad* (solo sobre sí mismo)»). Sus marcas
+				// de enlace las convierte `linkify` al final.
+				if (s.note) item.appendText(s.note);
+				// Siempre preparado: ★ (maqueta 6.3).
+				if (s.state === "always") item.createSpan({ cls: "strakes-stat-spell-always", text: "★", attr: { "aria-label": TC("statblock.alwaysPrepared") } });
+				if (s.boxes) item.appendChild(renderBoxes(s.boxes, onUse));
+				// Prepararlo desde la hoja (paso 9a, al probarlo).
+				if (s.prep)
+					markMenu(item, onMark, s.prep.ref, s.state === "prepared", s.prep.cantrip ? ["statblock.menuKnow", "statblock.menuUnknow"] : ["statblock.menuPrepare", "statblock.menuUnprepare"]);
+			});
+		}
+	};
+	spellLines(inside, e.spell.lines, true);
+	// «Los preparados y los demás plegados» (paso 9a, al probarlo): los no preparados, en un desplegable cerrado.
+	const rest = e.spell.rest ?? [];
+	if (rest.length) {
+		const count = rest.reduce((n, l) => n + l.spells.length, 0);
+		spellLines(restFold(inside, "strakes-stat-spell-rest", TC("statblock.unpreparedFold", { count }), `${e.target}:spell-rest`, fold), rest, false);
 	}
 	if (e.spell.footer) await markdown(mark(inside.createDiv(), `${e.target}:footer`), e.spell.footer);
+}
+
+/**
+ * Lo que la sección de lanzamiento de conjuros cambia en sus bloques (1.10, paso 9; maqueta 6.3 y 6.5): con «Listas de
+ * conjuros», en los niveles, solo los preparados y los siempre preparados de un PJ, o ningún conjuro (un nivel sin conjuros
+ * que ver se queda si tiene casillas); con «Los preparados y los demás plegados» (al probar el 9a), además, los no preparados
+ * de cada nivel en `rest` (su etiqueta sin el número de espacios ni casillas: esas van arriba); con «Trucos y preparados:
+ * Marcados y máximo», las cuentas como «3 / 4». Las listas al día no cambian.
+ */
+function sectionSpells(spell: NonNullable<LayoutEntry["spell"]>, b: SectionBlock): NonNullable<LayoutEntry["spell"]> {
+	const mode = b.spellLists;
+	const lines = !mode
+		? spell.lines
+		: spell.lines
+				.map((l) => (l.level ? { ...l, spells: mode === "none" ? [] : l.spells.filter((s) => s.state !== "unprepared") } : l))
+				.filter((l) => !l.level || l.spells.length || l.boxes);
+	const rest =
+		mode === "folded"
+			? spell.lines
+					.filter((l) => l.level)
+					.map((l): SpellLine => {
+						const { boxes: _boxes, bareLabel, ...line } = l;
+						return { ...line, label: bareLabel ?? l.label, spells: l.spells.filter((s) => s.state === "unprepared") };
+					})
+					.filter((l) => l.spells.length)
+			: [];
+	return { ...spell, lines, ...(rest.length ? { rest } : {}), ...(b.spellCounts === "marked" ? { countsMarked: true } : {}) };
+}
+
+/**
+ * Preparar o elegir desde la hoja (1.10, paso 9a, al probarlo): con clic derecho en el conjuro o la opción, un menú con
+ * «Preparar» / «Quitar de los preparados» (en los trucos, «conocido»; en las opciones, «Elegir» / «Quitar de las elegidas»).
+ * Sin `onMark` (vistas previas, fichas flotantes, el tracker), nada.
+ */
+function markMenu(el: HTMLElement, onMark: OnMark | undefined, ref: MarkRef, on: boolean, labels: [TranslationKey, TranslationKey]): void {
+	if (!onMark) return;
+	el.addClass("has-mark-menu");
+	// En Live Preview, que el clic derecho no entre a editar el bloque.
+	el.addEventListener("mousedown", (ev) => {
+		if (ev.button === 2) ev.stopPropagation();
+	});
+	el.addEventListener("contextmenu", (ev) => {
+		ev.preventDefault();
+		ev.stopPropagation();
+		const menu = new Menu();
+		menu.addItem((it) =>
+			it
+				.setTitle(T(on ? labels[1] : labels[0]))
+				.setIcon(on ? "circle" : "circle-check")
+				.onClick(() => onMark(ref, !on)),
+		);
+		menu.showAtMouseEvent(ev);
+	});
 }
 
 /** Markdown de una sola línea (un nombre), sin el párrafo que pone `MarkdownRenderer`. */
@@ -784,13 +887,25 @@ async function inlineMarkdown(el: HTMLElement, text: string, markdown: (el: HTML
 	if (el.childElementCount === 1 && p?.tagName === "P") p.replaceWith(...Array.from(p.childNodes));
 }
 
+/** Un desplegable cerrado con lo que no se usa (1.10, paso 9a, al probarlo): «Sin preparar (12)», «Sin elegir (5)». */
+function restFold(host: HTMLElement, cls: string, label: string, target: string, fold?: Fold): HTMLDetailsElement {
+	const details = host.createEl("details", { cls: `strakes-stat-rest ${cls}` });
+	const summary = details.createEl("summary", { text: label });
+	// Sin el texto en la clave de lo plegado: lleva la cuenta, que cambia al preparar o elegir desde la hoja, y el desplegable
+	// volvía a salir cerrado (visto al probar el 9a).
+	fold?.(details, summary, { target, name: "", collapsible: "closed", markdown: "", body: "" });
+	return details;
+}
+
 /**
  * Las opciones de clase de una entrada (1.10, paso 8; maqueta 5.4), como dice la plantilla:
  * - **desplegadas**: el título con la cuenta («Maniobras (3/3)») y una línea por opción, «***Nombre.*** texto», con sus
  *   casillas tras el nombre;
  * - **plegadas**: el nombre con sus casillas y, al pulsarlo, su texto (como las entradas plegables; sin texto, solo el nombre);
  * - **solo los nombres**: «Maniobras: Ataque de Precisión, Riposte, Trampa.».
- * Las no elegidas (con «Todas»), en gris. Los nombres conservan sus marcas de enlace, que `linkify` convierte al final.
+ * Las no elegidas: con «Todas», en gris; con «Las elegidas y las demás plegadas» (paso 9a), aparte, en un desplegable
+ * cerrado «Sin elegir (5)» y dibujadas igual. Con clic derecho, se eligen o se quitan (`markMenu`). Los nombres conservan
+ * sus marcas de enlace, que `linkify` convierte al final.
  */
 async function renderOptions(
 	host: HTMLElement,
@@ -799,50 +914,71 @@ async function renderOptions(
 	markdown: (el: HTMLElement, text: string) => Promise<void>,
 	onUse: ((ref: UseRef, used: number) => void) | undefined,
 	fold?: Fold,
+	onMark?: OnMark,
 ): Promise<void> {
 	const wrap = host.createDiv(`strakes-stat-options is-${o.look}`);
-	const cls = (base: string, x: LayoutOption) => (x.chosen ? base : `${base} is-unchosen`);
-	if (o.look === "names") {
-		const line = wrap.createDiv("strakes-stat-options-line");
-		line.createEl("strong", { cls: "strakes-stat-options-title", text: `${o.title}:` });
-		line.appendText(" ");
-		for (const [i, x] of o.items.entries()) {
+	const chosen = o.rest ? o.items.filter((x) => x.chosen) : o.items;
+	const others = o.rest ? o.items.filter((x) => !x.chosen) : [];
+	// Aparte, las no elegidas no van en gris: ya están separadas.
+	const cls = (base: string, x: LayoutOption) => (x.chosen || o.rest ? base : `${base} is-unchosen`);
+	const menu = (el: HTMLElement, x: LayoutOption) => markMenu(el, onMark, x.ref, x.chosen, ["statblock.menuChoose", "statblock.menuUnchoose"]);
+	/** En una línea: «Título: A, B.» (sin título, solo los nombres). */
+	const namesLine = async (parent: HTMLElement, items: LayoutOption[], title?: string) => {
+		const line = parent.createDiv("strakes-stat-options-line");
+		if (title !== undefined) {
+			line.createEl("strong", { cls: "strakes-stat-options-title", text: `${title}:` });
+			line.appendText(" ");
+		}
+		for (const [i, x] of items.entries()) {
 			const name = line.createSpan(cls("strakes-stat-option-name", x));
 			await inlineMarkdown(name, x.name, markdown);
 			if (x.boxes) name.appendChild(renderBoxes(x.boxes, onUse));
-			line.appendText(i < o.items.length - 1 ? ", " : ".");
+			menu(name, x);
+			line.appendText(i < items.length - 1 ? ", " : ".");
 		}
-		return;
+	};
+	/** Una opción por línea, desplegada o plegada. */
+	const itemLines = async (parent: HTMLElement, items: LayoutOption[]) => {
+		for (const x of items) {
+			const recovery = (el: HTMLElement) => x.recovery?.length && el.createDiv({ cls: "strakes-stat-recovery", text: x.recovery.join(" · ") });
+			if (o.look === "folded" && (x.text || x.recovery?.length)) {
+				const details = parent.createEl("details", { cls: cls("strakes-stat-option", x) });
+				const summary = details.createEl("summary");
+				fold?.(details, summary, { target: `${e.target}:option:${x.ref.kind === "option" ? x.ref.option : 0}`, name: x.name, collapsible: "closed", markdown: "", body: "" });
+				const name = summary.createSpan("strakes-stat-option-name");
+				await inlineMarkdown(name, x.name, markdown);
+				if (x.boxes) summary.appendChild(renderBoxes(x.boxes, onUse));
+				menu(summary, x);
+				recovery(details);
+				if (x.text) await markdown(details.createDiv(), x.text);
+				continue;
+			}
+			const item = parent.createDiv(cls("strakes-stat-option", x));
+			// Con la recuperación debajo del nombre, el nombre solo en su línea; si no, el texto detrás de él.
+			const own = o.look === "open" && !x.recovery?.length;
+			await markdown(item, own && x.text ? `***${x.name}.*** ${x.text}` : `***${x.name}***`);
+			const first = item.querySelector("p")?.firstElementChild;
+			const title = first && (first.tagName === "STRONG" || first.tagName === "EM") ? first : null;
+			if (title) title.addClass("strakes-stat-option-name");
+			if (x.boxes) {
+				const boxes = renderBoxes(x.boxes, onUse);
+				if (title) title.after(boxes);
+				else item.prepend(boxes);
+			}
+			menu(item, x);
+			recovery(item);
+			if (!own && x.text && o.look === "open") await markdown(item.createDiv(), x.text);
+		}
+	};
+	if (o.look === "names") await namesLine(wrap, chosen, o.title);
+	else {
+		wrap.createDiv({ cls: "strakes-stat-options-title", text: o.title });
+		await itemLines(wrap, chosen);
 	}
-	wrap.createDiv({ cls: "strakes-stat-options-title", text: o.title });
-	for (const [i, x] of o.items.entries()) {
-		const recovery = (parent: HTMLElement) => x.recovery?.length && parent.createDiv({ cls: "strakes-stat-recovery", text: x.recovery.join(" · ") });
-		if (o.look === "folded" && (x.text || x.recovery?.length)) {
-			const details = wrap.createEl("details", { cls: cls("strakes-stat-option", x) });
-			const summary = details.createEl("summary");
-			fold?.(details, summary, { target: `${e.target}:option:${i}`, name: x.name, collapsible: "closed", markdown: "", body: "" });
-			const name = summary.createSpan("strakes-stat-option-name");
-			await inlineMarkdown(name, x.name, markdown);
-			if (x.boxes) summary.appendChild(renderBoxes(x.boxes, onUse));
-			recovery(details);
-			if (x.text) await markdown(details.createDiv(), x.text);
-			continue;
-		}
-		const item = wrap.createDiv(cls("strakes-stat-option", x));
-		// Con la recuperación debajo del nombre, el nombre solo en su línea; si no, el texto detrás de él.
-		const own = o.look === "open" && !x.recovery?.length;
-		await markdown(item, own && x.text ? `***${x.name}.*** ${x.text}` : `***${x.name}***`);
-		const first = item.querySelector("p")?.firstElementChild;
-		const title = first && (first.tagName === "STRONG" || first.tagName === "EM") ? first : null;
-		if (title) title.addClass("strakes-stat-option-name");
-		if (x.boxes) {
-			const boxes = renderBoxes(x.boxes, onUse);
-			if (title) title.after(boxes);
-			else item.prepend(boxes);
-		}
-		recovery(item);
-		if (!own && x.text && o.look === "open") await markdown(item.createDiv(), x.text);
-	}
+	if (!others.length) return;
+	const rest = restFold(wrap, "strakes-stat-options-rest", TC("statblock.unchosenFold", { count: others.length }), `${e.target}:options-rest`, fold);
+	if (o.look === "names") await namesLine(rest, others);
+	else await itemLines(rest, others);
 }
 
 /**

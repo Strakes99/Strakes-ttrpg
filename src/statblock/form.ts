@@ -1412,6 +1412,55 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	];
 	const LEVELS: [string, string][] = Array.from({ length: 10 }, (_, n): [string, string] => [String(n), n === 0 ? T("sbForm.cantrips") : T(`sbForm.levelOrdinal.${n}` as TranslationKey)]);
 
+	/**
+	 * Lo preparado de los conjuros de un nivel de un PJ (1.10, paso 9; maqueta 6.2): ○ disponible (texto), ● preparado
+	 * (`{ spell, prepared: true }`; en los trucos, conocido) y ★ siempre preparado (`{ spell, always: true }`; sin origen
+	 * desde el 2026-12-14, decidido al probarlo). Al pulsar ○ o ●, cambia; con clic derecho (o al pulsar ★), «Siempre
+	 * preparado» o quitarlo.
+	 */
+	const preparedMark = (cantrip: boolean) => ({
+		state: (x: unknown) => {
+			const o = isObj(x) ? x : undefined;
+			if (o?.always === true) return { icon: "star", label: T("sbForm.spellAlways"), on: true };
+			const on = o?.prepared === true;
+			return { icon: "circle", label: cantrip ? T(on ? "sbForm.cantripKnown" : "sbForm.cantripUnknown") : T(on ? "sbForm.spellPrepared" : "sbForm.spellUnprepared"), on };
+		},
+		click: (x: unknown, text: string) => (isObj(x) && x.always === true ? undefined : isObj(x) && x.prepared === true ? text : { spell: text, prepared: true }),
+		menu: (menu: Menu, x: unknown, text: string, set: (v: unknown) => void) => {
+			const always = isObj(x) && x.always === true;
+			menu.addItem((it) =>
+				it
+					.setTitle(T(always ? "sbForm.spellAlwaysRemove" : "sbForm.spellAlways"))
+					.setIcon(always ? "star-off" : "star")
+					.onClick(() => set(always ? text : { spell: text, always: true })),
+			);
+		},
+	});
+
+	/**
+	 * Los máximos de un PJ (1.10, paso 9; maqueta 6.2): «Trucos máx. [3] Preparados máx. [9]» y la cuenta de lo marcado
+	 * («Trucos 3 / 3 · Preparados 9 / 9»; sin los siempre preparados), en color de aviso si pasa de un máximo.
+	 */
+	const spellMaxRow = (card: HTMLElement, b: Obj, i: number) => {
+		const r = fieldRow(card, "strakes-sb-spell-max");
+		lab(r, T("sbForm.cantripsMax"));
+		input(r, b, "cantrips_max", { kind: "int", cls: "is-tiny" });
+		lab(r, T("sbForm.preparedMax"));
+		input(r, b, "prepared_max", { kind: "int", cls: "is-tiny" });
+		const count = r.createSpan("strakes-sb-options-count");
+		refreshers.push((sb) => {
+			const block = sb.spellcasting.find((x) => x.index === i);
+			if (!block) return count.setText("");
+			const part = (cantrips: boolean, label: string, max?: number) => {
+				const n = block.levels.filter((l) => (l.level === 0) === cantrips).reduce((s, l) => s + l.marks.filter((m) => m.prepared && !m.always).length, 0);
+				return { text: max ? `${label} ${n} / ${max}` : `${label} ${n}`, over: max !== undefined && n > max };
+			};
+			const parts = [part(true, T("sbForm.cantripsCount"), block.cantrips_max), part(false, T("sbForm.preparedCount"), block.prepared_max)];
+			count.setText(`→ ${parts.map((p) => p.text).join(" · ")}`);
+			count.toggleClass("is-over", parts.some((p) => p.over));
+		});
+	};
+
 	const spellcastingEditor = (body: HTMLElement) => {
 		const blocks = listAt(draft, "spellcasting");
 		blocks.forEach((b, i) => {
@@ -1447,6 +1496,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			});
 			// Pegado a la derecha (pedido del desarrollador el 2026-12-11).
 			keySelect(st, b, "collapsible", FOLDS).addClass("is-end");
+			if (pc) spellMaxRow(card, b, i);
 
 			// Las listas, con su fila de usos («A voluntad» es un periodo más) y sus conjuros.
 			const perDay = listAt(b, "per_day");
@@ -1466,7 +1516,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					lead: (row) => select(row, LEVELS, () => String(typeof l.level === "number" ? l.level : Number(l.level) || 0), (v) => (l.level = Number(v))),
 				});
 				cardButtons(line, levels, j, `spellcasting.${i}.levels`);
-				tags(r, l, "spells", spellTags());
+				// En un PJ (1.10, paso 9; maqueta 6.2), cada conjuro con lo que tiene preparado: ○ / ● se pulsa; ★ (siempre
+				// preparado, con su origen) se pone con clic derecho.
+				tags(r, l, "spells", { ...spellTags(), ...(pc ? { objects: { item: "spell", mark: preparedMark(Number(l.level) === 0) } } : {}) });
 			});
 			const adds = card.createDiv("strakes-sb-card-top");
 			// Una lista nueva, de uno al día; un nivel nuevo, sin recuperación (2026-12-14, como las listas: se elige al rellenarlo).

@@ -148,5 +148,8 @@
 	"initiativeView.ac": "A",
 	"initiativeView.acTip": "Armadura. Vacía, la de su statblock (en gris)",
 	"initiativeView.invalidAc": "La Armadura debe ser un número entero",
-	"encounters.colAc": "A"
+	"encounters.colAc": "A",
+	"statblock.spellsPrepared": "Hechizos preparados",
+	"templateEditor.opt.spellLists": "Listas de hechizos",
+	"templateEditor.opt.spellListsDesc": "En las hojas de personaje, los hechizos de cada nivel: todos (los no preparados, en gris), solo los preparados y los siempre preparados, esos con los demás plegados debajo, o ninguno (para cuando van en una tabla). Las listas al día no cambian. Con clic derecho en un hechizo de la hoja, se prepara o se quita."
 }

@@ -2459,6 +2459,22 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-options-line {
 	margin-block: var(--size-2-2);
 }
+/* Los conjuros de un PJ (1.10, paso 9; maqueta 6.3): los no preparados, en gris (con opacidad, como las opciones no
+   elegidas); la ★ de los siempre preparados, pegada al nombre. */
+.strakes-stat-spell-unprepared {
+	opacity: 0.5;
+}
+.strakes-stat-spell-always {
+	margin-inline-start: 0.1em;
+}
+/* Lo no preparado o no elegido, aparte y plegado (paso 9a, al probarlo): «Sin preparar (12)», «Sin elegir (5)». */
+.strakes-stat-rest {
+	margin-block: var(--size-2-2);
+}
+.strakes-stat-rest > summary {
+	cursor: var(--cursor);
+	font-style: italic;
+}
 /* En el formulario: la cuenta de elegidas, en color de aviso si pasa del máximo; el contador propio, sangrado bajo su opción. */
 .strakes-sb-options-count {
 	color: var(--text-muted);

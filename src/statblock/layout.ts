@@ -4,6 +4,7 @@ import { allConditions, ConditionCatalog, conditionById } from "../initiative/co
 import { derive, Derived, signed, signedValue } from "./compute";
 import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
+import type { MarkRef } from "./prepare";
 import { Recovery, RecoveryRest } from "./recovery";
 import { AnyFieldId, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
 import type { TemplateAppearance } from "./appearance";
@@ -485,11 +486,36 @@ export interface SpellLine {
 	label: string;
 	/** Cada conjuro: su nombre (en cursiva), la nota de detrás (texto normal, con espacios) y sus casillas. */
 	/** `link`: la marca de conjuro con la que empieza («{@spell Fly}»), para dibujarlo como enlace (1.8, paso 6). */
-	spells: { name: string; link?: string; note?: string; boxes?: Boxes }[];
+	/**
+	 * `state` (1.10, paso 9; maqueta 6.3), solo en los niveles de un PJ: preparado (en los trucos, conocido), siempre preparado
+	 * (★) o sin preparar (en gris o fuera, según «Listas de conjuros» de la sección).
+	 */
+	spells: { name: string; link?: string; note?: string; boxes?: Boxes; state?: SpellState; prep?: SpellPrep }[];
 	/** Casillas de la lista entera (al día sin «cada uno», o los espacios de un nivel), tras la etiqueta. */
 	boxes?: Boxes;
+	/** Es un nivel (trucos o nivel N), no una lista al día (1.10, paso 9: «Listas de conjuros» solo cambia los niveles). */
+	level?: boolean;
 	/** La etiqueta sin el número de espacios, si las casillas ya lo dicen («Nivel 1»; 1.10, paso 5, `noSlotCount`). */
 	bareLabel?: string;
+}
+
+/** Cómo tiene un PJ un conjuro de un nivel (1.10, paso 9). */
+export type SpellState = "prepared" | "always" | "unprepared";
+
+/** Para prepararlo desde la hoja (1.10, paso 9a, al probarlo): dónde está en la nota y si es un truco («conocido»). */
+export interface SpellPrep {
+	ref: MarkRef;
+	cantrip: boolean;
+}
+
+/**
+ * Una cuenta de un bloque de conjuros de un PJ (1.10, paso 9; maqueta 6.1 y 6.5): «Trucos conocidos» o «Conjuros
+ * preparados», con los marcados (sin los siempre preparados) y el máximo escrito.
+ */
+export interface SpellCount {
+	label: string;
+	marked: number;
+	max: number;
 }
 
 /** Una entrada: Markdown (con el nombre al principio) y, si las tiene, sus casillas tras el nombre. */
@@ -511,7 +537,11 @@ export interface LayoutEntry {
 	/** El nombre es el que pone el plugin («Lanzamiento de conjuros»): sobra bajo el título de su sección (1.9.3). */
 	defaultName?: boolean;
 	/** Bloques de conjuros: la CD y el ataque, las listas y el texto final (Markdown). */
-	spell?: { stats?: LabelValue[]; lines: SpellLine[]; footer?: string };
+	/**
+	 * `countsMarked`: las cuentas como «3 / 4»; `rest`: los no preparados de cada nivel, plegados aparte. Los dos los pone el
+	 * dibujo con las opciones de la sección (1.10, paso 9).
+	 */
+	spell?: { stats?: LabelValue[]; lines: SpellLine[]; footer?: string; counts?: SpellCount[]; countsMarked?: boolean; rest?: SpellLine[] };
 	/** De dónde viene (1.10, paso 6, «Mostrar el origen de las entradas»): «Druida», «Dote»… A la derecha de su nombre. */
 	origin?: string;
 	/**
@@ -552,6 +582,8 @@ export interface LayoutOptions {
 	title: string;
 	look: OptionsLook;
 	items: LayoutOption[];
+	/** «Las elegidas y las demás plegadas» (1.10, paso 9a, al probarlo): las no elegidas, aparte y plegadas. */
+	rest?: boolean;
 }
 
 /** Cómo se dibujan las opciones de clase: desplegadas, plegadas (el nombre y, al pulsar, su texto) o solo los nombres. */
@@ -567,6 +599,8 @@ export interface LayoutOption {
 	boxes?: Boxes;
 	/** Con «Usos y recuperación: Debajo del nombre», la recuperación (el nombre va sin paréntesis). */
 	recovery?: string[];
+	/** Dónde está en la nota, para elegirla desde la hoja (1.10, paso 9a, al probarlo). */
+	ref: MarkRef;
 }
 
 export interface LayoutCounter {
@@ -1067,10 +1101,10 @@ function entryCounters(e: StatEntry, o: { short: boolean; below?: boolean } & Us
  * Las opciones de clase de una entrada (1.10, paso 8; maqueta 5.4): las elegidas o, con `all`, todas. Sin ninguna que
  * ver, nada. La cuenta va en el título solo con máximo: «Maniobras (3/3)».
  */
-function entryOptions(e: StatEntry, o: { short: boolean; below?: boolean; optionsAll?: boolean; optionsLook?: OptionsLook } & UsesLook): LayoutOptions | undefined {
+function entryOptions(e: StatEntry, o: { short: boolean; below?: boolean; optionsShow?: "all" | "folded"; optionsLook?: OptionsLook } & UsesLook): LayoutOptions | undefined {
 	const list = e.options;
 	if (!list) return undefined;
-	const shown = list.items.filter((x) => o.optionsAll || x.chosen);
+	const shown = list.items.filter((x) => o.optionsShow || x.chosen);
 	if (!shown.length) return undefined;
 	const chosen = list.items.filter((x) => x.chosen).length;
 	const title = keepLinks(list.title) || tk("statblock.optionsTitle");
@@ -1079,16 +1113,17 @@ function entryOptions(e: StatEntry, o: { short: boolean; below?: boolean; option
 		const name = entryHeading(x.name, o.below ? [] : [usesText(x), ...recoveryExtras(x.recovery, x.uses, o.short)]).trim();
 		const boxes = usesBoxes(x, { kind: "option", list: e.list, index: e.index, option: x.index }, x.uses_display ?? o.display ?? "auto", o.countUsed);
 		const text = keepLinks(x.text).trim();
-		return { name, text: text ? hardBreaks(text.split("\n")) : "", chosen: x.chosen, ...(boxes ? { boxes } : {}), ...(recovery.length ? { recovery } : {}) };
+		const ref: MarkRef = { kind: "option", list: e.list, entry: e.index, option: x.index };
+		return { name, text: text ? hardBreaks(text.split("\n")) : "", chosen: x.chosen, ...(boxes ? { boxes } : {}), ...(recovery.length ? { recovery } : {}), ref };
 	});
-	return { title: list.max ? `${title} (${chosen}/${list.max})` : title, look: o.optionsLook ?? "open", items };
+	return { title: list.max ? `${title} (${chosen}/${list.max})` : title, look: o.optionsLook ?? "open", items, ...(o.optionsShow === "folded" ? { rest: true } : {}) };
 }
 
 /**
  * Una entrada. `below` (1.10, paso 6): los usos y la recuperación debajo del nombre (`recovery`), que va solo, en su
  * línea y sin los dos puntos. `origin`: el texto de su origen, si la plantilla lo muestra.
  */
-function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string; inline?: boolean; optionsAll?: boolean; optionsLook?: OptionsLook } & UsesLook): LayoutEntry {
+function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string; inline?: boolean; optionsShow?: "all" | "folded"; optionsLook?: OptionsLook } & UsesLook): LayoutEntry {
 	const boxes = entryBoxes(e, o);
 	const options = entryOptions(e, o);
 	// Sin nombre (y sin usos ni recarga, que van en el paréntesis del nombre): solo el texto. En las
@@ -1218,7 +1253,7 @@ function listBoxes(uses: number | undefined, recovery: Recovery[], used: number,
  * Un bloque de conjuros. `showStats`: si muestra la CD y el ataque calculados (paso 7a: solo el primer bloque con su
  * característica; los escritos, siempre).
  */
-function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean, short: boolean): LayoutEntry {
+function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean, short: boolean, pc = false): LayoutEntry {
 	// Usos y recarga del bloque entero («Protective Magic (3/día)»), con sus casillas tras el nombre.
 	const blockName = b.name || tk("statblock.spellcastingName");
 	const extra = [usesText(b), ...recoveryExtras(b.recovery, b.uses, short)];
@@ -1268,13 +1303,30 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		const label = levelLabel(l, short);
 		// Sin el número, solo si hay casillas que lo digan.
 		const bareLabel = slots && l.slots ? levelLabel(l, short, true) : undefined;
-		lines.push({ target: `${target}:level:${l.index}`, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), spells: l.spells.map(spellEntry), ...(slots ? { boxes: slots } : {}) });
+		// En un PJ (1.10, paso 9), cada conjuro con lo que tiene preparado.
+		const spells = l.spells.map((s, k) => {
+			const m = l.marks[k];
+			if (!pc || !m) return spellEntry(s);
+			const state: SpellState = m.always ? "always" : m.prepared ? "prepared" : "unprepared";
+			// Los siempre preparados no se cambian desde la hoja.
+			const prep: SpellPrep | undefined = m.always ? undefined : { ref: { kind: "spell", block: b.index, level: l.index, spell: m.index }, cantrip: l.level === 0 };
+			return { ...spellEntry(s), state, ...(prep ? { prep } : {}) };
+		});
+		lines.push({ target: `${target}:level:${l.index}`, level: true, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), spells, ...(slots ? { boxes: slots } : {}) });
 	}
+	// Las cuentas de un PJ (1.10, paso 9): solo las que tienen su máximo escrito. Los siempre preparados no cuentan.
+	const marked = (cantrips: boolean) => b.levels.filter((l) => (l.level === 0) === cantrips).reduce((n, l) => n + l.marks.filter((m) => m.prepared && !m.always).length, 0);
+	const counts: SpellCount[] = pc
+		? [
+				...(b.cantrips_max ? [{ label: tk("statblock.cantripsKnown"), marked: marked(true), max: b.cantrips_max }] : []),
+				...(b.prepared_max ? [{ label: tk("statblock.spellsPrepared"), marked: marked(false), max: b.prepared_max }] : []),
+			]
+		: [];
 	const footer = keepLinks(b.footer).trim();
 	const name = entryHeading(blockName, extra);
 	// Plegable, hace falta: es lo que se pulsa.
 	const defaultName = !b.name.trim() && !extra.some(Boolean) && !b.collapsible;
-	return { target, markdown, name, ...(defaultName ? { defaultName } : {}), ...(b.collapsible ? { collapsible: b.collapsible } : {}), body: hardBreaks(bodyText ? bodyText.split("\n") : []), ...(boxes ? { boxes } : {}), spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}) } };
+	return { target, markdown, name, ...(defaultName ? { defaultName } : {}), ...(b.collapsible ? { collapsible: b.collapsible } : {}), body: hardBreaks(bodyText ? bodyText.split("\n") : []), ...(boxes ? { boxes } : {}), spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}), ...(counts.length ? { counts } : {}) } };
 }
 
 /** ¿Tiene el statblock alguna casilla? (para el botón «Restablecer usos»). */
@@ -1416,7 +1468,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			...(template.usesDisplay ? { display: template.usesDisplay } : {}),
 			...(template.counterShows === "used" ? { countUsed: true } : {}),
 			...(template.highlights === "inline" ? { inline: true } : {}),
-			...(template.optionsShow === "all" ? { optionsAll: true } : {}),
+			...(template.optionsShow ? { optionsShow: template.optionsShow } : {}),
 			...(template.optionsLook ? { optionsLook: template.optionsLook } : {}),
 		});
 		const home: SectionId = inSection(e) ? e.kind : "loose";
@@ -1432,7 +1484,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			// La CD y el ataque calculados, en el primer bloque de cada característica (paso 7a).
 			const first = !!b.ability && !statsShown.has(b.ability);
 			if (b.ability) statsShown.add(b.ability);
-			const le = spellcastingBlock(b, d, first, template.shortRecharge === true);
+			const le = spellcastingBlock(b, d, first, template.shortRecharge === true, sb.pc);
 			return pick(["spellcasting"], b.name || tk("statblock.spellcastingName"), le) ? [] : [le];
 		}),
 	);

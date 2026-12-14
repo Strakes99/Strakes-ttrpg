@@ -142,6 +142,14 @@ export interface SectionBlock {
 	 * casillas ya lo dicen. Solo en los niveles con casillas.
 	 */
 	noSlotCount?: boolean;
+	/**
+	 * La de lanzamiento de conjuros, «Listas de conjuros» (1.10, paso 9; maqueta 6.3 y 6.5): `prepared`, solo los preparados
+	 * y los siempre preparados de un PJ; `none`, sin los conjuros (para cuando van en una tabla). Sin ella, todos, con los no
+	 * preparados de un PJ en gris.
+	 */
+	spellLists?: "prepared" | "folded" | "none";
+	/** «Trucos y preparados» (1.10, paso 9; maqueta 6.5): `marked`, «3 / 4» (los marcados y el máximo). Sin ella, el máximo. */
+	spellCounts?: "marked";
 	/** Con `cards` (1.10, paso 7c; maqueta 17.2): el nombre de cada tarjeta, centrado. */
 	centerTitle?: boolean;
 	/**
@@ -306,8 +314,11 @@ export interface StatblockTemplate {
 	 * el texto (el nombre va entonces solo en su línea). Sin ella, no se ven, salvo en las tarjetas con «Datos en grande».
 	 */
 	highlights?: "inline";
-	/** Las opciones de clase de las entradas (1.10, paso 8; maqueta 5.4): `all`, también las no elegidas (en gris). Sin ella, solo las elegidas. */
-	optionsShow?: "all";
+	/**
+	 * Las opciones de clase de las entradas (1.10, paso 8; maqueta 5.4): `all`, también las no elegidas (en gris); `folded`
+	 * (paso 9a, al probarlo), las no elegidas aparte y plegadas. Sin ella, solo las elegidas.
+	 */
+	optionsShow?: "all" | "folded";
 	/** Cómo se dibujan las opciones de clase (1.10, paso 8): plegadas o solo los nombres en una línea. Sin ella, desplegadas. */
 	optionsLook?: "folded" | "names";
 	blocks: Block[];
@@ -800,7 +811,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData"], strings: ["label"] });
+			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData"], strings: ["label"], enums: { spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"] } });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
@@ -850,7 +861,7 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (raw.usesDisplay === "boxes" || raw.usesDisplay === "counter") out.usesDisplay = raw.usesDisplay;
 	if (raw.counterShows === "used") out.counterShows = "used";
 	if (raw.highlights === "inline") out.highlights = "inline";
-	if (raw.optionsShow === "all") out.optionsShow = "all";
+	if (raw.optionsShow === "all" || raw.optionsShow === "folded") out.optionsShow = raw.optionsShow;
 	if (raw.optionsLook === "folded" || raw.optionsLook === "names") out.optionsLook = raw.optionsLook;
 	const appearance = normalizeAppearance(raw.appearance);
 	if (appearance) out.appearance = appearance;

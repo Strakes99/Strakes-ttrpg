@@ -5,7 +5,8 @@ import { copyStatblock } from "./actions";
 import { isStatblock, nameFromNote, readStatblock, STATBLOCK_BLOCK } from "./data";
 import { hasBoxes, statblockLayout } from "./layout";
 import { applyUsed, parseUsed, resetUses, setUsed, UseRef } from "./uses";
-import { renderStatblock, statblockColumns } from "./render";
+import { MarkRef, saveMark } from "./prepare";
+import { forgetFolds, renderStatblock, statblockColumns } from "./render";
 import { templateFor } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { openStatblockEditor } from "./StatblockEditorView";
@@ -19,6 +20,18 @@ export function registerStatblockBlock(plugin: StrakesTTRPG): void {
 	plugin.registerMarkdownCodeBlockProcessor(STATBLOCK_BLOCK, (source, el, ctx) => {
 		ctx.addChild(new StatblockRender(plugin, el, ctx, source));
 	});
+	// Lo plegado a mano se olvida al cerrar la nota o cambiar a otra en su pestaña (1.10, paso 9a, al probarlo): cuenta como
+	// abierta la que muestra alguna pestaña (también el formulario de statblock o de conjuro, con su vista previa).
+	const forget = () => {
+		const open = new Set<string>();
+		plugin.app.workspace.iterateAllLeaves((l) => {
+			const file = (l.view as { file?: unknown }).file;
+			if (file instanceof TFile) open.add(file.path);
+		});
+		forgetFolds(open);
+	};
+	plugin.registerEvent(plugin.app.workspace.on("file-open", forget));
+	plugin.registerEvent(plugin.app.workspace.on("layout-change", forget));
 }
 
 /**
@@ -82,8 +95,20 @@ class StatblockRender extends MarkdownRenderChild {
 		}
 		const target = file instanceof TFile ? file : null;
 		const onUse = target ? (ref: UseRef, used: number) => void setUsed(app, target, ref, used) : undefined;
-		const wrap = await renderStatblock(app, this.containerEl, layout, this.ctx.sourcePath, this.content, columns, onUse, false, (el) =>
-			linkifyElement(this.plugin, el),
+		// Preparar y elegir con clic derecho (1.10, paso 9a): en las propiedades de la nota.
+		const onMark = target ? (ref: MarkRef, on: boolean) => void saveMark(app, target, ref, on) : undefined;
+		const wrap = await renderStatblock(
+			app,
+			this.containerEl,
+			layout,
+			this.ctx.sourcePath,
+			this.content,
+			columns,
+			onUse,
+			false,
+			(el) => linkifyElement(this.plugin, el),
+			undefined,
+			onMark,
 		);
 		if (target) this.addActions(wrap, target, hasBoxes(layout));
 	}

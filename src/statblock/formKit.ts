@@ -434,7 +434,20 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			 * Elementos que también pueden ser objetos con su texto en `item` (el equipo, 1.10, paso 3: `{ item, attuned: true }`).
 			 * Con `flag`, cada etiqueta lleva un icono que lo marca (el objeto) o lo desmarca (vuelve a ser un texto).
 			 */
-			objects?: { item: string; flag?: { key: string; icon: string; label: string } };
+			objects?: {
+				item: string;
+				flag?: { key: string; icon: string; label: string };
+				/**
+				 * Un estado de varios valores (1.10, paso 9: lo preparado de los conjuros de un PJ): delante de cada etiqueta, su
+				 * icono; al pulsarlo, `click` da el elemento nuevo (sin él, abre el menú). Con clic derecho en la etiqueta, el menú
+				 * con lo de `menu` (`set` cambia el elemento).
+				 */
+				mark?: {
+					state: (x: unknown) => { icon: string; label: string; on: boolean };
+					click: (x: unknown, text: string) => unknown;
+					menu?: (menu: Menu, x: unknown, text: string, set: (v: unknown) => void) => void;
+				};
+			};
 		} = {},
 	) => {
 		const wrap = parent.createDiv("strakes-sb-tags");
@@ -471,6 +484,33 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 						draw();
 						changed();
 					});
+				}
+				const mark = objects?.mark;
+				if (mark) {
+					const set = (v: unknown) => {
+						const list = items().slice();
+						list[i] = v;
+						obj[key] = list;
+						draw();
+						changed();
+					};
+					const openMenu = (ev: MouseEvent) => {
+						if (!mark.menu) return;
+						ev.preventDefault();
+						const menu = new Menu();
+						mark.menu(menu, x, text, set);
+						menu.showAtMouseEvent(ev);
+					};
+					const st = mark.state(x);
+					const icon = chip.createSpan({ cls: "strakes-sb-tag-flag", attr: { "aria-label": st.label } });
+					icon.toggleClass("is-on", st.on);
+					setIcon(icon, st.icon);
+					icon.addEventListener("click", (ev) => {
+						const next = mark.click(x, text);
+						if (next === undefined) openMenu(ev);
+						else set(next);
+					});
+					chip.addEventListener("contextmenu", openMenu);
 				}
 				chip.createSpan({ text: opts.label ? opts.label(text) : text });
 				const rm = chip.createSpan({ cls: "strakes-sb-tag-remove", attr: { "aria-label": T("sbForm.remove") } });

@@ -287,11 +287,12 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 			d
 				.addOption("", L("optionsChosen"))
 				.addOption("all", L("optionsAll"))
+				.addOption("folded", L("optionsFoldRest"))
 				.setValue(t.optionsShow ?? "")
 				.setDisabled(readOnly)
 				.onChange((v) =>
 					ctx.commit(() => {
-						if (v === "all") t.optionsShow = "all";
+						if (v === "all" || v === "folded") t.optionsShow = v;
 						else delete t.optionsShow;
 					}),
 				),

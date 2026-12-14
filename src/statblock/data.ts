@@ -391,6 +391,18 @@ export interface SpellsPerDay {
 	index: number;
 }
 
+/**
+ * Cómo tiene un PJ un conjuro de un nivel (1.10, paso 9; maqueta 6.1): preparado (en los trucos, conocido) o siempre
+ * preparado (no cuenta para el máximo; sin origen desde el 2026-12-14, decidido por el desarrollador al probarlo). En la
+ * nota, el conjuro pasa a ser `{ spell, prepared: true }` o `{ spell, always: true }`; escrito como texto, está disponible
+ * pero no preparado. `index`: su posición en `spells` de la nota (para cambiarlo desde la hoja).
+ */
+export interface SpellMark {
+	prepared: boolean;
+	always: boolean;
+	index: number;
+}
+
 export interface SpellLevel {
 	/** 0 = trucos. */
 	level: number;
@@ -398,6 +410,8 @@ export interface SpellLevel {
 	/** Cuándo vuelven los espacios (1.10, paso 7b; antes, sin escribir, tras un descanso largo). */
 	recovery: Recovery[];
 	spells: string[];
+	/** Lo preparado de cada conjuro de `spells`, en el mismo orden (1.10, paso 9). */
+	marks: SpellMark[];
 	/** Espacios gastados. */
 	used: number;
 	/** Posición en `levels` de la nota (se dibujan ordenados por nivel). */
@@ -425,6 +439,9 @@ export interface SpellcastingBlock {
 	/** Las listas (paso 7a: «A voluntad» es una más, con `will`; la `at_will` de antes se lee como la primera). */
 	per_day: SpellsPerDay[];
 	levels: SpellLevel[];
+	/** Los máximos de trucos conocidos y de conjuros preparados de un PJ (1.10, paso 9; maqueta 6.1). */
+	cantrips_max?: number;
+	prepared_max?: number;
 	footer: string;
 	/** Plegable (1.9.3), como las entradas: se ve su nombre con sus usos y, dentro, lo demás. */
 	collapsible?: FoldMode;
@@ -842,6 +859,22 @@ function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[]
 	return out;
 }
 
+/**
+ * Los conjuros de un nivel (1.10, paso 9): textos (disponibles) u objetos `{ spell, prepared, always }`. Los que no tienen
+ * conjuro no se leen.
+ */
+function readLevelSpells(v: unknown): { spell: string; mark: SpellMark }[] {
+	const items: unknown[] = Array.isArray(v) ? v : v === undefined || v === null ? [] : [v];
+	const out: { spell: string; mark: SpellMark }[] = [];
+	for (const [index, x] of items.entries()) {
+		const spell = isObj(x) ? str(x.spell) : str(x);
+		if (!spell) continue;
+		const always = isObj(x) && bool(x.always);
+		out.push({ spell, mark: { prepared: isObj(x) && !always && bool(x.prepared), always, index } });
+	}
+	return out;
+}
+
 function readSpellcasting(v: unknown): SpellcastingBlock[] {
 	if (!Array.isArray(v)) return [];
 	const out: SpellcastingBlock[] = [];
@@ -869,9 +902,13 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 		if (atWill.length) lists.unshift({ will: true, recovery: [], each: false, spells: atWill, used: 0, usedEach: {}, index: -1 });
 		const dc = int(x.dc);
 		const attack = int(x.attack);
+		const cantripsMax = int(x.cantrips_max);
+		const preparedMax = int(x.prepared_max);
 		out.push(
 			clean({
 				index,
+				cantrips_max: cantripsMax !== undefined && cantripsMax > 0 ? cantripsMax : undefined,
+				prepared_max: preparedMax !== undefined && preparedMax > 0 ? preparedMax : undefined,
 				name: str(x.name),
 				ability: pick(x.ability, ABILITIES),
 				collapsible: pick(x.collapsible, FOLD_MODES),
@@ -882,11 +919,13 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 				levels: levels
 					.map(({ item: l, i }) => {
 						const slots = num(l.slots);
+						const items = readLevelSpells(l.spells);
 						return clean({
 							level: Math.max(0, Math.round(num(l.level) ?? 0)),
 							slots: slots !== undefined ? Math.round(slots) : undefined,
 							recovery: rowRecovery(l, "level").recovery,
-							spells: list(l.spells),
+							spells: items.map((x) => x.spell),
+							marks: items.map((x) => x.mark),
 							used: 0,
 							index: i,
 						});

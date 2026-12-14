@@ -33,6 +33,31 @@ export class TFolder {}
 export class FileSystemAdapter {}
 export class MarkdownRenderer {}
 
+/** Un menú: guarda sus opciones (título y clic) y el último que se mostró, en `Menu.last`. */
+export class Menu {
+	static last: Menu | null = null;
+	items: { title: string; click?: () => void }[] = [];
+	addItem(build: (item: MenuItemStub) => unknown): this {
+		const item: { title: string; click?: () => void } = { title: "" };
+		const api: MenuItemStub = {
+			setTitle: (t) => ((item.title = t), api),
+			setIcon: () => api,
+			onClick: (f) => ((item.click = f), api),
+		};
+		build(api);
+		this.items.push(item);
+		return this;
+	}
+	showAtMouseEvent(): void {
+		Menu.last = this;
+	}
+}
+interface MenuItemStub {
+	setTitle(t: string): MenuItemStub;
+	setIcon(i: string): MenuItemStub;
+	onClick(f: () => void): MenuItemStub;
+}
+
 export const normalizePath = (path: string): string => path;
 export const setIcon = (): void => {};
 export const getIconIds = (): string[] => [];
