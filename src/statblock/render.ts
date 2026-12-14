@@ -1,8 +1,8 @@
 import { App, Component, MarkdownRenderer, setIcon } from "obsidian";
 import { T, TC } from "../i18n";
 import { Statblock } from "./data";
-import { Boxes, LabelValue, LayoutEntry, LayoutSection, StatblockLayout } from "./layout";
-import { Block, Columns, PropertyBlock, SectionBlock } from "./template";
+import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutSection, StatblockLayout } from "./layout";
+import { Block, CardLook, Columns, PropertyBlock, SectionBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
@@ -259,7 +259,7 @@ export async function renderStatblock(
 			return { ...rest, markdown: e.body };
 		};
 		for (const e of s.entries.map(bare)) {
-			if (b?.cards) card(sec, e, loose ? e.kind?.id : s.key, loose ? e.kind?.title : s.title);
+			if (b?.cards) card(sec, e, loose ? e.kind?.id : s.key, loose ? e.kind?.title : s.title, b);
 			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark, loose && e.kind ? iconFor(e.kind.id, e.kind.title) : undefined, fold));
 		}
 		return sec;
@@ -283,20 +283,39 @@ export async function renderStatblock(
 	 * Una entrada como tarjeta (paso 4b): su nombre arriba, con sus casillas y el icono de su sección, y el texto debajo
 	 * (con las listas de conjuros, si es un bloque de conjuros).
 	 */
-	const card = (parentEl: HTMLElement, e: LayoutEntry, key: string | undefined, sectionTitle: string | undefined) => {
+	const card = (parentEl: HTMLElement, e: LayoutEntry, key: string | undefined, sectionTitle: string | undefined, look: CardLook = {}) => {
 		const details = e.collapsible && e.name ? parentEl.createEl("details", { cls: "strakes-stat-card" }) : null;
 		const el = mark(details ?? parentEl.createDiv("strakes-stat-card"), e.target);
+		// «Título centrado» (1.10, paso 7c).
+		if (look.centerTitle) el.addClass("is-centered");
+		// «Datos en grande» (1.10, paso 7c; maqueta 17.2): los datos destacados y, si tiene usos (no solo una recarga), Usos y
+		// Usados en la fila; entonces sus casillas no se repiten junto al nombre.
+		const highlights = look.bigData ? (e.highlights ?? []) : [];
+		const usesInRow = look.bigData && e.boxes && !e.boxes.recharge ? e.boxes : undefined;
+		// Los contadores con usos (no solo una recarga), también en la fila: una celda cada uno (pedido al probar el 7c, opción A).
+		const countersInRow = look.bigData ? (e.counters ?? []).filter((c) => c.boxes && !c.boxes.recharge) : [];
+		const countersLeft = (e.counters ?? []).filter((c) => !countersInRow.includes(c));
+		// Con el título centrado, el origen baja a la línea de la recuperación, a la derecha (pedido al probar el 7c).
+		const originBelow = look.centerTitle === true && !!e.origin;
 		if (e.name || e.boxes) {
 			const head = el.createEl(details ? "summary" : "div", { cls: "strakes-stat-card-title", text: e.name ?? "" });
 			if (details) fold(details, head, e);
-			if (e.boxes) head.appendChild(renderBoxes(e.boxes, onUse));
+			if (e.boxes && !usesInRow) head.appendChild(renderBoxes(e.boxes, onUse));
 			if (key) actionIcon(head, key, sectionTitle ?? "");
 			// El origen (1.10, paso 6), a la izquierda del icono.
-			if (e.origin) head.appendChild(originSpan(e.origin));
+			if (e.origin && !originBelow) head.appendChild(originSpan(e.origin));
 		}
+		if (highlights.length || usesInRow || countersInRow.length) bigNumbers(el, highlights, usesInRow, onUse, countersInRow);
 		// La recuperación debajo del nombre (1.10, paso 6): en una tarjeta, una línea por descanso.
-		for (const line of e.recovery ?? []) el.createDiv({ cls: "strakes-stat-recovery", text: line });
-		if (e.body || e.spell || e.counters)
+		const recoveryLines = (e.recovery ?? []).map((line) => el.createDiv({ cls: "strakes-stat-recovery", text: line }));
+		if (originBelow && e.origin) (recoveryLines[0] ?? el.createDiv("strakes-stat-origin-line")).prepend(originSpan(e.origin));
+		// La recuperación de los contadores de la fila, debajo de ella: la de todos, una vez; la de cada uno, con su nombre.
+		if (countersInRow.length) {
+			for (const c of countersInRow) if (c.recovery?.length) el.createDiv({ cls: "strakes-stat-recovery", text: `${c.name}: ${c.recovery.join(" · ")}` });
+			if (!countersLeft.length && e.countersRecovery?.length) el.createDiv({ cls: "strakes-stat-recovery", text: e.countersRecovery.join(" · ") });
+		}
+		const inline = e.inlineHighlights && !look.bigData && e.highlights?.length ? { inlineHighlights: true, highlights: e.highlights } : {};
+		if (e.body || e.spell || countersLeft.length || "inlineHighlights" in inline)
 			renders.push(
 				renderEntry(
 					el.createDiv("strakes-stat-entry"),
@@ -305,8 +324,9 @@ export async function renderStatblock(
 						markdown: e.body,
 						body: e.body,
 						...(e.spell ? { spell: e.spell } : {}),
-						...(e.counters ? { counters: e.counters } : {}),
-						...(e.countersRecovery ? { countersRecovery: e.countersRecovery } : {}),
+						...inline,
+						...(countersLeft.length ? { counters: countersLeft } : {}),
+						...(countersLeft.length && e.countersRecovery ? { countersRecovery: e.countersRecovery } : {}),
 					},
 					markdown,
 					onUse,
@@ -482,7 +502,7 @@ export async function renderStatblock(
 				if (!p) return;
 				// Fuera de su sección, el icono de su tipo (o de la sección) va detrás de su nombre (2026-12-04; en tarjeta, en su cabecera).
 				const key = p.entry.kind?.id ?? p.section;
-				if (b.card) tag(card(host(), p.entry, key, p.sectionTitle), b);
+				if (b.card) tag(card(host(), p.entry, key, p.sectionTitle, b), b);
 				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(key, p.sectionTitle), fold));
 				return;
 			}
@@ -670,6 +690,23 @@ async function renderEntry(
 		else if (nameP) nameP.after(line);
 		recoveryLine = line;
 	}
+	// Los datos en línea (1.10, paso 7c; «Datos destacados: En línea»): «Formas 6 · Ataque +7», con la etiqueta en «Etiquetas»
+	// y el valor en «Valores»; tras el nombre y la recuperación, antes de los contadores; plegada, dentro; sin nombre, lo primero.
+	if (e.inlineHighlights && e.highlights?.length) {
+		const line = (details ?? body).createDiv("strakes-stat-datums");
+		e.highlights.forEach((h, i) => {
+			if (i) line.appendText(" · ");
+			if (h.label) line.createSpan({ cls: "strakes-stat-key", text: h.label });
+			if (h.label && h.value) line.appendText(" ");
+			if (h.value) line.createSpan({ cls: "strakes-stat-as-value", text: h.value });
+		});
+		const nameP = e.name !== undefined ? body.querySelector("p") : null;
+		if (details) inner?.before(line);
+		else if (recoveryLine) recoveryLine.after(line);
+		else if (nameP) nameP.after(line);
+		else body.prepend(line);
+		recoveryLine = line;
+	}
 	// Los contadores con nombre (1.10, paso 7; maqueta 5.2), encima del texto (pedido al probar el paso), uno por línea con
 	// su nombre (estilo «Contador») y sus casillas, y la recuperación (la de todos, debajo; o la de cada uno, debajo de él):
 	// tras el nombre y la recuperación; plegada, dentro, antes del texto; sin nombre (en tarjeta), lo primero.
@@ -726,6 +763,51 @@ async function renderEntry(
 		});
 	}
 	if (e.spell.footer) await markdown(mark(inside.createDiv(), `${e.target}:footer`), e.spell.footer);
+}
+
+/**
+ * La fila de «Datos en grande» de una tarjeta (1.10, paso 7c; maqueta 17.2): una celda por dato destacado y, con usos,
+ * «Usos» (el total) y «Usados» (lo gastado: se cambia escribiendo, como el contador, y queda en blanco con 0, para
+ * marcarlo a lápiz si se imprime). El número, con el estilo «Texto grande»; la etiqueta debajo, con «Etiquetas de cuadro» (2026-12-14, como en sus hojas). Los
+ * valores conservan sus marcas de enlace, que `linkify` convierte al final.
+ */
+function bigNumbers(host: HTMLElement, highlights: LabelValue[], boxes: Boxes | undefined, onUse?: (ref: UseRef, used: number) => void, counters: LayoutCounter[] = []): void {
+	const row = host.createDiv("strakes-stat-bignums");
+	const cell = (label: string): HTMLElement => {
+		const c = row.createDiv("strakes-stat-bignum");
+		const value = c.createDiv("strakes-stat-bignum-value strakes-stat-as-large");
+		c.createDiv({ cls: "strakes-stat-bignum-label strakes-stat-as-boxLabel", text: label });
+		return value;
+	};
+	/** Lo gastado, que se cambia escribiendo (como el contador) y queda en blanco con 0. */
+	const usedInput = (parent: HTMLElement, b: Boxes, label: string, cls = "") => {
+		const input = parent.createEl("input", {
+			type: "number",
+			cls: `strakes-stat-bignum-input ${cls}`.trim(),
+			attr: { min: "0", max: String(b.total), "aria-label": label },
+		});
+		input.value = b.used ? String(b.used) : "";
+		if (!onUse) input.disabled = true;
+		// En Live Preview se paran el clic y las teclas, para no entrar a editar el bloque (como en el contador).
+		for (const type of ["mousedown", "click", "keydown"]) input.addEventListener(type, (ev) => ev.stopPropagation());
+		input.addEventListener("change", () => {
+			const n = Math.min(b.total, Math.max(0, Math.round(Number(input.value)) || 0));
+			input.value = n ? String(n) : "";
+			onUse?.(b.ref, n);
+		});
+	};
+	for (const h of highlights) cell(h.label).appendText(h.value);
+	if (boxes) {
+		cell(TC("statblock.usesCell")).appendText(String(boxes.total));
+		usedInput(cell(TC("statblock.usedLabel")), boxes, T("statblock.usedLabel"));
+	}
+	// Los contadores (pedido al probar el 7c, opción A): una celda cada uno, «[ ] / 1» con su nombre debajo.
+	for (const c of counters) {
+		if (!c.boxes) continue;
+		const value = cell(c.name);
+		usedInput(value, c.boxes, `${c.name.replace(/\{@\w+\s+([^|}]*)[^}]*\}/g, "$1")}: ${T("statblock.usedLabel")}`, "is-inline");
+		value.appendText(` / ${c.boxes.total}`);
+	}
 }
 
 /** El origen de una entrada (1.10, paso 6; maqueta 4.4): en pequeño y en gris. */
@@ -785,7 +867,7 @@ function renderCount(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void):
 		left.value = String(n);
 		onUse?.(boxes.ref, used ? n : boxes.total - n);
 	});
-	if (used) span.createSpan({ cls: "strakes-stat-as-text", text: T("statblock.usedOfTotal", { count: boxes.total }) });
+	if (used) span.createSpan({ cls: "strakes-stat-as-text", text: TC("statblock.usedOfTotal", { count: boxes.total }) });
 	else span.appendText(` / ${boxes.total}`);
 	return span;
 }

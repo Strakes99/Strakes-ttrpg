@@ -1524,7 +1524,20 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				// Subir, bajar y quitar (pedido al probar el paso 7); lo gastado sigue a cada contador.
 				cardButtons(line, counters, j, `entries.${i}.counters`);
 			});
-			addButton(card.createDiv("strakes-sb-card-top"), T("sbForm.addCounter"), () => listAt(e, "counters").push({ name: "" }));
+			// Los datos destacados (1.10, paso 7c; maqueta 17.1): «Dato [etiqueta] [valor] ↑ ↓ 🗑». Solo se ven en las tarjetas
+			// con «Datos en grande».
+			const highlights: Obj[] = Array.isArray(e.highlights) ? (e.highlights as Obj[]) : [];
+			highlights.forEach((h, j) => {
+				if (!isObj(h)) return;
+				const line = fieldRow(card, "strakes-sb-highlight");
+				lab(line, T("sbForm.datum"));
+				input(line, h, "label", { placeholder: T("sbForm.datumLabel") });
+				input(line, h, "value", { placeholder: T("sbForm.datumValue") });
+				cardButtons(line, highlights, j);
+			});
+			const adds = card.createDiv("strakes-sb-card-top");
+			addButton(adds, T("sbForm.addCounter"), () => listAt(e, "counters").push({ name: "" }));
+			addButton(adds, T("sbForm.addDatum"), () => listAt(e, "highlights").push({ label: "" }));
 			const where = fieldRow(card);
 			lab(where, T("sbForm.entrySection"));
 			select(where, kinds, () => display(e.kind), (v) => {

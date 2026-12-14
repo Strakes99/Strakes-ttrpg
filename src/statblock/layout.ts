@@ -527,6 +527,13 @@ export interface LayoutEntry {
 	counters?: LayoutCounter[];
 	/** La recuperación de los contadores si es la misma en todos: una línea debajo de ellos. */
 	countersRecovery?: string[];
+	/**
+	 * Los datos destacados (1.10, paso 7c; maqueta 17): solo los dibujan las tarjetas con «Datos en grande», en su fila de
+	 * celdas. El valor conserva sus marcas de enlace.
+	 */
+	highlights?: LabelValue[];
+	/** Con «Datos destacados: En línea» de la plantilla (y datos): una línea entre la recuperación y el texto. */
+	inlineHighlights?: boolean;
 }
 
 export interface LayoutCounter {
@@ -1025,7 +1032,7 @@ function entryCounters(e: StatEntry, o: { short: boolean; below?: boolean } & Us
  * Una entrada. `below` (1.10, paso 6): los usos y la recuperación debajo del nombre (`recovery`), que va solo, en su
  * línea y sin los dos puntos. `origin`: el texto de su origen, si la plantilla lo muestra.
  */
-function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string } & UsesLook): LayoutEntry {
+function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string; inline?: boolean } & UsesLook): LayoutEntry {
 	const boxes = entryBoxes(e, o);
 	// Sin nombre (y sin usos ni recarga, que van en el paréntesis del nombre): solo el texto. En las
 	// acciones de guarida, como en el libro, en viñeta.
@@ -1036,13 +1043,15 @@ function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?:
 	const body = text ? text.split("\n") : [];
 	// Con contadores (1.10, paso 7), el nombre va solo en su línea: los contadores van entre él y el texto.
 	const { items: counters, shared } = entryCounters(e, o);
+	// Los datos en línea (1.10, paso 7c), como los contadores: el nombre solo en su línea y ellos entre él y el texto.
+	const inline = o.inline === true && !!e.highlights?.length;
 	const markdown = plain
 		? e.kind === "lair_actions"
 			? `- ${text}`
 			: text
 		: recovery.length
 			? [`***${entryHeading(e.name, [])}***`, hardBreaks(body)].filter(Boolean).join("\n\n")
-			: counters.length
+			: counters.length || inline
 				? [entryTitle(e.name, extra), hardBreaks(body)].filter(Boolean).join("\n\n")
 				: hardBreaks(entryLines(entryTitle(e.name, extra), e.text));
 	const name = plain ? undefined : entryHeading(e.name || "", extra);
@@ -1059,6 +1068,8 @@ function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?:
 		...(recovery.length ? { recovery } : {}),
 		...(counters.length ? { counters } : {}),
 		...(shared.length ? { countersRecovery: shared } : {}),
+		...(e.highlights?.length ? { highlights: e.highlights.map((h) => ({ label: keepLinks(h.label), value: keepLinks(h.value) })) } : {}),
+		...(inline ? { inlineHighlights: true } : {}),
 	};
 }
 
@@ -1345,6 +1356,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			origin: template.showOrigin ? originText(e.origin, sb, e.name) : "",
 			...(template.usesDisplay ? { display: template.usesDisplay } : {}),
 			...(template.counterShows === "used" ? { countUsed: true } : {}),
+			...(template.highlights === "inline" ? { inline: true } : {}),
 		});
 		const home: SectionId = inSection(e) ? e.kind : "loose";
 		const sections: SectionId[] = e.kind && e.kind !== home ? [e.kind, home] : [home];

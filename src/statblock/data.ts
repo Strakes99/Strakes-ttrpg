@@ -125,6 +125,12 @@ export interface EntryCounter {
 	index: number;
 }
 
+/** Un dato destacado de una entrada (1.10, paso 7c): su etiqueta y su valor, los dos en texto. */
+export interface EntryHighlight {
+	label: string;
+	value: string;
+}
+
 /** Competencias con armaduras y armas (1.6, paso 7a): las de las reglas; lo demás se escribe tal cual. */
 export const ARMOR_TRAINING = ["light", "medium", "heavy", "shields"] as const;
 export const WEAPON_TRAINING = ["simple", "martial"] as const;
@@ -320,6 +326,11 @@ export interface StatEntry {
 	used: number;
 	/** Los contadores con nombre (1.10, paso 7), debajo del texto. */
 	counters?: EntryCounter[];
+	/**
+	 * Los datos destacados (1.10, paso 7c; maqueta 17.1): «Formas 6», «Ataque +7». Solo se ven en las tarjetas con «Datos
+	 * en grande», en su fila de celdas. El valor es texto (puede llevar marcas de enlace).
+	 */
+	highlights?: EntryHighlight[];
 	/** Tipo (1.6, paso 6): la sección a la que va. Sin tipo, va a «Otras entradas». */
 	kind?: EntrySection;
 	/** «Fuera de su sección» (1.6, paso 6): va a «Otras entradas» aunque la plantilla tenga su sección. */
@@ -601,6 +612,18 @@ function readCounters(v: unknown): EntryCounter[] {
 	return out;
 }
 
+/** Los datos destacados de una entrada (1.10, paso 7c): los que tienen etiqueta o valor. */
+function readHighlights(v: unknown): EntryHighlight[] {
+	if (!Array.isArray(v)) return [];
+	const out: EntryHighlight[] = [];
+	for (const x of v) {
+		if (!isObj(x)) continue;
+		const h = { label: str(x.label), value: str(x.value) };
+		if (h.label || h.value) out.push(h);
+	}
+	return out;
+}
+
 function readUses(x: Raw, kind: RowKind = "entry"): Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "uses_display"> {
 	const out: Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "uses_display"> = { recovery: rowRecovery(x, kind).recovery };
 	const uses = num(x.uses);
@@ -763,11 +786,13 @@ function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[]
 		if (origin) e.origin = origin;
 		const counters = readCounters(x.counters);
 		if (counters.length) e.counters = counters;
+		const highlights = readHighlights(x.highlights);
+		if (highlights.length) e.highlights = highlights;
 		const attack = readAttackRoll(x.attack);
 		const saveRoll = attack ? undefined : readSaveRoll(x.save);
 		if (attack) e.attack = attack;
 		else if (saveRoll) e.save = saveRoll;
-		if (!e.name && !e.text && !attack && !saveRoll && !counters.length) continue;
+		if (!e.name && !e.text && !attack && !saveRoll && !counters.length && !highlights.length) continue;
 		out.push({ ...e, ...readUses(x) });
 	}
 	return out;

@@ -2400,6 +2400,89 @@ input[type="number"].strakes-fog-size-number {
 	display: flex;
 	align-items: center;
 }
+/* «Título centrado» (1.10, paso 7c): el nombre en el centro de verdad. El icono va en la esquina, fuera del texto, con el
+   mismo margen a los dos lados; el origen baja a la línea de la recuperación (render.ts). */
+.strakes-stat-card.is-centered > .strakes-stat-card-title {
+	text-align: center;
+}
+.strakes-stat-card.is-centered > .strakes-stat-card-title.has-icon {
+	display: block;
+	position: relative;
+	padding-inline: calc(var(--icon-s) + var(--size-2-2));
+}
+.strakes-stat-card.is-centered > summary.strakes-stat-card-title.has-icon {
+	display: list-item;
+}
+.strakes-stat-card.is-centered > .strakes-stat-card-title > .strakes-stat-icon {
+	position: absolute;
+	inset-inline-end: 0;
+	top: 50%;
+	transform: translateY(-50%);
+	float: none;
+	margin: 0;
+}
+/* El origen solo en su línea (título centrado y sin recuperación debajo del nombre): a la derecha. */
+.strakes-stat-origin-line {
+	display: flow-root;
+}
+/* Los datos en línea (1.10, paso 7c; «Datos destacados: En línea»): «Formas 6 · Ataque +7». */
+.strakes-stat-datums {
+	margin-bottom: var(--size-2-2);
+}
+/* «Datos en grande» (1.10, paso 7c; maqueta 17.2): una fila de celdas de lado a lado de la tarjeta, con una línea encima,
+   otra debajo y una entre celdas; el número arriba («Texto grande») y la etiqueta debajo («Etiquetas de cuadro»). Con
+   muchas celdas, pasan a otra fila. */
+.strakes-stat-bignums {
+	display: flex;
+	flex-wrap: wrap;
+	margin-inline: calc(-1 * var(--size-4-2));
+	margin-bottom: var(--size-2-2);
+	border-block: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+}
+.strakes-stat-bignum {
+	flex: 1 1 0;
+	min-width: 4.5em;
+	padding: var(--size-2-2) var(--size-2-1);
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+.strakes-stat-bignum + .strakes-stat-bignum {
+	border-inline-start: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+}
+.strakes-stat-bignum-value {
+	min-height: 1.2em;
+	line-height: 1.2;
+}
+/* «Usados»: un campo sin marco, del tamaño del número; en blanco con 0 (para marcarlo a lápiz al imprimir). */
+.strakes-statblock .strakes-stat-bignum-input {
+	width: 100%;
+	max-width: 3em;
+	height: auto;
+	padding: 0;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	font: inherit;
+	color: inherit;
+	text-align: center;
+	-moz-appearance: textfield;
+	appearance: textfield;
+}
+/* El de un contador («[ ] / 1»): del ancho de dos cifras, con el total al lado. */
+.strakes-statblock .strakes-stat-bignum-input.is-inline {
+	width: 1.6em;
+	border-bottom: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+}
+.strakes-statblock .strakes-stat-bignum-input::-webkit-inner-spin-button,
+.strakes-statblock .strakes-stat-bignum-input::-webkit-outer-spin-button {
+	-webkit-appearance: none;
+	margin: 0;
+}
+.strakes-statblock .strakes-stat-bignum-input:hover,
+.strakes-statblock .strakes-stat-bignum-input:focus {
+	box-shadow: 0 0 0 1px var(--background-modifier-border-hover);
+	border-radius: var(--radius-s);
+}
 /* Conjuros (1.8, paso 4b): el círculo de la «Casilla» (Ritual, Concentración) y de los componentes («V ● S ● M ○»).
    Con «Casillas o círculos» en casillas, cuadrado como una casilla; en círculos, redondo. Relleno con el color del
    texto si el conjuro lo tiene. */

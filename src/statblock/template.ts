@@ -142,18 +142,30 @@ export interface SectionBlock {
 	 * casillas ya lo dicen. Solo en los niveles con casillas.
 	 */
 	noSlotCount?: boolean;
+	/** Con `cards` (1.10, paso 7c; maqueta 17.2): el nombre de cada tarjeta, centrado. */
+	centerTitle?: boolean;
+	/**
+	 * Con `cards` (1.10, paso 7c; maqueta 17.2), «Datos en grande»: debajo del nombre, una fila de celdas con los datos
+	 * destacados y, si la entrada tiene usos, «Usos» (el total) y «Usados» (lo gastado, editable).
+	 */
+	bigData?: boolean;
 }
+
+/** Las opciones de tarjeta de una sección o de una entrada suelta (1.10, paso 7c). */
+export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData">;
 
 /**
  * Una sola entrada (paso 4b), elegida por su nombre en una sección (sin distinguir mayúsculas; vale el nombre sin su
  * paréntesis). Ya no sale en su sección (decidido el 2026-12-02). Si no existe (o se renombra), no se dibuja nada.
- * `card`: como tarjeta.
+ * `card`: como tarjeta; con ella, `centerTitle` y `bigData` (1.10, paso 7c), como en las secciones.
  */
 export interface EntryBlock {
 	type: "entry";
 	section: SectionId;
 	name: string;
 	card?: boolean;
+	centerTitle?: boolean;
+	bigData?: boolean;
 }
 
 /** Las partes de la línea de tipo que se ven (2026-12-05); con `false`, esa no. */
@@ -289,6 +301,11 @@ export interface StatblockTemplate {
 	usesDisplay?: "boxes" | "counter";
 	/** El contador cuenta lo gastado (1.10, paso 7): «Usados [ 2 ] / 5». Sin ella, lo que queda. */
 	counterShows?: "used";
+	/**
+	 * Los datos destacados de las entradas (1.10, paso 7c, pedido al probarlo): `inline`, en una línea entre la recuperación y
+	 * el texto (el nombre va entonces solo en su línea). Sin ella, no se ven, salvo en las tarjetas con «Datos en grande».
+	 */
+	highlights?: "inline";
 	blocks: Block[];
 	/** Fuentes, colores y marco (1.6, paso 3; `appearance.ts`). Sin ella, lo del tema. */
 	appearance?: TemplateAppearance;
@@ -779,14 +796,14 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount"], strings: ["label"] });
+			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData"], strings: ["label"] });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
 		case "entry": {
 			const section = oneOf(raw.section, SECTION_IDS);
 			if (!section || typeof raw.name !== "string") return null;
-			return pick<Block>(raw, { type: "entry", section, name: raw.name }, { bools: ["card"] });
+			return pick<Block>(raw, { type: "entry", section, name: raw.name }, { bools: ["card", "centerTitle", "bigData"] });
 		}
 		case "levelLine":
 			return pick<Block>(raw, { type: "levelLine" }, { bools: ["ordinal", "withRitual"] });
@@ -828,6 +845,7 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (raw.recovery === "below") out.recovery = "below";
 	if (raw.usesDisplay === "boxes" || raw.usesDisplay === "counter") out.usesDisplay = raw.usesDisplay;
 	if (raw.counterShows === "used") out.counterShows = "used";
+	if (raw.highlights === "inline") out.highlights = "inline";
 	const appearance = normalizeAppearance(raw.appearance);
 	if (appearance) out.appearance = appearance;
 	return out;

@@ -189,6 +189,11 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 	const textStyle = (def: TextPart) =>
 		dropdown(opt("textStyle"), "style", [def, ...partsOfKind(ctx.kind).filter((p) => p !== def)].map((p): [string, string] => [p, partName(p, ctx.kind)]));
 	const fields = fieldsOfKind(ctx.kind);
+	/** Las opciones de tarjeta (1.10, paso 7c), en las secciones con tarjetas y en las entradas sueltas como tarjeta. */
+	const cardLook = () => {
+		toggle(opt("centerTitle"), "centerTitle", false);
+		toggle(opt("bigData"), "bigData", false, opt("bigDataDesc"));
+	};
 
 	switch (b.type) {
 		case "group":
@@ -329,6 +334,8 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 			toggle(opt("showTitle"), "showTitle", true);
 			if (b.field === "legendary_actions") toggle(opt("intro"), "intro", true);
 			toggle(opt("cards"), "cards", false);
+			// Con tarjetas (1.10, paso 7c; maqueta 17.2): el nombre centrado y la fila de datos en grande.
+			if (b.cards) cardLook();
 			if (b.field === "spellcasting") toggle(opt("noSlotCount"), "noSlotCount", false, opt("noSlotCountDesc"));
 			toggle(opt("lineBefore"), "lineBefore", false);
 			toggle(opt("lineAfter"), "lineAfter", false);
@@ -393,6 +400,7 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 					});
 			});
 			toggle(opt("card"), "card", false);
+			if (b.card) cardLook();
 			return;
 		}
 		default:

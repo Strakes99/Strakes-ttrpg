@@ -262,6 +262,23 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
+	// Los datos destacados de las entradas (1.10, paso 7c): no se ven o en línea; en las tarjetas con «Datos en grande», en la fila.
+	new Setting(el)
+		.setName(L("highlights"))
+		.setDesc(L("highlightsDesc"))
+		.addDropdown((d) =>
+			d
+				.addOption("", L("highlightsHidden"))
+				.addOption("inline", L("highlightsInline"))
+				.setValue(t.highlights ?? "")
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v === "inline") t.highlights = "inline";
+						else delete t.highlights;
+					}),
+				),
+		);
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */
