@@ -3,15 +3,17 @@ import { damageClass, DamageColorKey } from "./damageColors";
 import en from "../i18n/locales/en.json";
 import { allConditions, ConditionCatalog, conditionById } from "../initiative/conditions";
 import { derive, Derived, signed, signedValue } from "./compute";
-import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
+import { attackBonus, attackMarkdown, mod as abilityModOf, partDice, PhraseContext, saveMarkdown } from "./attacks";
+import { damageOfType } from "./damageColors";
 import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
+import type { SpellDamagePart } from "../spells/data";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
+import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
-import { allMasteries, EquipmentCatalog, equipmentOf, gearArmorClass, markedWeapon, weaponProficiencyMark } from "./equipment";
+import { allMasteries, allProperties, EquipmentCatalog, equipmentOf, gearArmorClass, markedWeapon, weaponPropertyDetail, weaponProficiencyMark } from "./equipment";
 import {
 	ABILITIES,
 	Ability,
@@ -80,7 +82,7 @@ export function listOr(items: string[]): string {
 }
 
 /** ¿Es una marca de enlace? (las demás son de los bestiarios: su texto va en la tercera parte). */
-const isLinkTag = (tag: string) => /^(condition|creature|spell|weapon|armor|mastery)$/i.test(tag);
+const isLinkTag = (tag: string) => /^(condition|creature|spell|weapon|armor|mastery|property)$/i.test(tag);
 
 /**
  * Las marcas que queden en un texto: solo su texto (para nombres y conjuros de las listas). En las de enlace
@@ -521,6 +523,31 @@ export interface SpellRowData {
 	save: string;
 	/** El daño y la curación, en trozos con su color. */
 	effect: { text: string; damage?: DamageColorKey }[];
+	/** Con tirada de ataque (la tabla de armas, 1.10, paso 11b): sus opciones de daño, como en la nota. */
+	attack?: { damage: SpellDamagePart[][] };
+}
+
+/**
+ * Una fila de la «Tabla de armas» (1.10, paso 11b; maqueta 15.3): un ataque con arma, otro ataque o un truco con tirada de
+ * ataque. Los textos llevan sus marcas de enlace (`linkify` las convierte).
+ */
+export interface WeaponTableRow {
+	kind: "weapon" | "unarmed" | "other" | "cantrip";
+	/** `{@weapon Lanza}`, «Golpe sin armas», `{@spell Descarga de Fuego}`. */
+	name: string;
+	/** Campo del formulario: la entrada o el nivel del truco. */
+	target: string;
+	/** «+6». */
+	bonus: string;
+	/** «1d6 + 3 perforante o 1d8 + 3 a dos manos», en trozos con su color. */
+	damage: { text: string; damage?: DamageColorKey }[];
+	/** Markdown: las propiedades con su detalle (`{@property thrown|Arrojadiza} (20/60)`) y el texto de la entrada; en un truco, su alcance. */
+	notes: string;
+	/**
+	 * La maestría del arma, si el personaje tiene «Maestría con armas» y el arma tiene una: `{@mastery sap|Debilitar}`, si el
+	 * ataque la tiene marcada (`on`) y dónde se marca en la nota.
+	 */
+	mastery?: { link: string; on: boolean; ref: MarkRef };
 }
 
 /** Una fila de la «Tabla de conjuros»: el conjuro de la lista (con lo preparado, en un PJ) y, si tiene nota, sus datos. */
@@ -721,6 +748,8 @@ export interface StatblockLayout {
 	spell?: SpellExtras;
 	/** Los niveles de la «Tabla de conjuros» (1.10, paso 11a), si la plantilla la tiene y hay conjuros en algún nivel. */
 	spellTable?: SpellTableLevel[];
+	/** Las filas de la «Tabla de armas» (1.10, paso 11b), si la plantilla la tiene; cada bloque elige las suyas por `kind`. */
+	weaponTable?: WeaponTableRow[];
 }
 
 /** Lo que dibujan los bloques de conjuro. */
@@ -1351,6 +1380,127 @@ function spellTableLevels(sb: Statblock, template: StatblockTemplate, row: Statb
 	return [...levels.values()].filter((t) => t.rows.length).sort((a, b) => a.level - b.level);
 }
 
+/** Los bloques «Tabla de armas» de la plantilla (1.10, paso 11b). */
+const weaponTables = (blocks: readonly Block[]): WeaponTableBlock[] => blocks.flatMap((b) => (b.type === "weaponTable" ? [b] : weaponTables(innerBlocks(b))));
+
+/** El nombre de un tipo de daño en la tabla de armas: «perforante», «de fuego»; uno propio, tal cual. */
+const damageTypeName = (t: string | undefined) => (!t ? "" : known(DAMAGE_TYPES, t) ? tk(`sbAttack.dtype.${t.toLowerCase()}`) : t);
+
+/**
+ * El daño de una fila de la tabla de armas (maqueta 15.3): cada parte, los dados con lo que se suma y su tipo, con su color;
+ * las partes unidas por «más» y las opciones por «o». En una opción, el tipo que repite el de la anterior no se escribe, y su
+ * texto va detrás: «1d6 + 3 perforante o 1d8 + 3 a dos manos».
+ */
+function rowDamage(options: { dice: string; type?: string; text?: string }[][]): WeaponTableRow["damage"] {
+	const plus = tk("sbAttack.plus");
+	const or = ` ${tk("spell.or")} `;
+	return options.flatMap((parts, i) => [
+		...(i ? [{ text: or }] : []),
+		...parts.flatMap((p, j) => {
+			const repeated = i > 0 && p.type !== undefined && options[i - 1][j]?.type === p.type;
+			const text = [p.dice, repeated ? "" : damageTypeName(p.type), p.text ?? ""].filter(Boolean).join(" ");
+			return [...(j ? [{ text: plus }] : []), { text, damage: damageOfType(p.type) }];
+		}),
+	]);
+}
+
+/** El escalón de un truco por el nivel del personaje (5, 11 y 17): cuántas veces sube su daño. */
+/** Los nombres del ataque sin armas (en los dos idiomas, sin mayúsculas): va siempre en la «Tabla de armas». */
+const UNARMED_NAMES = new Set(["golpe sin armas", "ataque sin armas", "unarmed strike"]);
+/** ¿Es la entrada el ataque sin armas: de Acciones, con ataque y con uno de sus nombres? */
+const isUnarmed = (e: Pick<StatEntry, "name" | "kind" | "attack">): boolean => !!e.attack && e.kind === "actions" && UNARMED_NAMES.has(plainTags(e.name).trim().toLowerCase());
+
+const cantripTier = (level: number | undefined) => (level === undefined ? 0 : level >= 17 ? 3 : level >= 11 ? 2 : level >= 5 ? 1 : 0);
+
+/** Los dados de un truco subidos de escalón: «1d10» con «+1d10» por escalón, en el 5 → «2d10». Si no son del mismo dado, los de base. */
+function cantripDice(dice: string, perLevel: string | undefined, tier: number): string {
+	const base = /^(\d+)d(\d+)$/.exec(dice);
+	const up = perLevel ? /^\+?(\d+)d(\d+)$/.exec(perLevel.trim()) : null;
+	return base && up && base[2] === up[2] && tier ? `${Number(base[1]) + Number(up[1]) * tier}d${base[2]}` : dice;
+}
+
+/**
+ * Las filas de la «Tabla de armas» (1.10, paso 11b; maqueta 15.3), de lo escrito (`sb`, con los nombres ya puestos y sin las
+ * frases): las entradas con ataque, en su orden (las que son un arma, `weapon`; las demás, `other`), y los trucos con tirada de
+ * ataque de los bloques de conjuros (`cantrip`; en un PJ, los conocidos), con el bonificador de su bloque y el daño de su nota
+ * subido por el nivel. Las notas: las propiedades visibles del arma con su detalle corto y el texto de la entrada.
+ */
+function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate, equipment: EquipmentCatalog, spellRow: StatblockOptions["spellRow"]): WeaponTableRow[] {
+	const ctx = { scores: sb.scores, pb: d.pbNum };
+	const props = new Map(allProperties(equipment).map((r) => [r.id, r]));
+	const masteries = allMasteries(equipment, { includeHidden: true });
+	const rows: WeaponTableRow[] = [];
+	for (const e of sb.entries) {
+		const a = e.attack;
+		if (!a) continue;
+		const marked = markedWeapon(e.name, equipment);
+		const w = marked?.weapon;
+		// Los demás ataques, solo los de Acciones (el Golpe sin armas, siempre; los otros, con su opción; no los legendarios ni los de guarida).
+		if (!w && e.kind !== "actions") continue;
+		const attackMod = abilityModOf(ctx, a.ability);
+		const damage = rowDamage(a.damage.map((o) => o.parts.map((p) => ({ dice: partDice(p, attackMod, a.magic ?? 0), type: p.type, text: p.text }))));
+		const properties = (w?.properties ?? [])
+			.filter((p) => props.has(p))
+			.map((p) => {
+				const detail = w ? weaponPropertyDetail(w, p, (r) => r, true) : null;
+				return `{@property ${p}|${props.get(p)?.name ?? p}}${detail ? ` (${detail})` : ""}`;
+			})
+			.join(", ");
+		const rule = sb.weapon_mastery && w?.mastery ? masteries.find((m) => m.id === w.mastery) : undefined;
+		rows.push({
+			kind: w ? "weapon" : isUnarmed(e) ? "unarmed" : "other",
+			name: e.name,
+			target: `entry:${e.list}:${e.index}`,
+			bonus: signed(attackBonus(a, ctx)),
+			damage,
+			notes: [properties, keepLinks(e.text).trim()].filter(Boolean).join("; "),
+			...(rule ? { mastery: { link: `{@mastery ${rule.id}|${rule.name}}`, on: !!a.mastery, ref: { kind: "mastery", list: e.list, entry: e.index } } } : {}),
+		});
+	}
+	if (!spellRow) return rows;
+	const tier = cantripTier(typeof d.level === "number" ? d.level : undefined);
+	// Un bloque sin característica (p. ej. la lista de conjuros de un PJ) usa la del primero que la tenga, con su ataque.
+	const main = sb.spellcasting.find((x) => x.ability);
+	const seen = new Set<string>();
+	for (const b of sb.spellcasting) {
+		const from = b.ability ? b : main;
+		const abilityMod = from?.ability ? d.mods[from.ability] : undefined;
+		const bonus = b.attack ?? from?.attack ?? (abilityMod !== undefined && d.pbNum !== undefined ? d.pbNum + abilityMod : undefined);
+		for (const l of b.levels.filter((x) => x.level === 0))
+			l.spells.forEach((s, k) => {
+				if (sb.pc && spellMark(b, l, k).state === "unprepared") return;
+				const e = spellEntry(s);
+				const tag = e.link ? /^\{@spell\s+([^{}]*)\}/i.exec(e.link)?.[1].split("|").map((x) => x.trim()) : undefined;
+				const data = spellRow(tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined, template);
+				if (!data?.attack) return;
+				const damage = rowDamage(
+					data.attack.damage.map((parts) =>
+						parts.map((p) => {
+							const extra = (p.mod ? (abilityMod ?? 0) : 0) + (p.bonus ?? 0);
+							const dice = p.dice ? cantripDice(p.dice, p.per_level, tier) : "";
+							const roll = [dice, extra ? `${extra < 0 ? "−" : "+"} ${Math.abs(extra)}` : ""].filter(Boolean).join(" ") || String(extra);
+							return { dice: p.count ? `${p.count} × ${extra && dice ? `(${roll})` : roll}` : roll, type: p.type };
+						}),
+					),
+				);
+				const row: WeaponTableRow = {
+					kind: "cantrip",
+					name: e.link ?? e.name,
+					target: `spell:${b.index}:level:${l.index}`,
+					bonus: bonus !== undefined ? signed(bonus) : "—",
+					damage,
+					notes: data.range ? tk("statblock.weaponTable.range", { range: data.range }) : "",
+				};
+				// El mismo truco en dos bloques (el preparado y la lista) va una vez.
+				const key = JSON.stringify([row.name, row.bonus, row.damage]);
+				if (seen.has(key)) return;
+				seen.add(key);
+				rows.push(row);
+			});
+	}
+	return rows;
+}
+
 /**
  * Un bloque de conjuros. `showStats`: si muestra la CD y el ataque calculados (paso 7a: solo el primer bloque con su
  * característica; los escritos, siempre).
@@ -1526,9 +1676,10 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeR
 		// Las distancias escritas en los objetivos (paso 7a, regla 8).
 		prose: (text) => distancesIn(text, metric, feet),
 	};
-	// «Maestría» (1.10, paso 4): al final de la entrada, «*Maestría:* Debilitar», con el enlace a su ficha.
+	// «Maestría» (1.10, paso 4): al final de la entrada, «*Maestría:* Debilitar», con el enlace a su ficha. Solo si el
+	// personaje tiene «Maestría con armas» (paso 11b, al probarlo).
 	const mastery = (e: StatEntry): string => {
-		const id = e.attack?.mastery ? markedWeapon(e.name, equipment)?.weapon.mastery : undefined;
+		const id = sb.weapon_mastery && e.attack?.mastery ? markedWeapon(e.name, equipment)?.weapon.mastery : undefined;
 		const rule = id ? allMasteries(equipment, { includeHidden: true }).find((m) => m.id === id) : undefined;
 		return rule ? `${tk("sbAttack.mastery")} {@mastery ${rule.id}|${rule.name}}` : "";
 	};
@@ -1575,6 +1726,13 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	// Paso 6: cada sección se queda con las entradas de su tipo que no estén fuera de su sección, en el orden de la lista.
 	// Las que están fuera, las que no tienen tipo y las de un tipo sin su sección en la plantilla van a «Otras entradas».
 	const inSection = (e: StatEntry): e is StatEntry & { kind: EntrySection } => !e.loose && !!e.kind && !!sectionBlock(template.blocks, e.kind);
+	// «Tabla de armas» (1.10, paso 11b; maqueta 15.3): sus filas, de lo escrito; los ataques con arma (y, si algún bloque lo
+	// pide, los demás ataques) ya no salen en su sección.
+	const tables = weaponTables(template.blocks);
+	const equipment = equipmentOf(opts.catalog);
+	const weaponTable = tables.length ? weaponTableRows(withNames(source), d, template, equipment, opts.spellRow) : [];
+	const otherInTable = tables.some((b) => b.otherAttacks);
+	const inTable = (e: StatEntry) => tables.length > 0 && !!e.attack && (markedWeapon(e.name, equipment) || isUnarmed(e) ? true : otherInTable && e.kind === "actions");
 	const laid = sb.entries.flatMap((e) => {
 		const le = entryBlock(e, {
 			short: template.shortRecharge === true,
@@ -1588,7 +1746,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		});
 		const home: SectionId = inSection(e) ? e.kind : "loose";
 		const sections: SectionId[] = e.kind && e.kind !== home ? [e.kind, home] : [home];
-		return pick(sections, e.name, le) ? [] : [{ le, home }];
+		return pick(sections, e.name, le) || inTable(e) ? [] : [{ le, home }];
 	});
 	const entries = (s: SectionId) => laid.filter((x) => x.home === s).map((x) => x.le);
 	section("statblock.section.traits", entries("traits"));
@@ -1626,5 +1784,6 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		placed: [...placed.entries()].sort(([a], [b]) => a - b).map(([, p]) => p),
 		...(template.appearance ? { appearance: template.appearance } : {}),
 		...(spellTable.length ? { spellTable } : {}),
+		...(weaponTable.length ? { weaponTable } : {}),
 	};
 }

@@ -2468,7 +2468,15 @@ input[type="number"].strakes-fog-size-number {
    Con el estilo de las tablas de Obsidian (pedido al probarlo): sus variables `--table-*`, las mismas reglas que
    `.markdown-rendered table` (que no llega a las fichas flotantes, al tracker ni a las vistas previas), así que el tema
    decide bordes, cabecera y filas alternas; la letra, la del statblock. P, R y C, estrechas y centradas; P se pulsa en la
-   hoja. Un nivel no se parte entre columnas. */
+   hoja. Un nivel no se parte entre columnas. Desde el paso 11b, las reglas de la tabla van en `.strakes-stat-data-table`,
+   comunes con la «Tabla de armas» (maqueta 15.3), que tampoco se parte entre columnas. */
+.strakes-stat-weapon-tables {
+	break-inside: avoid;
+	margin-block: var(--size-2-2);
+}
+.strakes-statblock .strakes-stat-weapon-table td.is-bonus {
+	white-space: nowrap;
+}
 .strakes-stat-spell-level {
 	break-inside: avoid;
 	margin-block: var(--size-2-2);
@@ -2480,52 +2488,52 @@ input[type="number"].strakes-fog-size-number {
 details.strakes-stat-spell-level > summary {
 	cursor: var(--cursor);
 }
-.strakes-statblock table.strakes-stat-spell-table {
+.strakes-statblock table.strakes-stat-data-table {
 	width: 100%;
 	margin: 0;
 	border-collapse: collapse;
 	line-height: var(--table-line-height);
 	font-size: inherit;
 }
-.strakes-statblock .strakes-stat-spell-table th,
-.strakes-statblock .strakes-stat-spell-table td {
+.strakes-statblock .strakes-stat-data-table th,
+.strakes-statblock .strakes-stat-data-table td {
 	padding: var(--size-2-2) var(--size-4-2);
 	border: var(--table-border-width) solid var(--table-border-color);
 	vertical-align: var(--table-cell-vertical-alignment);
 	text-align: start;
 	font-size: inherit;
 }
-.strakes-statblock .strakes-stat-spell-table td {
+.strakes-statblock .strakes-stat-data-table td {
 	color: var(--table-text-color);
 }
-.strakes-statblock .strakes-stat-spell-table th {
+.strakes-statblock .strakes-stat-data-table th {
 	font-weight: var(--table-header-weight);
 	color: var(--table-header-color);
 	font-family: var(--table-header-font);
 	line-height: var(--line-height-tight);
 	white-space: nowrap;
 }
-.strakes-statblock .strakes-stat-spell-table thead tr {
+.strakes-statblock .strakes-stat-data-table thead tr {
 	background-color: var(--table-header-background);
 }
-.strakes-statblock .strakes-stat-spell-table thead tr > th {
+.strakes-statblock .strakes-stat-data-table thead tr > th {
 	border-top-width: var(--table-header-border-width);
 	border-color: var(--table-header-border-color);
 }
-.strakes-statblock .strakes-stat-spell-table thead tr > th:nth-child(2n + 2) {
+.strakes-statblock .strakes-stat-data-table thead tr > th:nth-child(2n + 2) {
 	background-color: var(--table-column-alt-background);
 }
-.strakes-statblock .strakes-stat-spell-table tbody tr:nth-child(odd) {
+.strakes-statblock .strakes-stat-data-table tbody tr:nth-child(odd) {
 	background-color: var(--table-row-alt-background);
 }
 @media (hover: hover) {
-	.strakes-statblock .strakes-stat-spell-table thead tr:hover {
+	.strakes-statblock .strakes-stat-data-table thead tr:hover {
 		background-color: var(--table-header-background-hover);
 	}
-	.strakes-statblock .strakes-stat-spell-table tbody tr:hover {
+	.strakes-statblock .strakes-stat-data-table tbody tr:hover {
 		background-color: var(--table-row-background-hover);
 	}
-	.strakes-statblock .strakes-stat-spell-table tbody tr:nth-child(odd):hover {
+	.strakes-statblock .strakes-stat-data-table tbody tr:nth-child(odd):hover {
 		background-color: var(--table-row-alt-background-hover);
 	}
 }
@@ -2539,6 +2547,18 @@ details.strakes-stat-spell-level > summary {
 .strakes-statblock .strakes-stat-spell-table td.is-time,
 .strakes-statblock .strakes-stat-spell-table td.is-save {
 	white-space: nowrap;
+}
+/* La maestría de la tabla de armas (paso 11b, al probarlo): la casilla delante del nombre; sin marcar, en gris (con
+   opacidad, como lo no preparado). */
+.strakes-statblock .strakes-stat-weapon-table td.is-mastery {
+	white-space: nowrap;
+}
+.strakes-stat-weapon-table td.is-mastery .strakes-stat-box {
+	margin-inline-end: var(--size-2-2);
+	vertical-align: middle;
+}
+.strakes-stat-mastery-off {
+	opacity: 0.5;
 }
 .strakes-stat-spell-table td.is-prepared.is-clickable {
 	cursor: var(--cursor);
@@ -3766,6 +3786,7 @@ details.strakes-stat-spell-level > summary {
 	gap: var(--size-4-2);
 }
 .strakes-sb-subfield.is-hidden,
+.strakes-sb-check.is-hidden,
 .strakes-sb-warning.is-hidden {
 	display: none;
 }

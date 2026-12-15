@@ -10,7 +10,8 @@
 /**
  * `mastery` y `property` (1.7) no son marcas que se escriban: son los enlaces de la ficha de un arma a las fichas de
  * su maestría y sus propiedades (y su nombre es el id). Desde la 1.10 (paso 4), `{@mastery id|nombre}` sí se lee: lo
- * escribe el statblock detrás de un ataque con «Maestría».
+ * escribe el statblock detrás de un ataque con «Maestría». Desde el paso 11b, también `{@property id|nombre}`: las propiedades
+ * de la columna «Notas» de la tabla de armas.
  */
 export type LinkKind = "condition" | "creature" | "spell" | "weapon" | "armor" | "mastery" | "property";
 
@@ -36,6 +37,8 @@ const KINDS: Record<string, LinkKind> = {
 	armor: "armor",
 	// 1.10, paso 4: la maestría de un ataque, al final de su frase (`{@mastery sap|Debilitar}`, el id y su nombre).
 	mastery: "mastery",
+	// 1.10, paso 11b: las propiedades de un arma en la tabla de armas (`{@property thrown|Arrojadiza}`).
+	property: "property",
 };
 
 /**
@@ -44,7 +47,7 @@ const KINDS: Record<string, LinkKind> = {
  * previa de `linkifyElement` hacía que se saltara la primera marca de un texto (visto en el Liche,
  * 2026-11-25: de «{@spell Counterspell} or {@spell Shield}» solo se convertía Shield).
  */
-export const linkTagRe = (): RegExp => /\{@(condition|creature|spell|weapon|armor|mastery)\s+([^{}]+?)\}/gi;
+export const linkTagRe = (): RegExp => /\{@(condition|creature|spell|weapon|armor|mastery|property)\s+([^{}]+?)\}/gi;
 
 /** Envuelve lo seleccionado en una marca de enlace; los espacios de los bordes quedan fuera. */
 export function wrapLinkTag(selected: string, kind: LinkKind): string {

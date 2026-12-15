@@ -453,6 +453,13 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 				);
 			return;
 		}
+		case "weaponTable":
+			// «Tabla de armas» (1.10, paso 11b; maqueta 15.3).
+			hint("weaponTableDesc");
+			text(opt("collapsibleTitle"), "title", "", opt("spellTableTitleDesc"));
+			toggle(opt("weaponTableOther"), "otherAttacks", false, opt("weaponTableOtherDesc"));
+			toggle(opt("weaponTableCantrips"), "cantrips", false, opt("weaponTableCantripsDesc"));
+			return;
 		case "collapsible":
 			text(opt("collapsibleTitle"), "title", "", undefined, false, true);
 			toggle(opt("collapsed"), "collapsed", false);

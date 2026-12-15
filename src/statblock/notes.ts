@@ -103,6 +103,7 @@ export const STATBLOCK_KEYS = [
 	"languages",
 	"armor_proficiencies",
 	"weapon_proficiencies",
+	"weapon_mastery",
 	"tools",
 	"entries",
 	"traits",

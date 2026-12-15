@@ -121,9 +121,10 @@ export function sameData(a: unknown, b: unknown): boolean {
  * Lo que va entre paréntesis tras una propiedad en la ficha de un arma (1.7, maqueta 1.1), en el idioma del contenido:
  * Munición, «rango 80/320 pies; virote»; Arrojadiza, «rango 20/60 pies»; Versátil, su daño a dos manos; A dos manos de
  * la lanza de caballería, «salvo a caballo». `range` escribe el rango con la unidad de la plantilla. Si no lleva, null.
+ * `bare` (la tabla de armas, 1.10, paso 11b; maqueta 15.3): el rango sin «rango» delante, «20/60», «80/320; flecha».
  */
-export function weaponPropertyDetail(w: Weapon, p: string, range: (r: string) => string): string | null {
-	const r = w.range?.trim() ? TC("equipCard.range", { range: range(w.range.trim()) }) : "";
+export function weaponPropertyDetail(w: Weapon, p: string, range: (r: string) => string, bare = false): string | null {
+	const r = w.range?.trim() ? (bare ? range(w.range.trim()) : TC("equipCard.range", { range: range(w.range.trim()) })) : "";
 	if (p === "ammunition") return [r, w.ammo ? ammoName(w.ammo) : ""].filter(Boolean).join("; ") || null;
 	if (p === "thrown") return r || null;
 	if (p === "versatile") return w.versatile ?? null;

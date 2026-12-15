@@ -1,13 +1,13 @@
 import { App, Component, MarkdownRenderer, Menu, setIcon } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
 import type { MarkRef } from "./prepare";
-import { damageClass, markColor, markDamageWords, textBefore } from "./damageColors";
+import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } from "./damageColors";
 
 /** Los campos con tipos de daño (1.10, paso 10a): en las inmunidades, las dos juntas (2024) o solo las de daño (2014). */
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, SpellLine, StatblockLayout } from "./layout";
-import { BigData, Block, CardLook, Columns, PropertyBlock, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock } from "./template";
+import { BigData, Block, CardLook, Columns, PropertyBlock, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
@@ -280,6 +280,81 @@ export async function renderStatblock(
 	 * PJ): ● preparado (en los trucos, conocido), ○ sin preparar y ★ siempre preparado; en la hoja de la nota, al pulsarla, se
 	 * prepara o se quita. Un conjuro sin nota, con su nombre y «—» en lo demás.
 	 */
+	/**
+	 * Lo común de las tablas de datos (conjuros, 1.10, paso 11a; armas, paso 11b): el contenedor con el «Título» del bloque
+	 * encima, con «Títulos de sección» (vacío, ninguno), y cada tabla con su cabecera (`full`: el nombre entero de una
+	 * columna abreviada, en `aria-label`) y el estilo de las tablas de Obsidian (`.strakes-stat-data-table`).
+	 */
+	const tableWrap = (parentEl: HTMLElement, cls: string, b: Block & { title?: string }) => {
+		const wrap = tag(parentEl.createDiv(cls), b);
+		if (b.title?.trim()) wrap.createDiv({ cls: "strakes-stat-section-title", text: b.title.trim() });
+		return wrap;
+	};
+	const dataTable = (parentEl: HTMLElement, cls: string, target: string | undefined, columns: { key: string; label: string; full?: string }[]) => {
+		const table = mark(parentEl.createEl("table", { cls: `strakes-stat-data-table ${cls}` }), target);
+		const head = table.createEl("thead").createEl("tr");
+		for (const c of columns) {
+			const th = head.createEl("th", { cls: `is-${c.key}`, text: c.label });
+			if (c.full) th.setAttr("aria-label", c.full);
+		}
+		return table.createEl("tbody");
+	};
+	/** El daño en trozos, con el color de cada tipo. */
+	const damagePieces = (el: HTMLElement, pieces: { text: string; damage?: DamageColorKey }[]) => {
+		for (const p of pieces) {
+			if (p.damage) el.createSpan({ cls: damageClass(p.damage), text: p.text });
+			else el.appendText(p.text);
+		}
+	};
+	/**
+	 * «Tabla de armas» (1.10, paso 11b; maqueta 15.3): las filas de sus clases (las armas siempre; los demás ataques y los
+	 * trucos, con sus opciones), con Arma, Ataque, Daño, Notas y, si alguna fila la tiene, Maestría. Cada fila lleva al campo
+	 * de su entrada (o del nivel del truco) en el formulario.
+	 */
+	const weaponTable = (parentEl: HTMLElement, b: WeaponTableBlock) => {
+		/**
+		 * Maestría (paso 11b, al probarlo): la casilla del ataque y el nombre de la maestría, en gris si no está marcada.
+		 * Pulsarla la marca o la quita en la nota; sin `onMark` (vistas previas, fichas flotantes), no se pulsa.
+		 */
+		const masteryCell = (td: HTMLElement, r: (typeof rows)[number]) => {
+			const m = r.mastery;
+			if (!m) {
+				td.setText("—");
+				return;
+			}
+			const cb = td.createEl("input", { type: "checkbox", cls: "strakes-stat-box" });
+			cb.checked = m.on;
+			cb.setAttr("aria-label", TC("statblock.weaponTable.masteryBox"));
+			if (!onMark) cb.disabled = true;
+			cb.addEventListener("mousedown", (ev) => ev.stopPropagation());
+			cb.addEventListener("click", (ev) => {
+				ev.stopPropagation();
+				onMark?.(m.ref, cb.checked);
+			});
+			td.createSpan(m.on ? { text: m.link } : { cls: "strakes-stat-mastery-off", text: m.link });
+		};
+		const rows = (layout.weaponTable ?? []).filter((r) => r.kind === "weapon" || r.kind === "unarmed" || (r.kind === "other" && b.otherAttacks) || (r.kind === "cantrip" && b.cantrips));
+		if (!rows.length) return;
+		const withMastery = rows.some((r) => r.mastery);
+		const keys = ["name", "bonus", "damage", "notes", ...(withMastery ? ["mastery"] : [])] as const;
+		const wrap = tableWrap(parentEl, "strakes-stat-weapon-tables", b);
+		const body = dataTable(wrap, "strakes-stat-weapon-table", undefined, keys.map((key) => ({ key, label: TC(`statblock.weaponTable.col.${key}` as TranslationKey) })));
+		for (const r of rows) {
+			const tr = mark(body.createEl("tr"), r.target);
+			for (const key of keys) {
+				const td = tr.createEl("td", { cls: `is-${key}` });
+				if (key === "name") td.setText(r.name);
+				else if (key === "bonus") td.setText(r.bonus);
+				else if (key === "damage") {
+					if (r.damage.length) damagePieces(td, r.damage);
+					else td.setText("—");
+				} else if (key === "notes") {
+					// Con sus marcas de enlace (las propiedades), que `linkify` convierte, y el Markdown del texto de la entrada.
+					if (r.notes) renders.push(inlineMarkdown(td, r.notes, markdown));
+				} else masteryCell(td, r);
+			}
+		}
+	};
 	const spellTable = (parentEl: HTMLElement, b: SpellTableBlock) => {
 		const n = spellTables++;
 		const levels = (layout.spellTable ?? []).map((t) => (b.preparedOnly ? { ...t, rows: t.rows.filter((r) => r.state !== "unprepared") } : t)).filter((t) => t.rows.length);
@@ -290,9 +365,8 @@ export async function renderStatblock(
 		const order = [...columns.filter((c) => c === "prepared"), "name" as const, ...columns.filter((c) => c !== "prepared")];
 		const none = "—";
 		const dot = (on: boolean) => (on ? "●" : "");
-		const wrap = tag(parentEl.createDiv("strakes-stat-spell-tables"), b);
 		// «Título» (pedido al probarlo): como el de una sección; los niveles van por debajo.
-		if (b.title?.trim()) wrap.createDiv({ cls: "strakes-stat-section-title", text: b.title.trim() });
+		const wrap = tableWrap(parentEl, "strakes-stat-spell-tables", b);
 		for (const t of levels) {
 			const details = b.fold ? wrap.createEl("details", { cls: "strakes-stat-spell-level" }) : null;
 			const level = details ?? wrap.createDiv("strakes-stat-spell-level");
@@ -304,13 +378,16 @@ export async function renderStatblock(
 				// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
 				if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) title.addEventListener(ev, (x) => x.stopPropagation());
 			}
-			const table = mark(level.createEl("table", { cls: "strakes-stat-spell-table" }), t.target);
-			const head = table.createEl("thead").createEl("tr");
-			for (const c of order) {
-				const th = head.createEl("th", { cls: `is-${c}`, text: TC(`statblock.spellTable.col.${c}` as TranslationKey) });
-				if (c === "prepared" || c === "ritual" || c === "concentration") th.setAttr("aria-label", TC(`statblock.spellTable.colFull.${c}` as TranslationKey));
-			}
-			const body = table.createEl("tbody");
+			const body = dataTable(
+				level,
+				"strakes-stat-spell-table",
+				t.target,
+				order.map((c) => ({
+					key: c,
+					label: TC(`statblock.spellTable.col.${c}` as TranslationKey),
+					...(c === "prepared" || c === "ritual" || c === "concentration" ? { full: TC(`statblock.spellTable.colFull.${c}` as TranslationKey) } : {}),
+				})),
+			);
 			for (const r of t.rows) {
 				const tr = body.createEl("tr");
 				const d = r.data;
@@ -355,11 +432,7 @@ export async function renderStatblock(
 							break;
 						case "effect":
 							if (!d?.effect.length) td.setText(none);
-							else
-								for (const p of d.effect) {
-									if (p.damage) td.createSpan({ cls: damageClass(p.damage), text: p.text });
-									else td.appendText(p.text);
-								}
+							else damagePieces(td, d.effect);
 							break;
 					}
 				}
@@ -574,7 +647,7 @@ export async function renderStatblock(
 				if (b.lineBefore) rule(parentEl);
 				renderAllSkills(tag(mark(parentEl.createDiv(b.allColumns === 1 ? "strakes-stat-all-skills is-one-col" : "strakes-stat-all-skills"), "skills"), b), layout.allSkills, b.allColumns === 1 ? 1 : 2);
 				if (b.lineAfter) rule(parentEl);
-			} else if (b.type === "section" || b.type === "collapsible" || b.type === "spellTable") block(parentEl, b);
+			} else if (b.type === "section" || b.type === "collapsible" || b.type === "spellTable" || b.type === "weaponTable") block(parentEl, b);
 			else block(() => host(!!(g.fullWidth || b.fullWidth)), b);
 		}
 	};
@@ -652,7 +725,7 @@ export async function renderStatblock(
 				// En Live Preview, que el clic pliegue sin entrar a editar el bloque (como las casillas).
 				for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (e) => e.stopPropagation());
 				for (const x of b.blocks) {
-					if (x.type === "group" || x.type === "section" || x.type === "collapsible" || x.type === "spellTable") block(details, x);
+					if (x.type === "group" || x.type === "section" || x.type === "collapsible" || x.type === "spellTable" || x.type === "weaponTable") block(details, x);
 					else group(details, { type: "group", blocks: [x] });
 				}
 				open = null;
@@ -710,6 +783,10 @@ export async function renderStatblock(
 				open = null;
 				spellTable(host(), b);
 				return;
+			case "weaponTable":
+				open = null;
+				weaponTable(host(), b);
+				return;
 			case "space":
 				return;
 		}
@@ -717,7 +794,7 @@ export async function renderStatblock(
 	// Lo que va suelto fuera de un grupo (una plantilla hecha a mano): las propiedades, en su propia capa de líneas;
 	// las secciones, los plegables, las líneas y los textos, sueltos.
 	for (const b of layout.blocks) {
-		if (b.type === "group" || b.type === "section" || b.type === "collapsible" || b.type === "spellTable") block(sb, b);
+		if (b.type === "group" || b.type === "section" || b.type === "collapsible" || b.type === "spellTable" || b.type === "weaponTable") block(sb, b);
 		else if (b.type === "line" || b.type === "text" || b.type === "description" || b.type === "higherLevel") {
 			open = null;
 			block(sb, b);

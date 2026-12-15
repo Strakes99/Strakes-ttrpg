@@ -565,6 +565,11 @@ export interface Statblock {
 	/** Competencias con armaduras y armas (paso 7a): ids de `ARMOR_TRAINING`/`WEAPON_TRAINING` (y, en las armas, de `WEAPONS`, paso 7b) o texto. */
 	armor_proficiencies: string[];
 	weapon_proficiencies: string[];
+	/**
+	 * «Maestría con armas» (1.10, paso 11b, al probarlo): si el personaje tiene maestrías. Sin ella, la casilla «Maestría» de
+	 * los ataques no se ve ni cuenta, y la tabla de armas no lleva su columna.
+	 */
+	weapon_mastery: boolean;
 	/** Herramientas (paso 7a): como las habilidades, con su característica, competencia o pericia y su valor escrito. */
 	tools: Tool[];
 
@@ -1078,6 +1083,7 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		languages: list(fm.languages),
 		armor_proficiencies: knownOrText(fm.armor_proficiencies, ARMOR_TRAINING),
 		weapon_proficiencies: knownOrText(fm.weapon_proficiencies, [...WEAPON_TRAINING, ...WEAPON_IDS]),
+		weapon_mastery: bool(fm.weapon_mastery),
 		tools: readTools(fm.tools),
 
 		entries,

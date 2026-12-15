@@ -163,5 +163,6 @@
 	"templateEditor.opt.spellTablePreparedOnlyDesc": "En las hojas de personaje, solo los hechizos preparados y los siempre preparados.",
 	"templateEditor.opt.spellTableColumns": "Las columnas que se ven. El nombre del hechizo se ve siempre, y «Preparado», solo en las hojas de personaje.",
 	"statblock.spellTable.level": "Hechizos de nivel {{level}}",
-	"statblock.spellTable.col.name": "Hechizo"
+	"statblock.spellTable.col.name": "Hechizo",
+	"templateEditor.opt.weaponTableCantripsDesc": "Los trucos de los bloques de lanzamiento de hechizos cuya nota tiene tirada de ataque (en un personaje jugador, los conocidos), con el bonificador de su bloque y el daño de su nivel."
 }

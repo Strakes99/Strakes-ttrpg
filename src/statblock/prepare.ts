@@ -9,7 +9,9 @@ import type { App, TFile } from "obsidian";
 /** Dónde está en la nota lo que se prepara o elige: posiciones en sus listas (`spellcasting`, `levels`, `spells`…). */
 export type MarkRef =
 	| { kind: "spell"; block: number; level: number; spell: number }
-	| { kind: "option"; list: string; entry: number; option: number };
+	| { kind: "option"; list: string; entry: number; option: number }
+	/** La «Maestría» de un ataque (1.10, paso 11b): su `attack.mastery`. */
+	| { kind: "mastery"; list: string; entry: number };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -22,6 +24,14 @@ const at = (v: unknown, i: number): unknown => (Array.isArray(v) ? v[i] : i === 
  * Devuelve si cambió algo.
  */
 export function setMark(fm: Obj, ref: MarkRef, on: boolean): boolean {
+	if (ref.kind === "mastery") {
+		const entry = at(fm[ref.list], ref.entry);
+		const attack = isObj(entry) ? entry.attack : undefined;
+		if (!isObj(attack) || (attack.mastery === true) === on) return false;
+		if (on) attack.mastery = true;
+		else delete attack.mastery;
+		return true;
+	}
 	if (ref.kind === "option") {
 		const options = at(fm[ref.list], ref.entry);
 		const items = isObj(options) && isObj(options.options) ? options.options.items : undefined;

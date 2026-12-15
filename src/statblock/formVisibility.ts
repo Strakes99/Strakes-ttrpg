@@ -33,7 +33,7 @@ export function templateUsage(template: Pick<StatblockTemplate, "blocks">): Temp
 			} else if (b.type === "section") u.sections.add(b.field);
 			else if (b.type === "entry") u.sections.add(b.section);
 			// La tabla de conjuros (1.10, paso 11a) dibuja los conjuros de los bloques de lanzamiento.
-			else if (b.type === "spellTable") u.sections.add("spellcasting");
+			else if (b.type === "spellTable" || (b.type === "weaponTable" && b.cantrips)) u.sections.add("spellcasting");
 			else if (b.type === "abilities") {
 				const style = b.style ?? "table";
 				const scores = b.scores !== false;

@@ -321,12 +321,13 @@ const cone = { area: { shape: "cone", size: 15 } };
 		{ name: "{@weapon dagger|Daga +1}", kind: "actions", attack: { weapon: "dagger" } },
 	]);
 	const spear = { kind: "melee", ability: "str", damage: [{ parts: [{ dice: "1d6", mod: true, type: "piercing" }] }] };
-	const text = (attack: Record<string, unknown>, name = "{@weapon Lanza}") => {
-		const s = readStatblock({ statblock: "dnd5e-2024", name: "X", str: 16, entries: [{ name, kind: "actions", attack, text: "Detrás." }] }, "X");
+	const text = (attack: Record<string, unknown>, name = "{@weapon Lanza}", weaponMastery = true) => {
+		const s = readStatblock({ statblock: "dnd5e-2024", name: "X", str: 16, weapon_mastery: weaponMastery, entries: [{ name, kind: "actions", attack, text: "Detrás." }] }, "X");
 		return JSON.stringify(statblockLayout(s, { template: { ...BUILTIN_TEMPLATE }, catalog: { customConditions: [], conditionOverrides: {} } }).sections);
 	};
 	t("maestría marcada: al final de la entrada, con su enlace", text({ ...spear, mastery: true }).includes("Detrás. *Maestría:* {@mastery sap|Debilitar}"), true);
 	t("maestría sin marcar, o en un ataque que no es un arma: nada", [text(spear).includes("Maestría"), text({ ...spear, mastery: true }, "Mordisco").includes("Maestría")], [false, false]);
+	t("maestría marcada, sin «Maestría con armas» en el personaje: nada (paso 11b)", text({ ...spear, mastery: true }, "{@weapon Lanza}", false).includes("Maestría"), false);
 	t("maestría: se lee del ataque", [readAttackRoll({ kind: "melee", mastery: true })?.mastery, readAttackRoll({ kind: "melee" })?.mastery], [true, undefined]);
 }
 

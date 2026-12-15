@@ -299,6 +299,8 @@ export function spellRowData(sp: Spell, template: StatblockTemplate): SpellRowDa
 		range: rangeValue(sp, range, template.metric, template.feet ?? "word"),
 		save: sp.save.map((a) => tk(`statblock.ability.${a}`).toLocaleUpperCase(lang)).join("/"),
 		effect: damage.length && healing.length ? [...damage, { text: ", " }, ...healing] : [...damage, ...healing],
+		// Para la tabla de armas (1.10, paso 11b): los trucos con tirada de ataque.
+		...(sp.attack ? { attack: { damage: sp.damage.map((o) => o.parts) } } : {}),
 	};
 }
 

@@ -45,7 +45,7 @@ const k = (key: string) => key as TranslationKey;
 
 // ---------------------------------------------------------------- cálculos
 
-const mod = (ctx: PhraseContext, a: Ability | undefined): number => {
+export const mod = (ctx: Pick<PhraseContext, "scores">, a: Ability | undefined): number => {
 	const score = a ? ctx.scores[a] : undefined;
 	return score === undefined ? 0 : abilityMod(score);
 };
@@ -54,7 +54,7 @@ const mod = (ctx: PhraseContext, a: Ability | undefined): number => {
 const profTimes = (x: { proficient: boolean; expertise?: boolean }) => (x.expertise ? 2 : x.proficient ? 1 : 0);
 
 /** El bono de ataque: el escrito a mano o característica + competencia (o pericia) + mágico + ajuste. */
-export function attackBonus(a: AttackRoll, ctx: PhraseContext): number {
+export function attackBonus(a: AttackRoll, ctx: Pick<PhraseContext, "scores" | "pb">): number {
 	if (a.to_hit !== undefined) return a.to_hit;
 	return mod(ctx, a.ability) + profTimes(a) * (ctx.pb ?? 0) + (a.magic ?? 0) + (a.adjust ?? 0);
 }
@@ -121,14 +121,19 @@ function damageType(type: string | undefined, ctx: PhraseContext): string {
 	return ctx.classic ? text.toLowerCase() : text;
 }
 
+/** Los dados de una parte con lo que se suma, sin promedio: «1d6 + 3», «1d4 − 1»; con dados fijos, el número (la tabla de armas, 1.10, paso 11b). */
+export function partDice(p: DamagePart, attackMod = 0, magic = 0): string {
+	if (!/d/.test(p.dice)) return String(partAverage(p, attackMod, magic));
+	const extra = partExtra(p, attackMod, magic);
+	return extra ? `${p.dice} ${extra < 0 ? "−" : "+"} ${Math.abs(extra)}` : p.dice;
+}
+
 /** Una parte: «6 (1d6 + 3) Slashing damage»; con dados fijos, «1 Piercing damage». */
 function partText(p: DamagePart, attackMod: number, magic: number, ctx: PhraseContext): string {
 	const type = damageType(p.type, ctx);
 	const avg = partAverage(p, attackMod, magic);
 	if (!/d/.test(p.dice)) return ctx.t(k(type ? "sbAttack.damageFlat" : "sbAttack.damageFlatNoType"), { n: avg, type });
-	const extra = partExtra(p, attackMod, magic);
-	const dice = extra ? `${p.dice} ${extra < 0 ? "−" : "+"} ${Math.abs(extra)}` : p.dice;
-	return ctx.t(k(type ? "sbAttack.damage" : "sbAttack.damageNoType"), { avg, dice, type });
+	return ctx.t(k(type ? "sbAttack.damage" : "sbAttack.damageNoType"), { avg, dice: partDice(p, attackMod, magic), type });
 }
 
 /** Las opciones del daño: partes unidas por «plus», con su texto detrás, y las opciones por «, or». Resaltadas. */

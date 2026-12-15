@@ -195,6 +195,19 @@ export interface SpellTableBlock {
 	fold?: "open" | "closed";
 }
 
+/**
+ * «Tabla de armas» (1.10, paso 11b; maqueta 15.3): una fila por cada entrada de ataque cuyo nombre es un arma, en su orden,
+ * con el bonificador, el daño, las propiedades (y el texto de la entrada) y la maestría; esas entradas ya no salen en su
+ * sección. `title`: encima, con «Títulos de sección»; vacío, ninguno. `otherAttacks`: también las demás entradas con ataque
+ * (un mordisco, un arma improvisada…; el Golpe sin armas va siempre), que tampoco salen en su sección. `cantrips`: también los trucos con tirada de ataque (desde su nota).
+ */
+export interface WeaponTableBlock {
+	type: "weaponTable";
+	title?: string;
+	otherAttacks?: boolean;
+	cantrips?: boolean;
+}
+
 /** Las opciones de tarjeta de una sección o de una entrada suelta (1.10, paso 7c; las de conjuros, paso 9b). */
 export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData" | "slotsLayout" | "abilityLine">;
 
@@ -269,7 +282,7 @@ export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: stri
  * - de los conjuros (1.8, paso 2): `levelLine`, la línea de nivel («Evocación de nivel 3»; `ordinal`: en inglés,
  *   «3rd-level Evocation»; `withRitual`: «(ritual)» detrás), `description`, la descripción, y `higherLevel`, el
  *   texto de nivel superior con su título (`title` y `cantripTitle`, el de los trucos; vacíos, los del idioma).
- * - `spellTable`: la tabla de conjuros (`SpellTableBlock`, 1.10, paso 11a).
+ * - `spellTable`: la tabla de conjuros (`SpellTableBlock`, 1.10, paso 11a); `weaponTable`, la de armas (`WeaponTableBlock`, paso 11b).
  * Un grupo con `labelColumn` (1.8, paso 2) pone las etiquetas de sus propiedades en una columna, con los valores al
  * lado (la Compacta de conjuros, como la ficha del arma). Con `boxed` (1.8, paso 4b, «En recuadro»; también en
  * statblocks), un marco redondeado alrededor, con el fondo de los cuadros. La descripción, con `lineAfter` (paso 4b),
@@ -295,7 +308,8 @@ export type Block = (
 	| { type: "levelLine"; ordinal?: boolean; withRitual?: boolean }
 	| { type: "description"; lineBefore?: boolean; lineAfter?: boolean; indent?: boolean; indentSize?: number }
 	| { type: "higherLevel"; title?: string; cantripTitle?: string; lineBefore?: boolean; lineAfter?: boolean }
-	| SpellTableBlock) & {
+	| SpellTableBlock
+	| WeaponTableBlock) & {
 	/**
 	 * «Ancho completo» (1.10, paso 6b; maqueta 16.2): con más de una columna, ocupa todo el ancho (`column-span: all`); lo
 	 * de antes se reparte en columnas por encima y lo de después, por debajo. Solo sueltos o dentro de grupos.
@@ -874,6 +888,8 @@ function normalizeBlock(raw: unknown): Block | null {
 			if (hide.length) t.hide = hide;
 			return t;
 		}
+		case "weaponTable":
+			return pick<WeaponTableBlock>(raw, { type: "weaponTable" }, { bools: ["otherAttacks", "cantrips"], strings: ["title"] });
 		default:
 			return null;
 	}

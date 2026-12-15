@@ -76,7 +76,7 @@ const ADD_GROUPS: Record<TemplateKind, [TranslationKey, BlockType[]][]> = {
 	statblock: [
 		["templateEditor.addStructure", ["group", "inline", "grid", "collapsible"]],
 		["templateEditor.addText", ["title", "subtitle", "text", "compound", "line", "vline", "space"]],
-		["templateEditor.addData", ["property", "abilities", "section", "entry", "spellTable"]],
+		["templateEditor.addData", ["property", "abilities", "section", "entry", "spellTable", "weaponTable"]],
 	],
 	spell: [
 		["templateEditor.addStructure", ["group", "grid", "inline", "collapsible", "line", "vline", "space"]],
@@ -1034,6 +1034,7 @@ export function blockLabel(b: Block): string {
 		case "entry":
 			return detail(`${b.name} (${sectionName(b.section)})`);
 		case "spellTable":
+		case "weaponTable":
 			return detail(b.title ?? "");
 		default:
 			return kind;

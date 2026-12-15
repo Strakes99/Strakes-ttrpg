@@ -957,6 +957,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				lab(el, tk(`statblock.${field}`));
 				toggles(el, () => stringsAt(draft, key), (l) => (draft[key] = l), ids.map((id) => [id, tk(`${prefix}.${id}`)]));
 				tags(el, draft, key, { only: (x) => !ids.includes(x.toLowerCase()), placeholder: T("sbForm.otherF"), ...more });
+				// «Maestría con armas» (1.10, paso 11b, al probarlo): del personaje; cada ataque marca la suya.
+				if (key === "weapon_proficiencies") boolCheck(el, T("sbForm.weaponMastery"), draft, "weapon_mastery");
 			},
 		});
 		h.line([training("armor_proficiencies", "armorProficiencies", ARMOR_TRAINING, "statblock.armorProf")]);
@@ -1294,7 +1296,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			},
 		});
 		// «Maestría» (1.10, paso 4; maqueta 15.2): solo en los ataques cuyo nombre es un arma.
-		if (typeof e.name === "string" && markedWeapon(e.name, settings)) boolCheck(r2, T("sbForm.mastery"), a, "mastery");
+		// Solo se ve con «Maestría con armas» en el personaje (paso 11b, al probarlo).
+		if (typeof e.name === "string" && markedWeapon(e.name, settings)) {
+			const box = boolCheck(r2, T("sbForm.mastery"), a, "mastery").parentElement;
+			if (box) refreshers.push((sb) => box.toggleClass("is-hidden", !sb.weapon_mastery));
+		}
 		// El bonificador alternativo: la misma fila que el principal, más su condición.
 		const alt = isObj(a.to_hit_alt) ? a.to_hit_alt : undefined;
 		if (alt) {
