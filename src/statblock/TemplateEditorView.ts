@@ -8,7 +8,7 @@ import { linkifyElement } from "../links/linkify";
 import { statblockFrontmatter } from "./actions";
 import { isStatblock, nameFromNote, readStatblock } from "./data";
 import { isSpell, readSpell } from "../spells/data";
-import { spellLayout } from "../spells/layout";
+import { spellLayout, spellRowFor } from "../spells/layout";
 import { spellChoices } from "../spells/notes";
 import { plainTags, StatblockLayout, statblockLayout } from "./layout";
 import { notesWithLayout, renameLayout } from "./notes";
@@ -76,7 +76,7 @@ const ADD_GROUPS: Record<TemplateKind, [TranslationKey, BlockType[]][]> = {
 	statblock: [
 		["templateEditor.addStructure", ["group", "inline", "grid", "collapsible"]],
 		["templateEditor.addText", ["title", "subtitle", "text", "compound", "line", "vline", "space"]],
-		["templateEditor.addData", ["property", "abilities", "section", "entry"]],
+		["templateEditor.addData", ["property", "abilities", "section", "entry", "spellTable"]],
 	],
 	spell: [
 		["templateEditor.addStructure", ["group", "grid", "inline", "collapsible", "line", "vline", "space"]],
@@ -965,7 +965,7 @@ export class TemplateEditorView extends ItemView {
 			if (!/^dnd5e(-|$)/i.test(sb.system)) return hint(T("statblock.unsupportedSystem", { system: sb.system }));
 			applyUsed(sb, await readUsed(this.app, file));
 			if (run !== this.previewRun) return;
-			layout = statblockLayout(sb, { template, catalog: s });
+			layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells) });
 		}
 		const component = new Component();
 		component.load();
@@ -1033,6 +1033,8 @@ export function blockLabel(b: Block): string {
 			return detail(b.title);
 		case "entry":
 			return detail(`${b.name} (${sectionName(b.section)})`);
+		case "spellTable":
+			return detail(b.title ?? "");
 		default:
 			return kind;
 	}

@@ -5,7 +5,7 @@ import type StrakesTTRPG from "../main";
 import { isStatblock, nameFromNote } from "../statblock/data";
 import { normalizeName } from "./linkTags";
 import { bookLabel } from "../statblock/import5e";
-import { isSpell, readSpell } from "../spells/data";
+import { isSpell, readSpell, Spell } from "../spells/data";
 
 /**
  * A qué apunta un enlace (1.4, paso 6). Los nombres se comparan sin mayúsculas ni acentos, en cualquier
@@ -218,6 +218,15 @@ export class SpellIndex {
 	find(name: string, source?: string): TFile | null {
 		if (!this.lookup) this.lookup = this.build();
 		return this.lookup(name, source);
+	}
+
+	/** El conjuro de esa nota, leído de sus propiedades (la «Tabla de conjuros», 1.10, paso 11a); sin nota, nada. */
+	read(name: string, source?: string): Spell | undefined {
+		const file = this.find(name, source);
+		const fm: unknown = file ? this.plugin.app.metadataCache.getFileCache(file)?.frontmatter : undefined;
+		if (!file || !isSpell(fm)) return undefined;
+		const { settings } = this.plugin;
+		return readSpell(fm as Record<string, unknown>, nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix));
 	}
 
 	private build(): (name: string, source?: string) => TFile | null {

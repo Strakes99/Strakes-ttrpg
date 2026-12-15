@@ -7,7 +7,7 @@ import { damageClass, markColor, markDamageWords, textBefore } from "./damageCol
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, SpellLine, StatblockLayout } from "./layout";
-import { BigData, Block, CardLook, Columns, PropertyBlock, SectionBlock } from "./template";
+import { BigData, Block, CardLook, Columns, PropertyBlock, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
@@ -272,6 +272,100 @@ export async function renderStatblock(
 	const renders: Promise<void>[] = [];
 	/** Cuántos bloques «Plegable» de la plantilla van dibujados (para su clave en `remember`). */
 	let collapsibles = 0;
+	/** Cuántas «Tablas de conjuros» van dibujadas (para la clave de sus niveles plegados). */
+	let spellTables = 0;
+	/**
+	 * «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): una tabla por nivel bajo su título (con `fold`, plegable), con las
+	 * columnas que el bloque no oculta y las filas alternas sombreadas. La columna P, solo si hay algo preparado que mostrar (un
+	 * PJ): ● preparado (en los trucos, conocido), ○ sin preparar y ★ siempre preparado; en la hoja de la nota, al pulsarla, se
+	 * prepara o se quita. Un conjuro sin nota, con su nombre y «—» en lo demás.
+	 */
+	const spellTable = (parentEl: HTMLElement, b: SpellTableBlock) => {
+		const n = spellTables++;
+		const levels = (layout.spellTable ?? []).map((t) => (b.preparedOnly ? { ...t, rows: t.rows.filter((r) => r.state !== "unprepared") } : t)).filter((t) => t.rows.length);
+		if (!levels.length) return;
+		const hide = new Set(b.hide ?? []);
+		const withP = levels.some((t) => t.rows.some((r) => r.state));
+		const columns = SPELL_TABLE_COLUMNS.filter((c) => !hide.has(c) && (c !== "prepared" || withP));
+		const order = [...columns.filter((c) => c === "prepared"), "name" as const, ...columns.filter((c) => c !== "prepared")];
+		const none = "—";
+		const dot = (on: boolean) => (on ? "●" : "");
+		const wrap = tag(parentEl.createDiv("strakes-stat-spell-tables"), b);
+		// «Título» (pedido al probarlo): como el de una sección; los niveles van por debajo.
+		if (b.title?.trim()) wrap.createDiv({ cls: "strakes-stat-section-title", text: b.title.trim() });
+		for (const t of levels) {
+			const details = b.fold ? wrap.createEl("details", { cls: "strakes-stat-spell-level" }) : null;
+			const level = details ?? wrap.createDiv("strakes-stat-spell-level");
+			// Cada nivel, con «Nombres de entrada», fijo (pedido al probarlo): un nivel menos que el título de su sección.
+			const title = mark(level.createEl(details ? "summary" : "div", { cls: "strakes-stat-spell-level-title" }), t.target);
+			title.createSpan({ cls: "strakes-stat-entry-name", text: t.label });
+			if (details) {
+				remember(details, title, `spellTable:${n}:${t.level}`, b.fold === "open");
+				// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
+				if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) title.addEventListener(ev, (x) => x.stopPropagation());
+			}
+			const table = mark(level.createEl("table", { cls: "strakes-stat-spell-table" }), t.target);
+			const head = table.createEl("thead").createEl("tr");
+			for (const c of order) {
+				const th = head.createEl("th", { cls: `is-${c}`, text: TC(`statblock.spellTable.col.${c}` as TranslationKey) });
+				if (c === "prepared" || c === "ritual" || c === "concentration") th.setAttr("aria-label", TC(`statblock.spellTable.colFull.${c}` as TranslationKey));
+			}
+			const body = table.createEl("tbody");
+			for (const r of t.rows) {
+				const tr = body.createEl("tr");
+				const d = r.data;
+				for (const c of order) {
+					const td = tr.createEl("td", { cls: `is-${c}` });
+					switch (c) {
+						case "prepared": {
+							if (!r.state) break;
+							td.setText(r.state === "always" ? "★" : r.state === "prepared" ? "●" : "○");
+							td.setAttr("aria-label", TC(r.state === "always" ? "statblock.alwaysPrepared" : r.state === "prepared" ? "statblock.spellTable.colFull.prepared" : "statblock.spellTable.unprepared"));
+							const prep = r.prep;
+							if (!prep || !onMark) break;
+							// Pulsar P (maqueta 6.4): lo prepara o lo quita, como el clic derecho de las listas.
+							td.addClass("is-clickable");
+							td.addEventListener("mousedown", (ev) => ev.stopPropagation());
+							td.addEventListener("click", (ev) => {
+								ev.stopPropagation();
+								onMark(prep.ref, r.state !== "prepared");
+							});
+							break;
+						}
+						case "name":
+							// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro.
+							td.setText(r.link ?? r.name);
+							if (r.note) td.appendText(r.note);
+							break;
+						case "ritual":
+							td.setText(d ? dot(d.ritual) : none);
+							break;
+						case "concentration":
+							td.setText(d ? dot(d.concentration) : none);
+							break;
+						case "time":
+							if (d?.icon) setIcon(td.createSpan({ cls: `strakes-stat-icon is-${d.icon.key.replace(/_/g, "-")}`, attr: { "aria-label": d.icon.label } }), ACTION_ICONS[d.icon.key]);
+							td.appendText(d?.time || none);
+							break;
+						case "range":
+							td.setText(d?.range || none);
+							break;
+						case "save":
+							td.setText(d?.save || none);
+							break;
+						case "effect":
+							if (!d?.effect.length) td.setText(none);
+							else
+								for (const p of d.effect) {
+									if (p.damage) td.createSpan({ cls: damageClass(p.damage), text: p.text });
+									else td.appendText(p.text);
+								}
+							break;
+					}
+				}
+			}
+		}
+	};
 	const section = (parentEl: HTMLElement, s: LayoutSection, b?: SectionBlock) => {
 		const sec = parentEl.createDiv("strakes-stat-section");
 		// «Entradas sueltas» (paso 6) se parte entre las columnas, como entradas seguidas; cada una lleva el icono de su tipo.
@@ -342,7 +436,10 @@ export async function renderStatblock(
 		if (e.name || e.boxes) {
 			// Con los usos en la fila, el nombre sin su paréntesis de usos (lo dice la fila; al probar el 7c salía «(2 usos)»).
 			const name = usesInRow && e.bare ? e.bare.name : (e.name ?? "");
-			const head = el.createEl(details ? "summary" : "div", { cls: "strakes-stat-card-title", text: name });
+			// El nombre, con «Nombres de entrada» (pedido al probar el 11a: antes, con parte de «Títulos de sección», sin su
+			// tamaño, y quedaba al nivel del título de su sección): una tarjeta es una entrada.
+			const head = el.createEl(details ? "summary" : "div", { cls: "strakes-stat-card-title" });
+			head.createSpan({ cls: "strakes-stat-entry-name", text: name });
 			if (details) fold(details, head, e);
 			if (e.boxes && !usesInRow) head.appendChild(renderBoxes(e.boxes, onUse));
 			if (key) actionIcon(head, key, sectionTitle ?? "");
@@ -477,7 +574,7 @@ export async function renderStatblock(
 				if (b.lineBefore) rule(parentEl);
 				renderAllSkills(tag(mark(parentEl.createDiv(b.allColumns === 1 ? "strakes-stat-all-skills is-one-col" : "strakes-stat-all-skills"), "skills"), b), layout.allSkills, b.allColumns === 1 ? 1 : 2);
 				if (b.lineAfter) rule(parentEl);
-			} else if (b.type === "section" || b.type === "collapsible") block(parentEl, b);
+			} else if (b.type === "section" || b.type === "collapsible" || b.type === "spellTable") block(parentEl, b);
 			else block(() => host(!!(g.fullWidth || b.fullWidth)), b);
 		}
 	};
@@ -555,7 +652,7 @@ export async function renderStatblock(
 				// En Live Preview, que el clic pliegue sin entrar a editar el bloque (como las casillas).
 				for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (e) => e.stopPropagation());
 				for (const x of b.blocks) {
-					if (x.type === "group" || x.type === "section" || x.type === "collapsible") block(details, x);
+					if (x.type === "group" || x.type === "section" || x.type === "collapsible" || x.type === "spellTable") block(details, x);
 					else group(details, { type: "group", blocks: [x] });
 				}
 				open = null;
@@ -609,6 +706,10 @@ export async function renderStatblock(
 				if (b.lineAfter) rule(host());
 				return;
 			}
+			case "spellTable":
+				open = null;
+				spellTable(host(), b);
+				return;
 			case "space":
 				return;
 		}
@@ -616,7 +717,7 @@ export async function renderStatblock(
 	// Lo que va suelto fuera de un grupo (una plantilla hecha a mano): las propiedades, en su propia capa de líneas;
 	// las secciones, los plegables, las líneas y los textos, sueltos.
 	for (const b of layout.blocks) {
-		if (b.type === "group" || b.type === "section" || b.type === "collapsible") block(sb, b);
+		if (b.type === "group" || b.type === "section" || b.type === "collapsible" || b.type === "spellTable") block(sb, b);
 		else if (b.type === "line" || b.type === "text" || b.type === "description" || b.type === "higherLevel") {
 			open = null;
 			block(sb, b);

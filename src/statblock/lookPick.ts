@@ -19,7 +19,7 @@ export const LOOK_SELECTORS: readonly [TextPart, string][] = [
 	["large", ".strakes-stat-large"],
 	["title", ".strakes-stat-name"],
 	["subtitle", ".strakes-stat-subtitle"],
-	["heading", ".strakes-stat-section-title, .strakes-stat-card-title"],
+	["heading", ".strakes-stat-section-title"],
 	[
 		"value",
 		".strakes-stat-line, .strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell, .strakes-stat-boxed > .strakes-stat-boxed-value, .strakes-stat-abilities, .strakes-stat-all-skills",

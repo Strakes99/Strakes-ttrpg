@@ -1,3 +1,4 @@
+import { spellRowFor } from "../spells/layout";
 import { Component, TFile } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { linkifyElement } from "../links/linkify";
@@ -44,7 +45,7 @@ export function drawCombatantStatblock(
 	// Sin tracker (la ventana de cargar un encuentro), las casillas se ven pero no se marcan.
 	const onUse = tracker ? (ref: UseRef, used: number) => tracker.setUsed(c.id, useKey(ref), used, isPerRound(sb, ref)) : undefined;
 	const template = templateFor(settings, sb.layout);
-	const layout = statblockLayout(sb, { template, catalog: settings });
+	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells) });
 	const cols = columns === "own" ? statblockColumns(sb, template.columns) : columns;
 	return renderStatblock(app, body, layout, src.file.path, component, cols, onUse, false, (el) => linkifyElement(plugin, el));
 }

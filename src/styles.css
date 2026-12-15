@@ -2388,12 +2388,9 @@ input[type="number"].strakes-fog-size-number {
 	padding: var(--size-4-1) var(--size-4-2);
 	margin-bottom: var(--size-4-2);
 }
+/* El nombre va en un `.strakes-stat-entry-name` («Nombres de entrada»; pedido al probar el 11a, antes era casi «Títulos de
+   sección»). */
 .strakes-stat-card-title {
-	font-family: var(--sb-heading-font);
-	font-weight: var(--sb-heading-weight, var(--bold-weight));
-	font-variant: var(--sb-heading-variant, small-caps);
-	font-style: var(--sb-heading-style);
-	color: var(--sb-heading-color);
 	margin-bottom: var(--size-2-2);
 }
 .strakes-stat-card-title.has-icon {
@@ -2466,6 +2463,88 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-stat-spell-always {
 	margin-inline-start: 0.1em;
+}
+/* «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): una tabla por nivel bajo su título, a todo el ancho de su columna.
+   Con el estilo de las tablas de Obsidian (pedido al probarlo): sus variables `--table-*`, las mismas reglas que
+   `.markdown-rendered table` (que no llega a las fichas flotantes, al tracker ni a las vistas previas), así que el tema
+   decide bordes, cabecera y filas alternas; la letra, la del statblock. P, R y C, estrechas y centradas; P se pulsa en la
+   hoja. Un nivel no se parte entre columnas. */
+.strakes-stat-spell-level {
+	break-inside: avoid;
+	margin-block: var(--size-2-2);
+}
+.strakes-stat-spell-level-title {
+	margin-block-end: var(--size-2-2);
+	break-after: avoid;
+}
+details.strakes-stat-spell-level > summary {
+	cursor: var(--cursor);
+}
+.strakes-statblock table.strakes-stat-spell-table {
+	width: 100%;
+	margin: 0;
+	border-collapse: collapse;
+	line-height: var(--table-line-height);
+	font-size: inherit;
+}
+.strakes-statblock .strakes-stat-spell-table th,
+.strakes-statblock .strakes-stat-spell-table td {
+	padding: var(--size-2-2) var(--size-4-2);
+	border: var(--table-border-width) solid var(--table-border-color);
+	vertical-align: var(--table-cell-vertical-alignment);
+	text-align: start;
+	font-size: inherit;
+}
+.strakes-statblock .strakes-stat-spell-table td {
+	color: var(--table-text-color);
+}
+.strakes-statblock .strakes-stat-spell-table th {
+	font-weight: var(--table-header-weight);
+	color: var(--table-header-color);
+	font-family: var(--table-header-font);
+	line-height: var(--line-height-tight);
+	white-space: nowrap;
+}
+.strakes-statblock .strakes-stat-spell-table thead tr {
+	background-color: var(--table-header-background);
+}
+.strakes-statblock .strakes-stat-spell-table thead tr > th {
+	border-top-width: var(--table-header-border-width);
+	border-color: var(--table-header-border-color);
+}
+.strakes-statblock .strakes-stat-spell-table thead tr > th:nth-child(2n + 2) {
+	background-color: var(--table-column-alt-background);
+}
+.strakes-statblock .strakes-stat-spell-table tbody tr:nth-child(odd) {
+	background-color: var(--table-row-alt-background);
+}
+@media (hover: hover) {
+	.strakes-statblock .strakes-stat-spell-table thead tr:hover {
+		background-color: var(--table-header-background-hover);
+	}
+	.strakes-statblock .strakes-stat-spell-table tbody tr:hover {
+		background-color: var(--table-row-background-hover);
+	}
+	.strakes-statblock .strakes-stat-spell-table tbody tr:nth-child(odd):hover {
+		background-color: var(--table-row-alt-background-hover);
+	}
+}
+.strakes-statblock .strakes-stat-spell-table .is-prepared,
+.strakes-statblock .strakes-stat-spell-table .is-ritual,
+.strakes-statblock .strakes-stat-spell-table .is-concentration {
+	width: 1.6em;
+	padding-inline: var(--size-2-2);
+	text-align: center;
+}
+.strakes-statblock .strakes-stat-spell-table td.is-time,
+.strakes-statblock .strakes-stat-spell-table td.is-save {
+	white-space: nowrap;
+}
+.strakes-stat-spell-table td.is-prepared.is-clickable {
+	cursor: var(--cursor);
+}
+.strakes-stat-spell-table td.is-time .strakes-stat-icon {
+	margin-inline-end: var(--size-2-1);
 }
 /* Lo no preparado o no elegido, aparte y plegado (paso 9a, al probarlo): «Sin preparar (12)», «Sin elegir (5)». */
 .strakes-stat-rest {

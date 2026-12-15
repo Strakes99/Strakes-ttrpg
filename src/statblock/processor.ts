@@ -1,8 +1,10 @@
+import { spellRowFor } from "../spells/layout";
 import { Component, FileView, Keymap, MarkdownPostProcessorContext, MarkdownRenderChild, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { copyStatblock } from "./actions";
 import { isStatblock, nameFromNote, readStatblock, STATBLOCK_BLOCK } from "./data";
+import { isSpell } from "../spells/data";
 import { hasBoxes, statblockLayout } from "./layout";
 import { applyUsed, parseUsed, resetUses, setUsed, UseRef } from "./uses";
 import { MarkRef, saveMark } from "./prepare";
@@ -58,8 +60,9 @@ class StatblockRender extends MarkdownRenderChild {
 	onload(): void {
 		const { app } = this.plugin;
 		this.registerEvent(
-			app.metadataCache.on("changed", (file) => {
-				if (file.path === this.ctx.sourcePath) void this.render();
+			app.metadataCache.on("changed", (file, _data, cache) => {
+				// Con una «Tabla de conjuros» (1.10, paso 11a), también al cambiar la nota de un conjuro: sus datos salen de ahí.
+				if (file.path === this.ctx.sourcePath || (this.lastKey?.includes('"spellTable"') && isSpell(cache.frontmatter))) void this.render();
 			}),
 		);
 		this.registerEvent(this.plugin.events.on("settings", () => void this.render()));
@@ -77,7 +80,7 @@ class StatblockRender extends MarkdownRenderChild {
 		if (sb) applyUsed(sb, parseUsed(this.source));
 		const supported = !!sb && /^dnd5e(-|$)/i.test(sb.system);
 		const template = templateFor(settings, sb?.layout);
-		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings }) : null;
+		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells) }) : null;
 		const columns = sb ? statblockColumns(sb, template.columns) : 1;
 		const key = JSON.stringify({ system: sb?.system ?? null, layout, columns });
 		if (key === this.lastKey) return;

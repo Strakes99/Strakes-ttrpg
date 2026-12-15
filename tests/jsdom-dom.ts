@@ -30,6 +30,9 @@ P.createSpan = function (this: HTMLElement & { createEl: (t: string, o?: Opts) =
 P.appendText = function (this: HTMLElement, text: string) {
 	this.appendChild(dom.window.document.createTextNode(text));
 };
+P.setText = function (this: HTMLElement, text: string) {
+	this.textContent = text;
+};
 P.setAttr = function (this: HTMLElement, k: string, v: string) {
 	this.setAttribute(k, v);
 };

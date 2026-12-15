@@ -21,7 +21,7 @@ import type { InitiativeTracker } from "../initiative/tracker";
 import type { Combatant } from "../types";
 import { noticeHistory } from "../ui/notify";
 import { isSpell, readSpell } from "../spells/data";
-import { spellLayout } from "../spells/layout";
+import { spellLayout, spellRowFor } from "../spells/layout";
 import { spellTemplateFor } from "../statblock/template";
 
 /**
@@ -418,7 +418,7 @@ class LinkPopover {
 			void readUsed(app, file)
 				.then((used) => {
 					applyUsed(sb, used);
-					const layout = statblockLayout(sb, { template: templateFor(settings, sb.layout), catalog: settings });
+					const layout = statblockLayout(sb, { template: templateFor(settings, sb.layout), catalog: settings, spellRow: spellRowFor(this.plugin.spells) });
 					if (drawn) this.component.removeChild(drawn);
 					drawn = this.component.addChild(new Component());
 					body.empty();

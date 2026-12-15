@@ -7,7 +7,7 @@ import { attackMarkdown, PhraseContext, saveMarkdown } from "./attacks";
 import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
+import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
@@ -57,6 +57,11 @@ export interface StatblockOptions {
 	 * (la CA y su nota desde el equipo, las competencias con armas como enlaces). Lo que falte del catálogo de armas, vacío.
 	 */
 	catalog: ConditionCatalog & Partial<EquipmentCatalog> & { attunementLimit?: number };
+	/**
+	 * La «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): los datos de la fila de un conjuro, desde su nota (por el nombre y
+	 * el libro de su enlace; `spellRowFor` de `spells/layout.ts`). Sin él, o sin nota, la fila sale con el nombre y «—».
+	 */
+	spellRow?: (name: string, source: string | undefined, template: StatblockTemplate) => SpellRowData | undefined;
 }
 
 /** Textos de contenido: en el idioma del contenido (ajuste «Traducir el contenido»). */
@@ -503,6 +508,40 @@ export interface SpellLine {
 	num?: number;
 }
 
+/** Lo de la nota de un conjuro que sale en su fila de la «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4). */
+export interface SpellRowData {
+	ritual: boolean;
+	concentration: boolean;
+	/** El tiempo abreviado: «A», «AA», «R», «1 min», «1 hora»; `icon`, el de su acción (el del primero). */
+	time: string;
+	icon?: { key: "actions" | "bonus_actions" | "reactions"; label: string };
+	/** El alcance con el área: «60 pies», «Toque», «Emanación 30 pies». */
+	range: string;
+	/** Las salvaciones abreviadas: «FUE», «DES/SAB». */
+	save: string;
+	/** El daño y la curación, en trozos con su color. */
+	effect: { text: string; damage?: DamageColorKey }[];
+}
+
+/** Una fila de la «Tabla de conjuros»: el conjuro de la lista (con lo preparado, en un PJ) y, si tiene nota, sus datos. */
+export interface SpellTableRow {
+	name: string;
+	link?: string;
+	note?: string;
+	state?: SpellState;
+	prep?: SpellPrep;
+	data?: SpellRowData;
+}
+
+/** Un nivel de la «Tabla de conjuros»: «Trucos», «Conjuros de nivel 1», con los conjuros de ese nivel de todos los bloques. */
+export interface SpellTableLevel {
+	level: number;
+	label: string;
+	/** Campo del formulario: el primer nivel de ese número («spell:0:level:1»). */
+	target: string;
+	rows: SpellTableRow[];
+}
+
 /** Cómo tiene un PJ un conjuro de un nivel (1.10, paso 9). */
 export type SpellState = "prepared" | "always" | "unprepared";
 
@@ -680,6 +719,8 @@ export interface StatblockLayout {
 	appearance?: TemplateAppearance;
 	/** Lo propio de un conjuro (1.8, paso 2; `spells/layout.ts`): sus bloques «Línea de nivel», «Descripción» y «Nivel superior». */
 	spell?: SpellExtras;
+	/** Los niveles de la «Tabla de conjuros» (1.10, paso 11a), si la plantilla la tiene y hay conjuros en algún nivel. */
+	spellTable?: SpellTableLevel[];
 }
 
 /** Lo que dibujan los bloques de conjuro. */
@@ -1272,6 +1313,44 @@ function listBoxes(uses: number | undefined, recovery: Recovery[], used: number,
 	return undefined;
 }
 
+/** Lo preparado del conjuro `k` de un nivel de un PJ (1.10, paso 9): su estado y, si no es de los siempre preparados, dónde se cambia. */
+function spellMark(b: SpellcastingBlock, l: SpellLevel, k: number): { state?: SpellState; prep?: SpellPrep } {
+	const m = l.marks[k];
+	if (!m) return {};
+	const state: SpellState = m.always ? "always" : m.prepared ? "prepared" : "unprepared";
+	// Los siempre preparados no se cambian desde la hoja.
+	return m.always ? { state } : { state, prep: { ref: { kind: "spell", block: b.index, level: l.index, spell: m.index }, cantrip: l.level === 0 } };
+}
+
+/** ¿Tiene la plantilla una «Tabla de conjuros» (1.10, paso 11a)? */
+const hasSpellTable = (blocks: readonly Block[]): boolean => blocks.some((b) => b.type === "spellTable" || hasSpellTable(innerBlocks(b)));
+
+/**
+ * Los niveles de la «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): los conjuros de cada nivel de todos los bloques de
+ * lanzamiento, juntos por su número y en orden; cada uno con lo preparado (en un PJ) y los datos de su nota. Las listas al
+ * día no van (la tabla es de los niveles).
+ */
+function spellTableLevels(sb: Statblock, template: StatblockTemplate, row: StatblockOptions["spellRow"]): SpellTableLevel[] {
+	const levels = new Map<number, SpellTableLevel>();
+	for (const b of sb.spellcasting)
+		for (const l of b.levels) {
+			let t = levels.get(l.level);
+			if (!t) {
+				const label = l.level === 0 ? tk("statblock.cantrips") : tk("statblock.spellTable.level", { level: l.level });
+				levels.set(l.level, (t = { level: l.level, label, target: `spell:${b.index}:level:${l.index}`, rows: [] }));
+			}
+			const rows = t.rows;
+			l.spells.forEach((s, k) => {
+				const e = spellEntry(s);
+				// Por el nombre y el libro de su enlace o, sin enlace, por el nombre escrito.
+				const tag = e.link ? /^\{@spell\s+([^{}]*)\}/i.exec(e.link)?.[1].split("|").map((x) => x.trim()) : undefined;
+				const data = row?.(tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined, template);
+				rows.push({ ...e, ...(sb.pc ? spellMark(b, l, k) : {}), ...(data ? { data } : {}) });
+			});
+		}
+	return [...levels.values()].filter((t) => t.rows.length).sort((a, b) => a.level - b.level);
+}
+
 /**
  * Un bloque de conjuros. `showStats`: si muestra la CD y el ataque calculados (paso 7a: solo el primer bloque con su
  * característica; los escritos, siempre).
@@ -1331,14 +1410,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		// Sin el número, solo si hay casillas que lo digan.
 		const bareLabel = slots && l.slots ? levelLabel(l, short, true) : undefined;
 		// En un PJ (1.10, paso 9), cada conjuro con lo que tiene preparado.
-		const spells = l.spells.map((s, k) => {
-			const m = l.marks[k];
-			if (!pc || !m) return spellEntry(s);
-			const state: SpellState = m.always ? "always" : m.prepared ? "prepared" : "unprepared";
-			// Los siempre preparados no se cambian desde la hoja.
-			const prep: SpellPrep | undefined = m.always ? undefined : { ref: { kind: "spell", block: b.index, level: l.index, spell: m.index }, cantrip: l.level === 0 };
-			return { ...spellEntry(s), state, ...(prep ? { prep } : {}) };
-		});
+		const spells = l.spells.map((s, k) => ({ ...spellEntry(s), ...(pc ? spellMark(b, l, k) : {}) }));
 		lines.push({ target: `${target}:level:${l.index}`, level: true, num: l.level, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), spells, ...(slots ? { boxes: slots } : {}) });
 	}
 	// Las cuentas de un PJ (1.10, paso 9): solo las que tienen su máximo escrito. Los siempre preparados no cuentan.
@@ -1541,6 +1613,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	section("statblock.section.legendary_actions", entries("legendary_actions"), legendaryText, legendaryBoxes);
 	section("statblock.section.lair_actions", entries("lair_actions"), sb.lair_actions_header ? keepLinks(sb.lair_actions_header) : undefined);
 	section("statblock.section.loose", entries("loose"));
+	const spellTable = hasSpellTable(template.blocks) ? spellTableLevels(sb, template, opts.spellRow) : [];
 	return {
 		name: sb.name,
 		subtitle: headerLine(sb),
@@ -1552,5 +1625,6 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		blocks: template.blocks,
 		placed: [...placed.entries()].sort(([a], [b]) => a - b).map(([, p]) => p),
 		...(template.appearance ? { appearance: template.appearance } : {}),
+		...(spellTable.length ? { spellTable } : {}),
 	};
 }

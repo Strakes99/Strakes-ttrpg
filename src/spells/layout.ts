@@ -3,7 +3,7 @@ import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
 import { DAMAGE_TYPES } from "../statblock/data";
 import { damageOfType } from "../statblock/damageColors";
-import { conditionName, distance, feetText, keepLinks, LabelValue, listOr, StatblockLayout } from "../statblock/layout";
+import { conditionName, distance, feetText, keepLinks, LabelValue, listOr, SpellRowData, StatblockLayout } from "../statblock/layout";
 import { FeetStyle, PropertyBlock, propertyBlock, SpellFieldId, StatblockTemplate } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
 import { COMPONENTS, CastingTime, Duration, Healing, Material, Spell, SpellArea, SpellDamagePart } from "./data";
@@ -265,6 +265,53 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 }
 
 const CAST_ICONS: Partial<Record<CastingTime["unit"], "actions" | "bonus_actions" | "reactions">> = { action: "actions", bonus_action: "bonus_actions", reaction: "reactions" };
+
+/** Un tiempo de lanzamiento abreviado (1.10, paso 11a; maqueta 6.4): «A», «AA», «R», «1 min», «1 hora»; varias acciones, «2 A». */
+function shortCast(c: CastingTime): string {
+	if (c.unit === "minute") return tk("statblock.spellTable.minutes", { n: fmt(c.amount) });
+	if (c.unit === "hour") return tk("spell.castN.hour", { count: c.amount, n: fmt(c.amount) });
+	const abbr = tk(`statblock.spellTable.cast.${c.unit}`);
+	return c.amount === 1 ? abbr : `${fmt(c.amount)} ${abbr}`;
+}
+
+/**
+ * La fila de un conjuro en la «Tabla de conjuros» de un statblock (1.10, paso 11a; maqueta 6.4): ritual, el tiempo abreviado
+ * con el icono del primero, concentración, el alcance con el área (como «Sin “Personal”» y «Área abreviada»: «Emanación 30
+ * pies»), las salvaciones abreviadas y el daño y la curación con su color. Con los metros y los pies de la plantilla.
+ */
+export function spellRowData(sp: Spell, template: StatblockTemplate): SpellRowData {
+	const first = sp.casting_time[0];
+	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
+	const range: PropertyBlock = { type: "property", field: "range", shortArea: true, withoutSelf: true };
+	const plus = tk("sbAttack.plus");
+	const or = ` ${tk("spell.or")} `;
+	const damage: SpellRowData["effect"] = sp.damage.flatMap((o, i) => [
+		...(i ? [{ text: or }] : []),
+		...o.parts.flatMap((p, j) => [...(j ? [{ text: plus }] : []), { text: effectPart(p), damage: damageOfType(p.type) }]),
+	]);
+	const healing: SpellRowData["effect"] = sp.healing ? [{ text: effectPart(sp.healing), damage: "healing" }] : [];
+	const lang = contentLanguage();
+	return {
+		ritual: sp.ritual,
+		concentration: sp.duration?.concentration === true,
+		time: sp.casting_time.map(shortCast).join(", "),
+		...(iconKey ? { icon: { key: iconKey, label: tk(`spell.cast.${first.unit}`) } } : {}),
+		range: rangeValue(sp, range, template.metric, template.feet ?? "word"),
+		save: sp.save.map((a) => tk(`statblock.ability.${a}`).toLocaleUpperCase(lang)).join("/"),
+		effect: damage.length && healing.length ? [...damage, { text: ", " }, ...healing] : [...damage, ...healing],
+	};
+}
+
+/**
+ * Los datos de las filas de la «Tabla de conjuros» desde las notas (`StatblockOptions.spellRow`): `notes.read` da el conjuro
+ * de un nombre y un libro (`SpellIndex`), o nada si no tiene nota o no es de D&D 5e.
+ */
+export const spellRowFor =
+	(notes: { read(name: string, source?: string): Spell | undefined }) =>
+	(name: string, source: string | undefined, template: StatblockTemplate): SpellRowData | undefined => {
+		const sp = notes.read(name, source);
+		return sp && /^dnd5e(-|$)/i.test(sp.system) ? spellRowData(sp, template) : undefined;
+	};
 
 /** La maqueta completa de un conjuro, para `renderStatblock`. */
 export function spellLayout(sp: Spell, opts: SpellOptions): StatblockLayout {

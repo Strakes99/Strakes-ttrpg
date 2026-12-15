@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, SectionId, SPELL_FIELD_IDS, TemplateKind } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { fieldsOfKind, SECTION_IDS } from "./templateEdit";
 
@@ -427,6 +427,32 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 			toggle(opt("lineBefore"), "lineBefore", false);
 			toggle(opt("lineAfter"), "lineAfter", false);
 			return;
+		case "spellTable": {
+			// «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): solo los preparados, plegable por nivel y qué columnas.
+			hint("spellTableDesc");
+			text(opt("collapsibleTitle"), "title", "", opt("spellTableTitleDesc"));
+			toggle(opt("spellTablePreparedOnly"), "preparedOnly", false, opt("spellTablePreparedOnlyDesc"));
+			dropdown(opt("spellTableFold"), "fold", [
+				["", opt("spellTableFoldOff")],
+				["open", opt("spellTableFoldOpen")],
+				["closed", opt("spellTableFoldClosed")],
+			]);
+			hint("spellTableColumns");
+			for (const c of SPELL_TABLE_COLUMNS)
+				row(T(`statblock.spellTable.colFull.${c}` as TranslationKey)).addToggle((t) =>
+					t
+						.setValue(!b.hide?.includes(c))
+						.setDisabled(readOnly)
+						.onChange((on) =>
+							ctx.commit(() => {
+								const hide = SPELL_TABLE_COLUMNS.filter((x) => (x === c ? !on : !!b.hide?.includes(x)));
+								if (hide.length) b.hide = hide;
+								else delete b.hide;
+							}),
+						),
+				);
+			return;
+		}
 		case "collapsible":
 			text(opt("collapsibleTitle"), "title", "", undefined, false, true);
 			toggle(opt("collapsed"), "collapsed", false);

@@ -176,6 +176,25 @@ export interface SectionBlock {
 export type BigData = boolean | "line" | "box" | "value" | "large" | "above";
 export const BIG_DATA_STYLES = ["line", "box", "value", "large", "above"] as const;
 
+/** Las columnas de la tabla de conjuros (1.10, paso 11a; maqueta 6.4), en su orden. El nombre del conjuro siempre se ve. */
+export const SPELL_TABLE_COLUMNS = ["prepared", "ritual", "time", "concentration", "range", "save", "effect"] as const;
+export type SpellTableColumn = (typeof SPELL_TABLE_COLUMNS)[number];
+
+/**
+ * «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): los conjuros de los niveles de los bloques de lanzamiento de conjuros,
+ * una tabla por nivel («Trucos», «Conjuros de nivel 1»…, con «Nombres de entrada»), con los datos de la nota de cada conjuro.
+ * `title` (pedido al probarlo): un título encima, con «Títulos de sección»; vacío, ninguno. `preparedOnly`: solo los
+ * preparados y los siempre preparados de un PJ; `hide`: las columnas que no se ven; `fold`: cada nivel, plegable (`open`,
+ * abierto al abrir la nota; `closed`, cerrado). Puede ir más de una vez, cada una con sus opciones.
+ */
+export interface SpellTableBlock {
+	type: "spellTable";
+	title?: string;
+	preparedOnly?: boolean;
+	hide?: SpellTableColumn[];
+	fold?: "open" | "closed";
+}
+
 /** Las opciones de tarjeta de una sección o de una entrada suelta (1.10, paso 7c; las de conjuros, paso 9b). */
 export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData" | "slotsLayout" | "abilityLine">;
 
@@ -250,6 +269,7 @@ export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: stri
  * - de los conjuros (1.8, paso 2): `levelLine`, la línea de nivel («Evocación de nivel 3»; `ordinal`: en inglés,
  *   «3rd-level Evocation»; `withRitual`: «(ritual)» detrás), `description`, la descripción, y `higherLevel`, el
  *   texto de nivel superior con su título (`title` y `cantripTitle`, el de los trucos; vacíos, los del idioma).
+ * - `spellTable`: la tabla de conjuros (`SpellTableBlock`, 1.10, paso 11a).
  * Un grupo con `labelColumn` (1.8, paso 2) pone las etiquetas de sus propiedades en una columna, con los valores al
  * lado (la Compacta de conjuros, como la ficha del arma). Con `boxed` (1.8, paso 4b, «En recuadro»; también en
  * statblocks), un marco redondeado alrededor, con el fondo de los cuadros. La descripción, con `lineAfter` (paso 4b),
@@ -274,7 +294,8 @@ export type Block = (
 	| EntryBlock
 	| { type: "levelLine"; ordinal?: boolean; withRitual?: boolean }
 	| { type: "description"; lineBefore?: boolean; lineAfter?: boolean; indent?: boolean; indentSize?: number }
-	| { type: "higherLevel"; title?: string; cantripTitle?: string; lineBefore?: boolean; lineAfter?: boolean }) & {
+	| { type: "higherLevel"; title?: string; cantripTitle?: string; lineBefore?: boolean; lineAfter?: boolean }
+	| SpellTableBlock) & {
 	/**
 	 * «Ancho completo» (1.10, paso 6b; maqueta 16.2): con más de una columna, ocupa todo el ancho (`column-span: all`); lo
 	 * de antes se reparte en columnas por encima y lo de después, por debajo. Solo sueltos o dentro de grupos.
@@ -846,6 +867,13 @@ function normalizeBlock(raw: unknown): Block | null {
 		}
 		case "higherLevel":
 			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
+		case "spellTable": {
+			const t = pick<SpellTableBlock>(raw, { type: "spellTable" }, { bools: ["preparedOnly"], strings: ["title"], enums: { fold: ["open", "closed"] } });
+			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
+			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
+			if (hide.length) t.hide = hide;
+			return t;
+		}
 		default:
 			return null;
 	}

@@ -195,6 +195,7 @@ export function newBlock(type: BlockType, blocks: readonly Block[], title = "", 
 		case "levelLine":
 		case "description":
 		case "higherLevel":
+		case "spellTable":
 			return { type };
 	}
 }
