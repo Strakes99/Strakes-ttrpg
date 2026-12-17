@@ -131,10 +131,11 @@ void (async () => {
 	const sheet = await draw();
 	t("dibujo: cabecera, con Maestría", Array.from(sheet.querySelectorAll(".strakes-stat-weapon-table th")).map(text), ["Arma", "Ataque", "Daño", "Notas", "Maestría"]);
 	t("dibujo: por defecto, las armas y el Golpe sin armas", rows(sheet).map((r) => r[0]), ["{@weapon Espada Corta}", "{@weapon Lanza}", "{@weapon Arco Corto}", "{@weapon Dagger|Daga de Plata}", "Golpe sin armas"]);
-	t("dibujo: una fila", rows(sheet)[1], ["{@weapon Lanza}", "+6", "1d6 + 3 perforante o 1d8 + 3 a dos manos", "{@property thrown|Arrojadiza} (20/60), {@property versatile|Versátil} (1d8)", "{@mastery sap|Debilitar}"]);
-	const boxes = Array.from(sheet.querySelectorAll<HTMLInputElement>(".strakes-stat-weapon-table td.is-mastery input"));
-	t("dibujo: la casilla de cada arma, marcada o no; sin onMark, no se pulsa", [boxes.map((b) => b.checked), boxes.every((b) => b.disabled)], [[true, true, true, false], true]);
-	t("dibujo: sin marcar, en gris", Array.from(sheet.querySelectorAll(".strakes-stat-weapon-table td.is-mastery span")).map((s) => s.className), ["", "", "", "strakes-stat-mastery-off"]);
+	t("dibujo: una fila", rows(sheet)[1], ["{@weapon Lanza}", "+6", "1d6 + 3 perforante o 1d8 + 3 a dos manos", "{@property thrown|Arrojadiza} (20/60), {@property versatile|Versátil} (1d8)", "● {@mastery sap|Debilitar}"]);
+	// 11c.3c (D1): ○ / ● delante, en vez de una casilla; sin onMark, solo el símbolo.
+	const symbols = Array.from(sheet.querySelectorAll(".strakes-stat-weapon-table td.is-mastery .strakes-stat-mark-symbol"));
+	t("dibujo: el símbolo de cada arma, marcada o no; sin onMark, no se pulsa", [symbols.map(text), symbols.every((b) => b.tagName === "SPAN")], [["●", "●", "●", "○"], true]);
+	t("dibujo: sin marcar, en gris", Array.from(sheet.querySelectorAll(".strakes-stat-weapon-table td.is-mastery span:not(.strakes-stat-mark-symbol)")).map((s) => s.className), ["", "", "", "strakes-stat-mastery-off"]);
 	t("dibujo: un ataque sin maestría, «—»", rows(sheet)[4][4], "—");
 	t("dibujo: el daño con su color", sheet.querySelector(".strakes-stat-weapon-table td.is-damage span")?.className.includes("is-physical"), true);
 	t("dibujo: cada fila lleva a su entrada", Array.from(sheet.querySelectorAll(".strakes-stat-weapon-table tbody tr")).map((r) => r.getAttribute("data-sb-target")), ["entry:entries:0", "entry:entries:1", "entry:entries:2", "entry:entries:3", "entry:entries:4"]);

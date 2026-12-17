@@ -2,6 +2,7 @@ import { Component, getFrontMatterInfo, ItemView, Keymap, PaneType, parseYaml, S
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { keepScroll } from "../ui/keepScroll";
+import type { UsedChange } from "./uses";
 import { cleanDraft, Draft, draftFromFrontmatter, writeDraft } from "./notes";
 
 /** Espera tras el último cambio antes de guardar en la nota (y de añadir un paso a deshacer). */
@@ -26,8 +27,15 @@ export abstract class NoteFormView extends ItemView {
 	navigation = true;
 	protected file: TFile | null = null;
 	protected draft: Draft = {};
-	private history: string[] = [];
+	/**
+	 * Los pasos de deshacer: el borrador y, si con él se movió lo gastado de la nota (al quitar o mover una entrada), cómo
+	 * estaba antes y después (1.10, paso 11c.3c, F21).
+	 */
+	private history: { draft: string; used?: UsedChange }[] = [];
 	private historyIndex = -1;
+	/** Lo gastado movido desde el último paso, y lo que aún se está escribiendo. */
+	private pendingUsed: UsedChange | null = null;
+	private usedWork: Promise<unknown> = Promise.resolve();
 	private saveTimer: number | null = null;
 	private previewTimer: number | null = null;
 	/** Lo último guardado (o leído) de la nota, limpio: para distinguir los cambios de fuera. */
@@ -183,8 +191,9 @@ export abstract class NoteFormView extends ItemView {
 		this.draft = draft;
 		this.lastSaved = JSON.stringify(cleanDraft(this.draft, this.keys));
 		if (reset) {
-			this.history = [JSON.stringify(this.draft)];
+			this.history = [{ draft: JSON.stringify(this.draft) }];
 			this.historyIndex = 0;
+			this.pendingUsed = null;
 			// Otra nota (o la misma, abierta de nuevo): las secciones vuelven a salir como por defecto.
 			this.openSections.clear();
 			this.onReset();
@@ -205,9 +214,11 @@ export abstract class NoteFormView extends ItemView {
 
 	private pushHistory(): void {
 		const json = JSON.stringify(this.draft);
-		if (json === this.history[this.historyIndex]) return;
+		if (json === this.history[this.historyIndex]?.draft) return;
 		this.history = this.history.slice(0, this.historyIndex + 1);
-		this.history.push(json);
+		const used = this.pendingUsed;
+		this.pendingUsed = null;
+		this.history.push({ draft: json, ...(used ? { used } : {}) });
 		this.historyIndex = this.history.length - 1;
 		this.updateHistoryButtons();
 	}
@@ -224,11 +235,28 @@ export abstract class NoteFormView extends ItemView {
 		this.saveTimer = window.setTimeout(() => void this.flushSave(), SAVE_DELAY_MS);
 	}
 
+	/**
+	 * Lo gastado de la nota que se movió con un cambio del formulario (`remapUsed`): va con el paso de deshacer de ese
+	 * cambio. Varios en un paso: de cómo estaba antes del primero a cómo quedó tras el último.
+	 */
+	protected trackUsed(work: Promise<UsedChange | null>): Promise<unknown> {
+		this.usedWork = this.usedWork
+			.then(() => work)
+			.then((r) => {
+				if (r && r.before !== r.after) this.pendingUsed = { before: this.pendingUsed?.before ?? r.before, after: r.after };
+			});
+		return this.usedWork;
+	}
+
+	/** Deja lo gastado de la nota como estaba (al deshacer o rehacer un paso que lo movió). */
+	protected async writeUsed(_body: string): Promise<void> {}
+
 	/** Guarda ya lo pendiente (al cerrar, al cambiar de nota, antes de deshacer). */
 	private async flushSave(): Promise<void> {
 		if (this.saveTimer === null) return;
 		window.clearTimeout(this.saveTimer);
 		this.saveTimer = null;
+		await this.usedWork;
 		this.pushHistory();
 		await this.save();
 	}
@@ -253,7 +281,9 @@ export abstract class NoteFormView extends ItemView {
 	private async undo(): Promise<void> {
 		await this.flushSave();
 		if (this.historyIndex <= 0) return;
+		const used = this.history[this.historyIndex].used;
 		this.historyIndex--;
+		if (used) await this.writeUsed(used.before);
 		await this.restore();
 	}
 
@@ -261,11 +291,13 @@ export abstract class NoteFormView extends ItemView {
 		await this.flushSave();
 		if (this.historyIndex >= this.history.length - 1) return;
 		this.historyIndex++;
+		const used = this.history[this.historyIndex].used;
+		if (used) await this.writeUsed(used.after);
 		await this.restore();
 	}
 
 	private async restore(): Promise<void> {
-		this.draft = JSON.parse(this.history[this.historyIndex]) as Draft;
+		this.draft = JSON.parse(this.history[this.historyIndex].draft) as Draft;
 		this.renderAll();
 		await this.save();
 	}

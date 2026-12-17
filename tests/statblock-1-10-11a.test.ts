@@ -138,18 +138,18 @@ void (async () => {
 	t("plegable: abierto", Array.from((await draw(true, { fold: "open" })).querySelectorAll("details")).map((d) => (d as HTMLDetailsElement).open), [true, true, true]);
 	t("sin plegar, sin desplegable", (await draw(true)).querySelector("details"), null);
 
-	// Pulsar P: prepara o quita; los siempre preparados, no; sin onMark (vistas previas), no se pulsa.
+	// Pulsar el símbolo de P (11c.3c: un botón): prepara o quita; los siempre preparados, no; sin onMark (vistas previas), no se pulsa.
 	const marks: [unknown, boolean][] = [];
 	const live = await draw(true, {}, (ref, on) => marks.push([ref, on]));
 	const p = Array.from(live.querySelectorAll(".strakes-stat-spell-table")[1].querySelectorAll("td.is-prepared")) as HTMLElement[];
-	for (const cell of p) cell.click();
+	for (const cell of p) (cell.querySelector(".is-action") as HTMLElement | null)?.click();
 	t("P: prepara los sin preparar y quita los preparados", marks, [
 		[{ kind: "spell", block: 0, level: 0, spell: 0 }, false],
 		[{ kind: "spell", block: 0, level: 0, spell: 2 }, true],
 		[{ kind: "spell", block: 0, level: 0, spell: 3 }, true],
 		[{ kind: "spell", block: 1, level: 0, spell: 0 }, false],
 	]);
-	t("P: sin onMark, no se pulsa", sheet.querySelector("td.is-clickable"), null);
+	t("P: sin onMark, solo el símbolo", [sheet.querySelector("td.is-prepared .is-action"), sheet.querySelectorAll("td.is-prepared .strakes-stat-mark-symbol").length > 0], [null, true]);
 
 	// Dos veces en la plantilla, dentro de un grupo: cada una con sus opciones.
 	const twice = await draw(true, {}, undefined, [{ type: "group", blocks: [{ type: "spellTable", preparedOnly: true }, { type: "spellTable", fold: "closed" }] }] as StatblockTemplate["blocks"]);

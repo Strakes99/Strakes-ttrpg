@@ -9,12 +9,13 @@ for (const k of ["window", "document", "HTMLElement", "Node"] as const)
 	Object.defineProperty(globalThis, k, { value: (dom.window as unknown as Record<string, unknown>)[k], configurable: true, writable: true });
 
 // Las ayudas de Obsidian para el DOM que usa el dibujo.
-type Opts = string | { cls?: string; text?: string; type?: string };
+type Opts = string | { cls?: string; text?: string; type?: string; attr?: Record<string, string> };
 const withOpts = <E extends HTMLElement>(el: E, o?: Opts): E => {
 	const x = typeof o === "string" ? { cls: o } : (o ?? {});
 	if (x.cls) el.className = x.cls;
 	if (x.text !== undefined) el.textContent = x.text;
 	if (x.type) el.setAttribute("type", x.type);
+	for (const [k, v] of Object.entries(x.attr ?? {})) el.setAttribute(k, v);
 	return el;
 };
 const P = dom.window.HTMLElement.prototype as unknown as Record<string, unknown>;

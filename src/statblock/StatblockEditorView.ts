@@ -9,7 +9,7 @@ import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
 import { templateFor } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { statblockLayout } from "./layout";
-import { applyUsed, readUsed, remapUsed, renameKeys, renameUsedKeys } from "./uses";
+import { applyUsed, readUsed, remapUsed, renameKeys, renameUsedKeys, setUsedBody } from "./uses";
 import { convertDraft, Draft, STATBLOCK_KEYS } from "./notes";
 import { NoteFormView, openNoteForm } from "./NoteFormView";
 
@@ -85,6 +85,10 @@ export class StatblockEditorView extends NoteFormView {
 		this.stashed = new WeakMap();
 	}
 
+	protected async writeUsed(body: string): Promise<void> {
+		if (this.file) await setUsedBody(this.app, this.file, body);
+	}
+
 	protected async beforeWrite(): Promise<void> {
 		await this.flushKeys();
 	}
@@ -109,10 +113,7 @@ export class StatblockEditorView extends NoteFormView {
 			rerender: () => this.renderAll(),
 			remapUsed: (list, move) => {
 				const file = this.file;
-				if (file)
-					void this.flushKeys()
-						.then(() => remapUsed(this.app, file, list, move))
-						.then(() => this.schedulePreview());
+				if (file) void this.trackUsed(this.flushKeys().then(() => remapUsed(this.app, file, list, move))).then(() => this.schedulePreview());
 			},
 			openSections: this.openSections,
 			stashed: this.stashed,

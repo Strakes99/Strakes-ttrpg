@@ -2451,9 +2451,36 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-option > div > p {
 	margin-block: var(--size-2-1);
 }
+/* Lo que no está activo (sin elegir, sin preparar, sin maestría; 1.10, paso 11c.3c, D1 y V10): el texto en gris, sin
+   transparencia (se sigue leyendo bien y no parece desactivado), también sus enlaces; lo distingue además su ○. */
 .strakes-stat-option.is-unchosen,
-.strakes-stat-option-name.is-unchosen {
-	opacity: 0.5;
+.strakes-stat-option-name.is-unchosen,
+.strakes-stat-spell-unprepared,
+.strakes-stat-mastery-off {
+	--link-color: var(--text-muted);
+	color: var(--text-muted);
+}
+.strakes-stat-option.is-unchosen :is(.strakes-link, a),
+.strakes-stat-option-name.is-unchosen :is(.strakes-link, a),
+.strakes-stat-spell-unprepared :is(.strakes-link, a),
+.strakes-stat-mastery-off :is(.strakes-link, a) {
+	color: var(--text-muted);
+}
+/* El símbolo de lo que se marca (D1, V9): ○ ● ★ delante del nombre. En la hoja de la nota es un botón, sin aspecto de botón,
+   que se alcanza con el teclado; en las demás vistas, solo el símbolo. */
+.strakes-stat-mark-symbol {
+	font-style: normal;
+	font-weight: var(--font-normal);
+}
+.strakes-stat-mark-symbol.is-action {
+	cursor: var(--cursor);
+}
+.strakes-stat-mark-symbol.is-action:hover {
+	color: var(--text-accent);
+}
+.strakes-stat-mark-symbol.is-action:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	border-radius: var(--radius-s);
 }
 .strakes-stat-option > summary {
 	cursor: var(--cursor);
@@ -2466,14 +2493,7 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-options-line {
 	margin-block: var(--size-2-2);
 }
-/* Los conjuros de un PJ (1.10, paso 9; maqueta 6.3): los no preparados, en gris (con opacidad, como las opciones no
-   elegidas); la ★ de los siempre preparados, pegada al nombre. */
-.strakes-stat-spell-unprepared {
-	opacity: 0.5;
-}
-.strakes-stat-spell-always {
-	margin-inline-start: 0.1em;
-}
+/* Los conjuros de un PJ (1.10, paso 9; maqueta 6.3): desde el 11c.3c, con ○ ● ★ delante y los no preparados en gris (arriba). */
 /* «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): una tabla por nivel bajo su título, a todo el ancho de su columna.
    Con el estilo de las tablas de Obsidian (pedido al probarlo): sus variables `--table-*`, las mismas reglas que
    `.markdown-rendered table` (que desde el paso 11c.3b llega a todas las vistas, con sus columnas alternas), así que el tema
@@ -2562,16 +2582,6 @@ details.strakes-stat-spell-level > summary {
    opacidad, como lo no preparado). */
 .strakes-statblock .strakes-stat-weapon-table td.is-mastery {
 	white-space: nowrap;
-}
-.strakes-stat-weapon-table td.is-mastery .strakes-stat-box {
-	margin-inline-end: var(--size-2-2);
-	vertical-align: middle;
-}
-.strakes-stat-mastery-off {
-	opacity: 0.5;
-}
-.strakes-stat-spell-table td.is-prepared.is-clickable {
-	cursor: var(--cursor);
 }
 .strakes-stat-spell-table td.is-time .strakes-stat-icon {
 	margin-inline-end: var(--size-2-1);
@@ -3304,8 +3314,8 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-box {
 	margin: 0;
 }
+/* Las casillas que solo valen en la guarida: con el borde discontinuo (desde el 11c.3c, V10, sin transparencia). */
 .strakes-stat-box.is-lair {
-	opacity: 0.6;
 	border-style: dashed;
 }
 /* Un contador en vez de casillas (1.10, paso 7; maqueta 5.3): «[ 3 ] / 5» o «Usados [ 2 ] / 5». */
@@ -3852,7 +3862,8 @@ details.strakes-stat-spell-level > summary {
 .strakes-sb-tag-flag {
 	display: inline-flex;
 	cursor: pointer;
-	color: var(--text-faint);
+	/* Con contraste suficiente (1.10, paso 11c.3c, F23; antes, `--text-faint`). */
+	color: var(--text-muted);
 	--icon-size: var(--icon-xs);
 }
 .strakes-sb-tag-flag:hover {

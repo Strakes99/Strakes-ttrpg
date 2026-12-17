@@ -322,15 +322,8 @@ export async function renderStatblock(
 				td.setText("—");
 				return;
 			}
-			const cb = td.createEl("input", { type: "checkbox", cls: "strakes-stat-box" });
-			cb.checked = m.on;
-			cb.setAttr("aria-label", TC("statblock.weaponTable.masteryBox"));
-			if (!onMark) cb.disabled = true;
-			cb.addEventListener("mousedown", (ev) => ev.stopPropagation());
-			cb.addEventListener("click", (ev) => {
-				ev.stopPropagation();
-				onMark?.(m.ref, cb.checked);
-			});
+			// ○ / ● delante (1.10, paso 11c.3c, D1; antes, una casilla), y sin marcar, en gris.
+			markSymbol(td, m.on ? "on" : "off", onMark ? T(m.on ? "statblock.masteryUnmark" : "statblock.masteryMark") : T(m.on ? "statblock.state.mastery" : "statblock.state.noMastery"), onMark && (() => onMark(m.ref, !m.on)));
 			td.createSpan(m.on ? { text: m.link } : { cls: "strakes-stat-mastery-off", text: m.link });
 		};
 		const rows = (layout.weaponTable ?? []).filter((r) => r.kind === "weapon" || r.kind === "unarmed" || (r.kind === "other" && b.otherAttacks) || (r.kind === "cantrip" && b.cantrips));
@@ -396,17 +389,9 @@ export async function renderStatblock(
 					switch (c) {
 						case "prepared": {
 							if (!r.state) break;
-							td.setText(r.state === "always" ? "★" : r.state === "prepared" ? "●" : "○");
-							td.setAttr("aria-label", TC(r.state === "always" ? "statblock.alwaysPrepared" : r.state === "prepared" ? "statblock.spellTable.colFull.prepared" : "statblock.spellTable.unprepared"));
+							// Pulsar el símbolo (maqueta 6.4; desde el 11c.3c, un botón que se alcanza con el teclado) lo prepara o lo quita.
 							const prep = r.prep;
-							if (!prep || !onMark) break;
-							// Pulsar P (maqueta 6.4): lo prepara o lo quita, como el clic derecho de las listas.
-							td.addClass("is-clickable");
-							td.addEventListener("mousedown", (ev) => ev.stopPropagation());
-							td.addEventListener("click", (ev) => {
-								ev.stopPropagation();
-								onMark(prep.ref, r.state !== "prepared");
-							});
+							spellSymbol(td, r.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, r.state !== "prepared") } : undefined);
 							break;
 						}
 						case "name":
@@ -1029,15 +1014,16 @@ async function renderEntry(
 				// Sin preparar (un PJ, 1.10, paso 9), en gris: el conjuro, su nota y sus casillas. En el desplegable de los no
 				// preparados, no (ya están aparte).
 				const item = row.createSpan(gray && s.state === "unprepared" ? "strakes-stat-spell-item strakes-stat-spell-unprepared" : "strakes-stat-spell-item");
+				// Delante, ○ / ● / ★ (1.10, paso 11c.3c, D1; antes, la ★ detrás y lo demás solo en gris): en la hoja, un botón.
+				const prep = s.prep;
+				if (s.state) spellSymbol(item, s.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, s.state !== "prepared") } : undefined);
 				// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro (1.8, paso 6).
 				item.createEl("em", { text: s.link ?? s.name });
 				// La nota, en texto normal, como en los libros («*Invisibilidad* (solo sobre sí mismo)»). Sus marcas
 				// de enlace las convierte `linkify` al final.
 				if (s.note) item.appendText(s.note);
-				// Siempre preparado: ★ (maqueta 6.3).
-				if (s.state === "always") item.createSpan({ cls: "strakes-stat-spell-always", text: "★", attr: { "aria-label": TC("statblock.alwaysPrepared") } });
 				if (s.boxes) item.appendChild(renderBoxes(s.boxes, onUse));
-				// Prepararlo desde la hoja (paso 9a, al probarlo).
+				// Prepararlo desde la hoja también con clic derecho (paso 9a, al probarlo; desde el 11c.3c, un atajo del símbolo).
 				if (s.prep)
 					markMenu(item, onMark, s.prep.ref, s.state === "prepared", s.prep.cantrip ? ["statblock.menuKnow", "statblock.menuUnknow"] : ["statblock.menuPrepare", "statblock.menuUnprepare"]);
 			});
@@ -1113,6 +1099,55 @@ function markMenu(el: HTMLElement, onMark: OnMark | undefined, ref: MarkRef, on:
 	});
 }
 
+/** Cómo está lo que se marca en la hoja: sin marcar, marcado o (un conjuro) siempre preparado. */
+type MarkState = "off" | "on" | "always";
+
+/**
+ * El símbolo de lo que se marca en la hoja (1.10, paso 11c.3c; D1, V9 y V11), delante de su nombre: ○ sin marcar, ● marcado
+ * y ★ siempre preparado. Con `run` (la hoja de la nota), un botón que se alcanza con el teclado y dice lo que hará al
+ * pulsarlo (`label`); sin él (fichas flotantes, vistas previas, tracker), solo el símbolo, que dice cómo está. `before`:
+ * dentro de `el`, al principio (en un nombre ya escrito). Va unido al nombre con un espacio de no separación, y el botón
+ * es un `span` con `role="button"`: tras un `button` el navegador siempre puede partir la línea, y el símbolo se
+ * quedaba al final de una y el nombre en la siguiente (al probarlo).
+ */
+function markSymbol(el: HTMLElement, state: MarkState, label: string, run?: () => void, before = false): HTMLElement {
+	const text = state === "always" ? "★" : state === "on" ? "●" : "○";
+	const cls = `strakes-stat-mark-symbol is-${state}`;
+	const sym = el.createSpan({ cls: run ? `${cls} is-action` : cls, text, attr: run ? { role: "button", tabindex: "0", "aria-label": label } : { "aria-label": label } });
+	if (before) el.prepend(sym, "\u00a0");
+	else sym.after("\u00a0");
+	if (run) {
+		// En Live Preview, que el clic y las teclas no entren a editar el bloque (como las casillas).
+		sym.addEventListener("mousedown", (ev) => ev.stopPropagation());
+		sym.addEventListener("keydown", (ev) => {
+			ev.stopPropagation();
+			if (ev.key !== "Enter" && ev.key !== " ") return;
+			ev.preventDefault();
+			run();
+		});
+		sym.addEventListener("click", (ev) => {
+			ev.preventDefault();
+			ev.stopPropagation();
+			run();
+		});
+	}
+	return sym;
+}
+
+/** El símbolo de un conjuro preparado o no (o un truco conocido o no); `act`, si se puede cambiar desde aquí. ★ no se cambia en la hoja. */
+function spellSymbol(el: HTMLElement, state: "prepared" | "unprepared" | "always", act?: { cantrip: boolean; run: () => void }): void {
+	const on = state === "prepared";
+	if (state === "always") {
+		markSymbol(el, "always", TC("statblock.alwaysPrepared"));
+		return;
+	}
+	const cantrip = act?.cantrip === true;
+	const label = act
+		? T(cantrip ? (on ? "statblock.menuUnknow" : "statblock.menuKnow") : on ? "statblock.menuUnprepare" : "statblock.menuPrepare")
+		: TC(on ? "statblock.spellTable.colFull.prepared" : "statblock.spellTable.unprepared");
+	markSymbol(el, on ? "on" : "off", label, act?.run);
+}
+
 /** Markdown de una sola línea (un nombre), sin el párrafo que pone `MarkdownRenderer`. */
 async function inlineMarkdown(el: HTMLElement, text: string, markdown: (el: HTMLElement, text: string) => Promise<void>): Promise<void> {
 	await markdown(el, text);
@@ -1155,6 +1190,9 @@ async function renderOptions(
 	// Aparte, las no elegidas no van en gris: ya están separadas.
 	const cls = (base: string, x: LayoutOption) => (x.chosen || o.rest ? base : `${base} is-unchosen`);
 	const menu = (el: HTMLElement, x: LayoutOption) => markMenu(el, onMark, x.ref, x.chosen, ["statblock.menuChoose", "statblock.menuUnchoose"]);
+	/** ○ / ● delante del nombre (1.10, paso 11c.3c, D1): en la hoja, un botón que la elige o la quita. */
+	const symbol = (el: HTMLElement, x: LayoutOption) =>
+		markSymbol(el, x.chosen ? "on" : "off", onMark ? T(x.chosen ? "statblock.menuUnchoose" : "statblock.menuChoose") : T(x.chosen ? "statblock.state.chosen" : "statblock.state.unchosen"), onMark && (() => onMark(x.ref, !x.chosen)), true);
 	/** En una línea: «Título: A, B.» (sin título, solo los nombres). */
 	const namesLine = async (parent: HTMLElement, items: LayoutOption[], title?: string) => {
 		const line = parent.createDiv("strakes-stat-options-line");
@@ -1165,6 +1203,7 @@ async function renderOptions(
 		for (const [i, x] of items.entries()) {
 			const name = line.createSpan(cls("strakes-stat-option-name", x));
 			await inlineMarkdown(name, x.name, markdown);
+			symbol(name, x);
 			if (x.boxes) name.appendChild(renderBoxes(x.boxes, onUse));
 			menu(name, x);
 			line.appendText(i < items.length - 1 ? ", " : ".");
@@ -1180,6 +1219,7 @@ async function renderOptions(
 				fold?.(details, summary, { target: `${e.target}:option:${x.ref.kind === "option" ? x.ref.option : 0}`, name: x.name, collapsible: "closed", markdown: "", body: "" });
 				const name = summary.createSpan("strakes-stat-option-name");
 				await inlineMarkdown(name, x.name, markdown);
+				symbol(summary, x);
 				if (x.boxes) summary.appendChild(renderBoxes(x.boxes, onUse));
 				menu(summary, x);
 				recovery(details);
@@ -1193,6 +1233,7 @@ async function renderOptions(
 			const first = item.querySelector("p")?.firstElementChild;
 			const title = first && (first.tagName === "STRONG" || first.tagName === "EM") ? first : null;
 			if (title) title.addClass("strakes-stat-option-name");
+			symbol((title as HTMLElement | null) ?? item, x);
 			if (x.boxes) {
 				const boxes = renderBoxes(x.boxes, onUse);
 				if (title) title.after(boxes);

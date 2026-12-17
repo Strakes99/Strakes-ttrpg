@@ -106,23 +106,23 @@ void (async () => {
 	t(
 		"desplegadas: una línea por opción",
 		Array.from(wrap.querySelectorAll(".strakes-stat-option")).map(text),
-		["Ataque de Precisión. Cuando haces una tirada de ataque…", "Riposte (1/descanso largo). Cuando una criatura falla…"],
+		["● Ataque de Precisión. Cuando haces una tirada de ataque…", "● Riposte (1/descanso largo). Cuando una criatura falla…"],
 	);
 	t("desplegadas: las casillas tras el nombre", wrap.querySelector(".strakes-stat-option-name + .strakes-stat-boxes, .strakes-stat-option-name + *")?.querySelectorAll("input").length, 1);
 	t("desplegadas: detrás del texto de la entrada", open.querySelector(".strakes-stat-entry")?.lastElementChild?.classList.contains("strakes-stat-options"), true);
 	const grey = await draw(superiority, { optionsShow: "all" });
-	t("«Todas»: las no elegidas, en gris", Array.from(grey.querySelectorAll(".strakes-stat-option.is-unchosen")).map(text), ["Amenazar"]);
+	t("«Todas»: las no elegidas, en gris", Array.from(grey.querySelectorAll(".strakes-stat-option.is-unchosen")).map(text), ["○ Amenazar"]);
 
 	// Solo los nombres: «Maniobras (2/3): A, B.».
 	const names = await draw(superiority, { optionsLook: "names" });
-	t("solo los nombres: en una línea", text(names.querySelector(".strakes-stat-options-line")), "Maniobras (2/3): Ataque de Precisión, Riposte (1/descanso largo).");
+	t("solo los nombres: en una línea", text(names.querySelector(".strakes-stat-options-line")), "Maniobras (2/3): ● Ataque de Precisión, ● Riposte (1/descanso largo).");
 	t("solo los nombres: las casillas tras el suyo", names.querySelectorAll(".strakes-stat-options-line input").length, 1);
 
 	// Plegadas: las que tienen texto, plegables y cerradas; sin texto, solo el nombre.
 	const folded = await draw({ ...superiority, options: { ...superiority.options, items: [...superiority.options.items, { name: "Lobo", chosen: true }] } }, { optionsLook: "folded" });
 	const det = Array.from(folded.querySelectorAll("details.strakes-stat-option")) as HTMLDetailsElement[];
-	t("plegadas: las de texto, cerradas, con su nombre fuera", [det.length, det.map((d) => d.open), det.map((d) => text(d.querySelector("summary")))], [2, [false, false], ["Ataque de Precisión", "Riposte (1/descanso largo)"]]);
-	t("plegadas: sin texto, solo el nombre", text(folded.querySelector("div.strakes-stat-option")), "Lobo");
+	t("plegadas: las de texto, cerradas, con su nombre fuera", [det.length, det.map((d) => d.open), det.map((d) => text(d.querySelector("summary")))], [2, [false, false], ["● Ataque de Precisión", "● Riposte (1/descanso largo)"]]);
+	t("plegadas: sin texto, solo el nombre", text(folded.querySelector("div.strakes-stat-option")), "● Lobo");
 
 	// En tarjeta, también.
 	const card = await draw(superiority, { blocks: [{ type: "section", field: "traits", cards: true }] });

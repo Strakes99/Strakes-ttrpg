@@ -8,7 +8,7 @@ import { templateFor } from "../statblock/template";
 import { forgetFolds, renderStatblock } from "../statblock/render";
 import { LiveBlock } from "../statblock/blockRender";
 import { noteColumns, popoverColumns, popoverFit, STATBLOCK_WIDTH } from "./popoverColumns";
-import { applyUsed, readUsed, setUsed, UseRef } from "../statblock/uses";
+import { applyUsed, readUsed } from "../statblock/uses";
 import { createLinkEl, linkifyElement } from "./linkify";
 import { findCondition } from "./linkResolve";
 import { LinkTag } from "./linkTags";
@@ -441,8 +441,7 @@ class LinkPopover {
 		}
 		this.iconTitle(title, "scroll-text", file.basename);
 		this.addOpenButton(title, file);
-		// Las casillas funcionan como en el statblock de su nota: lo gastado se lee y se guarda en su bloque.
-		const onUse = (ref: UseRef, used: number) => void setUsed(app, file, ref, used);
+		// Lo gastado se ve como en su nota, pero aquí no se marca (1.10, paso 11c.3c, D2): solo en la nota.
 		const block = this.liveBlock(body);
 		let readsSpells = false;
 		let turn = 0;
@@ -461,7 +460,7 @@ class LinkPopover {
 				const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells) });
 				const { columns } = popoverFit(this.plugin, file, this.el);
 				await block.update(JSON.stringify({ layout, columns }), async (host, component) => {
-					await renderStatblock(app, host, layout, file.path, component, columns, onUse, false, (el) => linkifyElement(this.plugin, el));
+					await renderStatblock(app, host, layout, file.path, component, columns, undefined, false, (el) => linkifyElement(this.plugin, el));
 				});
 			}
 			this.place();

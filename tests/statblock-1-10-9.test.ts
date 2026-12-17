@@ -80,10 +80,10 @@ void (async () => {
 	const tpl = normalizeTemplate({ name: "P", blocks: [{ type: "section", field: "spellcasting", spellLists: "prepared", spellCounts: "marked" }, { type: "section", field: "traits", spellLists: "x" }] });
 	t("plantilla: «Listas de conjuros» y «Trucos y preparados»", tpl?.blocks, [{ type: "section", field: "spellcasting", spellLists: "prepared", spellCounts: "marked" }, { type: "section", field: "traits" }]);
 
-	// Dibujo, «Todas»: los no preparados en gris y la ★ tras los siempre preparados; las cuentas, solo el máximo.
+	// Dibujo, «Todas»: los no preparados en gris y, desde el 11c.3c, ○ ● ★ delante de cada uno; las cuentas, solo el máximo.
 	const all = await draw(true);
-	t("todas: los no preparados, en gris", Array.from(all.querySelectorAll(".strakes-stat-spell-unprepared")).map(text), ["{@spell Látigo de Espinas}", "{@spell Enredar}"]);
-	t("todas: la ★ tras los siempre preparados", Array.from(all.querySelectorAll(".strakes-stat-spell-always")).map((s) => text(s.previousElementSibling)), ["{@spell Guía}", "{@spell Palabra Sanadora}"]);
+	t("todas: los no preparados, en gris", Array.from(all.querySelectorAll(".strakes-stat-spell-unprepared")).map(text), ["○ {@spell Látigo de Espinas}", "○ {@spell Enredar}"]);
+	t("todas: la ★ delante de los siempre preparados", Array.from(all.querySelectorAll(".strakes-stat-mark-symbol.is-always")).map((s) => text(s.nextElementSibling)), ["{@spell Guía}", "{@spell Palabra Sanadora}"]);
 	const cells = (el: Element) => Array.from(el.querySelectorAll(".strakes-stat-spell-stats .strakes-stat-top-cell")).map(text);
 	t("cuentas: solo el máximo, tras la CD y el ataque", cells(all).slice(-2), ["Trucos conocidos 3", "Conjuros preparados 2"]);
 	t("cuentas: marcados y máximo", cells(await draw(true, { spellCounts: "marked" })).slice(-2), ["Trucos conocidos 1 / 3", "Conjuros preparados 1 / 2"]);
@@ -93,8 +93,8 @@ void (async () => {
 	const prepared = await draw(true, { spellLists: "prepared" });
 	t("solo los preparados: los niveles y la lista al día", lines(prepared), [
 		"1 uso: {@spell Volar}",
-		"Trucos: {@spell Destello Estelar}, {@spell Guía}★",
-		"Nivel 1 (4 espacios): {@spell Bendición}, {@spell Palabra Sanadora}★",
+		"Trucos: ● {@spell Destello Estelar}, ★ {@spell Guía}",
+		"Nivel 1 (4 espacios): ● {@spell Bendición}, ★ {@spell Palabra Sanadora}",
 		"Nivel 3 (2 espacios):",
 	]);
 	t("solo los preparados: nada en gris", prepared.querySelectorAll(".strakes-stat-spell-unprepared").length, 0);
@@ -108,7 +108,7 @@ void (async () => {
 	const folded = await draw(true, { spellLists: "folded" });
 	const restEl = folded.querySelector("details.strakes-stat-spell-rest") as HTMLDetailsElement;
 	t("plegados: el desplegable, cerrado, con la cuenta", [text(restEl.querySelector("summary")), restEl.open], ["Sin preparar (2)", false]);
-	t("plegados: dentro, los no preparados de cada nivel, sin gris", [Array.from(restEl.querySelectorAll(".strakes-stat-spell-line")).map(text), restEl.querySelectorAll(".strakes-stat-spell-unprepared").length], [["Trucos: {@spell Látigo de Espinas}", "Nivel 1: {@spell Enredar}"], 0]);
+	t("plegados: dentro, los no preparados de cada nivel, sin gris", [Array.from(restEl.querySelectorAll(".strakes-stat-spell-line")).map(text), restEl.querySelectorAll(".strakes-stat-spell-unprepared").length], [["Trucos: ○ {@spell Látigo de Espinas}", "Nivel 1: ○ {@spell Enredar}"], 0]);
 	t("plegados: fuera, como «Solo los preparados»", Array.from(folded.querySelectorAll(":scope .strakes-stat-entry > .strakes-stat-spell-line")).length, 4);
 	// Abierto, sigue abierto al redibujar aunque cambie la cuenta (preparar desde la hoja; visto al probar el 9a).
 	(restEl.querySelector("summary") as HTMLElement).dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
@@ -158,8 +158,8 @@ void (async () => {
 	};
 	const optFolded = await optDraw("folded");
 	const optRest = optFolded.querySelector("details.strakes-stat-options-rest") as HTMLDetailsElement;
-	t("opciones plegadas: las elegidas fuera", Array.from(optFolded.querySelectorAll(".strakes-stat-options > .strakes-stat-option")).map(text), ["Riposte"]);
-	t("opciones plegadas: las demás dentro, sin gris", [text(optRest.querySelector("summary")), Array.from(optRest.querySelectorAll(".strakes-stat-option")).map(text), optRest.querySelectorAll(".is-unchosen").length], ["Sin elegir (2)", ["Amenazar", "Trampa"], 0]);
+	t("opciones plegadas: las elegidas fuera", Array.from(optFolded.querySelectorAll(".strakes-stat-options > .strakes-stat-option")).map(text), ["● Riposte"]);
+	t("opciones plegadas: las demás dentro, sin gris", [text(optRest.querySelector("summary")), Array.from(optRest.querySelectorAll(".strakes-stat-option")).map(text), optRest.querySelectorAll(".is-unchosen").length], ["Sin elegir (2)", ["○ Amenazar", "○ Trampa"], 0]);
 	const optMarks: unknown[] = [];
 	const optSheet = await optDraw("all", (r, on) => optMarks.push([r, on]));
 	const optItems = Array.from(optSheet.querySelectorAll(".strakes-stat-option")) as HTMLElement[];

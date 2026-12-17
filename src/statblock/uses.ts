@@ -19,7 +19,8 @@ import type { Recovery } from "./recovery";
  * `inspiration`, `death_saves.success` y `death_saves.failure`. Un contador de una entrada (1.10, paso 7): `entries.3.counters.0`; una opción de clase con usos (paso 8): `entries.3.options.items.2`.
  *
  * Los índices son posiciones en las listas de la nota: al mover o quitar algo en el formulario,
- * `remapUsed` cambia las claves para que lo gastado siga a su entrada (deshacer y rehacer no lo hacen).
+ * `remapUsed` cambia las claves para que lo gastado siga a su entrada. Deshacer y rehacer lo devuelven a como estaba
+ * (1.10, paso 11c.3c, F21): `remapUsed` dice cómo estaba el bloque antes y después, y el formulario lo guarda con cada paso.
  */
 
 /** Dónde está una casilla (para su clave). */
@@ -185,28 +186,46 @@ export async function readUsed(app: App, file: TFile): Promise<Map<string, numbe
 	return parseUsed(findStatblockBlock(await app.vault.cachedRead(file))?.body ?? "");
 }
 
+/** Cómo estaba lo gastado de una nota antes y después de un cambio (el texto de su bloque). */
+export interface UsedChange {
+	before: string;
+	after: string;
+}
+
 /**
- * Cambia el contenido del bloque de una nota. Si la nota está abierta en una pestaña, a través de su
- * editor (solo las líneas del bloque): así Obsidian no la recarga como si la hubieran cambiado por fuera,
- * que la devolvía al principio. Si no, con `vault.process`.
+ * Cambia el contenido del bloque de una nota. Si la nota está abierta en modo edición, a través de su editor (solo las
+ * líneas del bloque): así Obsidian no la recarga como si la hubieran cambiado por fuera, que la devolvía al principio.
+ * Si no, con `vault.process`: en modo lectura, guardar la vista guarda su texto, no el del editor, y lo marcado se
+ * perdía (1.10, paso 11c.3c, al probarlo).
  */
-async function changeBlock(app: App, file: TFile, change: (body: string) => string): Promise<void> {
+async function changeBlock(app: App, file: TFile, apply: (body: string) => string): Promise<UsedChange | null> {
+	let out: UsedChange | null = null;
+	const change = (body: string) => {
+		const after = apply(body);
+		out = { before: body, after };
+		return after;
+	};
 	const view = app.workspace
 		.getLeavesOfType("markdown")
 		.map((l) => l.view)
-		.find((v): v is MarkdownView => v instanceof MarkdownView && v.file === file);
+		.find((v): v is MarkdownView => v instanceof MarkdownView && v.file === file && v.getMode() === "source");
 	if (view) {
 		const editor = view.editor;
 		const block = findStatblockBlock(editor.getValue());
-		if (!block) return;
+		if (!block) return null;
 		const body = change(block.body);
-		if (body === block.body) return;
+		if (body === block.body) return out;
+		// En Live Preview, al cambiar el bloque la vista bajaba unos 1000 px (medido el 2026-12-17). Devolverla en el acto no
+		// basta (el editor la mueve después); en el siguiente fotograma, sí, antes de que se pinte.
+		const scroll = editor.getScrollInfo();
 		editor.replaceRange(body ? `${body}\n` : "", { line: block.open + 1, ch: 0 }, { line: block.close, ch: 0 });
+		window.requestAnimationFrame(() => editor.scrollTo(scroll.left, scroll.top));
 		// Al disco ya: el formulario escribe las propiedades justo después y eso lee el archivo.
 		await view.save();
-		return;
+		return out;
 	}
 	await app.vault.process(file, (text) => withBlockBody(text, change));
+	return out;
 }
 
 /**
@@ -233,8 +252,13 @@ export async function renameUsedKeys(app: App, file: TFile, keys: ReadonlyMap<st
 }
 
 /** Lo gastado de la nota tras mover o quitar algo en una de sus listas (ver `remapListKeys`). */
-export async function remapUsed(app: App, file: TFile, list: string, move: IndexMove): Promise<void> {
-	await changeBlock(app, file, (body) => serializeUsed(remapListKeys(parseUsed(body), list, move)));
+export async function remapUsed(app: App, file: TFile, list: string, move: IndexMove): Promise<UsedChange | null> {
+	return changeBlock(app, file, (body) => serializeUsed(remapListKeys(parseUsed(body), list, move)));
+}
+
+/** Deja el bloque de lo gastado de una nota como estaba (`UsedChange`; deshacer y rehacer del formulario). */
+export async function setUsedBody(app: App, file: TFile, body: string): Promise<void> {
+	await changeBlock(app, file, () => body);
 }
 
 export async function setUsed(app: App, file: TFile, ref: UseRef, used: number): Promise<void> {

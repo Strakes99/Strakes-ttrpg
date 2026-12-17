@@ -31,6 +31,29 @@ export function registerStatblockBlock(plugin: StrakesTTRPG): void {
 }
 
 /**
+ * El último bloque dibujado de cada documento y nota (`ctx.docId` y `ctx.sourcePath`). Al marcar una casilla cambia el
+ * texto del bloque, y Obsidian lo sustituye por uno nuevo y vacío: unos 55 ms con 24 px de alto, la nota se acortaba y,
+ * en modo lectura, volvía arriba (medido el 2026-12-17, al probar el 11c.3c). El bloque nuevo nace con una copia del
+ * dibujo anterior, que el suyo sustituye de una vez (`BlockRender.redraw`): ni salto ni parpadeo.
+ */
+const drawnBlocks = new Map<string, HTMLElement>();
+
+/** Una copia del dibujo de `from` en `to`, con las casillas y los contadores como estaban (no son atributos). */
+function copyDrawing(from: HTMLElement, to: HTMLElement): void {
+	const holder = createDiv();
+	holder.append(...Array.from(from.childNodes, (n) => n.cloneNode(true)));
+	const before = from.querySelectorAll("input");
+	const after = holder.querySelectorAll("input");
+	before.forEach((x, i) => {
+		const y = after[i];
+		if (!y) return;
+		y.checked = x.checked;
+		y.value = x.value;
+	});
+	to.append(...Array.from(holder.childNodes));
+}
+
+/**
  * Un statblock dibujado. Se vuelve a dibujar cuando cambian las propiedades de su nota (Obsidian no
  * repite el procesador si el bloque no cambia), los ajustes (presets) o las condiciones
  * (nombres de las inmunidades).
@@ -59,7 +82,26 @@ class StatblockRender extends BlockRender {
 		);
 		this.registerEvent(this.plugin.events.on("settings", () => void this.render()));
 		this.registerEvent(this.plugin.events.on("combat", () => void this.render()));
-		void this.render();
+		const previous = drawnBlocks.get(this.blockKey);
+		if (previous && previous !== this.containerEl && !this.containerEl.hasChildNodes()) copyDrawing(previous, this.containerEl);
+		// En la vista previa flotante de Obsidian se ve sin marcar (D2); el bloque puede dibujarse antes de entrar en ella.
+		void this.render().then(() => {
+			drawnBlocks.set(this.blockKey, this.containerEl);
+			window.requestAnimationFrame(() => void this.render());
+		});
+	}
+
+	onunload(): void {
+		super.onunload();
+		// Lo copia el bloque que lo sustituye, si llega; si no (nota cerrada), se olvida.
+		const key = this.blockKey;
+		window.setTimeout(() => {
+			if (drawnBlocks.get(key) === this.containerEl) drawnBlocks.delete(key);
+		}, 2000);
+	}
+
+	private get blockKey(): string {
+		return `${this.ctx.docId}|${this.ctx.sourcePath}`;
 	}
 
 	private async render(): Promise<void> {
@@ -75,7 +117,9 @@ class StatblockRender extends BlockRender {
 		this.readsSpells = usesSpellNotes(template.blocks);
 		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells) }) : null;
 		const columns = sb ? statblockColumns(sb, template.columns) : 1;
-		const key = JSON.stringify({ system: sb?.system ?? null, layout, columns });
+		// Se marca en la nota y en las notas que la incrustan; en la vista previa flotante de Obsidian, no (1.10, paso 11c.3c, D2).
+		const readOnly = !!this.containerEl.closest(".hover-popover");
+		const key = JSON.stringify({ system: sb?.system ?? null, layout, columns, readOnly });
 		if (key === this.lastKey) return;
 		this.lastKey = key;
 		if (!sb || !layout) {
@@ -83,13 +127,13 @@ class StatblockRender extends BlockRender {
 			await this.redraw((host) => void host.createDiv({ cls: "strakes-statblock-empty", text }));
 			return;
 		}
-		const target = file instanceof TFile ? file : null;
+		const target = file instanceof TFile && !readOnly ? file : null;
 		const onUse = target ? (ref: UseRef, used: number) => void setUsed(app, target, ref, used) : undefined;
 		// Preparar y elegir con clic derecho (1.10, paso 9a): en las propiedades de la nota.
 		const onMark = target ? (ref: MarkRef, on: boolean) => void saveMark(app, target, ref, on) : undefined;
 		await this.redraw(async (host, component) => {
 			const wrap = await renderStatblock(app, host, layout, this.ctx.sourcePath, component, columns, onUse, false, (el) => linkifyElement(this.plugin, el), undefined, onMark);
-			if (target) this.addActions(wrap, target, hasBoxes(layout));
+			if (file instanceof TFile) this.addActions(wrap, file, hasBoxes(layout));
 		});
 	}
 

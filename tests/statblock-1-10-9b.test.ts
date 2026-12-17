@@ -118,7 +118,7 @@ void (async () => {
 			["3", 2],
 		],
 	);
-	t("columnas: las líneas, sin casillas y sin el número", lines(cols), ["Trucos: {@spell Destello Estelar}, {@spell Látigo de Espinas}", "Nivel 1: {@spell Bendición}, {@spell Palabra Sanadora}★, {@spell Enredar}"]);
+	t("columnas: las líneas, sin casillas y sin el número", lines(cols), ["Trucos: ● {@spell Destello Estelar}, ○ {@spell Látigo de Espinas}", "Nivel 1: ● {@spell Bendición}, ★ {@spell Palabra Sanadora}, ○ {@spell Enredar}"]);
 	t("columnas: después de las cuentas y antes de la característica", (slots.previousElementSibling as HTMLElement).className, "strakes-stat-bignums is-below");
 
 	// Un nivel en contador: en celdas Nivel | Usos | Usados (en blanco con 0).
@@ -165,8 +165,8 @@ void (async () => {
 		"filas: las listas aparte, sin casillas",
 		Array.from(rowsEl.querySelectorAll(".strakes-stat-entry > .strakes-stat-spell-line")).map((l) => [text(l), l.querySelectorAll(".strakes-stat-box").length]),
 		[
-			["Trucos: {@spell Destello Estelar}, {@spell Látigo de Espinas}", 0],
-			["Nivel 1: {@spell Bendición}, {@spell Palabra Sanadora}★, {@spell Enredar}", 0],
+			["Trucos: ● {@spell Destello Estelar}, ○ {@spell Látigo de Espinas}", 0],
+			["Nivel 1: ● {@spell Bendición}, ★ {@spell Palabra Sanadora}, ○ {@spell Enredar}", 0],
 		],
 	);
 	const rowsPact = (await draw({ ...card, slotsLayout: "rows" }, { uses_display: "counter" })).querySelector(".strakes-stat-spell-slots .strakes-stat-bignums");
