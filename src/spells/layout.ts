@@ -146,7 +146,9 @@ function durationValue(d: Duration | undefined, b?: PropertyBlock): string {
 			return tk("spell.duration.special");
 		case "permanent": {
 			const ends = d.ends ?? [];
-			return tk(ends.length === 2 ? "spell.duration.untilDispelledOrTriggered" : ends[0] === "dispel" ? "spell.duration.untilDispelled" : ends[0] === "trigger" ? "spell.duration.untilTriggered" : "spell.duration.permanent");
+			const text = tk(ends.length === 2 ? "spell.duration.untilDispelledOrTriggered" : ends[0] === "dispel" ? "spell.duration.untilDispelled" : ends[0] === "trigger" ? "spell.duration.untilTriggered" : "spell.duration.permanent");
+			// Permanente con concentración (1.10, paso 11c.3a): «Concentración, hasta que se disipe».
+			return d.concentration && !b?.withoutConcentration ? tk("spell.duration.concentrationPermanent", { duration: text.charAt(0).toLowerCase() + text.slice(1) }) : text;
 		}
 		case "timed": {
 			const time = d.amount !== undefined && d.unit ? tk(`spell.time.${d.unit}`, { count: d.amount, n: fmt(d.amount) }) : "";

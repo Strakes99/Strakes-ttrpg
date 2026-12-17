@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { fieldsOfKind, SECTION_IDS } from "./templateEdit";
 
@@ -232,7 +232,13 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 				for (const f of fields) d.addOption(f, T(FIELD_LABELS[f]));
 				d.setValue(b.field)
 					.setDisabled(readOnly)
-					.onChange((v) => ctx.commit(() => (b.field = v as AnyFieldId)));
+					.onChange((v) =>
+						ctx.commit(() => {
+							b.field = v as AnyFieldId;
+							// «Casilla» es solo de Ritual y Concentración: con otro campo, vuelve a «En línea» (1.10, paso 11c.3a, C5).
+							if (b.style === "check" && !hasCheckStyle(b.field)) delete b.style;
+						}),
+					);
 			});
 			text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]), opt("labelDesc"));
 			dropdown(opt("style"), "style", [
@@ -241,7 +247,7 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 				["value", opt("styleValue")],
 				["large", opt("styleLarge")],
 				// «Casilla» (1.8, paso 4b): solo Ritual y Concentración.
-				...(b.field === "ritual" || b.field === "concentration" ? [["check", opt("styleCheck")] as [string, string]] : []),
+				...(hasCheckStyle(b.field) ? [["check", opt("styleCheck")] as [string, string]] : []),
 			]);
 			dropdown(opt("align"), "align", [
 				["start", opt("alignStart")],

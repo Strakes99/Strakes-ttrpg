@@ -72,7 +72,7 @@ export interface Material {
 /**
  * La duración. Con `timed`: `amount` y `unit` (sin ellos y con concentración, «Concentración» a secas),
  * `concentration` y `up_to` (el «hasta» sin concentración; con concentración siempre es «hasta»). Con `permanent`:
- * `ends`.
+ * `ends` y `concentration` (1.10, paso 11c.3a). Con las demás, la concentración no cuenta.
  */
 export interface Duration {
 	type: DurationType;
@@ -277,7 +277,7 @@ function readDuration(v: unknown): Duration | undefined {
 	}
 	if (type === "permanent") {
 		const ends = picks(v.ends, DURATION_ENDS);
-		return clean({ type, ends: ends.length ? ends : undefined });
+		return clean({ type, concentration: bool(v.concentration) || undefined, ends: ends.length ? ends : undefined });
 	}
 	return { type };
 }

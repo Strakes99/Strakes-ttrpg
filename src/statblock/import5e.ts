@@ -1341,6 +1341,8 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 	// Las entradas (1.6, paso 6): una sola lista, cada una con su tipo, sección a sección.
 	const entries = Object.entries(sections).flatMap(([kind, list]) => list.map((e) => ({ kind, ...e })));
 	if (entries.length) data.entries = entries;
+	// Los usos en la guarida solo cuentan con «Guarida» (1.10, paso 11c.3a).
+	if (data.legendary_uses_lair !== undefined || [...entries, ...blocks].some((x) => (x as Obj).uses_lair !== undefined)) data.lair = true;
 
 	nameTags(data, Boolean(m.isNamedCreature));
 

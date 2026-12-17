@@ -292,7 +292,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 	const duration = (h: Host<SpellFormVis>) => {
 		const d = objAt(draft, "duration");
 		const timed = d.type === "timed";
-		const concentration = d.concentration === true;
+		const concentration = timed && d.concentration === true;
 		h.line([
 			{
 				vis: "duration",
@@ -308,8 +308,8 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 				vis: "concentration",
 				target: "concentration",
 				build: (el) => {
-					// Con concentración, «hasta» va siempre: marcado y desactivado.
-					boolCheck(el, T("spellForm.concentration"), d, "concentration", rerender).disabled = !timed;
+					// Con «Con tiempo» y con «Permanente» (1.10, paso 11c.3a). Con tiempo, «hasta» va siempre: marcado y desactivado.
+					boolCheck(el, T("spellForm.concentration"), d, "concentration", rerender).disabled = !timed && d.type !== "permanent";
 				},
 			},
 			{

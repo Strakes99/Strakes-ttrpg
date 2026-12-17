@@ -1967,6 +1967,7 @@
 	"spell.duration.untilDispelledOrTriggered": "Until dispelled or triggered",
 	"spell.duration.concentration": "Concentration",
 	"spell.duration.concentrationUpTo": "Concentration, up to {{time}}",
+	"spell.duration.concentrationPermanent": "Concentration, {{duration}}",
 	"spell.duration.upTo": "Up to {{time}}",
 	"spell.time.round_one": "{{n}} round",
 	"spell.time.round_other": "{{n}} rounds",

@@ -93,6 +93,7 @@ export interface Stash {
 	moral?: string;
 	alignOther?: boolean;
 	swarm?: boolean;
+	swarmSizes?: string[];
 }
 
 export interface FormContext {
@@ -499,7 +500,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 						},
 					},
 				]);
-				// Enjambre: la casilla muestra el tamaño de sus criaturas; al desmarcarla, se borra.
+				// Enjambre: la casilla muestra el tamaño de sus criaturas. Al desmarcarla se quita de la nota (nada más dice si es un
+				// enjambre) y se recuerda mientras el formulario esté abierto (1.10, paso 11c.3a).
 				const st = stash(draft);
 				const swarmOn = st.swarm ?? stringsAt(draft, "swarm_creature_size").length > 0;
 				h.line([
@@ -520,7 +522,12 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 								() => swarmOn,
 								(v) => {
 									st.swarm = v;
-									if (!v) delete draft.swarm_creature_size;
+									if (v) {
+										if (st.swarmSizes?.length) draft.swarm_creature_size = [...st.swarmSizes];
+									} else {
+										st.swarmSizes = [...stringsAt(draft, "swarm_creature_size")];
+										delete draft.swarm_creature_size;
+									}
 								},
 								rerender,
 							),

@@ -320,8 +320,21 @@ export type Block = (
 /** El peso de una columna de rejilla (`widths`): una parte del ancho, o `auto`, lo que mida lo suyo. */
 export type GridWidth = number | "auto";
 
-/** Los bloques de dentro de un bloque (grupo, rejilla, fila o plegable). */
-export const innerBlocks = (b: Block): readonly Block[] => ("blocks" in b ? b.blocks : []);
+/**
+ * Los bloques de dentro de un bloque (grupo, rejilla, fila o plegable) que se dibujan. Una rejilla solo dibuja propiedades y
+ * espacios: otro bloque que tenga dentro no cuenta (1.10, paso 11c.3a, C25; una tabla de armas en una rejilla, que no se
+ * veía, quitaba los ataques de su sección).
+ */
+export const innerBlocks = (b: Block): readonly Block[] => (b.type === "grid" ? b.blocks.filter((x) => x.type === "property" || x.type === "space") : "blocks" in b ? b.blocks : []);
+
+/** La plantilla saca datos de las notas de los conjuros: una Tabla de conjuros, o una Tabla de armas con trucos (1.10, paso 11c.3a, V1). */
+export const usesSpellNotes = (blocks: readonly Block[]): boolean => blocks.some((b) => b.type === "spellTable" || (b.type === "weaponTable" && b.cantrips === true) || usesSpellNotes(innerBlocks(b)));
+
+/** Los campos que admiten el estilo «Casilla». */
+export const hasCheckStyle = (field: AnyFieldId): boolean => field === "ritual" || field === "concentration";
+
+/** Una propiedad dibujada como «Casilla»; con otro campo, ese estilo no vale y va «En línea» (1.10, paso 11c.3a, C5). */
+export const isCheck = (b: Block): boolean => b.type === "property" && b.style === "check" && hasCheckStyle(b.field);
 
 export type FeetStyle = "word" | "ft" | "symbol";
 
@@ -838,6 +851,7 @@ function normalizeBlock(raw: unknown): Block | null {
 				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
 			});
 			if (raw.allColumns === 1 || raw.allColumns === 2) b.allColumns = raw.allColumns;
+			if (b.style === "check" && !isCheck(b)) delete b.style;
 			return b;
 		}
 		case "space":

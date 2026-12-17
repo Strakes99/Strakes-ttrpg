@@ -1,6 +1,7 @@
 import { Component, getFrontMatterInfo, ItemView, Keymap, PaneType, parseYaml, Scope, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
+import { keepScroll } from "../ui/keepScroll";
 import { cleanDraft, Draft, draftFromFrontmatter, writeDraft } from "./notes";
 
 /** Espera tras el último cambio antes de guardar en la nota (y de añadir un paso a deshacer). */
@@ -326,22 +327,6 @@ export abstract class NoteFormView extends ItemView {
 		await draw(this.previewEl, component);
 		restoreScroll();
 	}
-}
-
-/**
- * Guarda el desplazamiento de un elemento y de todos los que lo contienen, y devuelve con qué
- * restaurarlo. Al vaciar el formulario (o la vista previa) para dibujarlo de nuevo, su contenedor se
- * encoge un momento y lo que se desplaza vuelve arriba. No siempre es el mismo elemento: con la pestaña
- * ancha se desplaza el formulario; con la estrecha (formulario y vista previa uno debajo de otro), la
- * vista entera. Antes solo se guardaba el del formulario: es la causa más probable de que, al añadir una
- * acción adicional, el formulario volviera al principio (visto por el desarrollador el 2026-11-26).
- */
-function keepScroll(el: HTMLElement): () => void {
-	const saved: [HTMLElement, number][] = [];
-	for (let p: HTMLElement | null = el; p; p = p.parentElement) if (p.scrollTop) saved.push([p, p.scrollTop]);
-	return () => {
-		for (const [p, top] of saved) p.scrollTop = top;
-	};
 }
 
 /**

@@ -281,6 +281,7 @@ t("es: columnas del statblock (1 a 4 o las de los ajustes; 1.10, paso 6b)", [sb(
 {
 	const l = layUsed(
 		{
+			lair: true,
 			traits: [
 				{ name: "", text: "" },
 				{ name: "Resistencia legendaria", text: "x", uses: 3, uses_lair: 4 },
@@ -305,7 +306,7 @@ t("es: columnas del statblock (1 a 4 o las de los ajustes; 1.10, paso 6b)", [sb(
 }
 {
 	const legendary = (fm: Record<string, unknown>, used = "") => layUsed({ legendary_actions: [{ name: "Lash", text: "x" }], ...fm }, used).sections[0].boxes;
-	t("acciones legendarias: una casilla por uso, las de la guarida aparte", legendary({ legendary_uses: 3, legendary_uses_lair: 4 }, "legendary: 1"), { total: 4, used: 1, lairFrom: 3, ref: { kind: "legendary" } });
+	t("acciones legendarias: una casilla por uso, las de la guarida aparte", legendary({ lair: true, legendary_uses: 3, legendary_uses_lair: 4 }, "legendary: 1"), { total: 4, used: 1, lairFrom: 3, ref: { kind: "legendary" } });
 	t("acciones legendarias: sin usos escritos, 3 casillas (el valor por defecto)", legendary({}), { total: 3, used: 0, ref: { kind: "legendary" } });
 	t("acciones legendarias: la introducción generada también dice 3", lay({ legendary_actions: [{ name: "Lash", text: "x" }] }).sections[0].intro?.startsWith("Usos de acción legendaria: 3."), true);
 	t("acciones legendarias: hasBoxes las cuenta", hasBoxes(lay({ legendary_actions: [{ name: "Lash", text: "x" }] })), true);

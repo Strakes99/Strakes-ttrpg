@@ -7,7 +7,8 @@ import { baseYaml, createBase } from "../statblock/bestiary";
  * la propiedad `spell`, ordenada por nivel y nombre.
  * - Los valores salen como están en las propiedades (en inglés: «evocation», «action»): las Bases no los traducen.
  * - Las columnas compuestas (Tiempo, Alcance, Duración, Daño, Curación) son fórmulas que las resumen: «1 action»,
- *   «60 feet» o «self», «1 minute» o «instant», «8d6 fire», «2d8 + mod». Concentración sale de la duración.
+ *   «60 feet» o «self», «1 minute» o «instant», «8d6 fire», «2d8 + mod». Concentración sale de la duración,
+ *   solo si la admite (con tiempo o permanente; 1.10, paso 11c.3a).
  *   `list()` vale para el tiempo, que puede ser uno o una lista de dos.
  * - Ritual, también con una fórmula (prueba del paso 7): la propiedad no se escribe si es falsa y la columna de la
  *   propiedad sale como «—» en las notas que no la tienen; la fórmula da una casilla vacía.
@@ -18,7 +19,7 @@ import { baseYaml, createBase } from "../statblock/bestiary";
  */
 export const SPELL_BASE_FORMULAS: Record<string, string> = {
 	ritual: "if(ritual, true, false)",
-	concentration: "if(duration, if(duration.concentration, true, false), false)",
+	concentration: 'if(duration, if(duration.concentration && (duration.type == "timed" || duration.type == "permanent"), true, false), false)',
 	time: 'if(casting_time, list(casting_time).map(value.amount + " " + value.unit).join(" / "), "")',
 	range: 'if(range, if(range.type == "distance", range.amount + " " + range.unit, range.type), "")',
 	duration: 'if(duration, if(duration.type == "timed", duration.amount + " " + duration.unit, duration.type), "")',

@@ -1,4 +1,4 @@
-import { Component, Keymap, MarkdownPostProcessorContext, MarkdownRenderChild, TFile } from "obsidian";
+import { Keymap, MarkdownPostProcessorContext, TFile } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { linkifyElement } from "../links/linkify";
@@ -7,6 +7,7 @@ import { renderStatblock } from "../statblock/render";
 import { spellTemplateFor } from "../statblock/template";
 import { isSpell, readSpell, SPELL_BLOCK } from "./data";
 import { spellLayout } from "./layout";
+import { BlockRender } from "../statblock/blockRender";
 import { actionButton, noteLeaf } from "../statblock/processor";
 import { openSpellEditor } from "./SpellEditorView";
 
@@ -23,12 +24,7 @@ export function registerSpellBlock(plugin: StrakesTTRPG): void {
 }
 
 /** Un conjuro dibujado. Se vuelve a dibujar cuando cambian las propiedades de su nota o los ajustes. */
-class SpellRender extends MarkdownRenderChild {
-	/** Para no redibujar si lo que sale es igual. */
-	private lastKey: string | null = null;
-	/** Dueño de lo que crea cada render (enlaces, incrustados): se descarga al redibujar. */
-	private content: Component | null = null;
-
+class SpellRender extends BlockRender {
 	constructor(
 		private plugin: StrakesTTRPG,
 		el: HTMLElement,
@@ -61,22 +57,18 @@ class SpellRender extends MarkdownRenderChild {
 		const key = JSON.stringify({ sp, layout, columns });
 		if (key === this.lastKey) return;
 		this.lastKey = key;
-		this.containerEl.empty();
-		if (this.content) this.removeChild(this.content);
-		this.content = this.addChild(new Component());
-		if (!sp) {
-			this.containerEl.createDiv({ cls: "strakes-statblock-empty", text: T("spell.noData") });
+		if (!sp || !layout) {
+			const text = sp ? T("spell.unsupportedSystem", { system: sp.system }) : T("spell.noData");
+			await this.redraw((host) => void host.createDiv({ cls: "strakes-statblock-empty", text }));
 			return;
 		}
-		if (!layout) {
-			this.containerEl.createDiv({ cls: "strakes-statblock-empty", text: T("spell.unsupportedSystem", { system: sp.system }) });
-			return;
-		}
-		const wrap = await renderStatblock(app, this.containerEl, layout, this.ctx.sourcePath, this.content, columns, undefined, false, (el) => linkifyElement(this.plugin, el));
-		// El formulario sustituye a la nota en su pestaña (con Ctrl+clic, en otra; incrustado o en una vista previa, en una nueva).
-		if (file instanceof TFile) {
-			const bar = wrap.createDiv("strakes-statblock-actions");
-			actionButton(bar, "pencil", T("spellForm.edit"), (e, b) => void openSpellEditor(this.plugin, file, Keymap.isModEvent(e) || noteLeaf(this.plugin, this.ctx.sourcePath, b) || "tab"));
-		}
+		await this.redraw(async (host, component) => {
+			const wrap = await renderStatblock(app, host, layout, this.ctx.sourcePath, component, columns, undefined, false, (el) => linkifyElement(this.plugin, el));
+			// El formulario sustituye a la nota en su pestaña (con Ctrl+clic, en otra; incrustado o en una vista previa, en una nueva).
+			if (file instanceof TFile) {
+				const bar = wrap.createDiv("strakes-statblock-actions");
+				actionButton(bar, "pencil", T("spellForm.edit"), (e, b) => void openSpellEditor(this.plugin, file, Keymap.isModEvent(e) || noteLeaf(this.plugin, this.ctx.sourcePath, b) || "tab"));
+			}
+		});
 	}
 }

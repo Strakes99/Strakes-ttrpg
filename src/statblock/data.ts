@@ -1034,6 +1034,11 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 	const skillKeys = Object.keys(SKILLS);
 	const legendary = num(fm.legendary_uses);
 	const legendaryLair = num(fm.legendary_uses_lair);
+	const spellcasting = readSpellcasting(fm.spellcasting);
+	// Sin «Guarida», lo escrito para la guarida se conserva en la nota, pero no cuenta (1.10, paso 11c.3a; regla S6).
+	const lair = bool(fm.lair) && !bool(fm.pc);
+	if (!lair) for (const e of entries) for (const x of [e, ...(e.counters ?? []), ...(e.options?.items ?? [])]) delete x.uses_lair;
+	if (!lair) for (const b of spellcasting) delete b.uses_lair;
 	return {
 		system: str(fm.statblock),
 		name: str(fm.name) || fallbackName,
@@ -1061,8 +1066,8 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		cr: str(fm.cr),
 		xp: numOrText(fm.xp),
 		pb: numOrText(fm.pb),
-		lair: bool(fm.lair),
-		xp_lair: numOrText(fm.xp_lair),
+		lair,
+		xp_lair: lair ? numOrText(fm.xp_lair) : undefined,
 
 		scores: Object.fromEntries(ABILITIES.map((a) => [a, num(fm[a])]).filter(([, v]) => v !== undefined)) as Partial<Record<Ability, number>>,
 		save_proficiencies: abilityList(fm.save_proficiencies),
@@ -1087,9 +1092,9 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		tools: readTools(fm.tools),
 
 		entries,
-		spellcasting: readSpellcasting(fm.spellcasting),
+		spellcasting,
 		legendary_uses: legendary !== undefined && legendary > 0 ? Math.round(legendary) : undefined,
-		legendary_uses_lair: legendaryLair !== undefined && legendaryLair > 0 ? Math.round(legendaryLair) : undefined,
+		legendary_uses_lair: lair && legendaryLair !== undefined && legendaryLair > 0 ? Math.round(legendaryLair) : undefined,
 		legendary_used: 0,
 		pc_used: { hitDice: {}, inspiration: 0, successes: 0, failures: 0 },
 		legendary_header: typeof fm.legendary_header === "string" ? fm.legendary_header.trim() : "",

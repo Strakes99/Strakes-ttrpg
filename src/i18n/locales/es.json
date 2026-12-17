@@ -1967,6 +1967,7 @@
 	"spell.duration.untilDispelledOrTriggered": "Hasta que se disipe o se desencadene",
 	"spell.duration.concentration": "Concentración",
 	"spell.duration.concentrationUpTo": "Concentración, hasta {{time}}",
+	"spell.duration.concentrationPermanent": "Concentración, {{duration}}",
 	"spell.duration.upTo": "Hasta {{time}}",
 	"spell.time.round_one": "{{n}} asalto",
 	"spell.time.round_other": "{{n}} asaltos",

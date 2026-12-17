@@ -32,6 +32,23 @@ export class MarkdownView {}
 export class TFolder {}
 export class FileSystemAdapter {}
 export class MarkdownRenderer {}
+/** Con sus hijos en `children`, para comprobar qué se descarga al redibujar. */
+export class Component {
+	children: unknown[] = [];
+	addChild<T>(c: T): T {
+		this.children.push(c);
+		return c;
+	}
+	removeChild<T>(c: T): T {
+		this.children = this.children.filter((x) => x !== c);
+		return c;
+	}
+}
+export class MarkdownRenderChild extends Component {
+	constructor(public containerEl: HTMLElement) {
+		super();
+	}
+}
 
 /** Un menú: guarda sus opciones (título y clic) y el último que se mostró, en `Menu.last`. */
 export class Menu {

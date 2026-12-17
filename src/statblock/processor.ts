@@ -1,15 +1,16 @@
 import { spellRowFor } from "../spells/layout";
-import { Component, FileView, Keymap, MarkdownPostProcessorContext, MarkdownRenderChild, setIcon, TFile, WorkspaceLeaf } from "obsidian";
+import { FileView, Keymap, MarkdownPostProcessorContext, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { copyStatblock } from "./actions";
+import { BlockRender } from "./blockRender";
 import { isStatblock, nameFromNote, readStatblock, STATBLOCK_BLOCK } from "./data";
 import { isSpell } from "../spells/data";
 import { hasBoxes, statblockLayout } from "./layout";
 import { applyUsed, parseUsed, resetUses, setUsed, UseRef } from "./uses";
 import { MarkRef, saveMark } from "./prepare";
 import { forgetFolds, renderStatblock, statblockColumns } from "./render";
-import { templateFor } from "./template";
+import { templateFor, usesSpellNotes } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { openStatblockEditor } from "./StatblockEditorView";
 
@@ -41,11 +42,9 @@ export function registerStatblockBlock(plugin: StrakesTTRPG): void {
  * repite el procesador si el bloque no cambia), los ajustes (presets) o las condiciones
  * (nombres de las inmunidades).
  */
-class StatblockRender extends MarkdownRenderChild {
-	/** Para no redibujar si lo que sale es igual (el evento de las condiciones salta con cada cambio del combate). */
-	private lastKey: string | null = null;
-	/** Dueño de lo que crea cada render (enlaces, incrustados): se descarga al redibujar. */
-	private content: Component | null = null;
+class StatblockRender extends BlockRender {
+	/** Su plantilla tiene una tabla con datos de las notas de los conjuros (`usesSpellNotes`). */
+	private readsSpells = false;
 
 	constructor(
 		private plugin: StrakesTTRPG,
@@ -61,8 +60,8 @@ class StatblockRender extends MarkdownRenderChild {
 		const { app } = this.plugin;
 		this.registerEvent(
 			app.metadataCache.on("changed", (file, _data, cache) => {
-				// Con una «Tabla de conjuros» (1.10, paso 11a), también al cambiar la nota de un conjuro: sus datos salen de ahí.
-				if (file.path === this.ctx.sourcePath || (this.lastKey?.includes('"spellTable"') && isSpell(cache.frontmatter))) void this.render();
+				// Con una tabla que saca datos de las notas de los conjuros, también al cambiar una de ellas.
+				if (file.path === this.ctx.sourcePath || (this.readsSpells && isSpell(cache.frontmatter))) void this.render();
 			}),
 		);
 		this.registerEvent(this.plugin.events.on("settings", () => void this.render()));
@@ -80,40 +79,25 @@ class StatblockRender extends MarkdownRenderChild {
 		if (sb) applyUsed(sb, parseUsed(this.source));
 		const supported = !!sb && /^dnd5e(-|$)/i.test(sb.system);
 		const template = templateFor(settings, sb?.layout);
+		this.readsSpells = usesSpellNotes(template.blocks);
 		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells) }) : null;
 		const columns = sb ? statblockColumns(sb, template.columns) : 1;
 		const key = JSON.stringify({ system: sb?.system ?? null, layout, columns });
 		if (key === this.lastKey) return;
 		this.lastKey = key;
-		this.containerEl.empty();
-		if (this.content) this.removeChild(this.content);
-		this.content = this.addChild(new Component());
-		if (!sb) {
-			this.containerEl.createDiv({ cls: "strakes-statblock-empty", text: T("statblock.noData") });
-			return;
-		}
-		if (!layout) {
-			this.containerEl.createDiv({ cls: "strakes-statblock-empty", text: T("statblock.unsupportedSystem", { system: sb.system }) });
+		if (!sb || !layout) {
+			const text = sb ? T("statblock.unsupportedSystem", { system: sb.system }) : T("statblock.noData");
+			await this.redraw((host) => void host.createDiv({ cls: "strakes-statblock-empty", text }));
 			return;
 		}
 		const target = file instanceof TFile ? file : null;
 		const onUse = target ? (ref: UseRef, used: number) => void setUsed(app, target, ref, used) : undefined;
 		// Preparar y elegir con clic derecho (1.10, paso 9a): en las propiedades de la nota.
 		const onMark = target ? (ref: MarkRef, on: boolean) => void saveMark(app, target, ref, on) : undefined;
-		const wrap = await renderStatblock(
-			app,
-			this.containerEl,
-			layout,
-			this.ctx.sourcePath,
-			this.content,
-			columns,
-			onUse,
-			false,
-			(el) => linkifyElement(this.plugin, el),
-			undefined,
-			onMark,
-		);
-		if (target) this.addActions(wrap, target, hasBoxes(layout));
+		await this.redraw(async (host, component) => {
+			const wrap = await renderStatblock(app, host, layout, this.ctx.sourcePath, component, columns, onUse, false, (el) => linkifyElement(this.plugin, el), undefined, onMark);
+			if (target) this.addActions(wrap, target, hasBoxes(layout));
+		});
 	}
 
 	/**

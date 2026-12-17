@@ -7,7 +7,7 @@ import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } f
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, SpellLine, StatblockLayout } from "./layout";
-import { BigData, Block, CardLook, Columns, PropertyBlock, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, WeaponTableBlock } from "./template";
+import { BigData, Block, CardLook, Columns, innerBlocks, isCheck, PropertyBlock, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
@@ -177,7 +177,7 @@ export async function renderStatblock(
 	 * debajo, pequeño (`align: "end"`: al final de la fila). Devuelve el elemento.
 	 */
 	const property = (host: HTMLElement, b: PropertyBlock, v: LabelValue): HTMLElement => {
-		if (b.style === "check") {
+		if (isCheck(b)) {
 			// «Casilla» (1.8, paso 4b): la letra arriba, con el estilo de las etiquetas de cuadro, y el círculo debajo.
 			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-check is-end" : "strakes-stat-check"), v.field);
 			el.createDiv({ cls: "strakes-stat-boxed-label", text: v.label });
@@ -215,7 +215,7 @@ export async function renderStatblock(
 	const propValue = (b: Block): LabelValue | null => {
 		if (b.type !== "property") return null;
 		// Una «Casilla» (paso 4b) sale también si el conjuro no es ritual o de concentración: con el círculo vacío.
-		if (b.style === "check") {
+		if (isCheck(b)) {
 			const flag = flagOf(b.field);
 			return flag ? { label: b.label || flag.label, value: "", field: b.field } : null;
 		}
@@ -577,7 +577,7 @@ export async function renderStatblock(
 		const columns = Math.max(1, g.columns);
 		// Solo las propiedades y los espacios hacen casilla (2026-12-04): lo demás (una línea vertical…) no cuenta, para que
 		// un hueco sea siempre intencionado (un «Espacio»).
-		const cells = g.blocks.filter((b) => b.type === "property" || b.type === "space").map((b) => ({ b, v: propValue(b) }));
+		const cells = innerBlocks(g).map((b) => ({ b, v: propValue(b) }));
 		const rows: (typeof cells)[] = [];
 		for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
 		const shown = rows.filter((r) => r.some((c) => c.v));
@@ -588,10 +588,10 @@ export async function renderStatblock(
 		// Una columna de solo Casillas (Ritual, Concentración; 2026-12-06, la Tarjeta) ocupa lo que su casilla: el resto
 		// del ancho, para las otras (antes, un tercio cada una, y el Alcance se partía en dos líneas).
 		// Una columna vacía no cuenta (revisión del paso 8: una rejilla de 2 con una sola propiedad la dejaba a todo el ancho).
-		const gridBlocks = g.blocks.filter((b) => b.type === "property" || b.type === "space");
+		const gridBlocks = innerBlocks(g);
 		const checkColumn = (i: number) => {
 			const col = gridBlocks.filter((_, j) => j % columns === i);
-			return col.length > 0 && col.every((b) => b.type === "property" && b.style === "check");
+			return col.length > 0 && col.every(isCheck);
 		};
 		// «Anchos de columna» (2026-12-06): el peso de cada columna, el mismo en todas las notas; sin peso, como antes.
 		const width = (i: number) => {
