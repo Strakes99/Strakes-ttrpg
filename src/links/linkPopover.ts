@@ -5,7 +5,9 @@ import type StrakesTTRPG from "../main";
 import { isStatblock, nameFromNote, readStatblock } from "../statblock/data";
 import { statblockLayout } from "../statblock/layout";
 import { templateFor } from "../statblock/template";
-import { renderStatblock } from "../statblock/render";
+import { forgetFolds, renderStatblock } from "../statblock/render";
+import { LiveBlock } from "../statblock/blockRender";
+import { noteColumns, popoverColumns, popoverFit, STATBLOCK_WIDTH } from "./popoverColumns";
 import { applyUsed, readUsed, setUsed, UseRef } from "../statblock/uses";
 import { createLinkEl, linkifyElement } from "./linkify";
 import { findCondition } from "./linkResolve";
@@ -16,13 +18,13 @@ import { allMasteries, allProperties, allWeapons, findArmor, findRule, findWeapo
 import { rangeText } from "../statblock/layout";
 import { defaultTemplate } from "../statblock/template";
 import { fitInWindow, makeDraggable, makeResizableHeight } from "../ui/draggable";
-import { combatantStatblockSource, drawCombatantStatblock } from "../initiative/combatantStatblock";
+import { combatantStatblockSource, drawCombatantStatblock, readCombatantStatblock } from "../initiative/combatantStatblock";
 import type { InitiativeTracker } from "../initiative/tracker";
 import type { Combatant } from "../types";
 import { noticeHistory } from "../ui/notify";
 import { isSpell, readSpell } from "../spells/data";
 import { spellLayout, spellRowFor } from "../spells/layout";
-import { spellTemplateFor } from "../statblock/template";
+import { spellTemplateFor, usesSpellNotes } from "../statblock/template";
 
 /**
  * Ficha flotante de un enlace (1.4, paso 6; §12): la ficha de una condición, el statblock de una criatura o (1.8, paso 6)
@@ -78,8 +80,8 @@ export function closePopoversFor(tracker: InitiativeTracker): void {
 	for (const p of [...openPopovers]) if (p.content.kind === "combatant" && p.content.tracker === tracker) p.close();
 }
 
-/** Ancho de una ficha flotante: condición; statblock en una columna; statblock en dos. */
-const WIDTH = { small: 320, statblock: 420, twoColumns: 820 };
+/** Ancho de las demás fichas flotantes (condición, arma…); las de statblock, `popoverFit`. */
+const SMALL_WIDTH = 320;
 
 /**
  * Altura de las fichas flotantes de statblock (2026-11-28): una para todas, que se cambia arrastrando su borde
@@ -110,35 +112,43 @@ export function statblockHeightHandle(plugin: StrakesTTRPG, el: HTMLElement, onS
 	return () => plugin.events.offref(ref);
 }
 
-/** Columnas de un statblock (por la ruta de su nota) en las fichas flotantes: las que se eligieron con su botón (2026-11-28). */
-export function popoverColumns(plugin: StrakesTTRPG, path: string): 1 | 2 {
-	return plugin.settings.popoverColumns[path] === 2 ? 2 : 1;
-}
-
-/** Ancho de la ficha flotante de un statblock, según sus columnas. */
-export function statblockPopoverWidth(plugin: StrakesTTRPG, path: string): number {
-	return popoverColumns(plugin, path) === 2 ? WIDTH.twoColumns : WIDTH.statblock;
-}
-
 /**
- * Botón de dos columnas para la cabecera de una ficha flotante de statblock (entre la chincheta y la nota): se
- * recuerda **por statblock** (`popoverColumns`, por la ruta de su nota); las fichas flotantes abiertas de ese
- * statblock se redibujan (evento `settings`).
+ * Botón de columnas para la cabecera de una ficha flotante de statblock (entre la chincheta y la nota): cambia entre una y
+ * varias (las de su nota o, si la nota va en una, dos). Se recuerda **por statblock** (`popoverColumns`, por la ruta de su
+ * nota; si coincide con la nota, no se guarda); las fichas flotantes abiertas de ese statblock se redibujan (evento `settings`).
  */
-export function columnsButton(plugin: StrakesTTRPG, head: HTMLElement, before: HTMLElement | null, path: string): HTMLElement {
+export function columnsButton(plugin: StrakesTTRPG, head: HTMLElement, before: HTMLElement | null, file: TFile): HTMLElement {
 	const b = createEl("button", { cls: "clickable-icon" });
 	head.insertBefore(b, before);
 	setIcon(b, "columns-2");
-	const two = popoverColumns(plugin, path) === 2;
-	b.toggleClass("is-active", two);
-	b.setAttr("aria-label", two ? T("links.oneColumn") : T("links.twoColumns"));
+	const several = popoverColumns(plugin, file) > 1;
+	const inNote = () => noteColumns(plugin, file) > 1;
+	b.toggleClass("is-active", several);
+	b.setAttr("aria-label", T(several ? "links.oneColumn" : inNote() ? "links.noteColumns" : "links.twoColumns"));
 	b.addEventListener("click", () => {
-		if (two) delete plugin.settings.popoverColumns[path];
-		else plugin.settings.popoverColumns[path] = 2;
+		const map = plugin.settings.popoverColumns;
+		if (several === inNote()) map[file.path] = several ? 1 : 2;
+		else delete map[file.path];
 		void plugin.saveSettings();
 		plugin.events.trigger("settings");
 	});
 	return b;
+}
+
+/**
+ * Olvida lo plegado a mano de lo que ya no se ve (1.10, pasos 9a y 11c.3b): al volver a abrirlo, sale como dicen la entrada
+ * o la plantilla. Cuentan como abiertas las notas de alguna pestaña (también en su formulario y en la vista previa del editor
+ * de plantillas), las de las fichas flotantes abiertas y, para el statblock del turno, las de los combatientes del combate.
+ */
+export function forgetClosedFolds(plugin: StrakesTTRPG): void {
+	const open = new Set(plugin.settings.combat.combatants.flatMap((c) => (c.statblock ? [c.statblock] : [])));
+	for (const p of openPopovers) if (p.statblockFile) open.add(p.statblockFile.path);
+	plugin.app.workspace.iterateAllLeaves((l) => {
+		const view = l.view as { file?: unknown; previewPath?: unknown };
+		if (view.file instanceof TFile) open.add(view.file.path);
+		if (typeof view.previewPath === "string") open.add(view.previewPath);
+	});
+	forgetFolds(open);
 }
 
 class LinkPopover {
@@ -147,7 +157,7 @@ class LinkPopover {
 	private closeBtn!: HTMLElement;
 	private pinBtn!: HTMLElement;
 	/** La nota del statblock que muestra (para sus columnas), si muestra uno. */
-	private statblockPath: string | null = null;
+	statblockFile: TFile | null = null;
 	private pinned = false;
 	/** Se está arrastrando (no se cierra) / se movió a mano (no vuelve junto a su enlace). */
 	private dragging = false;
@@ -236,23 +246,44 @@ class LinkPopover {
 		if (pinned) this.setPinned(true, pin);
 	}
 
-	/** Botón de dos columnas (solo en las de statblock), y redibujar con su ajuste. */
-	private statblockColumns(draw: () => void, path: string, cleanup = this.cleanup): void {
-		this.statblockPath = path;
-		const button = () => columnsButton(this.plugin, this.head, this.pinBtn.nextElementSibling as HTMLElement | null, path);
+	/**
+	 * Lo común de las de statblock y conjuro: el botón de columnas y volver a dibujar (`draw`, que no hace nada si sale lo
+	 * mismo) al cambiar el tamaño de la ventana, los ajustes, su nota o, con `readsSpells`, la de un conjuro (1.10, paso 11c.3b, V5).
+	 */
+	private followNote(file: TFile, draw: () => void, readsSpells: () => boolean = () => false, cleanup = this.cleanup): void {
+		const { app, events } = this.plugin;
+		this.statblockFile = file;
+		const button = () => columnsButton(this.plugin, this.head, this.pinBtn.nextElementSibling as HTMLElement | null, file);
 		let b = button();
-		let cols = popoverColumns(this.plugin, path);
-		const ref = this.plugin.events.on("settings", () => {
-			if (popoverColumns(this.plugin, path) === cols) return;
-			cols = popoverColumns(this.plugin, path);
-			b.remove();
-			b = button();
+		let cols = popoverColumns(this.plugin, file);
+		const refresh = () => {
+			const now = popoverColumns(this.plugin, file);
+			if (now !== cols) {
+				cols = now;
+				b.remove();
+				b = button();
+			}
 			draw();
+		};
+		const settings = events.on("settings", refresh);
+		const changed = app.metadataCache.on("changed", (f, _data, cache) => {
+			if (f.path === file.path || (readsSpells() && isSpell(cache.frontmatter))) refresh();
 		});
+		// Con otro ancho de ventana pueden caber otras columnas.
+		const { win } = this.el;
+		win.addEventListener("resize", draw);
 		cleanup.push(() => {
-			this.plugin.events.offref(ref);
+			win.removeEventListener("resize", draw);
+			events.offref(settings);
+			app.metadataCache.offref(changed);
 			b.remove();
 		});
+	}
+
+	/** El cuerpo con el formato de una nota de Obsidian y dentro un statblock o un conjuro que se redibuja solo. */
+	private liveBlock(body: HTMLElement): LiveBlock {
+		body.addClass("markdown-rendered");
+		return this.component.addChild(new LiveBlock(body));
 	}
 
 	/**
@@ -412,22 +443,31 @@ class LinkPopover {
 		this.addOpenButton(title, file);
 		// Las casillas funcionan como en el statblock de su nota: lo gastado se lee y se guarda en su bloque.
 		const onUse = (ref: UseRef, used: number) => void setUsed(app, file, ref, used);
-		let drawn: Component | null = null;
-		const draw = () => {
-			const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
-			void readUsed(app, file)
-				.then((used) => {
-					applyUsed(sb, used);
-					const layout = statblockLayout(sb, { template: templateFor(settings, sb.layout), catalog: settings, spellRow: spellRowFor(this.plugin.spells) });
-					if (drawn) this.component.removeChild(drawn);
-					drawn = this.component.addChild(new Component());
-					body.empty();
-					return renderStatblock(app, body, layout, file.path, drawn, popoverColumns(this.plugin, file.path), onUse, false, (el) => linkifyElement(this.plugin, el));
-				})
-				.then(() => this.place());
+		const block = this.liveBlock(body);
+		let readsSpells = false;
+		let turn = 0;
+		const draw = async () => {
+			const mine = ++turn;
+			const used = await readUsed(app, file);
+			// Mientras se leía, se pidió otro dibujo: vale el último.
+			if (mine !== turn) return;
+			const now: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
+			if (!isStatblock(now)) await block.update("", (host) => void host.createDiv({ cls: "strakes-link-popover-empty", text: T("links.notFound", { name: tag.name }) }));
+			else {
+				const sb = readStatblock(now as Record<string, unknown>, nameFromNote(file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
+				applyUsed(sb, used);
+				const template = templateFor(settings, sb.layout);
+				readsSpells = usesSpellNotes(template.blocks);
+				const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells) });
+				const { columns } = popoverFit(this.plugin, file, this.el);
+				await block.update(JSON.stringify({ layout, columns }), async (host, component) => {
+					await renderStatblock(app, host, layout, file.path, component, columns, onUse, false, (el) => linkifyElement(this.plugin, el));
+				});
+			}
+			this.place();
 		};
-		draw();
-		this.statblockColumns(draw, file.path);
+		void draw();
+		this.followNote(file, () => void draw(), () => readsSpells);
 	}
 
 	/**
@@ -439,23 +479,36 @@ class LinkPopover {
 		const file = this.plugin.spells.find(tag.name, tag.source);
 		const fm: unknown = file ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
 		if (!file || !isSpell(fm)) return this.notFound(title, body, tag);
-		const sp = readSpell(fm as Record<string, unknown>, nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix));
-		this.iconTitle(title, "wand-sparkles", sp.name || file.basename);
-		this.addOpenButton(title, file);
-		let drawn: Component | null = null;
-		const draw = () => {
-			if (drawn) this.component.removeChild(drawn);
-			drawn = this.component.addChild(new Component());
-			body.empty();
-			if (!/^dnd5e(-|$)/i.test(sp.system)) {
-				body.createDiv({ cls: "strakes-link-popover-empty", text: T("spell.unsupportedSystem", { system: sp.system }) });
-				return this.place();
-			}
-			const layout = spellLayout(sp, { template: spellTemplateFor(settings, sp.layout), catalog: settings });
-			void renderStatblock(app, body, layout, file.path, drawn, popoverColumns(this.plugin, file.path), undefined, false, (el) => linkifyElement(this.plugin, el)).then(() => this.place());
+		const nameOf = nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix);
+		const iconTitle = (name: string) => {
+			title.empty();
+			this.iconTitle(title, "wand-sparkles", name || file.basename);
 		};
-		draw();
-		this.statblockColumns(draw, file.path);
+		let shown = readSpell(fm as Record<string, unknown>, nameOf).name;
+		iconTitle(shown);
+		this.addOpenButton(title, file);
+		const block = this.liveBlock(body);
+		const draw = async () => {
+			const now: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
+			const empty = (text: string) => block.update(text, (host) => void host.createDiv({ cls: "strakes-link-popover-empty", text }));
+			if (!isSpell(now)) await empty(T("links.notFound", { name: tag.name }));
+			else {
+				const sp = readSpell(now as Record<string, unknown>, nameOf);
+				if (sp.name !== shown) iconTitle((shown = sp.name));
+				if (!/^dnd5e(-|$)/i.test(sp.system)) await empty(T("spell.unsupportedSystem", { system: sp.system }));
+				else {
+					const layout = spellLayout(sp, { template: spellTemplateFor(settings, sp.layout), catalog: settings });
+					const { columns } = popoverFit(this.plugin, file, this.el);
+					// Las funciones de la maqueta no salen en el JSON: el conjuro va entero en la clave (como en su nota).
+					await block.update(JSON.stringify({ sp, layout, columns }), async (host, component) => {
+						await renderStatblock(app, host, layout, file.path, component, columns, undefined, false, (el) => linkifyElement(this.plugin, el));
+					});
+				}
+			}
+			this.place();
+		};
+		void draw();
+		this.followNote(file, () => void draw());
 	}
 
 	/** Botón para abrir la nota, antes de la × (cabecera: chincheta, columnas, nota, ×). */
@@ -483,7 +536,7 @@ class LinkPopover {
 			local.splice(0).forEach((f) => f());
 			title.empty();
 			body.empty();
-			this.statblockPath = null;
+			this.statblockFile = null;
 			this.renderCombatant(title, body, id, tracker, readonly);
 			this.place();
 		};
@@ -506,37 +559,42 @@ class LinkPopover {
 		}
 		const open = this.addOpenButton(title, src.file);
 		local.push(() => open.remove());
-		let drawn: Component | null = null;
-		const draw = () => {
+		const block = this.liveBlock(body);
+		local.push(() => {
+			this.component.removeChild(block);
+			body.removeClass("markdown-rendered");
+		});
+		let readsSpells = false;
+		/** Sin nada nuevo (otro cambio del combate), no se vuelve a dibujar. */
+		const draw = async () => {
 			const current = find();
 			if (!current) return this.close();
-			if (drawn) this.component.removeChild(drawn);
-			drawn = this.component.addChild(new Component());
-			body.empty();
 			// La nota se vuelve a leer: si se editó, se ve lo nuevo.
-			const now = combatantStatblockSource(this.plugin, current) ?? src;
-			void drawCombatantStatblock(this.plugin, body, current, now, drawn, popoverColumns(this.plugin, now.file.path), readonly?.() ? null : tracker).then(() => this.place());
+			const view = readCombatantStatblock(this.plugin, current, combatantStatblockSource(this.plugin, current) ?? src);
+			readsSpells = view.readsSpells;
+			const columns = popoverFit(this.plugin, view.file, this.el).columns;
+			const locked = readonly?.() === true;
+			await block.update(JSON.stringify({ layout: view.layout, columns, locked }), async (host, component) => {
+				await drawCombatantStatblock(this.plugin, host, current, view, component, columns, locked ? null : tracker);
+			});
+			this.place();
 		};
-		draw();
-		this.statblockColumns(draw, src.file.path, local);
-		// Se redibuja si cambian sus casillas o su nota; si cambia de statblock, se rehace entera.
-		const keyOf = (x: Combatant) => JSON.stringify([x.used ?? {}, src.file.stat.mtime]);
-		let last = keyOf(c);
+		void draw();
+		this.followNote(src.file, () => void draw(), () => readsSpells, local);
+		// Con cada cambio del combate: si cambia de statblock, se rehace entera.
 		listen(() => {
 			const current = find();
 			if (!current) return this.close();
 			if (current.statblock !== drawnPath) return rebuild();
-			const now = keyOf(current);
-			if (now === last) return;
-			last = now;
-			draw();
+			void draw();
 		});
 	}
 
 	/** Debajo del enlace (o encima, si no cabe), sin salirse de la ventana. */
 	private place(): void {
 		const win = this.el.win;
-		const width = Math.min(this.el.hasClass("is-wide") ? (this.statblockPath ? statblockPopoverWidth(this.plugin, this.statblockPath) : WIDTH.statblock) : WIDTH.small, win.innerWidth - 16);
+		const wide = this.el.hasClass("is-wide");
+		const width = wide && this.statblockFile ? popoverFit(this.plugin, this.statblockFile, this.el).width : Math.min(wide ? STATBLOCK_WIDTH : SMALL_WIDTH, win.innerWidth - 16);
 		this.el.setCssStyles({ width: `${width}px` });
 		// Ya movida a mano: se queda donde está.
 		if (this.moved) return;
@@ -615,6 +673,7 @@ class LinkPopover {
 		this.component.unload();
 		this.el.remove();
 		if (hovering === this) hovering = null;
+		if (this.statblockFile) forgetClosedFolds(this.plugin);
 	}
 
 	/** Ficha flotante de statblock: más ancha y con su altura (que se cambia desde el borde inferior). */

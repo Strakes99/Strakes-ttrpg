@@ -2162,11 +2162,21 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-wrap {
 	container-type: inline-size;
 }
-/* En las vistas previas (formularios y editor de plantillas), el tamaño de letra de las notas (1.9.3), no el de la interfaz,
-   más pequeño: es como se verá, y el tema ITS torcía las listas (sus viñetas flotan con el de las notas). */
+/* Fuera de la nota (vistas previas, 1.9.3; fichas flotantes y tracker, 1.10, paso 11c.3b, V3), el tamaño de letra de las
+   notas, no el de la interfaz, más pequeño: es como se ve en ella, y el tema ITS torcía las listas (sus viñetas flotan con
+   el de las notas). Su contenedor lleva además la clase `markdown-rendered` de Obsidian (V4): listas, tablas, citas y
+   código salen con el formato de las notas. */
 .strakes-sb-preview .strakes-stat-wrap,
-.strakes-tpl-preview .strakes-stat-wrap {
+.strakes-tpl-preview .strakes-stat-wrap,
+.strakes-link-popover-body .strakes-stat-wrap,
+.strakes-turn-sb-body .strakes-stat-wrap {
 	font-size: var(--font-text-size);
+}
+/* En las vistas previas, las casillas y los números están desactivados y se tragaban el clic: lo recibe la celda donde
+   están, que lleva a su campo o a su bloque (1.10, paso 11c.3b, V7). */
+.strakes-sb-preview .strakes-statblock input:disabled,
+.strakes-tpl-preview .strakes-statblock input:disabled {
+	pointer-events: none;
 }
 /* La letra de la nota, fijada en el statblock (un largo absoluto: así un texto dentro de otro no multiplica su tamaño).
    Los tamaños de la apariencia son `calc(var(--sb-base-size) * n)`. */
@@ -2466,7 +2476,7 @@ input[type="number"].strakes-fog-size-number {
 }
 /* «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): una tabla por nivel bajo su título, a todo el ancho de su columna.
    Con el estilo de las tablas de Obsidian (pedido al probarlo): sus variables `--table-*`, las mismas reglas que
-   `.markdown-rendered table` (que no llega a las fichas flotantes, al tracker ni a las vistas previas), así que el tema
+   `.markdown-rendered table` (que desde el paso 11c.3b llega a todas las vistas, con sus columnas alternas), así que el tema
    decide bordes, cabecera y filas alternas; la letra, la del statblock. P, R y C, estrechas y centradas; P se pulsa en la
    hoja. Un nivel no se parte entre columnas. Desde el paso 11b, las reglas de la tabla van en `.strakes-stat-data-table`,
    comunes con la «Tabla de armas» (maqueta 15.3), que tampoco se parte entre columnas. */

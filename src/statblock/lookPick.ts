@@ -33,7 +33,8 @@ export const LOOK_SELECTORS: readonly [TextPart, string][] = [
  * «Otros»: los cuadros (estilo «Cuadro» y tablas en cuadros; su fondo), las casillas de usos y los círculos de Ritual,
  * Concentración y componentes (su forma, «Casillas»; tras la primera prueba del paso 7b).
  */
-const OTHER = ".strakes-stat-boxed-value, .is-boxed, .strakes-stat-mark, .strakes-stat-box";
+const BOX = ".strakes-stat-box";
+const OTHER = `.strakes-stat-boxed-value, .is-boxed, .strakes-stat-mark, ${BOX}`;
 /** Las líneas separadoras: «Marco». */
 const LINES = ".strakes-stat-rule, .strakes-stat-vrule";
 /** Cualquier texto con estilo propio, para buscar el más cercano a un clic entre líneas. */
@@ -67,6 +68,11 @@ function distance(el: Element, x: number, y: number): number {
 	return Math.hypot(dx, dy);
 }
 
+function isInside(el: Element, x: number, y: number): boolean {
+	const r = el.getBoundingClientRect();
+	return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
 /** ¿El punto cae fuera del contenido del statblock (en su borde, su barra o su margen interior)? */
 function onFrameEdge(root: Element, x: number, y: number): boolean {
 	const r = root.getBoundingClientRect();
@@ -92,6 +98,8 @@ export function lookGroupAt(el: Element | null, root: Element, overText: boolean
 	if (!el || !root.contains(el)) return null;
 	const damage = el.closest(DAMAGE);
 	if (damage && root.contains(damage)) return "damage";
+	// Una casilla de usos: en la vista previa está desactivada y el clic lo recibe donde está (1.10, paso 11c.3b, V7).
+	if (point && [...el.querySelectorAll(BOX)].some((x) => isInside(x, point.x, point.y))) return "other";
 	if (overText) return textGroupOf(el, root) ?? "frame";
 	if (el.closest(LINES)) return "frame";
 	const other = el.closest(OTHER);

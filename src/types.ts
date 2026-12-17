@@ -479,10 +479,11 @@ export interface StrakesSettings {
 	turnStatblockFloat: boolean;
 	/**
 	 * Columnas de cada statblock (por la ruta de su nota; 2026-11-28), que se recuerdan con el botón de columnas:
-	 * en las fichas flotantes, los que van en dos (sin entrada, una); en el panel del tracker en una ventana aparte,
+	 * en las fichas flotantes, los que no van como en su nota: en una o en dos (sin entrada, las de la nota; 1.10, paso
+	 * 11c.3b); en el panel del tracker en una ventana aparte,
 	 * los que van en una o dos fijas (sin entrada, las del statblock o su preset). Siguen a la nota al renombrarla.
 	 */
-	popoverColumns: Record<string, 2>;
+	popoverColumns: Record<string, 1 | 2>;
 	/** Altura máxima de las fichas flotantes de statblock (px; 0 = el 60 % de la ventana), arrastrando su borde inferior. */
 	statblockPopoverHeight: number;
 	panelColumns: Record<string, 1 | 2>;

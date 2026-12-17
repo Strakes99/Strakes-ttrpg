@@ -111,7 +111,7 @@
 	"spellImport.duplicatesDesc_other": "{{count}} hechizos seleccionados ya tienen una nota con su nombre y de su mismo libro. Marca los que quieras importar igualmente (se añade su libro al nombre de la nota nueva); los demás no se importan.",
 	"spell.higherLevelTitle": "Usar un espacio de hechizo de nivel superior",
 	"spell.cardHigherLevel": "Hechizo de Nivel Superior",
-	"spell.noData": "Esta nota no tiene datos de hechizo (le falta la propiedad spell).",
+	"spell.noData": "Esta nota no tiene propiedades de hechizo. Añádelas o, mejor, usa el comando «Crear hechizo».",
 	"spell.unsupportedSystem": "Este sistema de hechizos aún no se admite: {{system}}.",
 	"settings.spells": "Hechizos",
 	"settings.spellsPageDesc": "Carpeta y nombre de las notas de hechizo, y su plantilla por defecto.",

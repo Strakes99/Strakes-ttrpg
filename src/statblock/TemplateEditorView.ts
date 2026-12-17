@@ -233,7 +233,7 @@ export class TemplateEditorView extends ItemView {
 		this.sideEl = body.createDiv("strakes-tpl-side");
 		const preview = body.createDiv("strakes-tpl-preview");
 		this.previewHeadEl = preview.createDiv("strakes-tpl-preview-head");
-		this.previewEl = preview.createDiv("strakes-tpl-preview-inner");
+		this.previewEl = preview.createDiv("strakes-tpl-preview-inner markdown-rendered");
 		// Como en el formulario (1.10): la vista previa con el ancho de la nota o el de los botones (el mismo ajuste).
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		const observer = new ResizeObserver(() => this.fitPreview());

@@ -9,9 +9,10 @@ import { isSpell } from "../spells/data";
 import { hasBoxes, statblockLayout } from "./layout";
 import { applyUsed, parseUsed, resetUses, setUsed, UseRef } from "./uses";
 import { MarkRef, saveMark } from "./prepare";
-import { forgetFolds, renderStatblock, statblockColumns } from "./render";
+import { renderStatblock, statblockColumns } from "./render";
 import { templateFor, usesSpellNotes } from "./template";
 import { linkifyElement } from "../links/linkify";
+import { forgetClosedFolds } from "../links/linkPopover";
 import { openStatblockEditor } from "./StatblockEditorView";
 
 /**
@@ -23,16 +24,8 @@ export function registerStatblockBlock(plugin: StrakesTTRPG): void {
 	plugin.registerMarkdownCodeBlockProcessor(STATBLOCK_BLOCK, (source, el, ctx) => {
 		ctx.addChild(new StatblockRender(plugin, el, ctx, source));
 	});
-	// Lo plegado a mano se olvida al cerrar la nota o cambiar a otra en su pestaña (1.10, paso 9a, al probarlo): cuenta como
-	// abierta la que muestra alguna pestaña (también el formulario de statblock o de conjuro, con su vista previa).
-	const forget = () => {
-		const open = new Set<string>();
-		plugin.app.workspace.iterateAllLeaves((l) => {
-			const file = (l.view as { file?: unknown }).file;
-			if (file instanceof TFile) open.add(file.path);
-		});
-		forgetFolds(open);
-	};
+	// Lo plegado a mano se olvida al cerrar la nota o cambiar a otra en su pestaña (1.10, paso 9a, al probarlo).
+	const forget = () => forgetClosedFolds(plugin);
 	plugin.registerEvent(plugin.app.workspace.on("file-open", forget));
 	plugin.registerEvent(plugin.app.workspace.on("layout-change", forget));
 }

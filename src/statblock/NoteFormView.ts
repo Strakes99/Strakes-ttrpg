@@ -92,7 +92,7 @@ export abstract class NoteFormView extends ItemView {
 		this.contentEl.addClass("strakes-sb-editor");
 		this.formEl = this.contentEl.createDiv("strakes-sb-form");
 		const side = this.contentEl.createDiv("strakes-sb-preview");
-		this.previewEl = side.createDiv("strakes-sb-preview-inner");
+		this.previewEl = side.createDiv("strakes-sb-preview-inner markdown-rendered");
 		// Clic en una parte de la vista previa: lleva a su campo del formulario (los enlaces se siguen abriendo).
 		this.registerDomEvent(this.previewEl, "click", (evt) => {
 			const node = evt.target as Node | null;

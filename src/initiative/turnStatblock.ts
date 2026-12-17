@@ -1,10 +1,12 @@
-import { Component, setIcon, setTooltip } from "obsidian";
+import { Component, setIcon, setTooltip, TFile } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant } from "../types";
 import { fitInWindow, makeDraggable } from "../ui/draggable";
-import { combatantStatblockSource, drawCombatantStatblock } from "./combatantStatblock";
-import { columnsButton, pinCombatantStatblock, popoverColumns, statblockHeightHandle, statblockPopoverWidth } from "../links/linkPopover";
+import { isSpell } from "../spells/data";
+import { combatantStatblockSource, drawCombatantStatblock, readCombatantStatblock } from "./combatantStatblock";
+import { columnsButton, pinCombatantStatblock, statblockHeightHandle } from "../links/linkPopover";
+import { popoverFit } from "../links/popoverColumns";
 
 /**
  * Statblock del turno (1.5, paso 5; decidido por el desarrollador el 2026-11-27):
@@ -16,8 +18,8 @@ import { columnsButton, pinCombatantStatblock, popoverColumns, statblockHeightHa
  * Muestra el statblock del combatiente del turno, con sus casillas, y cambia al pasar el turno. La
  * **chincheta** lo saca a una ficha flotante aparte, ya fijada, y el statblock del turno **sigue cambiando**
  * (pedido del desarrollador, 2026-11-28; primero la chincheta congelaba el del turno). En el turno de un
- * combatiente sin statblock (un PJ), **nada**: el panel se queda vacío y la flotante se oculta. En el panel,
- * con las columnas del statblock o de su preset (dos, si hay sitio).
+ * combatiente sin statblock (un PJ), el panel dice cómo elegirle uno (1.10, paso 11c.3b, V12) y la flotante se oculta. Con
+ * las columnas de su nota, si hay sitio (D9). Al editar la nota, se vuelve a dibujar (V5).
  *
  * La flotante (pedidos del 2026-11-28): al fijarla, la ficha flotante fijada sale **en su mismo sitio** y la
  * flotante se oculta hasta el siguiente turno (parece la misma ventana que se queda); su × también la cierra
@@ -37,14 +39,36 @@ export class TurnStatblock {
 	private floatMoved = false;
 	/** Combatiente cuyo turno tiene la flotante cerrada (al fijarla o con su ×); al cambiar el turno, vuelve. */
 	private hiddenFor: string | null = null;
-	/** La nota del statblock de la flotante (para su ancho). */
-	private floatPath = "";
+	/** La nota del statblock dibujado (para el ancho de la flotante). */
+	private file: TFile | null = null;
+	/** Si lo que se ve depende de las notas de los conjuros (una tabla de la plantilla). */
+	private readsSpells = false;
+	/** El cuerpo dibujado y de quién es: al redibujar el mismo statblock, se queda a la misma altura. */
+	private body: { el: HTMLElement; of: string } | null = null;
 	private last: { mode: TurnStatblockMode; panel: HTMLElement; tracker: HTMLElement } | null = null;
 
 	constructor(
 		private plugin: StrakesTTRPG,
 		private owner: Component,
-	) {}
+	) {
+		// Al cambiar su nota, o la de un conjuro si la plantilla saca datos de ellas (V5).
+		owner.registerEvent(
+			plugin.app.metadataCache.on("changed", (file, _data, cache) => {
+				if (file.path === this.target()?.statblock || (this.readsSpells && isSpell(cache.frontmatter))) this.again();
+			}),
+		);
+		// La flotante, con las columnas que caben en la ventana.
+		owner.registerDomEvent(window, "resize", () => {
+			if (this.last?.mode !== "float") return;
+			this.again();
+			if (this.float && !this.float.hasClass("is-empty")) this.placeFloat(this.last.tracker);
+		});
+	}
+
+	/** Como la última vez (si no hay nada nuevo, no se vuelve a dibujar). */
+	private again(): void {
+		if (this.last) this.update(this.last.mode, this.last.panel, this.last.tracker);
+	}
 
 	/** El combatiente del turno. */
 	private target(): Combatant | null {
@@ -60,9 +84,11 @@ export class TurnStatblock {
 		if (this.hiddenFor && this.hiddenFor !== c?.id) this.hiddenFor = null;
 		const src = c ? combatantStatblockSource(this.plugin, c) : null;
 		const path = src?.file.path ?? "";
-		const columns = mode === "panel" ? (this.plugin.settings.panelColumns[path] ?? "own") : popoverColumns(this.plugin, path);
-		// Con la fecha de la nota: si se edita, se redibuja (paso 9).
-		const key = JSON.stringify([mode, c?.id, c?.name, c?.statblock, src?.file.stat.mtime, c?.used, this.hiddenFor, columns]);
+		const view = c && src ? readCombatantStatblock(this.plugin, c, src) : null;
+		this.file = src?.file ?? null;
+		this.readsSpells = view?.readsSpells ?? false;
+		const columns = !view ? 1 : mode === "panel" ? (this.plugin.settings.panelColumns[path] ?? view.columns) : popoverFit(this.plugin, view.file, tracker).columns;
+		const key = JSON.stringify([mode, c?.id, c?.name, path, view?.layout, this.hiddenFor, columns]);
 		if (key === this.lastKey) return;
 		this.lastKey = key;
 		if (mode === "off") {
@@ -70,10 +96,14 @@ export class TurnStatblock {
 			return;
 		}
 		const host = mode === "panel" ? panel : this.ensureFloat(tracker);
+		const of = JSON.stringify([mode, c?.id, path]);
+		const scrolled = this.body?.of === of ? this.body.el.scrollTop : 0;
+		this.body = null;
 		host.empty();
 		const hidden = mode === "float" && this.hiddenFor !== null;
-		host.toggleClass("is-empty", !c || !src || hidden);
-		if (!c || !src || hidden) return;
+		host.toggleClass("is-empty", !view || hidden);
+		if (c && !view && mode === "panel") panel.createDiv({ cls: "strakes-statblock-empty", text: T("initiativeView.turnStatblockNone") });
+		if (!c || !src || !view || hidden) return;
 
 		const head = host.createDiv(mode === "panel" ? "strakes-turn-sb-head" : "strakes-link-popover-head strakes-turn-sb-head");
 		head.createDiv({ cls: "strakes-turn-sb-title", text: c.name });
@@ -88,8 +118,7 @@ export class TurnStatblock {
 			this.hideUntilNextTurn(c.id);
 		});
 		if (mode === "float") {
-			this.floatPath = path;
-			columnsButton(this.plugin, head, null, path);
+			columnsButton(this.plugin, head, null, src.file);
 		}
 		else this.panelColumnsButton(head, path);
 		const open = head.createEl("button", { cls: "clickable-icon" });
@@ -103,11 +132,14 @@ export class TurnStatblock {
 			close.addEventListener("click", () => this.hideUntilNextTurn(c.id));
 			makeDraggable(host, head, { onStart: () => (this.floatMoved = true) });
 		}
-		const body = host.createDiv(mode === "panel" ? "strakes-turn-sb-body" : "strakes-link-popover-body strakes-turn-sb-body");
+		// Con el formato de una nota de Obsidian (`markdown-rendered`; V4).
+		const body = host.createDiv(`${mode === "panel" ? "" : "strakes-link-popover-body "}strakes-turn-sb-body markdown-rendered`);
+		this.body = { el: body, of };
 		if (mode === "float") this.floatHeight(host);
 		if (this.drawn) this.owner.removeChild(this.drawn);
 		this.drawn = this.owner.addChild(new Component());
-		void drawCombatantStatblock(this.plugin, body, c, src, this.drawn, columns).then(() => {
+		void drawCombatantStatblock(this.plugin, body, c, view, this.drawn, columns).then(() => {
+			if (scrolled) body.scrollTop = scrolled;
 			if (mode === "float") this.placeFloat(tracker);
 		});
 	}
@@ -135,7 +167,7 @@ export class TurnStatblock {
 	private hideUntilNextTurn(id: string): void {
 		this.hiddenFor = id;
 		this.lastKey = null;
-		if (this.last) this.update(this.last.mode, this.last.panel, this.last.tracker);
+		this.again();
 	}
 
 	/** Enciende o apaga la ficha flotante (ajuste guardado; el tracker vuelve a dibujar). */
@@ -164,7 +196,8 @@ export class TurnStatblock {
 		const el = this.float;
 		if (!el) return;
 		const win = el.win;
-		const width = Math.min(statblockPopoverWidth(this.plugin, this.floatPath), win.innerWidth - 16);
+		if (!this.file) return;
+		const { width } = popoverFit(this.plugin, this.file, el);
 		el.setCssStyles({ width: `${width}px` });
 		if (this.floatMoved) return;
 		const r = tracker.getBoundingClientRect();
@@ -186,5 +219,7 @@ export class TurnStatblock {
 		if (this.drawn) this.owner.removeChild(this.drawn);
 		this.drawn = null;
 		this.lastKey = null;
+		this.last = null;
+		this.body = null;
 	}
 }

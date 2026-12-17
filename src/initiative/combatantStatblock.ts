@@ -2,9 +2,10 @@ import { spellRowFor } from "../spells/layout";
 import { Component, TFile } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { linkifyElement } from "../links/linkify";
-import { Columns, isStatblock, nameFromNote, readStatblock } from "../statblock/data";
+import { Columns, isStatblock, nameFromNote, readStatblock, Statblock } from "../statblock/data";
 import { statblockLayout } from "../statblock/layout";
-import { templateFor } from "../statblock/template";
+import type { StatblockLayout } from "../statblock/layout";
+import { templateFor, usesSpellNotes } from "../statblock/template";
 import { renderStatblock, statblockColumns } from "../statblock/render";
 import { applyUsed, isPerRound, UseRef, useKey } from "../statblock/uses";
 import { Combatant } from "../types";
@@ -24,28 +25,42 @@ export function combatantStatblockSource(plugin: StrakesTTRPG, c: Combatant): { 
 	return isStatblock(fm) ? { file, fm: fm as Record<string, unknown> } : null;
 }
 
+/** El statblock de un combatiente, listo para dibujar: con él se sabe también si hay algo nuevo que dibujar. */
+export interface CombatantStatblock {
+	file: TFile;
+	sb: Statblock;
+	layout: StatblockLayout;
+	/** Las columnas con las que se ve en su nota. */
+	columns: Columns;
+	/** Su plantilla saca datos de las notas de los conjuros. */
+	readsSpells: boolean;
+}
+
+/** Lee el statblock de `c` de su nota, con **sus** casillas gastadas. */
+export function readCombatantStatblock(plugin: StrakesTTRPG, c: Combatant, src: { file: TFile; fm: Record<string, unknown> }): CombatantStatblock {
+	const { settings } = plugin;
+	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
+	applyUsed(sb, new Map(Object.entries(c.used ?? {})));
+	const template = templateFor(settings, sb.layout);
+	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells) });
+	return { file: src.file, sb, layout, columns: statblockColumns(sb, template.columns), readsSpells: usesSpellNotes(template.blocks) };
+}
+
 /**
  * Dibuja el statblock de `c` en `body`. Marcar una casilla la guarda en el combatiente (`tracker.setUsed`, el del
- * combate o el de un encuentro guardado; null = solo verlas);
- * las por ronda, con `isPerRound`). `columns`: 1, 2 o `"own"` (las del statblock o su preset). Dos solo si hay
- * sitio: la consulta de ancho de `.strakes-stat-wrap` lo deja en una si no cabe.
+ * combate o el de un encuentro guardado; null = solo verlas); las por ronda, con `isPerRound`. `columns`: si no caben, la
+ * consulta de ancho de `.strakes-stat-wrap` las reduce.
  */
 export function drawCombatantStatblock(
 	plugin: StrakesTTRPG,
 	body: HTMLElement,
 	c: Combatant,
-	src: { file: TFile; fm: Record<string, unknown> },
+	view: CombatantStatblock,
 	component: Component,
-	columns: Columns | "own" = 1,
+	columns: Columns,
 	tracker: InitiativeTracker | null = plugin.tracker,
 ): Promise<HTMLElement> {
-	const { app, settings } = plugin;
-	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
-	applyUsed(sb, new Map(Object.entries(c.used ?? {})));
 	// Sin tracker (la ventana de cargar un encuentro), las casillas se ven pero no se marcan.
-	const onUse = tracker ? (ref: UseRef, used: number) => tracker.setUsed(c.id, useKey(ref), used, isPerRound(sb, ref)) : undefined;
-	const template = templateFor(settings, sb.layout);
-	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells) });
-	const cols = columns === "own" ? statblockColumns(sb, template.columns) : columns;
-	return renderStatblock(app, body, layout, src.file.path, component, cols, onUse, false, (el) => linkifyElement(plugin, el));
+	const onUse = tracker ? (ref: UseRef, used: number) => tracker.setUsed(c.id, useKey(ref), used, isPerRound(view.sb, ref)) : undefined;
+	return renderStatblock(plugin.app, body, view.layout, view.file.path, component, columns, onUse, false, (el) => linkifyElement(plugin, el));
 }

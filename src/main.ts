@@ -285,7 +285,7 @@ export default class StrakesTTRPG extends Plugin {
 		// Columnas por statblock (1.5): copias propias, solo con valores válidos.
 		const cols = (v: unknown, ok: number[]) =>
 			Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).filter(([, n]) => ok.includes(n as number)));
-		this.settings.popoverColumns = cols(loaded.popoverColumns, [2]);
+		this.settings.popoverColumns = cols(loaded.popoverColumns, [1, 2]);
 		this.settings.panelColumns = cols(loaded.panelColumns, [1, 2]);
 		this.settings.portraitMemory = loaded.portraitMemory && typeof loaded.portraitMemory === "object" ? { ...loaded.portraitMemory } : {};
 		// Condiciones de los combatientes: lista de { id, level }. Lo que no lo sea se descarta.

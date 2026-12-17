@@ -17,14 +17,14 @@ type Fold = (details: HTMLDetailsElement, summary: HTMLElement, e: LayoutEntry) 
 type OnMark = (ref: MarkRef, on: boolean) => void;
 /**
  * Lo plegable que se ha abierto o cerrado a mano, por nota: marcar una casilla o preparar un conjuro vuelve a dibujar el
- * statblock, y sin esto se cerraría. Desde el 2026-12-14 (pedido al probar el 9a; antes, hasta cerrar Obsidian), solo
- * mientras la nota está abierta en alguna pestaña: al cerrarla o cambiar a otra nota, `forgetFolds` lo olvida y todo vuelve
- * a como dicen la entrada o la plantilla (abierto o cerrado por defecto). Con el modo de la entrada en la clave: al
- * cambiarlo en el formulario, se empieza de cero.
+ * statblock, y sin esto se cerraría. Lo comparten todas las vistas (nota, fichas flotantes, tracker y vistas previas; 1.10,
+ * paso 11c.3b, V13). Desde el 2026-12-14 (pedido al probar el 9a; antes, hasta cerrar Obsidian), al cerrar la nota (o
+ * la ficha) o cambiar a otra, `forgetFolds` lo olvida y todo vuelve a como dicen la entrada o la plantilla (abierto o cerrado por defecto). Con
+ * el modo de la entrada o del bloque en la clave: al cambiarlo, se empieza de cero.
  */
 const foldStates = new Map<string, Map<string, boolean>>();
 
-/** Olvida lo plegado a mano de las notas que no están en `open` (las rutas de las notas abiertas en alguna pestaña). */
+/** Olvida lo plegado a mano de las notas que no están en `open` (las que se ven en algún sitio: `forgetClosedFolds`). */
 export function forgetFolds(open: ReadonlySet<string>): void {
 	for (const path of [...foldStates.keys()]) if (!open.has(path)) foldStates.delete(path);
 }
@@ -374,7 +374,7 @@ export async function renderStatblock(
 			const title = mark(level.createEl(details ? "summary" : "div", { cls: "strakes-stat-spell-level-title" }), t.target);
 			title.createSpan({ cls: "strakes-stat-entry-name", text: t.label });
 			if (details) {
-				remember(details, title, `spellTable:${n}:${t.level}`, b.fold === "open");
+				remember(details, title, `spellTable:${n}:${t.level}:${b.fold}`, b.fold === "open");
 				// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
 				if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) title.addEventListener(ev, (x) => x.stopPropagation());
 			}
@@ -721,13 +721,16 @@ export async function renderStatblock(
 				const summary = details.createEl("summary", { cls: "strakes-stat-section-title", text: b.title });
 				// Como se dejó (2026-12-14: antes, al marcar una casilla, volvía a como dice la plantilla). Su clave: su orden entre
 				// los plegables de la plantilla y su título.
-				remember(details, summary, `collapsible:${collapsibles++}:${b.title}`, !b.collapsed);
-				// En Live Preview, que el clic pliegue sin entrar a editar el bloque (como las casillas).
-				for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (e) => e.stopPropagation());
+				remember(details, summary, `collapsible:${collapsibles++}:${b.title}:${b.collapsed ? "closed" : "open"}`, !b.collapsed);
+				// En Live Preview, que el clic pliegue sin entrar a editar el bloque (como las casillas). En las vistas previas, sigue
+				// hasta ellas (1.10, paso 11c.3b, V6).
+				if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (e) => e.stopPropagation());
 				for (const x of b.blocks) {
 					if (x.type === "group" || x.type === "section" || x.type === "collapsible" || x.type === "spellTable" || x.type === "weaponTable") block(details, x);
 					else group(details, { type: "group", blocks: [x] });
 				}
+				// En el formulario, su título lleva al campo de lo primero que tiene dentro: él no tiene uno suyo.
+				mark(summary, details.querySelector("[data-sb-target]")?.getAttribute("data-sb-target") ?? undefined);
 				open = null;
 				return;
 			}
