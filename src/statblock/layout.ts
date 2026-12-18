@@ -1346,6 +1346,16 @@ function levelLabel(l: SpellLevel, short: boolean, noCount = false): string {
 	return parts ? tk("statblock.levelWith", { level: l.level, parts }) : tk("statblock.level", { level: l.level });
 }
 
+/**
+ * Las casillas de una lista o un nivel de conjuros según su «Mostrar como» (o el de la plantilla): en contador, con
+ * «contador» o, en automático, desde 6 (como las entradas). Una recarga, siempre en su casilla.
+ */
+function shownAs(boxes: Boxes | undefined, display: UsesDisplay | "auto", look: UsesLook): Boxes | undefined {
+	if (!boxes || boxes.recharge) return boxes;
+	const counter = display === "counter" || (display === "auto" && boxes.total >= 6);
+	return counter ? { ...boxes, counter: true, ...(look.countUsed ? { countUsed: true } : {}) } : boxes;
+}
+
 /** Casillas de una lista: los usos o, sin ellos y con recarga, una («gastada»). */
 function listBoxes(uses: number | undefined, recovery: Recovery[], used: number, ref: UseRef): Boxes | undefined {
 	if (uses) return { total: uses, used: Math.min(used, uses), ref };
@@ -1522,7 +1532,8 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 	const extra = [usesText(b), ...recoveryExtras(b.recovery, b.uses, short)];
 	const markdown = hardBreaks(entryLines(entryTitle(blockName, extra), b.text));
 	const bodyText = keepLinks(b.text).trim();
-	const boxes = usesBoxes(b, { kind: "block", block: b.index });
+	// «Mostrar como» del bloque y de sus listas (1.10, paso 11c.3g; F9), como el de los niveles y las entradas.
+	const boxes = usesBoxes(b, { kind: "block", block: b.index }, b.uses_display ?? look.display ?? "auto", look.countUsed);
 	const mod = b.ability ? d.mods[b.ability] : undefined;
 	// «CD de salvación de conjuros 14 | Bonificador de ataque con conjuros +6», como CA e Iniciativa. Lo escrito manda.
 	const auto = (showStats || b.dc !== undefined || b.attack !== undefined) && mod !== undefined && d.pbNum !== undefined;
@@ -1552,21 +1563,19 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 				label,
 				spells: p.spells.map((s) => {
 					const e = spellEntry(s);
-					const spellBoxes = listBoxes(p.uses, p.recovery, p.usedEach[e.name] ?? 0, { ...ref, spell: e.name });
+					const spellBoxes = shownAs(listBoxes(p.uses, p.recovery, p.usedEach[e.name] ?? 0, { ...ref, spell: e.name }), p.uses_display ?? look.display ?? "auto", look);
 					return { ...e, ...(spellBoxes ? { boxes: spellBoxes } : {}) };
 				}),
 			});
 		else {
-			const listBox = listBoxes(p.uses, p.recovery, p.used, ref);
+			const listBox = shownAs(listBoxes(p.uses, p.recovery, p.used, ref), p.uses_display ?? look.display ?? "auto", look);
 			lines.push({ target: lineTarget, label, spells: p.spells.map(spellEntry), ...(listBox ? { boxes: listBox } : {}) });
 		}
 	}
 	for (const l of b.levels) {
 		const listed = l.level > 0 ? listBoxes(l.slots, l.recovery, l.used, { kind: "level" as const, block: b.index, index: l.index }) : undefined;
 		// «Mostrar como» del nivel o, sin él, «Usos» de la plantilla (1.10, paso 9b; maqueta 6.5): en contador.
-		const display = l.uses_display ?? look.display ?? "auto";
-		const counter = listed && !listed.recharge && (display === "counter" || (display === "auto" && listed.total >= 6));
-		const slots = listed && counter ? { ...listed, counter: true, ...(look.countUsed ? { countUsed: true } : {}) } : listed;
+		const slots = shownAs(listed, l.uses_display ?? look.display ?? "auto", look);
 		const label = levelLabel(l, short);
 		// Sin el número, solo si hay casillas que lo digan.
 		const bareLabel = slots && l.slots ? levelLabel(l, short, true) : undefined;

@@ -4573,7 +4573,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 
 /*
  * Formularios V2 (1.10, paso 11c.3f; maqueta de formularios V2, «Nombres» y «Espacios»): el de conjuros, con la clase
- * `is-v2`; el de statblocks pasa en el 11c.3g. El nombre de cada campo, encima (4 px), en pequeño y en gris; campos de
+ * `is-v2` (el de statblocks, desde el 11c.3g). El nombre de cada campo, encima (4 px), en pequeño y en gris; campos de
  * una fila y filas, a 16 px; las filas de un mismo grupo, a 8; las secciones, a 24 de su línea; las filas de una
  * tabla, a 4. Las casillas, a la altura del campo (las filas se alinean por abajo).
  */
@@ -4701,6 +4701,248 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	min-height: var(--input-height);
 	line-height: var(--line-height-tight);
 	font-family: inherit;
+}
+
+/*
+ * Formulario de statblocks V2 (1.10, paso 11c.3g; maqueta de formularios V2).
+ */
+/* Las entradas (hasta el 11c.3h) siguen en columna, a lo ancho. */
+.strakes-sb-form.is-v2 .strakes-sb-slot.is-column {
+	flex-wrap: nowrap;
+	align-items: stretch;
+}
+/* Dos por fila (Defensas), alineados por arriba: las etiquetas de uno pueden ocupar más líneas que las del otro. */
+.strakes-sb-form.is-v2 .strakes-sb-slot.is-half {
+	flex: 1 1 40%;
+	align-self: flex-start;
+}
+/* La fórmula de los PG. */
+.strakes-sb-input.strakes-f-formula {
+	width: 10em;
+}
+/* El orden de las habilidades, a su medida y a la derecha. */
+.strakes-f-group-head > .strakes-segmented {
+	flex: none;
+}
+.strakes-f-group-head > .strakes-segmented > button {
+	padding: var(--size-2-2) var(--size-4-3);
+}
+/* En una columna (grupos, tarjetas, listas), lo que crece lo hace a lo ancho, no a lo alto. */
+:is(.strakes-f-group, .strakes-f-field, .strakes-f-card-body, .strakes-f-spell-list) > :is(.strakes-f-field, .strakes-f-group).is-grow {
+	flex: none;
+}
+/* Lo desactivado (regla 6: lo que no aplica y movería su fila al ocultarse; la fila vacía de las tablas), atenuado. */
+.strakes-sb-form.is-v2 :is(input:not([type="checkbox"]), select):disabled,
+.strakes-sb-form.is-v2 .strakes-sb-check:has(> input:disabled) {
+	opacity: 0.5;
+	cursor: default;
+}
+/* Un título o un nombre con algo a la derecha: Habilidades y su orden, Niveles o Equipo y su leyenda. */
+.strakes-f-group-head,
+.strakes-f-field-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-1) var(--size-4-4);
+}
+/* La leyenda de los símbolos que se pulsan (regla 11): ✦ en Equipo, ○ ● ★ en los niveles. */
+.strakes-f-legend {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1) var(--size-4-3);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.strakes-f-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-2);
+}
+.strakes-f-legend-icon {
+	display: inline-flex;
+	color: var(--text-muted);
+	--icon-size: var(--icon-xs);
+}
+.strakes-f-legend-icon.is-on {
+	color: var(--text-accent);
+}
+.strakes-f-legend-icon.is-on svg {
+	fill: currentColor;
+}
+/* Pasado un máximo (sintonizados, trucos conocidos, conjuros preparados), en el color de aviso. */
+.strakes-f-legend.is-over,
+.strakes-f-count.is-over {
+	color: var(--text-warning);
+}
+.strakes-f-count {
+	font-variant-numeric: tabular-nums;
+}
+/* ✦ y ○ ● ★ son botones (se llega con el teclado), sin aspecto de botón. */
+.strakes-sb-tag > button.strakes-sb-tag-flag {
+	height: auto;
+	padding: 0;
+	background: none;
+	border: none;
+	box-shadow: none;
+}
+/* La fila de usos: las condiciones de la recuperación y su «Añadir», en su campo; mover y eliminar, al final. */
+.strakes-f-recovery > .strakes-f-control {
+	flex-wrap: wrap;
+}
+.strakes-f-uses > .strakes-sb-card-buttons {
+	margin-inline-start: auto;
+}
+/* Las tarjetas que se pliegan (los bloques de conjuros): 16 px del borde a lo de dentro. */
+.strakes-f-card {
+	gap: var(--size-4-4);
+	padding: var(--size-4-4);
+}
+.strakes-f-card-head {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--size-4-2);
+}
+.strakes-f-card.is-folded > .strakes-f-card-head {
+	align-items: center;
+}
+.strakes-f-card-name,
+.strakes-f-card-folded {
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.strakes-f-card-folded {
+	align-items: baseline;
+	gap: var(--size-4-4);
+	overflow: hidden;
+	cursor: pointer;
+}
+.strakes-f-card-title,
+.strakes-f-card-summary {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.strakes-f-card-title {
+	font-weight: var(--font-semibold);
+}
+.strakes-f-card-summary {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.strakes-f-card.is-folded > .strakes-f-card-body,
+.strakes-f-card.is-folded > .strakes-f-card-head > .strakes-f-card-name,
+.strakes-f-card:not(.is-folded) > .strakes-f-card-head > .strakes-f-card-folded {
+	display: none;
+}
+.strakes-f-card-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-4);
+}
+.strakes-f-fold {
+	flex: none;
+}
+/* Las listas y los niveles de un bloque, separados por una línea. */
+.strakes-f-spell-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+.strakes-f-spell-list + .strakes-f-spell-list {
+	border-top: 1px solid var(--background-modifier-border);
+	padding-top: var(--size-4-3);
+}
+/* Los nombres que se abrevian si no caben (regla 4 de «Nombres»): «Competencia» o «C». */
+.strakes-f-fit > .is-short {
+	display: none;
+}
+/* Características: seis filas; los nombres se abrevian en dos pasos, primero Competencia y Pericia. */
+.strakes-f-abilities {
+	container: strakes-abilities / inline-size;
+}
+.strakes-f-ability-grid {
+	display: grid;
+	grid-template-columns: auto 4.5em auto var(--size-4-2) auto auto 4.5em;
+	justify-content: start;
+	align-items: center;
+	gap: var(--size-4-1) var(--size-4-3);
+}
+.strakes-f-ability-grid > .strakes-f-cell > .strakes-sb-input {
+	width: 100%;
+}
+.strakes-f-ability-saves {
+	padding-bottom: var(--size-2-1);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+@container strakes-abilities (max-width: 500px) {
+	.strakes-f-abilities .strakes-f-fit-2 > .is-long {
+		display: none;
+	}
+	.strakes-f-abilities .strakes-f-fit-2 > .is-short {
+		display: inline;
+	}
+}
+@container strakes-abilities (max-width: 400px) {
+	.strakes-f-abilities .strakes-f-fit > .is-long {
+		display: none;
+	}
+	.strakes-f-abilities .strakes-f-fit > .is-short {
+		display: inline;
+	}
+}
+/* Habilidades: bloques en columnas, cada uno con los nombres de sus columnas arriba. */
+.strakes-f-skills {
+	column-width: 19em;
+	column-gap: var(--size-4-6);
+}
+.strakes-f-skill-block {
+	break-inside: avoid;
+	margin-bottom: var(--size-4-4);
+	container: strakes-skills / inline-size;
+}
+.strakes-f-skill-table {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto 4.5em;
+	align-items: center;
+	gap: var(--size-4-1) var(--size-4-3);
+}
+.strakes-f-skill-name {
+	white-space: nowrap;
+}
+/* Nunca cortados (regla 4 de «Nombres»): sin sitio para «Competencia», «C». */
+@container strakes-skills (max-width: 370px) {
+	.strakes-f-skill-block .strakes-f-fit > .is-long {
+		display: none;
+	}
+	.strakes-f-skill-block .strakes-f-fit > .is-short {
+		display: inline;
+	}
+}
+/* Herramientas. */
+.strakes-f-tools {
+	container: strakes-tools / inline-size;
+}
+@container strakes-tools (max-width: 480px) {
+	.strakes-f-tools .strakes-f-fit > .is-long {
+		display: none;
+	}
+	.strakes-f-tools .strakes-f-fit > .is-short {
+		display: inline;
+	}
+}
+/* Sentidos: los nombres, en dos líneas (regla 5 de «Nombres»). */
+.strakes-f-senses {
+	gap: var(--size-4-4) var(--size-4-6);
+}
+.strakes-f-senses .strakes-f-label {
+	white-space: pre-line;
+}
+/* Los botones de resaltar y enlazar tienen su sitio: el texto no pasa por debajo (F24). */
+.strakes-sb-textarea-wrap > .strakes-sb-textarea {
+	padding-inline-end: calc(var(--size-4-12) + var(--size-4-2));
 }
 
 /* =========================================================

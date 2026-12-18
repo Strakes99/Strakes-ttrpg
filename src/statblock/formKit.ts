@@ -444,7 +444,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			 */
 			objects?: {
 				item: string;
-				flag?: { key: string; icon: string; label: string };
+				/** `labelOn`: lo que dice marcado (F16: lo que hará el clic, «Dejar de sintonizar»). */
+				flag?: { key: string; icon: string; label: string; labelOn?: string };
 				/**
 				 * Un estado de varios valores (1.10, paso 9: lo preparado de los conjuros de un PJ): delante de cada etiqueta, su
 				 * icono; al pulsarlo, `click` da el elemento nuevo (sin él, abre el menú). Con clic derecho en la etiqueta, el menú
@@ -482,10 +483,11 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				const flag = objects?.flag;
 				if (flag) {
 					const on = typeof x === "object" && x !== null && (x as Obj)[flag.key] === true;
-					const icon = chip.createSpan({ cls: "strakes-sb-tag-flag", attr: { "aria-label": flag.label } });
+					const icon = chip.createEl("button", { cls: "strakes-sb-tag-flag", attr: { "aria-label": on ? (flag.labelOn ?? flag.label) : flag.label } });
 					icon.toggleClass("is-on", on);
 					setIcon(icon, flag.icon);
-					icon.addEventListener("click", () => {
+					icon.addEventListener("click", (ev) => {
+						ev.preventDefault();
 						const list = items().slice();
 						list[i] = on ? text : { [objects.item]: text, [flag.key]: true };
 						obj[key] = list;
@@ -510,10 +512,12 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 						menu.showAtMouseEvent(ev);
 					};
 					const st = mark.state(x);
-					const icon = chip.createSpan({ cls: "strakes-sb-tag-flag", attr: { "aria-label": st.label } });
+					// Un botón: se llega con el teclado (maqueta V2, ○ ● ★).
+					const icon = chip.createEl("button", { cls: "strakes-sb-tag-flag", attr: { "aria-label": st.label } });
 					icon.toggleClass("is-on", st.on);
 					setIcon(icon, st.icon);
 					icon.addEventListener("click", (ev) => {
+						ev.preventDefault();
 						const next = mark.click(x, text);
 						if (next === undefined) openMenu(ev);
 						else set(next);
@@ -745,7 +749,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		};
 		btn("arrow-up", T("sbForm.moveUp"), i === 0, swapMove(i, i - 1), () => list.splice(i - 1, 0, ...list.splice(i, 1)));
 		btn("arrow-down", T("sbForm.moveDown"), i === list.length - 1, swapMove(i, i + 1), () => list.splice(i + 1, 0, ...list.splice(i, 1)));
-		btn("trash-2", T("sbForm.remove"), false, removeMove(i), () => list.splice(i, 1));
+		// La papelera es «Eliminar»; la ×, «Quitar» (F14).
+		btn("trash-2", T("sbForm.delete"), false, removeMove(i), () => list.splice(i, 1));
 		return bar;
 	};
 	const addButton = (parent: HTMLElement, label: string, run: () => void) => {

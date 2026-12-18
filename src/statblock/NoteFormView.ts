@@ -398,15 +398,22 @@ export abstract class NoteFormView extends ItemView {
 		let el: HTMLElement | undefined;
 		for (const c of this.focusCandidates(target)) if ((el = find(c))) break;
 		if (!el) return;
-		for (let p: HTMLElement | null = el; p && p !== this.formEl; p = p.parentElement) if (p.instanceOf(HTMLDetailsElement)) p.open = true;
+		// Abre sus secciones y, si está en una tarjeta plegada (paso 11c.3g), la tarjeta.
+		for (let p: HTMLElement | null = el; p && p !== this.formEl; p = p.parentElement) {
+			if (p.instanceOf(HTMLDetailsElement)) p.open = true;
+			else if (p.hasClass("is-folded")) p.dispatchEvent(new Event("strakes-unfold"));
+		}
 		// Una sección o algo más alto que media pantalla, desde su principio; lo demás, centrado.
 		const tall = el.matches("details") || el.offsetHeight > this.formEl.clientHeight / 2;
 		el.scrollIntoView({ block: tall ? "start" : "center", behavior: "smooth" });
 		const focusable = el.matches("input, textarea, select") ? el : el.querySelector<HTMLElement>("input:not([type=checkbox]), textarea, select, input");
 		// Un grupo de varios campos (la línea de tipo) solo se resalta, sin poner el cursor en ninguno.
 		if (!el.hasAttribute("data-sb-nofocus")) focusable?.focus({ preventScroll: true });
-		el.addClass("strakes-sb-flash");
-		window.setTimeout(() => el?.removeClass("strakes-sb-flash"), 1200);
+		// Y lo que va fuera de su grupo pero es suyo (Enjambre, de la línea de tipo; 1.10, paso 11c.3g).
+		const own = el.getAttr("data-sb-target") ?? "";
+		const flashed = [el, ...Array.from(this.formEl.querySelectorAll<HTMLElement>("[data-sb-flash-with]")).filter((x) => x.getAttr("data-sb-flash-with") === own)];
+		for (const x of flashed) x.addClass("strakes-sb-flash");
+		window.setTimeout(() => flashed.forEach((x) => x.removeClass("strakes-sb-flash")), 1200);
 	}
 
 	protected schedulePreview(): void {

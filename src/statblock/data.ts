@@ -387,6 +387,8 @@ export interface SpellsPerDay {
 	/** Usos gastados de la lista (sin `each`) y, con `each`, de cada conjuro (por su nombre). */
 	used: number;
 	usedEach: Record<string, number>;
+	/** «Mostrar como» de la lista (1.10, paso 11c.3g; F9). */
+	uses_display?: UsesDisplay;
 	/** Posición en `per_day` de la nota (un objeto suelto cuenta como posición 0). */
 	index: number;
 }
@@ -431,6 +433,8 @@ export interface SpellcastingBlock {
 	uses_lair?: number;
 	/** Cuándo se recuperan los usos (1.10, paso 7b; `recovery.ts`). Sin nada, no se recuperan. */
 	recovery: Recovery[];
+	/** «Mostrar como» del bloque (1.10, paso 11c.3g; F9). */
+	uses_display?: UsesDisplay;
 	used: number;
 	/**
 	 * CD de salvación y bonificador de ataque escritos (paso 7a): mandan sobre los calculados. Se muestran en el primer
@@ -897,6 +901,8 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 				const { recovery, will } = rowRecovery(p, "list");
 				const uses = num(p.uses);
 				const list_: SpellsPerDay = { each: bool(p.each), spells: list(p.spells), recovery, used: 0, usedEach: {}, index: i };
+				const shown = pick(p.uses_display, USES_DISPLAYS);
+				if (shown) list_.uses_display = shown;
 				if (will) return { ...list_, will: true };
 				// Sin usos, uno (como antes); con solo recarga de dado, sin usos (una casilla).
 				if (uses !== undefined && uses > 0) list_.uses = Math.round(uses);

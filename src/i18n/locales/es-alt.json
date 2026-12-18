@@ -1,5 +1,8 @@
 {
 	"conditionDetails.spell": "Hechizo: {{focus}}",
+	"sbForm.spells": "Hechizos",
+	"sbForm.spellsPrepared": "Hechizos preparados",
+	"sbForm.hitPoints": "Puntos de vida",
 	"conditionDetails.spell2": "Hechizo",
 	"conditionDetails.ifYouChangeSpellThe": "Si cambias de hechizo, terminan las condiciones que duraban mientras se mantuviera esta concentración.",
 	"conditionDetails.dc": "Dificultad",
@@ -125,7 +128,6 @@
 	"settings.spellTemplateDesc": "La que usan todos los hechizos, salvo los que elijan otra con la propiedad layout.",
 	"sbForm.spellAttack": "Con hechizo",
 	"sbForm.dc": "Dificultad",
-	"sbForm.addSpell": "Añadir hechizo (Intro)…",
 	"sbForm.addSpellcasting": "Añadir bloque de hechizos",
 	"statblock.spellSaveDc": "Dificultad de salvación de hechizos",
 	"statblock.spellAttack": "Bonificador de ataque con hechizos",

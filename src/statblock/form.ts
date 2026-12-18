@@ -26,6 +26,7 @@ import {
 	readDamagePart,
 	readSaveRoll,
 	readStatblock,
+	isStatblock,
 	SENSES,
 	SIZES,
 	SKILLS,
@@ -56,7 +57,7 @@ import {
 import { Draft } from "./notes";
 import { IndexMove, removeMove } from "./uses";
 import { notify } from "../ui/notify";
-import { createFormKit, display, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, placeholder, Slot, stringsAt, tk } from "./formKit";
+import { createFormKit, display, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, Slot, stringsAt, SuggestOption, tk } from "./formKit";
 import { allTemplates, defaultTemplate, templateFor } from "./template";
 import { openTemplateEditor } from "./TemplateEditorView";
 import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
@@ -94,6 +95,11 @@ export interface Stash {
 	alignOther?: boolean;
 	swarm?: boolean;
 	swarmSizes?: string[];
+	/** Una tarjeta abierta (los bloques de conjuros; 1.10, paso 11c.3g). */
+	open?: boolean;
+	/** La fila de la tabla de clases o de herramientas que acaba de salir de la fila vacía: el cursor sigue en ella. */
+	focusClassLevel?: number;
+	focusTool?: number;
 }
 
 export interface FormContext {
@@ -167,6 +173,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const { draft, plugin } = ctx;
 	const app = plugin.app;
 	const settings = plugin.settings;
+	const system = settings.formDistanceUnit;
 	// Las piezas, compartidas con el formulario de conjuros (1.8, paso 5; `formKit.ts`).
 	const kit = createFormKit<[Statblock, Derived]>({
 		app,
@@ -182,7 +189,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		linkName: true,
 		links: { plugin, file: () => ctx.file, draft: () => draft, creature: () => creatureRef(readStatblock(draft, ctx.fallbackName)) },
 	});
-	const { refreshers, peers, changed, rerender, mark, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, toggles, tags, suggestField, cardButtons, addButton, iconButton, iconRemove } = kit;
+	// Las normas de la maqueta de formularios V2 (1.10, paso 11c.3g), como el de conjuros.
+	container.addClass("is-v2");
+	const { refreshers, peers, changed, rerender, mark, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconButton, iconRemove, field, group, row, distanceField } = kit;
 
 	/** Personaje jugador (1.10, paso 2). */
 	const pc = draft.pc === true;
@@ -201,9 +210,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 
 	/**
 	 * Competencia y pericia (regla 5 de la maqueta): dos casillas, la segunda implica la primera. `second`, dónde va la
-	 * segunda si no va junto a la primera (las celdas de la tabla de características).
+	 * segunda si no va junto a la primera (su columna de una tabla). Devuelve las dos.
 	 */
-	const profChecks = (parent: HTMLElement, get: () => Proficiency, set: (p: Proficiency) => void, second?: HTMLElement) => {
+	const profChecks = (parent: HTMLElement, get: () => Proficiency, set: (p: Proficiency) => void, second?: HTMLElement): [HTMLInputElement, HTMLInputElement] => {
 		const box = (host: HTMLElement, title: string) => {
 			const l = host.createEl("label", { cls: "strakes-sb-check", attr: { "aria-label": title } });
 			const cb = l.createEl("input", { type: "checkbox" });
@@ -228,6 +237,44 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			sync();
 			changed();
 		});
+		return [c, p];
+	};
+
+	/**
+	 * El nombre de una columna que se abrevia si no cabe (regla 4 de «Nombres»): «Competencia» o «C». Cuál se ve lo decide
+	 * el ancho de su tabla (CSS).
+	 */
+	const fitLabel = (parent: HTMLElement, long: string, short: string, cls = "") => {
+		const l = parent.createDiv(`strakes-f-label strakes-f-fit ${cls}`.trim());
+		l.createSpan({ cls: "is-long", text: long });
+		l.createSpan({ cls: "is-short", text: short });
+		return l;
+	};
+
+	/** Una fila de un solo hueco, a todo el ancho. */
+	const one = (h: Host<FormVis>, vis: FormVis, target: string | undefined, build: (el: HTMLElement) => void) => h.line([{ vis, target, cls: "is-grow", build }]);
+
+	/** Los textos de una propiedad (un texto o una lista de textos). */
+	const textsOf = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && x.trim() !== "");
+	/**
+	 * Lo que ya se usa en las demás notas de statblock (regla 2: subtipos, idiomas, otras velocidades, otros sentidos,
+	 * subclase y fuente), para sugerirlo. Se lee la primera vez que hace falta.
+	 */
+	const usedElsewhere = (read: (fm: Obj) => string[]) => {
+		let found: SuggestOption[] | undefined;
+		return () => {
+			if (!found) {
+				const seen = new Map<string, string>();
+				for (const file of app.vault.getMarkdownFiles()) {
+					if (file === ctx.file) continue;
+					const fm: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
+					if (!isStatblock(fm)) continue;
+					for (const x of read(fm as Obj)) if (!seen.has(x.toLowerCase())) seen.set(x.toLowerCase(), x);
+				}
+				found = [...seen.values()].sort((a, b) => a.localeCompare(b)).map((x) => ({ value: x, label: x }));
+			}
+			return found;
+		};
 	};
 
 	/**
@@ -237,22 +284,32 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 */
 	void plugin.tagIndex.all();
 	const spellTags = () => ({
-		placeholder: T("sbForm.addSpell"),
 		toValue: spellItemFromInput,
 		label: spellItemLabel,
 		suggest: () => [...spellSuggestions(plugin.spells.notes(), T("spellForm.cantrip")), ...brokenSpellOptions(plugin)],
 	});
 
-	/** Las condiciones de la recuperación (1.10, paso 7b; maqueta 11.4), en el orden del «+». */
+	/** Las condiciones de la recuperación (1.10, paso 7b; maqueta 11.4), en el orden del menú «Añadir». */
 	const RECOVERY_OPTIONS: (RecoveryWord | number)[] = [...RECOVERY_WORDS, ...RECOVERY_DICE];
 	const recoveryLabel = (v: string | number): string =>
 		typeof v === "number" ? (v >= 6 ? T("sbForm.recoveryOpt.dice6") : T("sbForm.recoveryOpt.dice", { n: v })) : T(`sbForm.recoveryOpt.${v.replace(/_(\w)/, (_m, c: string) => c.toUpperCase())}` as TranslationKey);
+	const USES_VIEWS: [string, string][] = [["", T("sbForm.usesDisplayTemplate")], ...USES_DISPLAYS.map((d): [string, string] => [d, T(`sbForm.usesDisplay${d === "boxes" ? "Boxes" : "Counter"}`)])];
+	/** Plegable o no (1.9.3), en las entradas y en los bloques de conjuros. */
+	const FOLDS: [string, string][] = [
+		["", T("sbForm.foldNo")],
+		["closed", T("sbForm.foldClosed")],
+		["open", T("sbForm.foldOpen")],
+	];
 
 	/**
-	 * La fila de usos (regla 4 de la maqueta), igual en todas partes: `Usos [ ]   En guarida [ ]   Recuperación [×] [+]`
-	 * (1.10, paso 7b: un solo campo con varias condiciones, `recovery`; sin ninguna, no se recupera). En las listas de
-	 * conjuros, con «Cada uno» y «A voluntad» (`will`, que va sola y desactiva lo demás); en los niveles, «Espacios»
-	 * (`key: slots`). `title` va delante y `lead`, entre él y los usos.
+	 * La fila de usos (regla 4 de la maqueta V2), idéntica en todas partes, con el nombre de cada campo encima:
+	 * `Usos   En guarida   Recuperación [×] {Añadir}   Mostrar como   Plegable`.
+	 *  - «En guarida», solo con `lair` (la casilla «Guarida» de Desafío; lo escrito se conserva);
+	 *  - en las listas de conjuros, «Cada uno» detrás de los usos y «A voluntad» entre las condiciones (`will`: va sola y
+	 *    desactiva los usos y «Cada uno», que se quedan en su sitio); en los niveles, «Espacios» (`key: slots`);
+	 *  - «Añadir» abre un menú con las condiciones que no chocan con las puestas (un periodo o descanso de cada tipo y una
+	 *    recarga de dado; F7);
+	 *  - `lead`, delante (el nivel); `end`, al final (subir, bajar y eliminar).
 	 */
 	const usesRow = (
 		parent: HTMLElement,
@@ -261,35 +318,27 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			key?: "uses" | "slots";
 			lair?: boolean;
 			each?: boolean;
-			/** «A voluntad» entre las condiciones (las listas de conjuros). */
 			will?: boolean;
-			title?: string;
-			lead?: (r: HTMLElement) => void;
 			/** «Mostrar como» (1.10, paso 7; maqueta 5.3): según la plantilla, casillas o contador. */
 			display?: boolean;
+			/** «Plegable» (en las entradas y los bloques de conjuros). */
+			fold?: boolean;
+			lead?: (r: HTMLElement) => void;
+			end?: (r: HTMLElement) => void;
 		},
 	): HTMLElement => {
-		const r = fieldRow(parent, "strakes-sb-uses");
-		if (o.title) lab(r, o.title);
+		const r = row(parent, "strakes-f-uses");
 		o.lead?.(r);
-		lab(r, o.key === "slots" ? T("sbForm.slots") : T("sbForm.uses"));
-		const uses = input(r, obj, o.key ?? "uses", { kind: "int", cls: "is-tiny" });
-		if (o.lair) {
-			lab(r, T("sbForm.usesLair"));
-			input(r, obj, "uses_lair", { kind: "int", cls: "is-tiny" });
-		}
+		const uses = input(field(r, o.key === "slots" ? T("sbForm.slots") : T("sbForm.uses")), obj, o.key ?? "uses", { kind: "int", cls: "is-tiny" });
+		if (o.lair) input(field(r, T("sbForm.usesLair")), obj, "uses_lair", { kind: "int", cls: "is-tiny" });
 		const each = o.each ? boolCheck(r, T("sbForm.each"), obj, "each") : undefined;
-		// La recuperación: una etiqueta por condición, con su ×, y el «+» con lo que no choca con lo puesto (un periodo o
-		// descanso de cada tipo y una recarga de dado). La etiqueta y lo suyo, juntos.
-		const rec = r.createSpan("strakes-sb-recovery");
-		lab(rec, T("sbForm.recovery"));
+		const rec = field(r, T("sbForm.recovery"), "is-grow strakes-f-recovery");
 		const raw = (): unknown[] => (Array.isArray(obj.recovery) ? obj.recovery : obj.recovery === undefined || obj.recovery === null || obj.recovery === "" ? [] : [obj.recovery]);
 		const isWill = (x: unknown) => typeof x === "string" && x.trim().toLowerCase() === "will";
 		const will = raw().some(isWill);
-		const chips = rec.createSpan("strakes-sb-tag-list");
 		raw().forEach((x, i) => {
 			const c = readCondition(x);
-			const chip = chips.createSpan("strakes-sb-tag");
+			const chip = rec.createSpan("strakes-sb-tag");
 			chip.createSpan({ text: isWill(x) ? recoveryLabel("will") : c ? recoveryLabel(conditionValue(c)) : display(x) });
 			const rm = chip.createSpan({ cls: "strakes-sb-tag-remove", attr: { "aria-label": T("sbForm.remove") } });
 			setIcon(rm, "x");
@@ -305,12 +354,20 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const options: (string | number)[] = will ? [] : RECOVERY_OPTIONS.filter((v) => !kinds.has(conditionKind(readCondition(v) as Recovery)));
 		if (o.will && !raw().length) options.unshift("will");
 		if (options.length) {
-			const add = select(rec, [["", T("sbForm.recoveryAdd")], ...options.map((v): [string, string] => [String(v), recoveryLabel(v)])], () => "", (v) => {
-				if (!v) return;
-				obj.recovery = v === "will" ? ["will"] : [...raw(), /^\d$/.test(v) ? Number(v) : v];
+			const add = rec.createEl("button", { cls: "strakes-sb-add", text: T("sbForm.recoveryAdd"), attr: { "aria-label": T("sbForm.recoveryAddLabel") } });
+			add.addEventListener("click", (ev) => {
+				ev.preventDefault();
+				const menu = new Menu();
+				for (const v of options)
+					menu.addItem((it) =>
+						it.setTitle(recoveryLabel(v)).onClick(() => {
+							obj.recovery = v === "will" ? ["will"] : [...raw(), v];
+							changed();
+							rerender();
+						}),
+					);
+				menu.showAtMouseEvent(ev);
 			});
-			add.setAttr("aria-label", T("sbForm.recoveryAddLabel"));
-			add.addEventListener("change", rerender);
 		}
 		// «A voluntad»: sin usos ni «cada uno» (desactivados en su sitio; lo escrito se conserva). Una lista sin usos tiene uno
 		// (lo que dibuja el statblock), salvo con solo recarga de dado.
@@ -318,15 +375,58 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		if (each) each.disabled = will;
 		const onlyDice = kinds.size === 1 && kinds.has("dice");
 		if (o.each) uses.placeholder = will || onlyDice ? "" : "1";
-		if (o.display) {
-			const v = r.createSpan("strakes-sb-recharge");
-			lab(v, T("sbForm.usesDisplay"));
-			select(v, USES_VIEWS, () => display(obj.uses_display), (x) => (x ? (obj.uses_display = x) : delete obj.uses_display));
-		}
+		if (o.display) select(field(r, T("sbForm.usesDisplay")), USES_VIEWS, () => display(obj.uses_display), (x) => (x ? (obj.uses_display = x) : delete obj.uses_display));
+		if (o.fold) keySelect(field(r, T("sbForm.collapsible")), obj, "collapsible", FOLDS);
+		o.end?.(r);
 		return r;
 	};
-	const USES_VIEWS: [string, string][] = [["", T("sbForm.usesDisplayTemplate")], ...USES_DISPLAYS.map((d): [string, string] => [d, T(`sbForm.usesDisplay${d === "boxes" ? "Boxes" : "Counter"}`)])];
 
+	/**
+	 * Una tarjeta que se pliega (los bloques de conjuros; las entradas, en el 11c.3h): abierta, su nombre en un campo;
+	 * plegada, su nombre y un resumen en una línea. Se abre plegada, salvo la que se acaba de añadir (`stash(obj).open`) y la
+	 * que se elige en la vista previa (la vista la abre con el evento `strakes-unfold`). Lo de dentro se dibuja siempre
+	 * (oculto si está plegada), para que la vista previa encuentre sus campos. Devuelve dónde va lo de dentro.
+	 */
+	const foldCard = (
+		parent: HTMLElement,
+		obj: Obj,
+		target: string,
+		o: { name: (el: HTMLElement) => void; title: () => string; summary?: (sb: Statblock, d: Derived) => string; buttons: (el: HTMLElement) => void },
+	): HTMLElement => {
+		const st = stash(obj);
+		const card = mark(parent.createDiv("strakes-sb-card strakes-f-card"), target);
+		const head = card.createDiv("strakes-f-card-head");
+		const toggle = head.createEl("button", { cls: "clickable-icon strakes-f-fold" });
+		o.name(head.createDiv("strakes-f-card-name"));
+		const folded = head.createDiv("strakes-f-card-folded");
+		const title = folded.createSpan("strakes-f-card-title");
+		const summary = folded.createSpan("strakes-f-card-summary");
+		refreshers.push((sb, d) => {
+			title.setText(o.title());
+			summary.setText(o.summary?.(sb, d) ?? "");
+		});
+		o.buttons(head);
+		const body = card.createDiv("strakes-f-card-body");
+		const apply = () => {
+			const open = st.open === true;
+			card.toggleClass("is-folded", !open);
+			setIcon(toggle, open ? "chevron-down" : "chevron-right");
+			toggle.setAttr("aria-label", T(open ? "sbForm.fold" : "sbForm.unfold"));
+			toggle.setAttr("aria-expanded", String(open));
+		};
+		const set = (open: boolean) => {
+			st.open = open;
+			apply();
+		};
+		toggle.addEventListener("click", (e) => {
+			e.preventDefault();
+			set(st.open !== true);
+		});
+		folded.addEventListener("click", () => set(true));
+		card.addEventListener("strakes-unfold", () => set(true));
+		apply();
+		return body;
+	};
 
 	/**
 	 * El origen de una entrada de un PJ (1.10, paso 6; maqueta 5.1): ninguno, clase, subclase, especie, trasfondo o dote.
@@ -377,10 +477,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 
 	/**
 	 * Alineamiento (maqueta final): dos selectores (eje legal y eje moral) y lo que se escribirá. «Sin alineamiento» y
-	 * «—» desactivan el segundo; «Otro…» lo cambia por un campo de texto. Lo elegido a medias se recuerda (`Stash`).
+	 * «—» desactivan el segundo; «Otro…» los cambia por un campo de texto. Lo elegido a medias se recuerda (`Stash`).
 	 */
 	const alignmentEditor = (el: HTMLElement) => {
-		lab(el, T("sbForm.alignment"));
+		const c = field(el, T("sbForm.alignment"), "is-grow");
 		const st = stash(draft);
 		const saved = typeof draft.alignment === "string" ? draft.alignment : "";
 		const parsed = parseAlignment(saved);
@@ -395,7 +495,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			else delete draft.alignment;
 		};
 		const lawOptions: [string, string][] = [["", "—"], ...ALIGNMENT_LAW.map((id): [string, string] => [id, tk(`sbForm.alignLaw.${id}`)]), ["__other", T("sbForm.other")]];
-		const lawSel = select(el, lawOptions, () => law, (v) => {
+		const lawSel = select(c, lawOptions, () => law, (v) => {
 			const toggled = (v === "__other") !== (law === "__other");
 			law = v;
 			st.alignOther = v === "__other";
@@ -403,7 +503,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			if (toggled) window.setTimeout(rerender);
 		});
 		if (law === "__other") {
-			const text = el.createEl("input", { type: "text", cls: "strakes-sb-input is-wide" });
+			const text = c.createEl("input", { type: "text", cls: "strakes-sb-input is-wide" });
 			const sb = readStatblock(draft, ctx.fallbackName);
 			text.value = saved ? alignmentName(saved, gender(sb)) : "";
 			text.addEventListener("input", () => {
@@ -414,37 +514,24 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			});
 			return;
 		}
-		const moralSel = select(el, [["", "—"], ...ALIGNMENT_MORAL.map((id): [string, string] => [id, tk(`sbForm.alignMoral.${id}`)])], () => moral, (v) => {
+		const moralSel = select(c, [["", "—"], ...ALIGNMENT_MORAL.map((id): [string, string] => [id, tk(`sbForm.alignMoral.${id}`)])], () => moral, (v) => {
 			moral = v;
 			apply();
 		});
 		const syncMoral = () => (moralSel.disabled = !law || law === "unaligned");
 		lawSel.addEventListener("change", syncMoral);
 		syncMoral();
-		const preview = el.createSpan("strakes-sb-hint strakes-sb-alignment-preview");
+		const preview = c.createSpan("strakes-sb-hint strakes-sb-alignment-preview");
 		refreshers.push((sb) => preview.setText(sb.alignment ? `→ ${alignmentName(sb.alignment, gender(sb))}` : ""));
 	};
 
 	const general = (h: Host<FormVis>) => {
-		h.line([
-			{
-				vis: "always",
-				target: "name",
-				cls: "is-grow",
-				build: (el) => {
-					lab(el, T("sbForm.name"));
-					input(el, draft, "name", { placeholder: ctx.fallbackName, cls: "is-wide" });
-				},
-			},
-		]);
+		one(h, "always", "name", (el) => void input(field(el, T("sbForm.name"), "is-grow"), draft, "name", { placeholder: ctx.fallbackName, cls: "is-wide" }));
 		h.line([
 			{
 				vis: "always",
 				cls: "is-grow",
-				build: (el) => {
-					lab(el, T("sbForm.shortName"));
-					input(el, draft, "short_name", { computed: (sb) => creatureRef({ ...sb, short_name: "" }), cls: "is-wide" });
-				},
+				build: (el) => void input(field(el, T("sbForm.shortName"), "is-grow"), draft, "short_name", { computed: (sb) => creatureRef({ ...sb, short_name: "" }), cls: "is-wide" }),
 			},
 			{
 				vis: "always",
@@ -457,122 +544,102 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// Un PJ (1.10, paso 2): especie y trasfondo, en texto libre.
 		if (pc)
 			h.line([
-				{
-					vis: "always",
-					target: "species",
-					cls: "is-grow",
-					build: (el) => {
-						lab(el, T("sbForm.species"));
-						input(el, draft, "species", { cls: "is-wide" });
-					},
-				},
-				{
-					vis: "always",
-					target: "background",
-					cls: "is-grow",
-					build: (el) => {
-						lab(el, T("sbForm.background"));
-						input(el, draft, "background", { cls: "is-wide" });
-					},
-				},
+				{ vis: "always", target: "species", cls: "is-grow", build: (el) => void input(field(el, T("sbForm.species"), "is-grow"), draft, "species", { cls: "is-wide" }) },
+				{ vis: "always", target: "background", cls: "is-grow", build: (el) => void input(field(el, T("sbForm.background"), "is-grow"), draft, "background", { cls: "is-wide" }) },
 			]);
 		// Lo que forma la línea de tipo del statblock: un clic en ella resalta el grupo entero (sin poner el cursor en ninguno).
 		h.group(
 			"subtitle",
 			() => {
 				h.line([
-					{
-						vis: "size",
-						target: "size",
-						cls: "is-grow",
-						build: (el) => {
-							lab(el, T("sbForm.size"));
-							tags(el, draft, "size", { label: sizeLabel, suggest: sizeOptions, strict: true });
-						},
-					},
+					{ vis: "size", target: "size", cls: "is-grow", build: (el) => void tags(field(el, T("sbForm.size"), "is-grow"), draft, "size", { label: sizeLabel, suggest: sizeOptions, strict: true }) },
 					{
 						vis: "type",
 						target: "type",
 						cls: "is-grow",
-						build: (el) => {
-							lab(el, T("sbForm.type"));
-							tags(el, draft, "type", { label: typeLabel, suggest: () => CREATURE_TYPES.map((t) => ({ value: t, label: tk(`statblock.type.${t}`) })) });
-						},
+						build: (el) => void tags(field(el, T("sbForm.type"), "is-grow"), draft, "type", { label: typeLabel, suggest: () => CREATURE_TYPES.map((t) => ({ value: t, label: tk(`statblock.type.${t}`) })) }),
 					},
-				]);
-				// Enjambre: la casilla muestra el tamaño de sus criaturas. Al desmarcarla se quita de la nota (nada más dice si es un
-				// enjambre) y se recuerda mientras el formulario esté abierto (1.10, paso 11c.3a).
-				const st = stash(draft);
-				const swarmOn = st.swarm ?? stringsAt(draft, "swarm_creature_size").length > 0;
-				h.line([
-					{
-						vis: "subtype",
-						cls: "is-grow",
-						build: (el) => {
-							lab(el, T("sbForm.subtype"));
-							tags(el, draft, "subtype");
-						},
-					},
-					{
-						vis: "type",
-						build: (el) =>
-							check(
-								el,
-								T("sbForm.swarm"),
-								() => swarmOn,
-								(v) => {
-									st.swarm = v;
-									if (v) {
-										if (st.swarmSizes?.length) draft.swarm_creature_size = [...st.swarmSizes];
-									} else {
-										st.swarmSizes = [...stringsAt(draft, "swarm_creature_size")];
-										delete draft.swarm_creature_size;
-									}
-								},
-								rerender,
-							),
-					},
-					{
-						vis: "type",
-						cls: "is-grow",
-						build: (el) => {
-							el.toggleClass("is-hidden", !swarmOn);
-							lab(el, T("sbForm.swarmCreatureSize"));
-							tags(el, draft, "swarm_creature_size", { label: sizeLabel, suggest: sizeOptions, strict: true });
-							const warn = el.createDiv({ cls: "strakes-sb-warning" });
-							refreshers.push((sb) => {
-								const idx = (s: string) => (SIZES as readonly string[]).indexOf(s);
-								const swarm = Math.min(...sb.size.map(idx));
-								const bad = sb.size.length > 0 && sb.swarm_creature_size.some((s) => idx(s) >= swarm);
-								warn.setText(bad ? T("sbForm.swarmWarning") : "");
-								warn.toggleClass("is-hidden", !bad);
-							});
-						},
-					},
+					{ vis: "subtype", cls: "is-grow", build: (el) => void tags(field(el, T("sbForm.subtype"), "is-grow"), draft, "subtype", { suggest: usedElsewhere((fm) => textsOf(fm.subtype)) }) },
 				]);
 				h.line([{ vis: "alignment", target: "alignment", cls: "is-grow", build: alignmentEditor }]);
 			},
 			true,
 		);
-		// Marca de PJ (1.10, paso 2): cambia las secciones del formulario; lo escrito en las otras se conserva en la nota.
-		h.line([{ vis: "always", target: "pc", build: (el) => boolCheck(el, T("sbForm.pc"), draft, "pc", rerender) }]);
+		// Enjambre: la casilla muestra el tamaño de sus criaturas. Al desmarcarla se quita de la nota (nada más dice si es un
+		// enjambre) y se recuerda mientras el formulario esté abierto (1.10, paso 11c.3a). Es de la línea de tipo, pero va
+		// fuera del grupo para compartir la fila con la marca de PJ (pegada a la derecha; pedido al probar el 11c.3g): un clic
+		// en la línea de tipo la resalta igual (`data-sb-flash-with`), sin resaltar la marca de PJ.
+		const st = stash(draft);
+		const swarmOn = st.swarm ?? stringsAt(draft, "swarm_creature_size").length > 0;
+		h.line([
+			{
+				vis: "type",
+				cls: "is-grow",
+				build: (el) => {
+					el.setAttr("data-sb-flash-with", "subtitle");
+					check(
+						el,
+						T("sbForm.swarm"),
+						() => swarmOn,
+						(v) => {
+							st.swarm = v;
+							if (v) {
+								if (st.swarmSizes?.length) draft.swarm_creature_size = [...st.swarmSizes];
+							} else {
+								st.swarmSizes = [...stringsAt(draft, "swarm_creature_size")];
+								delete draft.swarm_creature_size;
+							}
+						},
+						rerender,
+					);
+					if (!swarmOn) return;
+					const box = el.createDiv("strakes-sb-slot is-grow");
+					tags(field(box, T("sbForm.swarmCreatureSize"), "is-grow"), draft, "swarm_creature_size", { label: sizeLabel, suggest: sizeOptions, strict: true });
+					const warn = box.createDiv({ cls: "strakes-sb-warning" });
+					refreshers.push((sb) => {
+						const idx = (s: string) => (SIZES as readonly string[]).indexOf(s);
+						const swarm = Math.min(...sb.size.map(idx));
+						const bad = sb.size.length > 0 && sb.swarm_creature_size.some((s) => idx(s) >= swarm);
+						warn.setText(bad ? T("sbForm.swarmWarning") : "");
+						warn.toggleClass("is-hidden", !bad);
+					});
+				},
+			},
+			// Marca de PJ (1.10, paso 2): cambia las secciones del formulario; lo escrito en las otras se conserva en la nota.
+			{ vis: "always", target: "pc", cls: "is-end", build: (el) => void boolCheck(el, T("sbForm.pc"), draft, "pc", rerender) },
+		]);
 	};
 
 	// ------------------------------------------------------------ Clases (PJ)
 
-	/** Clase (sugiere las del SRD y pone su dado), nivel, subclase y dado de golpe. */
+	/**
+	 * Clase (sugiere las del SRD y pone su dado), nivel, subclase y dado de golpe, en una tabla con los nombres una vez, arriba.
+	 * Termina en una fila vacía (regla 3): al elegir una clase o salir del campo con algo escrito, pasa a la nota y sale otra
+	 * debajo. Mientras está vacía, el resto de su fila está desactivado; no se guarda y no tiene ×.
+	 */
 	const classesEditor = (el: HTMLElement) => {
 		const list = listAt(draft, "classes");
-		list.forEach((c, i) => {
-			const r = fieldRow(el, "strakes-sb-class");
-			lab(r, T("sbForm.class"));
-			const name = input(r, c, "class", { cls: "is-short" });
-			lab(r, T("sbForm.classLevel"));
-			intField(r, c, "level");
-			lab(r, T("sbForm.subclass"));
-			input(r, c, "subclass", { cls: "is-short" });
-			lab(r, T("sbForm.hitDie"));
-			const die = select(r, [["", "—"], ...HIT_DICE.map((d): [string, string] => [String(d), `d${d}`])], () => display(c.hit_die), (v) => (v ? (c.hit_die = Number(v)) : delete c.hit_die));
+		const grid = el.createDiv("strakes-f-table strakes-f-classes");
+		grid.setCssProps({ "--strakes-f-columns": "minmax(7em, 1fr) 3.5em minmax(7em, 1fr) minmax(4.5em, 6em) var(--input-height)" });
+		for (const k of ["sbForm.class", "sbForm.classLevel", "sbForm.subclass", "sbForm.hitDie"] as const) grid.createDiv({ cls: "strakes-f-label", text: T(k) });
+		grid.createDiv();
+		const subclasses = usedElsewhere((fm) => (Array.isArray(fm.classes) ? fm.classes : [fm.classes]).filter(isObj).flatMap((c) => textsOf(c.subclass)));
+		const st = stash(draft);
+		const classRow = (c: Obj, i: number) => {
+			const blank = i === list.length;
+			const name = input(grid, c, "class", {});
+			const level = intField(grid, c, "level");
+			const sub = suggestField(grid, c, "subclass", subclasses, "");
+			const die = select(grid, [["", "—"], ...HIT_DICE.map((d): [string, string] => [String(d), `d${d}`])], () => display(c.hit_die), (v) => (v ? (c.hit_die = Number(v)) : delete c.hit_die));
+			let committed = false;
+			const commit = () => {
+				if (committed || !display(c.class).trim()) return;
+				committed = true;
+				list.push(c);
+				st.focusClassLevel = i;
+				changed();
+				rerender();
+			};
 			new OptionSuggest(
 				app,
 				name,
@@ -582,45 +649,45 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					name.value = label;
 					c.hit_die = SRD_CLASSES[id];
 					die.value = String(SRD_CLASSES[id]);
-					changed();
+					if (blank) commit();
+					else changed();
 				},
 			);
-			// Las casillas de dados de golpe de las clases de detrás siguen a la suya (1.10, paso 4).
-			iconRemove(r, () => {
-				list.splice(i, 1);
-				ctx.remapUsed("hit_dice", removeMove(i));
-			});
-		});
-		addButton(el, T("sbForm.addClass"), () => list.push({ class: "" }));
+			if (!blank) {
+				// Las casillas de dados de golpe de las clases de detrás siguen a la suya (1.10, paso 4).
+				iconRemove(grid, () => {
+					list.splice(i, 1);
+					ctx.remapUsed("hit_dice", removeMove(i));
+				});
+				if (st.focusClassLevel === i) {
+					delete st.focusClassLevel;
+					window.setTimeout(() => level.focus());
+				}
+				return;
+			}
+			for (const x of [level, sub, die]) x.disabled = true;
+			grid.createDiv();
+			// Después de elegir una sugerencia con el ratón, que ya la pasó a la nota.
+			name.addEventListener("blur", () => window.setTimeout(commit, 200));
+		};
+		list.forEach(classRow);
+		classRow({}, list.length);
 	};
 
 	const classes = (h: Host<FormVis>) => {
-		h.line([{ vis: "always", target: "classes", cls: "is-grow is-column", build: classesEditor }]);
+		one(h, "always", "classes", classesEditor);
 		h.line([
 			{
 				vis: "challenge",
 				target: "challenge",
-				build: (el) => {
-					lab(el, T("sbForm.level"));
-					input(el, draft, "cr", { cls: "is-tiny", computed: (_s, d) => (d.level !== undefined ? display(d.level) : "") });
-				},
+				build: (el) => void input(field(el, T("sbForm.totalLevel")), draft, "cr", { cls: "is-tiny", computed: (_s, d) => (d.level !== undefined ? display(d.level) : "") }),
 			},
 			{
 				vis: "pb",
 				target: "pb",
-				build: (el) => {
-					lab(el, tk("statblock.pb"));
-					input(el, draft, "pb", { kind: "numOrText", cls: "is-tiny", computed: (_s, d) => (d.pb !== undefined ? signedValue(d.pb) : "") });
-				},
+				build: (el) => void input(field(el, tk("statblock.pb")), draft, "pb", { kind: "numOrText", cls: "is-tiny", computed: (_s, d) => (d.pb !== undefined ? signedValue(d.pb) : "") }),
 			},
-			{
-				vis: "challenge",
-				target: "xp",
-				build: (el) => {
-					lab(el, T("sbForm.experience"));
-					input(el, draft, "xp", { kind: "numOrText", cls: "is-short" });
-				},
-			},
+			{ vis: "challenge", target: "xp", build: (el) => void input(field(el, T("sbForm.experience")), draft, "xp", { kind: "numOrText", cls: "is-short" }) },
 		]);
 	};
 
@@ -632,8 +699,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				vis: "challenge",
 				target: "challenge",
 				build: (el) => {
-					lab(el, tk("statblock.cr"));
-					const crInput = input(el, draft, "cr", { cls: "is-tiny" });
+					const crInput = input(field(el, tk("statblock.cr")), draft, "cr", { cls: "is-tiny" });
 					new OptionSuggest(app, crInput, () => CR_OPTIONS.map((c) => ({ value: c, label: c })), (v) => {
 						draft.cr = v;
 						for (const other of peers.get(draft)?.get("cr") ?? []) other.value = v;
@@ -644,80 +710,69 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			{
 				vis: "pb",
 				target: "pb",
-				build: (el) => {
-					lab(el, tk("statblock.pb"));
-					input(el, draft, "pb", { kind: "numOrText", cls: "is-tiny", computed: (_s, d) => (d.pb !== undefined ? signedValue(d.pb) : "") });
-				},
+				build: (el) => void input(field(el, tk("statblock.pb")), draft, "pb", { kind: "numOrText", cls: "is-tiny", computed: (_s, d) => (d.pb !== undefined ? signedValue(d.pb) : "") }),
 			},
 			{
 				vis: "challenge",
 				target: "xp",
-				build: (el) => {
-					lab(el, tk("statblock.xp"));
-					input(el, draft, "xp", { kind: "numOrText", cls: "is-short", computed: (_s, d) => (d.xp !== undefined ? display(d.xp) : "") });
-				},
+				build: (el) => void input(field(el, tk("statblock.xp")), draft, "xp", { kind: "numOrText", cls: "is-short", computed: (_s, d) => (d.xp !== undefined ? display(d.xp) : "") }),
 			},
-		]);
-		h.line([
-			{ vis: "challenge", build: (el) => boolCheck(el, T("sbForm.lair"), draft, "lair", rerender) },
-			{
-				vis: "challenge",
-				build: (el) => {
-					el.toggleClass("is-hidden", draft.lair !== true);
-					lab(el, T("sbForm.xpLair"));
-					input(el, draft, "xp_lair", { kind: "numOrText", cls: "is-short", computed: (_s, d) => (d.xpLair !== undefined ? display(d.xpLair) : "") });
-				},
-			},
+			{ vis: "challenge", build: (el) => void boolCheck(el, T("sbForm.lair"), draft, "lair", rerender) },
+			// «PX en guarida», solo con Guarida: es el último de la fila, así que no mueve nada.
+			...(draft.lair === true
+				? [
+						{
+							vis: "challenge" as const,
+							build: (el: HTMLElement) =>
+								void input(field(el, T("sbForm.xpLair")), draft, "xp_lair", { kind: "numOrText", cls: "is-short", computed: (_s, d) => (d.xpLair !== undefined ? display(d.xpLair) : "") }),
+						},
+					]
+				: []),
 		]);
 	};
 
 	// ------------------------------------------------------------ Combate
 
 	const combat = (h: Host<FormVis>) => {
+		// CA, Armadura, Sin armadura y Sin escudo, en una fila. 1.7, paso 4 (maqueta 3.1): vacías, la CA y la armadura salen de
+		// las del equipo, en gris; con la CA escrita, la armadura no se calcula. 1.10, paso 3: con la «Defensa sin armadura», la
+		// armadura calculada la nombra (con los escudos detrás).
 		h.line([
+			{ vis: "ac", target: "ac", build: (el) => void input(field(el, tk("statblock.ac")), draft, "ac", { kind: "numOrText", cls: "is-tiny", computed: (sb) => String(gearArmorClass(sb, settings).ac ?? "") }) },
 			{
 				vis: "ac",
 				target: "ac",
 				cls: "is-grow",
-				build: (el) => {
-					lab(el, tk("statblock.ac"));
-					// 1.7, paso 4 (maqueta 3.1): vacías, la CA y la nota salen de las armaduras del equipo, en gris. Con la CA
-					// escrita, la nota no se calcula.
-					// 1.10, paso 3: con la «Defensa sin armadura», la nota calculada la nombra (con los escudos detrás).
-					input(el, draft, "ac", { kind: "numOrText", cls: "is-tiny", computed: (sb) => String(gearArmorClass(sb, settings).ac ?? "") });
-					lab(el, T("sbForm.acNote"));
-					input(el, draft, "ac_note", {
+				build: (el) =>
+					void input(field(el, T("sbForm.acNote"), "is-grow"), draft, "ac_note", {
 						cls: "is-wide",
 						computed: (sb) => {
 							if (sb.ac !== undefined) return "";
 							const g = gearArmorClass(sb, settings);
 							return [...(g.unarmored ? [tk("statblock.unarmoredDefense")] : []), ...g.armors.filter((a) => !g.unarmored || a.armor.adds).map((a) => a.armor.name)].join(", ");
 						},
-					});
-				},
+					}),
 			},
-		]);
-		h.line([
+			{ vis: "ac", target: "ac", build: (el) => void keySelect(field(el, T("sbForm.unarmored")), draft, "ac_unarmored", abilityList("—"), rerender) },
+			// Siempre a la vista; sin característica elegida, desactivada.
 			{
-				// «Defensa sin armadura» (1.10, paso 3; maqueta 3, Combate), en su línea: la característica que se suma (cualquiera,
-				// con su nombre entero) y si vale con escudo.
 				vis: "ac",
 				target: "ac",
 				build: (el) => {
-					lab(el, T("sbForm.unarmored"));
-					keySelect(el, draft, "ac_unarmored", abilityList("—"));
-					boolCheck(el, T("sbForm.unarmoredNoShield"), draft, "ac_unarmored_no_shield");
+					const cb = boolCheck(el, T("sbForm.unarmoredNoShield"), draft, "ac_unarmored_no_shield");
+					cb.disabled = typeof draft.ac_unarmored !== "string" || !draft.ac_unarmored;
 				},
 			},
 		]);
+		// Los puntos de golpe (la fórmula y después el valor, que sale de ella) y la iniciativa, pegada a la derecha.
 		h.line([
 			{
 				vis: "hp",
 				target: "hp",
-				cls: "is-grow",
 				build: (el) => {
-					lab(el, tk("statblock.hp"));
-					input(el, draft, "hp", {
+					const r = row(group(el, T("sbForm.hitPoints")));
+					input(field(r, T("sbForm.hpFormula")), draft, "hp_formula", { cls: "strakes-f-formula" });
+					input(field(r, T("sbForm.value")), draft, "hp", {
 						kind: "numOrText",
 						cls: "is-tiny",
 						computed: (sb) => {
@@ -725,44 +780,35 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 							return avg !== undefined ? String(avg) : "";
 						},
 					});
-					lab(el, T("sbForm.hpFormula"));
-					input(el, draft, "hp_formula", { cls: "is-wide" });
 				},
 			},
 			{
-				// Junto a los PG desde la 1.10 (paso 3): la línea de la CA lleva la defensa sin armadura.
 				vis: "initiative",
 				target: "initiative",
+				cls: "is-end",
 				build: (el) => {
-					lab(el, tk("statblock.initiative"));
-					profChecks(el, () => readProf(draft.initiative_proficiency), (p) => (p === "none" ? delete draft.initiative_proficiency : (draft.initiative_proficiency = p)));
-					input(el, draft, "initiative", { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (typeof d.initiative === "number" ? signed(d.initiative) : "") });
+					const r = row(group(el, tk("statblock.initiative")));
+					profChecks(
+						field(r, T("sbForm.proficient"), "is-center"),
+						() => readProf(draft.initiative_proficiency),
+						(p) => (p === "none" ? delete draft.initiative_proficiency : (draft.initiative_proficiency = p)),
+						field(r, T("sbForm.expertise"), "is-center"),
+					);
+					input(field(r, T("sbForm.value")), draft, "initiative", { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (typeof d.initiative === "number" ? signed(d.initiative) : "") });
 				},
 			},
 		]);
-		const speed = objAt(draft, "speed");
-		const sp = (s: (typeof SPEEDS)[number]): Slot<FormVis> => ({
-			vis: "speed",
-			build: (el) => {
-				lab(el, s === "walk" ? T("sbForm.walk") : tk(`statblock.speed.${s}`));
-				input(el, speed, s, { kind: "numOrText", cls: "is-short", placeholder: T("sbForm.feet") });
-			},
-		});
-		const title = (text: string): Slot<FormVis> => ({ vis: "speed", build: (el) => lab(el, text) });
-		h.group("speed", () => {
-			// En el orden del statblock; Flotar, junto a Volar.
-			h.line([title(T("sbForm.speed")), sp("walk"), sp("burrow"), sp("climb")], "is-columns");
-			h.line([title(""), sp("fly"), { vis: "speed", build: (el) => boolCheck(el, T("sbForm.hover"), draft, "hover") }, sp("swim")], "is-columns");
-			h.line([
-				{
-					vis: "speed",
-					cls: "is-grow",
-					build: (el) => {
-						lab(el, T("sbForm.otherSpeeds"));
-						tags(el, draft, "speed_other");
-					},
-				},
-			]);
+		// La velocidad, en el orden del statblock; Flotar, detrás de Volar. Debajo, las otras (más juntas: un grupo).
+		one(h, "speed", "speed", (el) => {
+			const g = group(el, T("sbForm.speed"), "is-grow");
+			const speed = objAt(draft, "speed");
+			const r = row(g);
+			for (const s of SPEEDS) {
+				const f = field(r, tk(`statblock.speed.${s}`));
+				distanceField(f, speed, s, { system });
+				if (s === "fly") boolCheck(f, T("sbForm.hover"), draft, "hover");
+			}
+			tags(field(g, T("sbForm.otherSpeeds"), "is-grow"), draft, "speed_other", { suggest: usedElsewhere((fm) => textsOf(fm.speed_other)) });
 		});
 	};
 
@@ -779,74 +825,50 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	};
 
 	/**
-	 * Sigue al estilo del bloque de características de la plantilla: «2024», dos bloques de tres filas (Punt. | Mod | C | P
-	 * | Salv); los demás (o sin bloque), cuatro filas (puntuación, Mod, competencia y pericia, Salv). Lo que no es de esta
-	 * parte del formulario: en dos bloques, celdas invisibles; en filas, la fila no está.
+	 * Un bloque de seis filas, igual con todas las plantillas (maqueta V2): característica | Puntuación | Modificador |
+	 * Salvación (Competencia, Pericia y Valor). Con poco ancho, los nombres se abrevian en dos pasos (CSS): primero las
+	 * características y las columnas, después Competencia y Pericia. Las celdas se colocan una a una: así el tabulador baja
+	 * por las seis puntuaciones antes de pasar a las salvaciones. Lo que no es de esta parte del formulario no está (las
+	 * salvaciones que la plantilla no muestra van a «No se muestran», también como tabla).
 	 */
 	const abilitiesEditor = (el: HTMLElement, real: (v: FormVis) => boolean) => {
 		const saves = objAt(draft, "saves");
-		const ph = <E extends HTMLElement>(x: E, v: FormVis): E => {
-			if (!real(v)) placeholder(x);
+		const wrap = el.createDiv("strakes-f-abilities");
+		const grid = wrap.createDiv("strakes-f-ability-grid");
+		const at = <E extends HTMLElement>(x: E, rowN: number, col: number, span = 1): E => {
+			x.setCssStyles({ gridRow: String(rowN), gridColumn: span > 1 ? `${col} / span ${span}` : String(col) });
 			return x;
 		};
-		const score = (p: HTMLElement, a: Ability) => input(mark(p, `ability:${a}`), draft, a, { kind: "int", cls: "is-tiny", placeholder: "10" });
-		const mod = (p: HTMLElement, a: Ability) => {
-			const m = p.createDiv({ cls: "strakes-sb-computed" });
-			refreshers.push((_sb, d) => m.setText(d.mods[a] !== undefined ? signed(d.mods[a]) : "—"));
-		};
-		const save = (p: HTMLElement, a: Ability) =>
-			input(mark(p, "saves"), saves, a, { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (d.saves[a] !== undefined ? signedValue(d.saves[a]) : "") });
-		const name = (p: HTMLElement, a: Ability) => p.createDiv({ cls: "strakes-sb-ability-name", text: tk(`statblock.ability.${a}`) });
-		const cell = (p: HTMLElement) => p.createDiv("strakes-sb-abilities-cell");
-
-		if ((usage.abilities?.style ?? "table") === "2024") {
-			const wrap = el.createDiv("strakes-sb-abilities-2024");
-			for (const group of [ABILITIES.slice(0, 3), ABILITIES.slice(3)]) {
-				const g = wrap.createDiv("strakes-sb-abilities-block");
-				g.createDiv();
-				const head = (text: string, v: FormVis) => ph(g.createDiv({ cls: "strakes-sb-abilities-head", text }), v);
-				head(T("sbForm.score"), "scores");
-				head(T("sbForm.mod"), "mods");
-				head(T("sbForm.profShort"), "saves");
-				head(T("sbForm.expShort"), "saves");
-				head(tk("statblock.save"), "saves");
-				for (const a of group) {
-					name(g, a);
-					const sc = cell(g);
-					score(sc, a);
-					ph(sc, "scores");
-					const md = cell(g);
-					mod(md, a);
-					ph(md, "mods");
-					const c = cell(g);
-					const p = cell(g);
-					profChecks(c, () => saveProf(a), (v) => setSaveProf(a, v), p);
-					ph(c, "saves");
-					ph(p, "saves");
-					const sv = cell(g);
-					save(sv, a);
-					ph(sv, "saves");
-				}
-			}
-			return;
-		}
-		const t = el.createDiv("strakes-sb-abilities-rows");
-		for (const a of ABILITIES) name(t, a);
-		t.createDiv();
-		const rowLabel = (text: string) => t.createDiv({ cls: "strakes-sb-abilities-row-label", text });
+		const cols = { score: 2, mod: 3, prof: 5, exp: 6, save: 7 };
+		const ROW0 = 3;
+		ABILITIES.forEach((a, i) => {
+			const n = at(grid.createDiv("strakes-f-ability-name strakes-f-fit"), ROW0 + i, 1);
+			n.createSpan({ cls: "is-long", text: tk(`sbAttack.ability.${a}`) });
+			n.createSpan({ cls: "is-short", text: tk(`statblock.ability.${a}`) });
+		});
 		if (real("scores")) {
-			for (const a of ABILITIES) score(cell(t), a);
-			rowLabel(T("sbForm.scoreRow"));
+			at(fitLabel(grid, T("sbForm.scoreRow"), T("sbForm.score")), 2, cols.score);
+			ABILITIES.forEach((a, i) => at(input(mark(grid.createDiv("strakes-f-cell"), `ability:${a}`), draft, a, { kind: "int", cls: "is-tiny" }).parentElement as HTMLElement, ROW0 + i, cols.score));
 		}
 		if (real("mods")) {
-			for (const a of ABILITIES) mod(cell(t), a);
-			rowLabel(T("sbForm.mod"));
+			at(fitLabel(grid, T("sbForm.modifier"), T("sbForm.mod"), "is-center"), 2, cols.mod);
+			ABILITIES.forEach((a, i) => {
+				const m = at(grid.createDiv({ cls: "strakes-sb-computed strakes-f-cell is-center" }), ROW0 + i, cols.mod);
+				refreshers.push((_sb, d) => m.setText(d.mods[a] !== undefined ? signed(d.mods[a]) : "—"));
+			});
 		}
 		if (real("saves")) {
-			for (const a of ABILITIES) profChecks(cell(t), () => saveProf(a), (v) => setSaveProf(a, v));
-			rowLabel(T("sbForm.profRow"));
-			for (const a of ABILITIES) save(cell(t), a);
-			rowLabel(tk("statblock.save"));
+			at(mark(grid.createDiv({ cls: "strakes-f-group-title strakes-f-ability-saves", text: T("sbForm.saveColumn") }), "saves"), 1, cols.prof, 3);
+			at(fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), "is-center strakes-f-fit-2"), 2, cols.prof);
+			at(fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), "is-center strakes-f-fit-2"), 2, cols.exp);
+			at(grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") }), 2, cols.save);
+			ABILITIES.forEach((a, i) => {
+				const c = at(grid.createDiv("strakes-f-cell is-center"), ROW0 + i, cols.prof);
+				const p = at(grid.createDiv("strakes-f-cell is-center"), ROW0 + i, cols.exp);
+				profChecks(c, () => saveProf(a), (v) => setSaveProf(a, v), p);
+				const s = at(mark(grid.createDiv("strakes-f-cell"), "saves"), ROW0 + i, cols.save);
+				input(s, saves, a, { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (d.saves[a] !== undefined ? signedValue(d.saves[a]) : "") });
+			});
 		}
 	};
 
@@ -854,10 +876,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 
 	// ------------------------------------------------------------ Competencias
 
-	/** Habilidades, por característica o en orden alfabético (`statblockSkillOrder`, para todos los statblocks). */
+	/**
+	 * Habilidades, por característica o en orden alfabético (`statblockSkillOrder`, para todos los statblocks): bloques con
+	 * los nombres de sus columnas arriba (la característica, o «Habilidad» en el orden alfabético, partido en dos).
+	 */
 	const skillsEditor = (el: HTMLElement) => {
-		const head = fieldRow(el);
-		lab(head, T("sbForm.skills"));
+		const g = el.createDiv("strakes-f-group is-grow");
+		const head = g.createDiv("strakes-f-group-head");
+		head.createDiv({ cls: "strakes-f-group-title", text: T("sbForm.skills") });
 		const order = settings.statblockSkillOrder === "alpha" ? "alpha" : "ability";
 		const seg = head.createDiv("strakes-segmented");
 		for (const [k, label] of [
@@ -878,43 +904,87 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const values = objAt(draft, "skills");
 		const collator = new Intl.Collator(contentLanguage());
 		const byName = (x: string, y: string) => collator.compare(tk(`statblock.skill.${x}`), tk(`statblock.skill.${y}`));
-		const skillRow = (p: HTMLElement, id: string) => {
-			const r = p.createDiv("strakes-sb-skill");
-			r.createSpan({ cls: "strakes-sb-skill-name", text: tk(`statblock.skill.${id}`) });
-			profChecks(r, () => readProf(profs[id]), (v) => (v === "none" ? delete profs[id] : (profs[id] = v)));
-			input(r, values, id, { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (d.skills[id] !== undefined ? signedValue(d.skills[id]) : "") });
+		const blocks = g.createDiv("strakes-f-skills");
+		const block = (title: string, ids: string[]) => {
+			const grid = blocks.createDiv("strakes-f-skill-block").createDiv("strakes-f-skill-table");
+			grid.createDiv({ cls: "strakes-f-group-title", text: title });
+			fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), "is-center");
+			fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), "is-center");
+			grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") });
+			for (const id of ids) {
+				grid.createDiv({ cls: "strakes-f-skill-name", text: tk(`statblock.skill.${id}`) });
+				const c = grid.createDiv("strakes-f-cell is-center");
+				const p = grid.createDiv("strakes-f-cell is-center");
+				profChecks(c, () => readProf(profs[id]), (v) => (v === "none" ? delete profs[id] : (profs[id] = v)), p);
+				input(grid, values, id, { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (d.skills[id] !== undefined ? signedValue(d.skills[id]) : "") });
+			}
 		};
 		if (order === "alpha") {
-			const list = el.createDiv("strakes-sb-skill-alpha");
-			for (const id of Object.keys(SKILLS).sort(byName)) skillRow(list, id);
+			const all = Object.keys(SKILLS).sort(byName);
+			const half = Math.ceil(all.length / 2);
+			block(T("sbForm.skill"), all.slice(0, half));
+			block(T("sbForm.skill"), all.slice(half));
 			return;
 		}
-		const groups = el.createDiv("strakes-sb-skill-groups");
 		for (const a of ABILITIES) {
-			const skills = Object.entries(SKILLS)
+			const ids = Object.entries(SKILLS)
 				.filter(([, ab]) => ab === a)
 				.map(([id]) => id)
 				.sort(byName);
-			if (!skills.length) continue;
-			const g = groups.createDiv("strakes-sb-skill-group");
-			g.createDiv({ cls: "strakes-sb-skill-ability", text: tk(`statblock.ability.${a}`) });
-			for (const id of skills) skillRow(g, id);
+			if (ids.length) block(tk(`sbAttack.ability.${a}`), ids);
 		}
 	};
 
-	/** Herramientas: nombre (sugiere las del Manual del Jugador con su característica), característica, C, P y valor. */
+	/**
+	 * Herramientas: nombre (sugiere las del Manual del Jugador con su característica), característica, Competencia, Pericia
+	 * y valor, en una tabla que termina en una fila vacía (regla 3). Al elegir una en ella, pasa a la nota con la competencia
+	 * marcada y su característica puesta; al salir del campo con algo escrito, con lo escrito.
+	 */
 	const toolsEditor = (el: HTMLElement) => {
-		lab(el, tk("statblock.tools"));
+		const g = group(el, tk("statblock.tools"), "is-grow");
 		const list = listAt(draft, "tools");
-		list.forEach((t, i) => {
-			const r = fieldRow(el, "strakes-sb-tool");
-			const name = r.createEl("input", { type: "text", cls: "strakes-sb-input is-wide" });
+		const grid = g.createDiv("strakes-f-tools").createDiv("strakes-f-table");
+		grid.setCssProps({ "--strakes-f-columns": "minmax(8em, 1fr) minmax(6em, 9em) auto auto 4.5em var(--input-height)" });
+		grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.name") });
+		grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.ability") });
+		fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), "is-center");
+		fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), "is-center");
+		grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") });
+		grid.createDiv();
+		const st = stash(draft);
+		const toolRow = (t: Obj, i: number) => {
+			const blank = i === list.length;
+			const name = grid.createEl("input", { type: "text", cls: "strakes-sb-input" });
 			name.value = typeof t.name === "string" ? toolName(t.name) : "";
-			name.addEventListener("input", () => {
-				t.name = toolFromInput(name.value);
-				changed();
+			const ability = keySelect(grid, t, "ability", abilityList("—"));
+			const c = grid.createDiv("strakes-f-cell is-center");
+			const p = grid.createDiv("strakes-f-cell is-center");
+			const checks = profChecks(c, () => readProf(t.proficiency), (v) => (v === "none" ? delete t.proficiency : (t.proficiency = v)), p);
+			const value = input(grid, t, "value", {
+				kind: "numOrText",
+				cls: "is-tiny",
+				computed: (_sb, d) => {
+					const a = typeof t.ability === "string" ? (t.ability as Ability) : undefined;
+					const m = a ? d.mods[a] : undefined;
+					const times = t.proficiency === "expertise" ? 2 : t.proficiency === "proficient" ? 1 : 0;
+					return m !== undefined ? signed(m + times * (d.pbNum ?? 0)) : "";
+				},
 			});
-			const ability = keySelect(r, t, "ability", abilityList("—"));
+			let committed = false;
+			const commit = () => {
+				if (committed || !display(t.name).trim()) return;
+				committed = true;
+				list.push(t);
+				st.focusTool = i;
+				changed();
+				rerender();
+			};
+			name.addEventListener("input", () => {
+				const v = toolFromInput(name.value);
+				if (v.trim()) t.name = v;
+				else delete t.name;
+				if (!blank) changed();
+			});
 			new OptionSuggest(
 				app,
 				name,
@@ -922,195 +992,177 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				(id, label) => {
 					t.name = toolFromInput(label);
 					t.ability = TOOLS[id];
+					if (blank) {
+						t.proficiency = "proficient";
+						commit();
+						return;
+					}
 					ability.value = TOOLS[id];
 					changed();
 				},
 			);
-			profChecks(r, () => readProf(t.proficiency), (p) => (p === "none" ? delete t.proficiency : (t.proficiency = p)));
-			input(r, t, "value", {
-				kind: "numOrText",
-				cls: "is-tiny",
-				computed: (sb, d) => {
-					const a = typeof t.ability === "string" ? (t.ability as Ability) : undefined;
-					const m = a ? d.mods[a] : undefined;
-					const times = t.proficiency === "expertise" ? 2 : t.proficiency === "proficient" ? 1 : 0;
-					return m !== undefined ? signed(m + times * (d.pbNum ?? 0)) : "";
-				},
-			});
-			iconRemove(r, () => list.splice(i, 1));
-		});
-		addButton(el, T("sbForm.addTool"), () => list.push({ name: "" }));
+			if (!blank) {
+				iconRemove(grid, () => list.splice(i, 1));
+				if (st.focusTool === i) {
+					delete st.focusTool;
+					window.setTimeout(() => ability.focus());
+				}
+				return;
+			}
+			for (const x of [ability, ...checks, value]) x.disabled = true;
+			grid.createDiv();
+			name.addEventListener("blur", () => window.setTimeout(commit, 200));
+		};
+		list.forEach(toolRow);
+		toolRow({}, list.length);
 	};
 
 	const proficiencies = (h: Host<FormVis>) => {
-		h.line([{ vis: "skills", target: "skills", cls: "is-grow is-column", build: skillsEditor }]);
+		one(h, "skills", "skills", skillsEditor);
+		one(h, "languages", "languages", (el) => void tags(field(el, tk("statblock.languages"), "is-grow"), draft, "languages", { suggest: usedElsewhere((fm) => textsOf(fm.languages)) }));
+		// Armaduras y Armas: campos para escribir que sugieren las de siempre (guardadas por su id) y, en Armas, también las
+		// armas del SRD en plural («Espadas cortas»; paso 7b) y las propias, por su nombre (1.7), sin las ocultas.
+		const armorLabel = (x: string) => ((ARMOR_TRAINING as readonly string[]).includes(x.toLowerCase()) ? tk(`statblock.armorProf.${x.toLowerCase()}`) : x);
+		const weaponPlural = (id: string) => tk(`statblock.weaponProf.${id}`);
+		const weaponLabel = (x: string) => ((WEAPON_TRAINING as readonly string[]).includes(x.toLowerCase()) || WEAPON_IDS.includes(x.toLowerCase()) ? weaponPlural(x.toLowerCase()) : x);
 		h.line([
 			{
-				vis: "languages",
-				target: "languages",
+				vis: "armorProficiencies",
+				target: "armorProficiencies",
 				cls: "is-grow",
-				build: (el) => {
-					lab(el, tk("statblock.languages"));
-					tags(el, draft, "languages");
-				},
+				build: (el) =>
+					void tags(field(el, tk("statblock.armorProficiencies"), "is-grow"), draft, "armor_proficiencies", {
+						label: armorLabel,
+						suggest: () => ARMOR_TRAINING.map((id) => ({ value: id, label: tk(`statblock.armorProf.${id}`) })),
+					}),
+			},
+			{
+				vis: "weaponProficiencies",
+				target: "weaponProficiencies",
+				cls: "is-grow",
+				build: (el) =>
+					void tags(field(el, tk("statblock.weaponProficiencies"), "is-grow"), draft, "weapon_proficiencies", {
+						label: weaponLabel,
+						suggest: () => [
+							...WEAPON_TRAINING.map((id) => ({ value: id, label: weaponPlural(id) })),
+							...allWeapons(settings).map((w) => (w.custom ? { value: w.name, label: w.name } : { value: w.id, label: weaponPlural(w.id) })),
+						],
+						toValue: (x) => {
+							const hit = findWeapon(x, settings);
+							return hit ? (hit.info.custom ? hit.info.name : hit.info.id) : (weaponId(x) ?? x);
+						},
+					}),
 			},
 		]);
-		// Conjunto corto y cerrado (regla 2): botones y, al final, «Otra» para escribir.
-		const training = (key: string, field: "armorProficiencies" | "weaponProficiencies", ids: readonly string[], prefix: string, more: Parameters<typeof tags>[3] = {}): Slot<FormVis> => ({
-			vis: field,
-			target: field,
-			cls: "is-grow",
-			build: (el) => {
-				lab(el, tk(`statblock.${field}`));
-				toggles(el, () => stringsAt(draft, key), (l) => (draft[key] = l), ids.map((id) => [id, tk(`${prefix}.${id}`)]));
-				tags(el, draft, key, { only: (x) => !ids.includes(x.toLowerCase()), placeholder: T("sbForm.otherF"), ...more });
-				// «Maestría con armas» (1.10, paso 11b, al probarlo): del personaje; cada ataque marca la suya.
-				if (key === "weapon_proficiencies") boolCheck(el, T("sbForm.weaponMastery"), draft, "weapon_mastery");
-			},
-		});
-		h.line([training("armor_proficiencies", "armorProficiencies", ARMOR_TRAINING, "statblock.armorProf")]);
-		// «Otra» en Armas (paso 7b): sugiere las armas del SRD, en plural («Espadas cortas»); se guardan por su id. Desde la
-		// 1.7, también las propias, por su nombre (no tienen plural), sin las ocultas.
-		const weaponPlural = (id: string) => tk(`statblock.weaponProf.${id}`);
-		h.line([
-			training("weapon_proficiencies", "weaponProficiencies", WEAPON_TRAINING, "statblock.weaponProf", {
-				label: (x) => (WEAPON_IDS.includes(x.toLowerCase()) ? weaponPlural(x.toLowerCase()) : x),
-				suggest: () => allWeapons(settings).map((w) => (w.custom ? { value: w.name, label: w.name } : { value: w.id, label: weaponPlural(w.id) })),
-				toValue: (x) => {
-					const hit = findWeapon(x, settings);
-					return hit ? (hit.info.custom ? hit.info.name : hit.info.id) : (weaponId(x) ?? x);
-				},
-			}),
-		]);
-		h.line([{ vis: "tools", target: "tools", cls: "is-grow is-column", build: toolsEditor }]);
+		// «Maestría con armas» (1.10, paso 11b): del personaje, debajo. Pasa a cada ataque en el 11c.3h (maqueta V2).
+		h.line([{ vis: "weaponProficiencies", build: (el) => void boolCheck(el, T("sbForm.weaponMastery"), draft, "weapon_mastery") }]);
+		one(h, "tools", "tools", toolsEditor);
 	};
 
+	// ------------------------------------------------------------ Equipo
+
 	const gear = (h: Host<FormVis>) =>
-		h.line([
-			{
-				vis: "gear",
-				target: "gear",
-				cls: "is-grow",
-				build: (el) => {
-					lab(el, tk("statblock.gear"));
-					// 1.7, paso 4 (maqueta 3.2): sugiere las armas y armaduras (sin las ocultas); elegir una guarda su marca, y lo
-					// escrito que es exactamente una (con o sin cantidad, «Jabalina (6)») pasa a su marca. La etiqueta se ve sin la
-					// marca, como los conjuros de las listas («Jabalina (6)»; pedido del desarrollador el 2026-12-06).
-					const wrap = tags(el, draft, "gear", {
-						label: plainTags,
-						suggest: () => [...allWeapons(settings).map((w) => ({ value: `{@weapon ${w.name}}`, label: w.name })), ...allArmors(settings).map((a) => ({ value: `{@armor ${a.name}}`, label: a.name }))],
-						toValue: (x) => gearMark(x, settings),
-						// 1.10, paso 3 (maqueta 3, Equipo): los objetos pueden ser `{ item, attuned: true }`; en un PJ, el icono los
-						// sintoniza, con un aviso si pasan del límite de los ajustes (0, sin aviso).
-						objects: { item: "item", ...(pc ? { flag: { key: "attuned", icon: "sparkle", label: T("sbForm.attune") } } : {}) },
-					});
-					// «Crear ataques de las armas» (1.10, paso 4; maqueta 15.1), en todos los statblocks: detrás de la última Acción.
-					addButton(el, T("sbForm.weaponAttacks"), () => {
-						const sb = readStatblock(draft, ctx.fallbackName);
-						const entries = listAt(draft, "entries");
-						const added = missingWeaponAttacks(sb.gear, entries, settings, (attack, w) => fillAttackFrom(attack, w, sb.scores, weaponProficientIn(w, sb.weapon_proficiencies, settings)));
-						if (!added.length) {
-							notify(T("sbForm.weaponAttacksNone"));
-							return;
-						}
-						const last = entries.map((e) => e.kind).lastIndexOf("actions");
-						const at = last < 0 ? entries.length : last + 1;
-						if (at < entries.length) ctx.remapUsed("entries", (x) => (x >= at ? x + added.length : x));
-						entries.splice(at, 0, ...added);
-						notify(T("sbForm.weaponAttacksAdded", { count: added.length }));
-					});
-					if (!pc) return;
-					// Debajo de las etiquetas y del campo, no a su lado.
-					const warn = wrap.createDiv({ cls: "strakes-sb-warning is-row" });
-					refreshers.push((sb) => {
-						const limit = settings.attunementLimit;
-						const over = limit > 0 && sb.attuned.length > limit;
-						warn.setText(over ? T("sbForm.attunedOver", { count: sb.attuned.length, limit }) : "");
-						warn.toggleClass("is-hidden", !over);
-					});
-				},
-			},
-		]);
+		one(h, "gear", "gear", (el) => {
+			const f = el.createDiv("strakes-f-field is-grow");
+			const head = f.createDiv("strakes-f-field-head");
+			head.createDiv({ cls: "strakes-f-label", text: tk("statblock.gear") });
+			// 1.7, paso 4 (maqueta 3.2): sugiere las armas y armaduras (sin las ocultas); elegir una guarda su marca, y lo escrito
+			// que es exactamente una (con o sin cantidad, «Jabalina (6)») pasa a su marca. La etiqueta se ve sin la marca.
+			tags(f.createDiv("strakes-f-control"), draft, "gear", {
+				label: plainTags,
+				suggest: () => [...allWeapons(settings).map((w) => ({ value: `{@weapon ${w.name}}`, label: w.name })), ...allArmors(settings).map((a) => ({ value: `{@armor ${a.name}}`, label: a.name }))],
+				toValue: (x) => gearMark(x, settings),
+				// 1.10, paso 3: los objetos pueden ser `{ item, attuned: true }`; en un PJ, el ✦ los sintoniza (F16: dice lo que hará).
+				objects: { item: "item", ...(pc ? { flag: { key: "attuned", icon: "sparkle", label: T("sbForm.attune"), labelOn: T("sbForm.unattune") } } : {}) },
+			});
+			// La leyenda del ✦ con su cuenta (regla 11), solo en un PJ; pasado el límite de los ajustes, en el color de aviso.
+			if (pc) {
+				const legend = head.createDiv("strakes-f-legend");
+				setIcon(legend.createSpan("strakes-f-legend-icon is-on"), "sparkle");
+				const text = legend.createSpan();
+				refreshers.push((sb) => {
+					const limit = settings.attunementLimit;
+					const count = sb.attuned.length;
+					text.setText(limit > 0 ? T("sbForm.attunedCount", { n: count, limit }) : T("sbForm.attunedCountNoLimit", { n: count }));
+					legend.toggleClass("is-over", limit > 0 && count > limit);
+				});
+			}
+			// «Crear ataques de las armas» (1.10, paso 4; maqueta 15.1), en todos los statblocks: detrás de la última Acción.
+			addButton(row(f, "strakes-f-buttons"), T("sbForm.weaponAttacks"), () => {
+				const sb = readStatblock(draft, ctx.fallbackName);
+				const entries = listAt(draft, "entries");
+				const added = missingWeaponAttacks(sb.gear, entries, settings, (attack, w) => fillAttackFrom(attack, w, sb.scores, weaponProficientIn(w, sb.weapon_proficiencies, settings)));
+				if (!added.length) {
+					notify(T("sbForm.weaponAttacksNone"));
+					return;
+				}
+				const last = entries.map((e) => e.kind).lastIndexOf("actions");
+				const at = last < 0 ? entries.length : last + 1;
+				if (at < entries.length) ctx.remapUsed("entries", (x) => (x >= at ? x + added.length : x));
+				entries.splice(at, 0, ...added);
+				notify(T("sbForm.weaponAttacksAdded", { count: added.length }));
+			});
+		});
 
 	// ------------------------------------------------------------ Sentidos
 
-	const senses = (h: Host<FormVis>) => {
-		const values = objAt(draft, "senses");
-		const sense = (s: (typeof SENSES)[number]): Slot<FormVis> => ({
-			vis: "senses",
-			build: (el) => {
-				lab(el, tk(`statblock.sense.${s}`));
-				input(el, values, s, { kind: "numOrText", cls: "is-short", placeholder: T("sbForm.feet") });
-			},
-		});
-		const title = (text: string): Slot<FormVis> => ({ vis: "senses", build: (el) => lab(el, text) });
-		h.group("senses", () => {
-			h.line([title(tk("statblock.senses")), sense("blindsight"), sense("darkvision"), sense("tremorsense")], "is-columns");
-			h.line(
-				[
-					title(""),
-					sense("truesight"),
-					{
-						vis: "senses",
-						build: (el) => {
-							lab(el, T("sbForm.passivePerception"));
-							input(el, draft, "passive_perception", {
-								kind: "numOrText",
-								cls: "is-short",
-								computed: (_sb, d) => (d.passivePerception !== undefined ? display(d.passivePerception) : ""),
-							});
-						},
-					},
-				],
-				"is-columns",
-			);
-			h.line([
-				{
-					vis: "senses",
-					cls: "is-grow",
-					build: (el) => {
-						lab(el, T("sbForm.otherSenses"));
-						tags(el, draft, "senses_other");
-					},
-				},
-			]);
-		});
+	/** Un nombre en dos líneas, partido por el espacio más cercano a la mitad (los de Sentidos). */
+	const twoLines = (text: string): string => {
+		const spaces = [...text.matchAll(/ /g)].map((m) => m.index);
+		if (!spaces.length) return text;
+		const mid = text.length / 2;
+		const at = spaces.reduce((best, i) => (Math.abs(i - mid) <= Math.abs(best - mid) ? i : best));
+		return `${text.slice(0, at)}\n${text.slice(at + 1)}`;
 	};
+
+	const senses = (h: Host<FormVis>) =>
+		one(h, "senses", "senses", (el) => {
+			const g = el.createDiv("strakes-f-group is-grow");
+			const values = objAt(draft, "senses");
+			const r = row(g, "strakes-f-senses");
+			for (const s of SENSES) distanceField(field(r, twoLines(tk(`statblock.sense.${s}`))), values, s, { system });
+			input(field(r, twoLines(T("sbForm.passivePerception"))), draft, "passive_perception", {
+				kind: "numOrText",
+				cls: "is-tiny",
+				computed: (_sb, d) => (d.passivePerception !== undefined ? display(d.passivePerception) : ""),
+			});
+			tags(field(g, T("sbForm.otherSenses"), "is-grow"), draft, "senses_other", { suggest: usedElsewhere((fm) => textsOf(fm.senses_other)) });
+		});
 
 	// ------------------------------------------------------------ Defensas
 
+	/** Cuatro campos para escribir (maqueta V2): sugieren los tipos de daño con las tres frases de daño no mágico, y las condiciones. */
 	const defenses = (h: Host<FormVis>) => {
 		const damageIds = DAMAGE_TYPES as readonly string[];
-		// Los tipos de daño y las tres frases de daño no mágico (guardadas en inglés, con la frase de los Manuales).
-		const damageOptions: [string, string][] = [
-			...DAMAGE_TYPES.map((t): [string, string] => [t, tk(`statblock.damage.${t}`)]),
-			...DEFENSE_PHRASE_IDS.map((id): [string, string] => [defensePhraseText(id) ?? id, tk(`statblock.defenseShort.${id}`)]),
+		const damageOptions = () => [
+			...DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) })),
+			...DEFENSE_PHRASE_IDS.map((id) => ({ value: defensePhraseText(id) ?? id, label: tk(`statblock.defenseShort.${id}`) })),
 		];
-		for (const key of ["vulnerabilities", "resistances", "immunities"] as const)
-			h.line([
-				{
-					vis: key,
-					target: key,
-					cls: "is-grow",
-					build: (el) => {
-						lab(el, tk(`statblock.${key}`));
-						toggles(el, () => stringsAt(draft, key), (l) => (draft[key] = l), damageOptions);
-						tags(el, draft, key, { only: (x) => !damageIds.includes(x.toLowerCase()) && !defensePhrase(x), placeholder: T("sbForm.otherM") });
-					},
-				},
-			]);
+		const damageLabel = (x: string) => {
+			if (damageIds.includes(x.toLowerCase())) return tk(`statblock.damage.${x.toLowerCase()}`);
+			const phrase = defensePhrase(x);
+			return phrase ? tk(`statblock.defenseShort.${phrase}`) : x;
+		};
+		const slot = (key: "vulnerabilities" | "resistances" | "immunities"): Slot<FormVis> => ({
+			vis: key,
+			target: key,
+			cls: "is-grow is-half",
+			build: (el) => void tags(field(el, tk(`statblock.${key}`), "is-grow"), draft, key, { label: damageLabel, suggest: damageOptions }),
+		});
 		const all = allConditions(settings);
-		const conditionIds = all.map((c) => (c.custom ? c.name : c.id));
+		const conditionNames = new Map(all.map((c) => [(c.custom ? c.name : c.id).toLowerCase(), c.name]));
+		h.line([slot("vulnerabilities"), slot("resistances")]);
 		h.line([
+			slot("immunities"),
 			{
 				vis: "conditionImmunities",
 				target: "conditionImmunities",
-				cls: "is-grow",
-				build: (el) => {
-					lab(el, T("sbForm.conditionImmunities"));
-					toggles(el, () => stringsAt(draft, "condition_immunities"), (l) => (draft.condition_immunities = l), all.map((c) => [c.custom ? c.name : c.id, c.name]));
-					tags(el, draft, "condition_immunities", { only: (x) => !conditionIds.some((c) => c.toLowerCase() === x.toLowerCase()), placeholder: T("sbForm.otherF") });
-				},
+				cls: "is-grow is-half",
+				build: (el) =>
+					void tags(field(el, T("sbForm.conditionImmunities"), "is-grow"), draft, "condition_immunities", {
+						label: (x) => conditionNames.get(x.toLowerCase()) ?? x,
+						suggest: () => all.map((c) => ({ value: c.custom ? c.name : c.id, label: c.name })),
+					}),
 			},
 		]);
 	};
@@ -1417,131 +1469,148 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 
 	// ------------------------------------------------------------ Lanzamiento de conjuros
 
-	/** Plegable o no (1.9.3), en las entradas y en los bloques de conjuros. */
-	const FOLDS: [string, string][] = [
-		["", T("sbForm.foldNo")],
-		["closed", T("sbForm.foldClosed")],
-		["open", T("sbForm.foldOpen")],
-	];
 	const LEVELS: [string, string][] = Array.from({ length: 10 }, (_, n): [string, string] => [String(n), n === 0 ? T("sbForm.cantrips") : T(`sbForm.levelOrdinal.${n}` as TranslationKey)]);
 
 	/**
 	 * Lo preparado de los conjuros de un nivel de un PJ (1.10, paso 9; maqueta 6.2): ○ disponible (texto), ● preparado
-	 * (`{ spell, prepared: true }`; en los trucos, conocido) y ★ siempre preparado (`{ spell, always: true }`; sin origen
-	 * desde el 2026-12-14, decidido al probarlo). Al pulsar ○ o ●, cambia; con clic derecho (o al pulsar ★), «Siempre
-	 * preparado» o quitarlo.
+	 * (`{ spell, prepared: true }`; en los trucos, conocido) y ★ siempre preparado (`{ spell, always: true }`). Cada clic
+	 * pasa de ○ a ● y a ★, y vuelve a ○ (maqueta V2; F13: antes, ★ solo con el clic derecho). Es un botón: se llega con el
+	 * teclado.
 	 */
 	const preparedMark = (cantrip: boolean) => ({
 		state: (x: unknown) => {
 			const o = isObj(x) ? x : undefined;
-			if (o?.always === true) return { icon: "star", label: T("sbForm.spellAlways"), on: true };
+			if (o?.always === true) return { icon: "star", label: T("sbForm.spellAlwaysMark"), on: true };
 			const on = o?.prepared === true;
 			return { icon: "circle", label: cantrip ? T(on ? "sbForm.cantripKnown" : "sbForm.cantripUnknown") : T(on ? "sbForm.spellPrepared" : "sbForm.spellUnprepared"), on };
 		},
-		click: (x: unknown, text: string) => (isObj(x) && x.always === true ? undefined : isObj(x) && x.prepared === true ? text : { spell: text, prepared: true }),
-		menu: (menu: Menu, x: unknown, text: string, set: (v: unknown) => void) => {
-			const always = isObj(x) && x.always === true;
-			menu.addItem((it) =>
-				it
-					.setTitle(T(always ? "sbForm.spellAlwaysRemove" : "sbForm.spellAlways"))
-					.setIcon(always ? "star-off" : "star")
-					.onClick(() => set(always ? text : { spell: text, always: true })),
-			);
-		},
+		click: (x: unknown, text: string) => (isObj(x) && x.always === true ? text : isObj(x) && x.prepared === true ? { spell: text, always: true } : { spell: text, prepared: true }),
 	});
 
+	/** La leyenda de ○ ● ★ (regla 11), una vez, sobre los niveles de un PJ. */
+	const preparedLegend = (parent: HTMLElement) => {
+		const legend = parent.createDiv("strakes-f-legend");
+		for (const [icon, on, key] of [
+			["circle", false, "sbForm.legendUnprepared"],
+			["circle", true, "sbForm.legendPrepared"],
+			["star", true, "sbForm.spellAlways"],
+		] as const) {
+			const item = legend.createSpan("strakes-f-legend-item");
+			setIcon(item.createSpan({ cls: `strakes-f-legend-icon${on ? " is-on" : ""}` }), icon);
+			item.createSpan({ text: T(key) });
+		}
+	};
+
 	/**
-	 * Los máximos de un PJ (1.10, paso 9; maqueta 6.2): «Trucos máx. [3] Preparados máx. [9]» y la cuenta de lo marcado
-	 * («Trucos 3 / 3 · Preparados 9 / 9»; sin los siempre preparados), en color de aviso si pasa de un máximo.
+	 * Los máximos de un PJ (1.10, paso 9; maqueta V2): «Trucos conocidos 3 / [3]» y «Conjuros preparados 9 / [9]», con lo
+	 * marcado delante (sin los siempre preparados), en el color de aviso si pasa del máximo.
 	 */
-	const spellMaxRow = (card: HTMLElement, b: Obj, i: number) => {
-		const r = fieldRow(card, "strakes-sb-spell-max");
-		lab(r, T("sbForm.cantripsMax"));
-		input(r, b, "cantrips_max", { kind: "int", cls: "is-tiny" });
-		lab(r, T("sbForm.preparedMax"));
-		input(r, b, "prepared_max", { kind: "int", cls: "is-tiny" });
-		const count = r.createSpan("strakes-sb-options-count");
+	const spellMax = (r: HTMLElement, b: Obj, i: number, cantrips: boolean) => {
+		const c = field(r, T(cantrips ? "sbForm.cantripsKnown" : "sbForm.spellsPrepared"));
+		const count = c.createSpan("strakes-f-count");
+		c.createSpan({ cls: "strakes-f-unit", text: "/" });
+		input(c, b, cantrips ? "cantrips_max" : "prepared_max", { kind: "int", cls: "is-tiny" });
 		refreshers.push((sb) => {
 			const block = sb.spellcasting.find((x) => x.index === i);
-			if (!block) return count.setText("");
-			const part = (cantrips: boolean, label: string, max?: number) => {
-				const n = block.levels.filter((l) => (l.level === 0) === cantrips).reduce((s, l) => s + l.marks.filter((m) => m.prepared && !m.always).length, 0);
-				return { text: max ? `${label} ${n} / ${max}` : `${label} ${n}`, over: max !== undefined && n > max };
-			};
-			const parts = [part(true, T("sbForm.cantripsCount"), block.cantrips_max), part(false, T("sbForm.preparedCount"), block.prepared_max)];
-			count.setText(`→ ${parts.map((p) => p.text).join(" · ")}`);
-			count.toggleClass("is-over", parts.some((p) => p.over));
+			const n = block ? block.levels.filter((l) => (l.level === 0) === cantrips).reduce((s, l) => s + l.marks.filter((m) => m.prepared && !m.always).length, 0) : 0;
+			const max = block ? (cantrips ? block.cantrips_max : block.prepared_max) : undefined;
+			count.setText(String(n));
+			count.toggleClass("is-over", max !== undefined && n > max);
 		});
 	};
 
+	/**
+	 * Un bloque de conjuros (maqueta V2): una tarjeta que se pliega, con su nombre; la fila de usos con «Plegable»; la
+	 * descripción; característica, CD y ataque (con el calculado en gris; regla 1) y, en un PJ, los máximos; las listas y los
+	 * niveles, cada uno con su fila de usos (con «Mostrar como», F9) y sus conjuros; y el texto final.
+	 */
 	const spellcastingEditor = (body: HTMLElement) => {
 		const blocks = listAt(draft, "spellcasting");
 		blocks.forEach((b, i) => {
-			const card = mark(body.createDiv("strakes-sb-card"), `spell:${i}`);
-			const top = card.createDiv("strakes-sb-card-top");
-			input(top, b, "name", { placeholder: tk("statblock.spellcastingName"), cls: "is-wide" });
-			cardButtons(top, blocks, i, "spellcasting");
-			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7).
-			usesRow(card, b, { lair: draft.lair === true });
-			textarea(card, b, "text").placeholder = T("sbForm.spellText");
-			// Característica, CD y ataque (con el calculado en gris; regla 1).
-			const st = mark(fieldRow(card), `spell:${i}:stats`);
-			lab(st, T("sbForm.spellAbility"));
-			keySelect(st, b, "ability", [["", "—"], ...ABILITIES.map((a): [string, string] => [a, tk(`statblock.ability.${a}`)])]);
 			const mod = (d: Derived) => (typeof b.ability === "string" ? d.mods[b.ability as Ability] : undefined);
-			lab(st, T("sbForm.dc"));
-			input(st, b, "dc", {
+			const dcOf = (d: Derived) => {
+				const m = mod(d);
+				return m !== undefined && d.pbNum !== undefined ? 8 + d.pbNum + m : undefined;
+			};
+			const attackOf = (d: Derived) => {
+				const m = mod(d);
+				return m !== undefined && d.pbNum !== undefined ? d.pbNum + m : undefined;
+			};
+			const card = foldCard(body, b, `spell:${i}`, {
+				name: (el) => void input(field(el, T("sbForm.name"), "is-grow"), b, "name", { placeholder: tk("statblock.spellcastingName"), cls: "is-wide" }),
+				title: () => display(b.name).trim() || tk("statblock.spellcastingName"),
+				// Plegada: la característica, la CD y el ataque (los escritos o los calculados).
+				summary: (_sb, d) => {
+					const dc = typeof b.dc === "number" ? b.dc : dcOf(d);
+					const attack = typeof b.attack === "number" ? b.attack : attackOf(d);
+					return [
+						typeof b.ability === "string" && (ABILITIES as readonly string[]).includes(b.ability) ? tk(`sbAttack.ability.${b.ability}`) : "",
+						dc !== undefined ? `${T("sbForm.dc")} ${dc}` : "",
+						attack !== undefined ? signed(attack) : "",
+					]
+						.filter(Boolean)
+						.join(" · ");
+				},
+				buttons: (el) => void cardButtons(el, blocks, i, "spellcasting"),
+			});
+			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7).
+			usesRow(card, b, { lair: draft.lair === true, display: true, fold: true });
+			textarea(field(card, T("sbForm.description"), "is-grow"), b, "text");
+			const st = mark(row(card), `spell:${i}:stats`);
+			keySelect(field(st, T("sbForm.ability")), b, "ability", [["", "—"], ...ABILITIES.map((a): [string, string] => [a, tk(`sbAttack.ability.${a}`)])]);
+			input(field(st, T("sbForm.dc")), b, "dc", { kind: "int", cls: "is-tiny", computed: (_sb, d) => display(dcOf(d)) });
+			input(field(st, T("sbForm.spellAttackBonus")), b, "attack", {
 				kind: "int",
 				cls: "is-tiny",
 				computed: (_sb, d) => {
-					const m = mod(d);
-					return m !== undefined && d.pbNum !== undefined ? String(8 + d.pbNum + m) : "";
+					const a = attackOf(d);
+					return a !== undefined ? signed(a) : "";
 				},
 			});
-			lab(st, T("sbForm.spellAttackBonus"));
-			input(st, b, "attack", {
-				kind: "int",
-				cls: "is-tiny",
-				computed: (_sb, d) => {
-					const m = mod(d);
-					return m !== undefined && d.pbNum !== undefined ? signed(d.pbNum + m) : "";
-				},
-			});
-			// Pegado a la derecha (pedido del desarrollador el 2026-12-11).
-			keySelect(st, b, "collapsible", FOLDS).addClass("is-end");
-			if (pc) spellMaxRow(card, b, i);
+			if (pc) {
+				spellMax(st, b, i, true);
+				spellMax(st, b, i, false);
+			}
 
-			// Las listas, con su fila de usos («A voluntad» es un periodo más) y sus conjuros.
+			// Las listas, con su fila de usos («A voluntad» es una condición más) y sus conjuros.
+			const lists = group(card, T("sbForm.lists"));
 			const perDay = listAt(b, "per_day");
 			perDay.forEach((p, j) => {
-				const r = mark(card.createDiv("strakes-sb-spell-list"), `spell:${i}:perDay:${j}`);
-				const line = usesRow(r, p, { title: T("sbForm.list"), each: true, will: true });
-				cardButtons(line, perDay, j, `spellcasting.${i}.per_day`);
-				tags(r, p, "spells", spellTags());
+				const r = mark(lists.createDiv("strakes-f-spell-list"), `spell:${i}:perDay:${j}`);
+				usesRow(r, p, { each: true, will: true, display: true, end: (el) => void cardButtons(el, perDay, j, `spellcasting.${i}.per_day`) });
+				tags(field(r, T("sbForm.spells"), "is-grow"), p, "spells", spellTags());
 			});
-			// Los niveles: «Trucos, 1.º … 9.º», espacios y cuándo vuelven (por defecto, tras un descanso largo).
+			addButton(row(lists, "strakes-f-buttons"), T("sbForm.addList"), () => perDay.push({ uses: 1, spells: [] }));
+
+			// Los niveles: «Trucos, 1.º … 9.º», espacios y cuándo vuelven. En un PJ, cada conjuro con lo que tiene preparado.
+			const levelsGroup = card.createDiv("strakes-f-group");
+			const head = levelsGroup.createDiv("strakes-f-group-head");
+			head.createDiv({ cls: "strakes-f-group-title", text: T("sbForm.levels") });
+			if (pc) preparedLegend(head);
 			const levels = listAt(b, "levels");
 			levels.forEach((l, j) => {
-				const r = mark(card.createDiv("strakes-sb-spell-list"), `spell:${i}:level:${j}`);
-				const line = usesRow(r, l, {
-					title: T("sbForm.levelRow"),
+				const r = mark(levelsGroup.createDiv("strakes-f-spell-list"), `spell:${i}:level:${j}`);
+				usesRow(r, l, {
 					key: "slots",
 					// «Mostrar como» (1.10, paso 9b; maqueta 6.5): en la tarjeta, un nivel en contador va en celdas.
 					display: true,
-					lead: (row) => select(row, LEVELS, () => String(typeof l.level === "number" ? l.level : Number(l.level) || 0), (v) => (l.level = Number(v))),
+					lead: (el) => void select(field(el, T("sbForm.levelRow")), LEVELS, () => String(typeof l.level === "number" ? l.level : Number(l.level) || 0), (v) => (l.level = Number(v))),
+					end: (el) => void cardButtons(el, levels, j, `spellcasting.${i}.levels`),
 				});
-				cardButtons(line, levels, j, `spellcasting.${i}.levels`);
-				// En un PJ (1.10, paso 9; maqueta 6.2), cada conjuro con lo que tiene preparado: ○ / ● se pulsa; ★ (siempre
-				// preparado) se pone con clic derecho.
-				tags(r, l, "spells", { ...spellTags(), ...(pc ? { objects: { item: "spell", mark: preparedMark(Number(l.level) === 0) } } : {}) });
+				tags(field(r, T("sbForm.spells"), "is-grow"), l, "spells", { ...spellTags(), ...(pc ? { objects: { item: "spell", mark: preparedMark(Number(l.level) === 0) } } : {}) });
 			});
-			const adds = card.createDiv("strakes-sb-card-top");
-			// Una lista nueva, de uno al día; un nivel nuevo, sin recuperación (2026-12-14, como las listas: se elige al rellenarlo).
-			addButton(adds, T("sbForm.addList"), () => perDay.push({ uses: 1, spells: [] }));
-			addButton(adds, T("sbForm.addLevel"), () => levels.push({ level: levels.length ? Math.min(9, Math.max(...levels.map((x) => Number(x.level) || 0)) + 1) : 0, spells: [] }));
-			mark(textarea(card, b, "footer"), `spell:${i}:footer`).placeholder = T("sbForm.footer");
+			// Un nivel nuevo, el siguiente al más alto y sin recuperación (2026-12-14: se elige al rellenarlo).
+			addButton(row(levelsGroup, "strakes-f-buttons"), T("sbForm.addLevel"), () =>
+				levels.push({ level: levels.length ? Math.min(9, Math.max(...levels.map((x) => Number(x.level) || 0)) + 1) : 0, spells: [] }),
+			);
+			textarea(mark(field(card, T("sbForm.footer"), "is-grow"), `spell:${i}:footer`), b, "footer");
 		});
-		addButton(body, T("sbForm.addSpellcasting"), () => blocks.push({ name: "" }));
+		// La nueva, abierta.
+		addButton(row(body, "strakes-f-buttons"), T("sbForm.addSpellcasting"), () => {
+			const b: Obj = { name: "" };
+			stash(b).open = true;
+			blocks.push(b);
+		});
 	};
 
 	// ------------------------------------------------------------ Entradas
@@ -1648,17 +1717,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			}
 			cardButtons(top, list, i, "entries");
 			// «En guarida», solo si el statblock tiene guarida (pedido al probar el paso 7; la casilla de Desafío).
-			usesRow(card, e, { lair: draft.lair === true, display: true });
+			usesRow(card, e, { lair: draft.lair === true, display: true, fold: true });
 			// Los contadores con nombre (1.10, paso 7; maqueta 5.2): «Contador [nombre] Usos [n] / [periodo] Además [ ] ↑ ↓ 🗑».
 			const counters: Obj[] = Array.isArray(e.counters) ? (e.counters as Obj[]) : [];
 			counters.forEach((c, j) => {
 				if (!isObj(c)) return;
 				const line = usesRow(card, c, {
 					display: true,
-					lead: (row) => {
-						lab(row, T("sbForm.counter"));
-						input(row, c, "name", { placeholder: T("sbForm.counterName") });
-					},
+					lead: (row) => void input(field(row, T("sbForm.counter")), c, "name"),
 				});
 				// Subir, bajar y quitar (pedido al probar el paso 7); lo gastado sigue a cada contador.
 				cardButtons(line, counters, j, `entries.${i}.counters`);
@@ -1688,7 +1754,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			}).addEventListener("change", rerender);
 			const loose = boolCheck(where, T("sbForm.entryLoose"), e, "loose");
 			loose.disabled = !e.kind;
-			keySelect(where, e, "collapsible", FOLDS);
 			if (pc) originRow(card, e);
 			const kind = entryKind(card, e);
 			textarea(card, e, "text").placeholder = kind === "text" ? T("sbForm.entryText") : T("sbForm.textAfter");
@@ -1700,82 +1765,52 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		});
 	};
 
-	// ------------------------------------------------------------ Legendarias y de guarida; Bestiario
+	// ------------------------------------------------------------ Legendarias y de guarida; Bestiario o Fuente
 
+	/** Hasta el 11c.3h, que la cambia por las entradas de tipo «Introducción» (maqueta V2), con los nombres encima. */
 	const legendary = (h: Host<FormVis>) => {
-		h.line([{ vis: "legendary", build: (el) => el.createDiv({ cls: "strakes-sb-subtitle", text: tk("statblock.section.legendary_actions") }) }]);
-		h.line([
-			{
-				vis: "legendary",
-				target: "legendary_uses",
-				build: (el) => {
-					lab(el, T("sbForm.legendaryUses"));
-					input(el, draft, "legendary_uses", { kind: "int", cls: "is-tiny", placeholder: String(DEFAULT_LEGENDARY_USES) });
-					el.createSpan({ text: T("sbForm.perRoundShort") });
-					// «En guarida», solo si el statblock tiene guarida (1.10, paso 7); lo escrito se conserva.
-					if (draft.lair === true) {
-						lab(el, T("sbForm.usesLair"));
-						input(el, draft, "legendary_uses_lair", { kind: "int", cls: "is-tiny" });
-					}
-				},
-			},
-		]);
-		h.line([{ vis: "legendary", target: "legendary_header", cls: "is-grow", build: (el) => textarea(el, draft, "legendary_header", (sb) => legendaryIntro({ ...sb, legendary_header: "" })) }]);
-		h.line([{ vis: "lair", build: (el) => el.createDiv({ cls: "strakes-sb-subtitle", text: tk("statblock.section.lair_actions") }) }]);
-		h.line([
-			{
-				vis: "lair",
-				target: "lair_actions_header",
-				cls: "is-grow",
-				build: (el) => (textarea(el, draft, "lair_actions_header").placeholder = T("sbForm.lairActionsHeader")),
-			},
-		]);
+		one(h, "legendary", "legendary_uses", (el) => {
+			const g = group(el, tk("statblock.section.legendary_actions"), "is-grow");
+			const r = row(g);
+			const uses = field(r, T("sbForm.uses"));
+			input(uses, draft, "legendary_uses", { kind: "int", cls: "is-tiny", placeholder: String(DEFAULT_LEGENDARY_USES) });
+			uses.createSpan({ cls: "strakes-f-unit", text: T("sbForm.perRoundShort") });
+			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7); lo escrito se conserva.
+			if (draft.lair === true) input(field(r, T("sbForm.usesLair")), draft, "legendary_uses_lair", { kind: "int", cls: "is-tiny" });
+			mark(textarea(field(g, T("sbForm.lairActionsHeader"), "is-grow"), draft, "legendary_header", (sb) => legendaryIntro({ ...sb, legendary_header: "" })), "legendary_header");
+		});
+		one(h, "lair", "lair_actions_header", (el) => {
+			const g = group(el, tk("statblock.section.lair_actions"), "is-grow");
+			textarea(field(g, T("sbForm.lairActionsHeader"), "is-grow"), draft, "lair_actions_header");
+		});
 	};
+
+	/** La fuente: sugiere las que ya se usan en otras notas (regla 2). */
+	const sourceField = (el: HTMLElement) => void suggestField(field(el, T("sbForm.source"), "is-grow"), draft, "source", usedElsewhere((fm) => textsOf(fm.source)), "is-wide");
 
 	const bestiary = (h: Host<FormVis>) => {
 		const label = (prefix: string, ids: string[]) => (x: string) => (ids.includes(x.toLowerCase()) ? tk(`${prefix}.${x.toLowerCase()}`) : x);
 		h.line([
-			{
-				vis: "source",
-				target: "source",
-				cls: "is-grow",
-				build: (el) => {
-					lab(el, T("sbForm.source"));
-					input(el, draft, "source", { cls: "is-wide" });
-				},
-			},
-			{
-				vis: "page",
-				target: "page",
-				build: (el) => {
-					lab(el, T("sbForm.page"));
-					input(el, draft, "page", { kind: "int", cls: "is-tiny" });
-				},
-			},
+			{ vis: "source", target: "source", cls: "is-grow", build: sourceField },
+			// Un número o un texto, como en los conjuros (F12).
+			{ vis: "page", target: "page", build: (el) => void input(field(el, T("sbForm.page")), draft, "page", { kind: "numOrText", cls: "is-tiny" }) },
 		]);
-		h.line([
-			{
-				vis: "habitat",
-				target: "habitat",
-				cls: "is-grow",
-				build: (el) => {
-					lab(el, T("sbForm.habitat"));
-					tags(el, draft, "habitat", { label: label("sbForm.habitatName", HABITATS), suggest: () => HABITATS.map((x) => ({ value: x, label: tk(`sbForm.habitatName.${x}`) })) });
-				},
-			},
-		]);
-		h.line([
-			{
-				vis: "treasure",
-				target: "treasure",
-				cls: "is-grow",
-				build: (el) => {
-					lab(el, T("sbForm.treasure"));
-					tags(el, draft, "treasure", { label: label("sbForm.treasureName", TREASURES), suggest: () => TREASURES.map((x) => ({ value: x, label: tk(`sbForm.treasureName.${x}`) })) });
-				},
-			},
-		]);
+		one(h, "habitat", "habitat", (el) =>
+			void tags(field(el, T("sbForm.habitat"), "is-grow"), draft, "habitat", {
+				label: label("sbForm.habitatName", HABITATS),
+				suggest: () => HABITATS.map((x) => ({ value: x, label: tk(`sbForm.habitatName.${x}`) })),
+			}),
+		);
+		one(h, "treasure", "treasure", (el) =>
+			void tags(field(el, T("sbForm.treasure"), "is-grow"), draft, "treasure", {
+				label: label("sbForm.treasureName", TREASURES),
+				suggest: () => TREASURES.map((x) => ({ value: x, label: tk(`sbForm.treasureName.${x}`) })),
+			}),
+		);
 	};
+
+	/** Un PJ (maqueta V2): solo la fuente, en una sección con ese nombre. */
+	const pcSource = (h: Host<FormVis>) => one(h, "source", "source", sourceField);
 
 	// ------------------------------------------------------------ las secciones
 
@@ -1786,22 +1821,19 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				build: (el) => {
 					// Plantilla (propiedad `layout`), por nombre. Una que ya no existe (borrada o renombrada) se sigue ofreciendo,
 					// para que se vea qué tiene escrito la nota; mientras, se dibuja con la general. Al cambiarla, cambia qué se ve.
-					lab(el, T("sbForm.template"));
 					const templates = allTemplates(settings).map((t): [string, string] => [t.name, t.name]);
 					const current = typeof draft.layout === "string" ? draft.layout : "";
 					if (current && !templates.some(([n]) => n === current)) templates.push([current, current]);
-					select(el, [["", T("sbForm.templateDefault", { name: defaultTemplate(settings).name })], ...templates], () => display(draft.layout), (v) => (v ? (draft.layout = v) : delete draft.layout)).addEventListener(
-						"change",
-						rerender,
-					);
+					select(field(el, T("sbForm.template")), [["", T("sbForm.templateDefault", { name: defaultTemplate(settings).name })], ...templates], () => display(draft.layout), (v) =>
+						v ? (draft.layout = v) : delete draft.layout,
+					).addEventListener("change", rerender);
 				},
 			},
 			{
 				vis: "always",
-				build: (el) => {
-					lab(el, T("sbForm.columns"));
-					select(
-						el,
+				build: (el) =>
+					void select(
+						field(el, T("sbForm.columns")),
 						[
 							["", T("sbForm.columnsDefault")],
 							["1", T("settings.oneColumn")],
@@ -1811,24 +1843,20 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 						],
 						() => display(draft.columns),
 						(v) => (v ? (draft.columns = Number(v)) : delete draft.columns),
-					);
-				},
+					),
 			},
 			{
 				vis: "always",
 				cls: "is-end",
-				build: (el) => {
-					iconButton(el, "layout-template", T("main.openTemplateEditor"), () => void openTemplateEditor(plugin, "statblock", ctx.file ? { file: ctx.file, draft } : undefined));
-				},
+				build: (el) => void iconButton(el, "layout-template", T("main.openTemplateEditor"), () => void openTemplateEditor(plugin, "statblock", ctx.file ? { file: ctx.file, draft } : undefined)),
 			},
 		]);
 
 	const hasValue = (...keys: string[]) => keys.some((k) => display(draft[k]).trim() !== "");
 	const listed = (k: string) => Array.isArray(draft[k]) && (draft[k] as unknown[]).length > 0;
 	const entries = listAt(draft, "entries");
-	type Section = { key: string; target: string; empty?: boolean; build: (h: Host<FormVis>) => void };
-	// Un PJ (1.10, paso 2): Clases en lugar de Desafío, y sin las acciones legendarias ni el bestiario.
-	const sections: Section[] = [
+	// Un PJ (1.10, paso 2): Clases en lugar de Desafío, sin las acciones legendarias y, en lugar del bestiario, la fuente.
+	const sections: FormSection<FormVis>[] = [
 		{ key: "sbForm.section.config", target: "config", build: config },
 		{ key: "sbForm.section.general", target: "general", build: general },
 		pc ? { key: "sbForm.section.classes", target: "classes", build: classes } : { key: "sbForm.section.challenge", target: "challenge", build: challenge },
@@ -1846,7 +1874,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		},
 		{ key: "sbForm.section.entries", target: "entries", empty: !entries.length, build: (h) => h.line([{ vis: "always", cls: "is-grow is-column", build: entriesEditor }]) },
 		...(pc
-			? []
+			? [{ key: "sbForm.section.source", target: "bestiary", empty: !hasValue("source"), build: pcSource }]
 			: [
 					{
 						key: "sbForm.section.legendary",
@@ -1860,5 +1888,5 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				]),
 	];
 
-	kit.renderSections(sections, (v) => shownBy(usage, v), showAll);
+	kit.renderSections(sections, (v) => shownBy(usage, v), showAll, false);
 }
