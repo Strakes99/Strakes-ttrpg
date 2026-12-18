@@ -2195,6 +2195,91 @@ input[type="number"].strakes-fog-size-number {
 	background-color: var(--sb-background, transparent);
 	border-radius: var(--sb-border-radius, 0);
 }
+/* Los valores por defecto de cada estilo de «Apariencia» (1.10, paso 11c.3d, E1): cada parte de cada estilo tiene el suyo
+   y no toma nada del texto que lo rodea; la única dependencia es «Igual a Texto». La plantilla los cambia con las mismas
+   variables en el statblock (`appearanceCss`, en línea: mandan sobre estas), y las reglas de cada texto solo usan la
+   variable. Así el editor de plantillas mide siempre lo mismo como «por defecto» (E10). «Texto grande», con el tamaño de
+   los títulos de sección (D11). */
+.strakes-statblock {
+	--sb-title-font: var(--h2-font);
+	--sb-title-size: var(--h2-size);
+	--sb-title-weight: var(--h2-weight);
+	--sb-title-variant: small-caps;
+	--sb-title-style: normal;
+	--sb-title-color: var(--h2-color);
+	--sb-subtitle-font: var(--font-text);
+	--sb-subtitle-size: var(--sb-base-size);
+	--sb-subtitle-weight: var(--font-normal);
+	--sb-subtitle-variant: normal;
+	--sb-subtitle-style: italic;
+	--sb-subtitle-color: var(--text-normal);
+	--sb-heading-font: var(--h4-font);
+	--sb-heading-size: var(--h4-size);
+	--sb-heading-weight: var(--h4-weight);
+	--sb-heading-variant: small-caps;
+	--sb-heading-style: normal;
+	--sb-heading-color: var(--h4-color);
+	--sb-label-font: var(--font-text);
+	--sb-label-size: var(--sb-base-size);
+	--sb-label-weight: var(--bold-weight);
+	--sb-label-variant: normal;
+	--sb-label-style: normal;
+	--sb-label-color: var(--text-normal);
+	--sb-boxLabel-font: var(--font-text);
+	--sb-boxLabel-size: var(--font-smallest);
+	--sb-boxLabel-weight: var(--font-normal);
+	--sb-boxLabel-variant: small-caps;
+	--sb-boxLabel-style: normal;
+	--sb-boxLabel-color: var(--text-normal);
+	--sb-text-font: var(--font-text);
+	--sb-text-size: var(--sb-base-size);
+	--sb-text-weight: var(--font-normal);
+	--sb-text-variant: normal;
+	--sb-text-style: normal;
+	--sb-text-color: var(--text-normal);
+	--sb-entryName-font: var(--font-text);
+	--sb-entryName-size: var(--sb-base-size);
+	--sb-entryName-weight: var(--bold-weight);
+	--sb-entryName-variant: normal;
+	--sb-entryName-style: italic;
+	--sb-entryName-color: var(--text-normal);
+	--sb-value-font: var(--font-text);
+	--sb-value-size: var(--sb-base-size);
+	--sb-value-weight: var(--font-normal);
+	--sb-value-variant: normal;
+	--sb-value-style: normal;
+	--sb-value-color: var(--text-normal);
+	--sb-highlight-font: var(--font-text);
+	--sb-highlight-size: var(--sb-base-size);
+	--sb-highlight-weight: var(--font-normal);
+	--sb-highlight-variant: normal;
+	--sb-highlight-style: normal;
+	--sb-highlight-color: var(--text-accent);
+	--sb-large-font: var(--h2-font);
+	--sb-large-size: var(--h4-size);
+	--sb-large-weight: var(--h2-weight);
+	--sb-large-variant: normal;
+	--sb-large-style: normal;
+	--sb-large-color: var(--h2-color);
+	--sb-recovery-font: var(--font-text);
+	--sb-recovery-size: var(--sb-base-size);
+	--sb-recovery-weight: var(--font-normal);
+	--sb-recovery-variant: normal;
+	--sb-recovery-style: normal;
+	--sb-recovery-color: var(--text-muted);
+	--sb-counter-font: var(--font-text);
+	--sb-counter-size: var(--sb-base-size);
+	--sb-counter-weight: var(--bold-weight);
+	--sb-counter-variant: normal;
+	--sb-counter-style: normal;
+	--sb-counter-color: var(--text-normal);
+	--sb-optionName-font: var(--font-text);
+	--sb-optionName-size: var(--sb-base-size);
+	--sb-optionName-weight: var(--bold-weight);
+	--sb-optionName-variant: normal;
+	--sb-optionName-style: italic;
+	--sb-optionName-color: var(--text-normal);
+}
 .strakes-statblock.is-cols-2 {
 	width: var(--sb-width-2, 100%);
 	column-count: 2;
@@ -2286,12 +2371,12 @@ input[type="number"].strakes-fog-size-number {
    desarrollador): sin cambiar, pequeña y en versalitas. */
 .strakes-stat-boxed-label {
 	padding: 0 var(--size-4-2);
-	font-family: var(--sb-boxLabel-font, var(--font-text));
-	font-size: var(--sb-boxLabel-size, var(--font-smallest));
+	font-family: var(--sb-boxLabel-font);
+	font-size: var(--sb-boxLabel-size);
 	font-weight: var(--sb-boxLabel-weight);
-	font-variant: var(--sb-boxLabel-variant, small-caps);
-	font-style: var(--sb-boxLabel-style, normal);
-	color: var(--sb-boxLabel-color, var(--text-normal));
+	font-variant: var(--sb-boxLabel-variant);
+	font-style: var(--sb-boxLabel-style);
+	color: var(--sb-boxLabel-color);
 }
 .strakes-stat-boxed-value {
 	background-color: var(--sb-box-background, var(--background-secondary));
@@ -2301,24 +2386,17 @@ input[type="number"].strakes-fog-size-number {
 /* «Texto grande» (2026-12-04; antes «esquina»): su estilo (`appearance.large`) o, sin él, el del encabezado 2 del tema (hasta el 2026-12-06, el del título); con `is-end`,
    al final de su fila. */
 .strakes-stat-large {
-	font-family: var(--sb-large-font, var(--h2-font));
-	font-size: var(--sb-large-size, var(--h2-size));
-	font-weight: var(--sb-large-weight, var(--h2-weight));
+	font-family: var(--sb-large-font);
+	font-size: var(--sb-large-size);
+	font-weight: var(--sb-large-weight);
 	font-variant: var(--sb-large-variant);
 	font-style: var(--sb-large-style);
-	color: var(--sb-large-color, var(--h2-color));
+	color: var(--sb-large-color);
 	line-height: var(--line-height-tight);
 }
 .strakes-stat-large.is-end {
 	margin-inline-start: auto;
 	text-align: end;
-}
-/* El texto de detrás de un valor grande (la nota de la CA…), pequeño y debajo. */
-.strakes-stat-large-sub {
-	font-family: var(--font-text);
-	font-size: var(--font-smallest);
-	font-weight: normal;
-	color: var(--text-muted);
 }
 /* La tabla sin «Mod» y «Salv.» al final de sus filas (`rowLabels: false`). */
 .strakes-stat-abilities.is-no-labels {
@@ -2359,9 +2437,12 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-ability-group > .strakes-stat-row-label {
 	text-align: center;
 }
-/* El texto (`appearance.text`; desde el 2026-12-04 solo el de las entradas, las introducciones y los textos fijos). */
+/* El texto (`appearance.text`; desde el 2026-12-04 solo el de las entradas, las introducciones y los textos fijos; desde el
+   paso 11c.3d, también el desplegable de lo no usado, E6, y las celdas de las tablas, D7). */
 .strakes-stat-entry,
-.strakes-stat-text {
+.strakes-stat-text,
+.strakes-stat-rest > summary,
+.strakes-statblock .strakes-stat-data-table td {
 	font-family: var(--sb-text-font);
 	font-size: var(--sb-text-size);
 	font-weight: var(--sb-text-weight);
@@ -2383,11 +2464,10 @@ input[type="number"].strakes-fog-size-number {
 	font-style: var(--sb-value-style);
 	color: var(--sb-value-color);
 }
-/* Lo de detrás de un valor en cuadro (paso 4b, valores en partes): «armadura natural» bajo «17», pequeño. */
+/* Lo de detrás de un valor en cuadro (paso 4b, valores en partes): «armadura natural» bajo «17». Su letra, la de
+   «Recuperación y origen» (1.10, paso 11c.3d, E6). */
 .strakes-stat-boxed-sub {
 	padding: 0 var(--size-4-2);
-	font-size: var(--font-smallest);
-	color: var(--text-muted);
 }
 /* Entradas como tarjetas (paso 4b): un recuadro con las líneas del tema (o de la plantilla), el nombre arriba con sus
    casillas e icono, y el texto debajo. */
@@ -2440,9 +2520,6 @@ input[type="number"].strakes-fog-size-number {
    (con «Todas»), en gris (con opacidad, para que valga con cualquier color de la plantilla). */
 .strakes-stat-options {
 	margin-block: var(--size-2-2);
-}
-.strakes-stat-options-title {
-	font-weight: var(--font-bold);
 }
 .strakes-stat-option {
 	padding-inline-start: 1em;
@@ -2497,15 +2574,13 @@ input[type="number"].strakes-fog-size-number {
 /* «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): una tabla por nivel bajo su título, a todo el ancho de su columna.
    Con el estilo de las tablas de Obsidian (pedido al probarlo): sus variables `--table-*`, las mismas reglas que
    `.markdown-rendered table` (que desde el paso 11c.3b llega a todas las vistas, con sus columnas alternas), así que el tema
-   decide bordes, cabecera y filas alternas; la letra, la del statblock. P, R y C, estrechas y centradas; P se pulsa en la
+   decide bordes, cabecera y filas alternas; la letra, la de «Etiquetas» en la cabecera y la de «Texto» en las celdas (paso
+   11c.3d, D7). P, R y C, estrechas y centradas; P se pulsa en la
    hoja. Un nivel no se parte entre columnas. Desde el paso 11b, las reglas de la tabla van en `.strakes-stat-data-table`,
    comunes con la «Tabla de armas» (maqueta 15.3), que tampoco se parte entre columnas. */
 .strakes-stat-weapon-tables {
 	break-inside: avoid;
 	margin-block: var(--size-2-2);
-}
-.strakes-statblock .strakes-stat-weapon-table td.is-bonus {
-	white-space: nowrap;
 }
 .strakes-stat-spell-level {
 	break-inside: avoid;
@@ -2533,15 +2608,53 @@ details.strakes-stat-spell-level > summary {
 	text-align: start;
 	font-size: inherit;
 }
-.strakes-statblock .strakes-stat-data-table td {
-	color: var(--table-text-color);
-}
 .strakes-statblock .strakes-stat-data-table th {
-	font-weight: var(--table-header-weight);
-	color: var(--table-header-color);
-	font-family: var(--table-header-font);
 	line-height: var(--line-height-tight);
-	white-space: nowrap;
+}
+/* Las tablas de conjuros, con las mismas columnas en toda la ficha (tras probar el paso 11c.3d, pedido del desarrollador
+   el 2026-12-17: cada nivel se repartía las columnas según su contenido y se veía desordenado; sin desplazarse en
+   horizontal). Anchos fijos en partes de la tabla, así que nunca se sale de su columna: si no hay sitio, las palabras se
+   parten (el editor recomienda «Ancho completo» por debajo de un ancho de columna, `SPELL_TABLE_MIN_EM`). P, R y C,
+   estrechas; el efecto, lo que queda. */
+.strakes-statblock table.strakes-stat-spell-table {
+	table-layout: fixed;
+}
+.strakes-statblock .strakes-stat-spell-table th,
+.strakes-statblock .strakes-stat-spell-table td {
+	overflow-wrap: anywhere;
+}
+.strakes-statblock .strakes-stat-spell-table th.is-name {
+	width: 22%;
+}
+.strakes-statblock .strakes-stat-spell-table th.is-time {
+	width: 14%;
+}
+.strakes-statblock .strakes-stat-spell-table th.is-range {
+	width: 15%;
+}
+.strakes-statblock .strakes-stat-spell-table th.is-save {
+	width: 17%;
+}
+/* La tabla de armas, igual (aprobado el 2026-12-17): «Ataque», fijo, con el ancho de su cabecera (su contenido siempre es
+   corto); Arma, Daño y Maestría, en partes de la tabla; las notas, lo que queda. */
+.strakes-statblock table.strakes-stat-weapon-table {
+	table-layout: fixed;
+}
+.strakes-statblock .strakes-stat-weapon-table th,
+.strakes-statblock .strakes-stat-weapon-table td {
+	overflow-wrap: anywhere;
+}
+.strakes-statblock .strakes-stat-weapon-table th.is-name {
+	width: 19%;
+}
+.strakes-statblock .strakes-stat-weapon-table th.is-bonus {
+	width: 5.5em;
+}
+.strakes-statblock .strakes-stat-weapon-table th.is-damage {
+	width: 25%;
+}
+.strakes-statblock .strakes-stat-weapon-table th.is-mastery {
+	width: 23%;
 }
 .strakes-statblock .strakes-stat-data-table thead tr {
 	background-color: var(--table-header-background);
@@ -2574,15 +2687,6 @@ details.strakes-stat-spell-level > summary {
 	padding-inline: var(--size-2-2);
 	text-align: center;
 }
-.strakes-statblock .strakes-stat-spell-table td.is-time,
-.strakes-statblock .strakes-stat-spell-table td.is-save {
-	white-space: nowrap;
-}
-/* La maestría de la tabla de armas (paso 11b, al probarlo): la casilla delante del nombre; sin marcar, en gris (con
-   opacidad, como lo no preparado). */
-.strakes-statblock .strakes-stat-weapon-table td.is-mastery {
-	white-space: nowrap;
-}
 .strakes-stat-spell-table td.is-time .strakes-stat-icon {
 	margin-inline-end: var(--size-2-1);
 }
@@ -2592,7 +2696,6 @@ details.strakes-stat-spell-level > summary {
 }
 .strakes-stat-rest > summary {
 	cursor: var(--cursor);
-	font-style: italic;
 }
 /* En el formulario: la cuenta de elegidas, en color de aviso si pasa del máximo; el contador propio, sangrado bajo su opción. */
 .strakes-sb-options-count {
@@ -2779,10 +2882,11 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-check.is-end {
 	margin-inline-start: auto;
 }
-/* «En recuadro» (`boxed`, paso 4b; grupos de statblocks y conjuros): marco redondeado con el fondo de los cuadros. */
+/* «En recuadro» (`boxed`, paso 4b; grupos de statblocks y conjuros): marco redondeado con el fondo de los cuadros y el
+   color de las líneas (paso 11c.3d, E9). */
 .strakes-stat-head.is-boxed,
 .strakes-stat-lines.is-boxed {
-	border: var(--border-width) solid var(--background-modifier-border);
+	border: var(--border-width) solid var(--sb-lines-color, var(--hr-color));
 	border-radius: var(--radius-m);
 	background-color: var(--sb-box-background, var(--background-secondary));
 	padding: var(--size-4-2) var(--size-4-3);
@@ -2816,12 +2920,24 @@ details.strakes-stat-spell-level > summary {
    cursiva, no lo del texto de la entrada. */
 .strakes-stat-entry-name,
 .strakes-stat-entry-name :is(strong, em) {
-	font-family: var(--sb-entryName-font, var(--font-text));
-	font-size: var(--sb-entryName-size, var(--sb-base-size));
-	font-weight: var(--sb-entryName-weight, var(--bold-weight));
-	font-variant: var(--sb-entryName-variant, normal);
-	font-style: var(--sb-entryName-style, italic);
-	color: var(--sb-entryName-color, var(--text-normal));
+	font-family: var(--sb-entryName-font);
+	font-size: var(--sb-entryName-size);
+	font-weight: var(--sb-entryName-weight);
+	font-variant: var(--sb-entryName-variant);
+	font-style: var(--sb-entryName-style);
+	color: var(--sb-entryName-color);
+}
+/* «Nombres de opción» (1.10, paso 11c.3d, E7): los de las opciones de clase desplegadas y plegadas (con «Solo los
+   nombres», con «Texto»). Como el nombre de una entrada, el `strong`/`em` del Markdown lleva también el estilo. */
+.strakes-stat-options:not(.is-names) .strakes-stat-option-name,
+.strakes-stat-options:not(.is-names) .strakes-stat-option-name :is(strong, em),
+.strakes-statblock .strakes-stat-as-optionName {
+	font-family: var(--sb-optionName-font);
+	font-size: var(--sb-optionName-size);
+	font-weight: var(--sb-optionName-weight);
+	font-variant: var(--sb-optionName-variant);
+	font-style: var(--sb-optionName-style);
+	color: var(--sb-optionName-color);
 }
 .strakes-stat-entry .strakes-stat-icon {
 	margin-inline: var(--size-2-2);
@@ -2844,28 +2960,27 @@ details.strakes-stat-spell-level > summary {
 }
 /* Lo resaltado de los ataques y salvaciones con campos (1.5.2): bono, daño, CD, característica, área. Por defecto, el
    color de acento (decidido por el desarrollador el 2026-12-01); la plantilla elige cómo (paso 3). */
-/* La recuperación debajo del nombre de una entrada (1.10, paso 6; estilo «Recuperación»): sin cambiar, como el texto
-   de la entrada, pero en gris. */
-.strakes-stat-recovery {
+/* «Recuperación y origen» (1.10, paso 6; nombre y alcance desde el paso 11c.3d, E3 y E6): la recuperación debajo del
+   nombre de una entrada, su origen, y lo de detrás de un valor grande o en cuadro («armadura natural»). Sin cambiar,
+   como el texto, en gris. Una sola regla, también para el estilo elegido en un bloque. */
+.strakes-stat-recovery,
+.strakes-stat-origin,
+.strakes-stat-large-sub,
+.strakes-stat-boxed-sub,
+.strakes-statblock .strakes-stat-as-recovery {
 	font-family: var(--sb-recovery-font);
 	font-size: var(--sb-recovery-size);
 	font-weight: var(--sb-recovery-weight);
 	font-variant: var(--sb-recovery-variant);
 	font-style: var(--sb-recovery-style);
-	color: var(--sb-recovery-color, var(--text-muted));
+	color: var(--sb-recovery-color);
 }
-/* El origen de una entrada (1.10, paso 6; maqueta 4.4): a la derecha de la línea del nombre, en pequeño y en gris. En
-   un párrafo flota (si no cabe, baja); en una tarjeta con icono, a su izquierda. */
+/* El origen de una entrada (1.10, paso 6; maqueta 4.4): a la derecha de la línea del nombre. En un párrafo flota (si no
+   cabe, baja); en una tarjeta con icono, a su izquierda. Su letra, la de «Recuperación y origen» (paso 11c.3d, E6). */
 .strakes-stat-origin {
 	float: inline-end;
 	margin-inline-start: var(--size-4-2);
-	font-family: var(--font-text);
-	font-size: var(--font-smallest);
-	font-weight: var(--font-normal);
-	font-variant: normal;
-	font-style: normal;
 	text-transform: none;
-	color: var(--text-muted);
 }
 .strakes-stat-card-title.has-icon > .strakes-stat-origin {
 	order: 1;
@@ -2881,84 +2996,82 @@ details.strakes-stat-spell-level > summary {
 	font-weight: var(--sb-highlight-weight);
 	font-variant: var(--sb-highlight-variant);
 	font-style: var(--sb-highlight-style);
-	color: var(--sb-highlight-color, var(--text-accent));
+	color: var(--sb-highlight-color);
 }
-/* Colores del daño (1.10, paso 10a; maqueta 13): con «Por tipo», cada tipo con el suyo (Open Color; los físicos en marrón);
-   con «Rojo y verde», el daño en rojo y la curación en verde. Dos tonos por color: más oscuro en modo claro y más claro en
-   el oscuro. Un color cambiado en la plantilla (--sb-damage-…) vale para los dos modos. Sin la opción, nada: el daño de
-   las frases sigue con el «Resaltado». */
-.strakes-statblock {
-	--sb-dmg-acid: #66a80f;
-	--sb-dmg-poison: #2f9e44;
-	--sb-dmg-fire: #e8590c;
-	--sb-dmg-radiant: #f08c00;
-	--sb-dmg-cold: #0c8599;
-	--sb-dmg-lightning: #1971c2;
-	--sb-dmg-thunder: #3b5bdb;
-	--sb-dmg-necrotic: #7048e8;
-	--sb-dmg-force: #9c36b5;
-	--sb-dmg-psychic: #d6336c;
-	--sb-dmg-physical: #8f5b2e;
-	--sb-dmg-healing: #099268;
-	--sb-dmg-red: #e03131;
-	--sb-dmg-red-healing: #2f9e44;
-	/* Los PG temporales: el azul del tema, como en el tracker (cambia solo con el modo). */
-	--sb-dmg-temp: var(--color-blue);
+/* Colores del daño (1.10, paso 10a; maqueta 13): con «Por tipo», cada tipo con el suyo (los físicos en marrón); con «Rojo y
+   verde», el daño en rojo y la curación en verde; con «Color de resaltado», todo con el del «Resaltado». Desde el paso 11c.3d (D10), de los ajustes: un color por clave, con un
+   tono para cada modo ajustado para leerse (`damageColorProps`, en el `body` de cada ventana). Sin la opción, nada: el daño
+   de las frases sigue con el «Resaltado». */
+.theme-light .strakes-statblock {
+	--sb-dmg-red: var(--strakes-dmg-red-light);
+	--sb-dmg-acid: var(--strakes-dmg-acid-light);
+	--sb-dmg-poison: var(--strakes-dmg-poison-light);
+	--sb-dmg-fire: var(--strakes-dmg-fire-light);
+	--sb-dmg-radiant: var(--strakes-dmg-radiant-light);
+	--sb-dmg-cold: var(--strakes-dmg-cold-light);
+	--sb-dmg-lightning: var(--strakes-dmg-lightning-light);
+	--sb-dmg-thunder: var(--strakes-dmg-thunder-light);
+	--sb-dmg-necrotic: var(--strakes-dmg-necrotic-light);
+	--sb-dmg-force: var(--strakes-dmg-force-light);
+	--sb-dmg-psychic: var(--strakes-dmg-psychic-light);
+	--sb-dmg-physical: var(--strakes-dmg-physical-light);
+	--sb-dmg-healing: var(--strakes-dmg-healing-light);
+	--sb-dmg-temp: var(--strakes-dmg-temp-light);
 }
 .theme-dark .strakes-statblock {
-	--sb-dmg-acid: #94d82d;
-	--sb-dmg-poison: #51cf66;
-	--sb-dmg-fire: #ff922b;
-	--sb-dmg-radiant: #fcc419;
-	--sb-dmg-cold: #22b8cf;
-	--sb-dmg-lightning: #339af0;
-	--sb-dmg-thunder: #5c7cfa;
-	--sb-dmg-necrotic: #845ef7;
-	--sb-dmg-force: #cc5de8;
-	--sb-dmg-psychic: #f06595;
-	--sb-dmg-physical: #c99a6e;
-	--sb-dmg-healing: #20c997;
-	--sb-dmg-red: #ff6b6b;
-	--sb-dmg-red-healing: #51cf66;
+	--sb-dmg-red: var(--strakes-dmg-red-dark);
+	--sb-dmg-acid: var(--strakes-dmg-acid-dark);
+	--sb-dmg-poison: var(--strakes-dmg-poison-dark);
+	--sb-dmg-fire: var(--strakes-dmg-fire-dark);
+	--sb-dmg-radiant: var(--strakes-dmg-radiant-dark);
+	--sb-dmg-cold: var(--strakes-dmg-cold-dark);
+	--sb-dmg-lightning: var(--strakes-dmg-lightning-dark);
+	--sb-dmg-thunder: var(--strakes-dmg-thunder-dark);
+	--sb-dmg-necrotic: var(--strakes-dmg-necrotic-dark);
+	--sb-dmg-force: var(--strakes-dmg-force-dark);
+	--sb-dmg-psychic: var(--strakes-dmg-psychic-dark);
+	--sb-dmg-physical: var(--strakes-dmg-physical-dark);
+	--sb-dmg-healing: var(--strakes-dmg-healing-dark);
+	--sb-dmg-temp: var(--strakes-dmg-temp-dark);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-acid {
-	color: var(--sb-damage-acid, var(--sb-dmg-acid));
+	color: var(--sb-dmg-acid);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-poison {
-	color: var(--sb-damage-poison, var(--sb-dmg-poison));
+	color: var(--sb-dmg-poison);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-fire {
-	color: var(--sb-damage-fire, var(--sb-dmg-fire));
+	color: var(--sb-dmg-fire);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-radiant {
-	color: var(--sb-damage-radiant, var(--sb-dmg-radiant));
+	color: var(--sb-dmg-radiant);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-cold {
-	color: var(--sb-damage-cold, var(--sb-dmg-cold));
+	color: var(--sb-dmg-cold);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-lightning {
-	color: var(--sb-damage-lightning, var(--sb-dmg-lightning));
+	color: var(--sb-dmg-lightning);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-thunder {
-	color: var(--sb-damage-thunder, var(--sb-dmg-thunder));
+	color: var(--sb-dmg-thunder);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-necrotic {
-	color: var(--sb-damage-necrotic, var(--sb-dmg-necrotic));
+	color: var(--sb-dmg-necrotic);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-force {
-	color: var(--sb-damage-force, var(--sb-dmg-force));
+	color: var(--sb-dmg-force);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-psychic {
-	color: var(--sb-damage-psychic, var(--sb-dmg-psychic));
+	color: var(--sb-dmg-psychic);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-physical {
-	color: var(--sb-damage-physical, var(--sb-dmg-physical));
+	color: var(--sb-dmg-physical);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-healing {
-	color: var(--sb-damage-healing, var(--sb-dmg-healing));
+	color: var(--sb-dmg-healing);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-temp {
-	color: var(--sb-damage-temp, var(--sb-dmg-temp));
+	color: var(--sb-dmg-temp);
 }
 /* «Daño y curación» (tras la segunda prueba del paso 10a): su letra. Sin cambiar, la del texto en el que está; en lo
    resaltado (las frases de los ataques), la del «Resaltado». */
@@ -2976,14 +3089,17 @@ details.strakes-stat-spell-level > summary {
 	font-variant: var(--sb-damage-variant, var(--sb-highlight-variant));
 	font-style: var(--sb-damage-style, var(--sb-highlight-style));
 }
+.strakes-statblock.has-damage-highlight .strakes-dmg {
+	color: var(--sb-highlight-color);
+}
 .strakes-statblock.has-damage-red .strakes-dmg {
-	color: var(--sb-damage-damage, var(--sb-dmg-red));
+	color: var(--sb-dmg-red);
 }
 .strakes-statblock.has-damage-red .strakes-dmg.is-healing {
-	color: var(--sb-damage-healing, var(--sb-dmg-red-healing));
+	color: var(--sb-dmg-healing);
 }
 .strakes-statblock.has-damage-red .strakes-dmg.is-temp {
-	color: var(--sb-damage-temp, var(--sb-dmg-temp));
+	color: var(--sb-dmg-temp);
 }
 /* Lo que no se parte entre las dos columnas. Las secciones enteras, desde la 1.6 (paso 2, opción A1 del desarrollador):
    una sección más larga que una columna se parte igual, porque no cabe de otra forma. */
@@ -3004,44 +3120,44 @@ details.strakes-stat-spell-level > summary {
 /* El texto de «Apariencia» que elige un texto compuesto o un texto fijo (`style`, 2026-12-05), con lo del tema que usa
    ese texto cuando no está cambiado. Con dos clases, manda sobre la de su bloque (`.strakes-stat-text`). */
 .strakes-statblock .strakes-stat-as-title {
-	font-family: var(--sb-title-font, var(--h2-font));
-	font-size: var(--sb-title-size, var(--h2-size));
-	font-weight: var(--sb-title-weight, var(--h2-weight));
-	font-variant: var(--sb-title-variant, small-caps);
+	font-family: var(--sb-title-font);
+	font-size: var(--sb-title-size);
+	font-weight: var(--sb-title-weight);
+	font-variant: var(--sb-title-variant);
 	font-style: var(--sb-title-style);
-	color: var(--sb-title-color, var(--h2-color));
+	color: var(--sb-title-color);
 }
 .strakes-statblock .strakes-stat-as-subtitle {
 	font-family: var(--sb-subtitle-font);
 	font-size: var(--sb-subtitle-size);
 	font-weight: var(--sb-subtitle-weight);
 	font-variant: var(--sb-subtitle-variant);
-	font-style: var(--sb-subtitle-style, italic);
+	font-style: var(--sb-subtitle-style);
 	color: var(--sb-subtitle-color);
 }
 .strakes-statblock .strakes-stat-as-heading {
-	font-family: var(--sb-heading-font, var(--h4-font));
-	font-size: var(--sb-heading-size, var(--h4-size));
-	font-weight: var(--sb-heading-weight, var(--h4-weight));
-	font-variant: var(--sb-heading-variant, small-caps);
+	font-family: var(--sb-heading-font);
+	font-size: var(--sb-heading-size);
+	font-weight: var(--sb-heading-weight);
+	font-variant: var(--sb-heading-variant);
 	font-style: var(--sb-heading-style);
-	color: var(--sb-heading-color, var(--h4-color));
+	color: var(--sb-heading-color);
 }
 .strakes-statblock .strakes-stat-as-label {
-	font-family: var(--sb-label-font, var(--font-text));
-	font-size: var(--sb-label-size, var(--sb-base-size));
-	font-weight: var(--sb-label-weight, var(--bold-weight));
-	font-variant: var(--sb-label-variant, normal);
-	font-style: var(--sb-label-style, normal);
-	color: var(--sb-label-color, var(--text-normal));
+	font-family: var(--sb-label-font);
+	font-size: var(--sb-label-size);
+	font-weight: var(--sb-label-weight);
+	font-variant: var(--sb-label-variant);
+	font-style: var(--sb-label-style);
+	color: var(--sb-label-color);
 }
 .strakes-statblock .strakes-stat-as-boxLabel {
-	font-family: var(--sb-boxLabel-font, var(--font-text));
-	font-size: var(--sb-boxLabel-size, var(--font-smallest));
+	font-family: var(--sb-boxLabel-font);
+	font-size: var(--sb-boxLabel-size);
 	font-weight: var(--sb-boxLabel-weight);
-	font-variant: var(--sb-boxLabel-variant, small-caps);
-	font-style: var(--sb-boxLabel-style, normal);
-	color: var(--sb-boxLabel-color, var(--text-normal));
+	font-variant: var(--sb-boxLabel-variant);
+	font-style: var(--sb-boxLabel-style);
+	color: var(--sb-boxLabel-color);
 }
 .strakes-statblock .strakes-stat-as-text {
 	font-family: var(--sb-text-font);
@@ -3052,12 +3168,12 @@ details.strakes-stat-spell-level > summary {
 	color: var(--sb-text-color);
 }
 .strakes-statblock .strakes-stat-as-entryName {
-	font-family: var(--sb-entryName-font, var(--font-text));
-	font-size: var(--sb-entryName-size, var(--sb-base-size));
-	font-weight: var(--sb-entryName-weight, var(--bold-weight));
-	font-variant: var(--sb-entryName-variant, normal);
-	font-style: var(--sb-entryName-style, italic);
-	color: var(--sb-entryName-color, var(--text-normal));
+	font-family: var(--sb-entryName-font);
+	font-size: var(--sb-entryName-size);
+	font-weight: var(--sb-entryName-weight);
+	font-variant: var(--sb-entryName-variant);
+	font-style: var(--sb-entryName-style);
+	color: var(--sb-entryName-color);
 }
 .strakes-statblock .strakes-stat-as-value {
 	font-family: var(--sb-value-font);
@@ -3073,34 +3189,26 @@ details.strakes-stat-spell-level > summary {
 	font-weight: var(--sb-highlight-weight);
 	font-variant: var(--sb-highlight-variant);
 	font-style: var(--sb-highlight-style);
-	color: var(--sb-highlight-color, var(--text-accent));
+	color: var(--sb-highlight-color);
 }
 .strakes-statblock .strakes-stat-as-large {
-	font-family: var(--sb-large-font, var(--h2-font));
-	font-size: var(--sb-large-size, var(--h2-size));
-	font-weight: var(--sb-large-weight, var(--h2-weight));
+	font-family: var(--sb-large-font);
+	font-size: var(--sb-large-size);
+	font-weight: var(--sb-large-weight);
 	font-variant: var(--sb-large-variant);
 	font-style: var(--sb-large-style);
-	color: var(--sb-large-color, var(--h2-color));
-}
-.strakes-statblock .strakes-stat-as-recovery {
-	font-family: var(--sb-recovery-font, var(--font-text));
-	font-size: var(--sb-recovery-size, var(--sb-base-size));
-	font-weight: var(--sb-recovery-weight, normal);
-	font-variant: var(--sb-recovery-variant, normal);
-	font-style: var(--sb-recovery-style, normal);
-	color: var(--sb-recovery-color, var(--text-muted));
+	color: var(--sb-large-color);
 }
 /* «Entradas sueltas» (1.6, paso 6): no es un bloque, sino entradas seguidas; se parte entre columnas entre una y otra. */
 .strakes-stat-section.is-loose {
 	break-inside: auto;
 }
 .strakes-stat-name {
-	font-family: var(--sb-title-font, var(--h2-font));
-	font-size: var(--sb-title-size, var(--h2-size));
-	font-weight: var(--sb-title-weight, var(--h2-weight));
-	color: var(--sb-title-color, var(--h2-color));
-	font-variant: var(--sb-title-variant, small-caps);
+	font-family: var(--sb-title-font);
+	font-size: var(--sb-title-size);
+	font-weight: var(--sb-title-weight);
+	color: var(--sb-title-color);
+	font-variant: var(--sb-title-variant);
 	font-style: var(--sb-title-style);
 	line-height: var(--line-height-tight);
 }
@@ -3109,24 +3217,24 @@ details.strakes-stat-spell-level > summary {
 	font-size: var(--sb-subtitle-size);
 	font-weight: var(--sb-subtitle-weight);
 	font-variant: var(--sb-subtitle-variant);
-	font-style: var(--sb-subtitle-style, italic);
+	font-style: var(--sb-subtitle-style);
 	color: var(--sb-subtitle-color);
 	margin-bottom: var(--size-4-2);
 }
 /* Las etiquetas (`appearance.label`): «CA», las abreviaturas de la tabla, «Mod» y «Salv.», los títulos de la tabla de
    habilidades. Van dentro de los valores (una línea, la tabla): sin la variable, lo del tema, no lo del valor
-   (2026-12-04, pedido por el desarrollador). */
+   (2026-12-04, pedido por el desarrollador). Desde el paso 11c.3d, el estilo entero, sin versalitas propias en las
+   abreviaturas (D8), y también la cabecera de las tablas (D7). */
 .strakes-stat-key,
 .strakes-stat-ability-label,
-.strakes-stat-row-label {
-	font-family: var(--sb-label-font, var(--font-text));
-	font-size: var(--sb-label-size, var(--sb-base-size));
-	font-weight: var(--sb-label-weight, var(--bold-weight));
-	font-style: var(--sb-label-style, normal);
-	color: var(--sb-label-color, var(--text-normal));
-}
-.strakes-stat-key {
-	font-variant: var(--sb-label-variant, normal);
+.strakes-stat-row-label,
+.strakes-statblock .strakes-stat-data-table th {
+	font-family: var(--sb-label-font);
+	font-size: var(--sb-label-size);
+	font-weight: var(--sb-label-weight);
+	font-variant: var(--sb-label-variant);
+	font-style: var(--sb-label-style);
+	color: var(--sb-label-color);
 }
 .strakes-stat-top {
 	display: grid;
@@ -3177,10 +3285,6 @@ details.strakes-stat-spell-level > summary {
 	text-align: center;
 	margin: var(--size-4-2) 0;
 }
-.strakes-stat-ability-label,
-.strakes-stat-row-label {
-	font-variant: var(--sb-label-variant, small-caps);
-}
 .strakes-stat-row-label {
 	text-align: start;
 }
@@ -3197,18 +3301,19 @@ details.strakes-stat-spell-level > summary {
 	margin-bottom: var(--size-4-2);
 }
 .strakes-stat-section-title {
-	font-family: var(--sb-heading-font, var(--h4-font));
-	font-size: var(--sb-heading-size, var(--h4-size));
-	font-weight: var(--sb-heading-weight, var(--h4-weight));
-	font-variant: var(--sb-heading-variant, small-caps);
+	font-family: var(--sb-heading-font);
+	font-size: var(--sb-heading-size);
+	font-weight: var(--sb-heading-weight);
+	font-variant: var(--sb-heading-variant);
 	font-style: var(--sb-heading-style);
-	color: var(--sb-heading-color, var(--h4-color));
+	color: var(--sb-heading-color);
 	margin: var(--size-4-3) 0 var(--size-4-1);
 	break-after: avoid;
 }
-/* Línea bajo los títulos de sección (paso 3, `heading.lineBelow`): del color de las líneas o, si no, del título. */
+/* Línea bajo los títulos de sección (paso 3, `heading.lineBelow`): del color de las líneas (paso 11c.3d, E5; antes, si no
+   lo tenía, el del título). */
 .strakes-statblock.has-heading-line .strakes-stat-section-title {
-	border-bottom: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, currentColor);
+	border-bottom: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
 .strakes-stat-entry > p:first-child,
 .strakes-stat-text > p:first-child {
@@ -3328,7 +3433,7 @@ details.strakes-stat-spell-level > summary {
 .strakes-statblock .strakes-stat-as-counter {
 	font-family: var(--sb-counter-font);
 	font-size: var(--sb-counter-size);
-	font-weight: var(--sb-counter-weight, 700);
+	font-weight: var(--sb-counter-weight);
 	font-variant: var(--sb-counter-variant);
 	font-style: var(--sb-counter-style);
 	color: var(--sb-counter-color);
@@ -3336,12 +3441,12 @@ details.strakes-stat-spell-level > summary {
 /* «de 5 usados» (2026-12-14), con el estilo «Texto». Sin cambiar en la plantilla, sus variables están vacías y heredaría
    lo del título donde va (el de una tarjeta parece un título de sección): por eso lleva lo del texto normal. */
 .strakes-statblock .strakes-stat-count .strakes-stat-as-text {
-	font-family: var(--sb-text-font, var(--font-text));
-	font-size: var(--sb-text-size, var(--sb-base-size));
-	font-weight: var(--sb-text-weight, var(--font-normal));
-	font-variant: var(--sb-text-variant, normal);
-	font-style: var(--sb-text-style, normal);
-	color: var(--sb-text-color, var(--text-normal));
+	font-family: var(--sb-text-font);
+	font-size: var(--sb-text-size);
+	font-weight: var(--sb-text-weight);
+	font-variant: var(--sb-text-variant);
+	font-style: var(--sb-text-style);
+	color: var(--sb-text-color);
 	text-transform: none;
 	letter-spacing: normal;
 }

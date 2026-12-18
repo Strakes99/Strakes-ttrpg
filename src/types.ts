@@ -3,6 +3,7 @@ import type { Armor } from "./statblock/armor";
 import type { Weapon } from "./statblock/weapons";
 import type { LinkColors } from "./links/linkColors";
 import type { ConditionLinkColors } from "./links/conditionColors";
+import type { DamageColors } from "./statblock/damageColors";
 
 export const uid = (): string =>
 	Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -523,6 +524,12 @@ export interface StrakesSettings {
 	 * no (por defecto, el color de enlace), solo en los statblocks y conjuros, o en todas partes.
 	 */
 	conditionLinkColors: ConditionLinkColors;
+	/**
+	 * Plantillas (1.10, paso 11c.3d, D10): el color de cada tipo de daño, de la curación, de los PG temporales y el rojo de
+	 * «Rojo y verde», ajustado en cada modo para leerse (`damageColors.ts`); sin elegir, el de serie. La plantilla solo
+	 * elige el modo (sin color, rojo y verde, por tipo).
+	 */
+	damageColors: DamageColors;
 	/** Enlaces (1.9, pasos 3 y 4): al escribir «{» en una nota se completa la marca (`{@}`). */
 	linkAutocomplete: boolean;
 }
@@ -603,6 +610,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	linkColors: {},
 	linkBrokenColors: {},
 	conditionLinkColors: "",
+	damageColors: {},
 	linkAutocomplete: false,
 };
 

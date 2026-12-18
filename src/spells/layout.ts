@@ -291,7 +291,8 @@ export function spellRowData(sp: Spell, template: StatblockTemplate): SpellRowDa
 		...(i ? [{ text: or }] : []),
 		...o.parts.flatMap((p, j) => [...(j ? [{ text: plus }] : []), { text: effectPart(p), damage: damageOfType(p.type) }]),
 	]);
-	const healing: SpellRowData["effect"] = sp.healing ? [{ text: effectPart(sp.healing), damage: "healing" }] : [];
+	// La curación con su palabra detrás, también en su color (1.10, paso 11c.3d, H3): «2d8 + mod. curación».
+	const healing: SpellRowData["effect"] = sp.healing ? [{ text: `${effectPart(sp.healing)} ${tk("statblock.spellTable.healingWord")}`, damage: "healing" }] : [];
 	const lang = contentLanguage();
 	return {
 		ritual: sp.ritual,

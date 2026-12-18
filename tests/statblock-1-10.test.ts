@@ -399,7 +399,7 @@ const cone = { area: { shape: "cone", size: 15 } };
 
 	const lucky = { kind: "traits", name: "Suertuda", text: "x", uses: 3, uses_per: "long", recharge: "long" };
 	t("sin redundancia: la recarga que dice lo mismo que el periodo no se escribe", lay6([lucky])[0].name, "Suertuda (3/descanso largo)");
-	t("sin redundancia: la que añade algo, sí", lay6([wild])[0].name, "Forma Salvaje (2/descanso largo; Recupera 1 tras un descanso corto)");
+	t("sin redundancia: la que añade algo, sí", lay6([wild])[0].name, "Forma Salvaje (2/descanso largo; recupera 1 tras un descanso corto)");
 	t("sin redundancia: sin usos, la recarga es lo que hay", lay6([{ kind: "traits", name: "A", text: "x", recharge: "long" }])[0].name, "A (Se recarga tras un descanso largo)");
 
 	const below = (e: Record<string, unknown>) => lay6([{ kind: "traits", name: "A", text: "Texto.", ...e }], { recovery: "below" })[0].recovery;
@@ -549,7 +549,7 @@ const cone = { area: { shape: "cone", size: 15 } };
 		entry.counters?.map((c) => [c.name, c.boxes?.total, c.boxes?.counter ?? false]),
 		[
 			["Paso brumoso (1/descanso largo)", 1, false],
-			["Bendición (1/ronda; Recarga 5–6)", 1, true],
+			["Bendición (1/ronda; recarga 5–6)", 1, true],
 		],
 	);
 	t("contadores: la entrada sin usos, sin casillas propias", entry.boxes, undefined);

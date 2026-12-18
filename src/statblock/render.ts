@@ -412,9 +412,15 @@ export async function renderStatblock(
 						case "range":
 							td.setText(d?.range || none);
 							break;
-						case "save":
-							td.setText(d?.save || none);
+						case "save": {
+							// Puede partir después de cada «/» («FUE/DES/CON»), para que la tabla quepa (tras probar el paso 11c.3d).
+							const parts = (d?.save || none).split("/");
+							parts.forEach((p, i) => {
+								td.appendText(i < parts.length - 1 ? `${p}/` : p);
+								if (i < parts.length - 1) td.createEl("wbr");
+							});
 							break;
+						}
 						case "effect":
 							if (!d?.effect.length) td.setText(none);
 							else damagePieces(td, d.effect);
@@ -1006,7 +1012,8 @@ async function renderEntry(
 	const spellLines = (parent: HTMLElement, lines: SpellLine[], gray: boolean) => {
 		for (const line of lines) {
 			const row = mark(parent.createDiv("strakes-stat-spell-line"), line.target);
-			row.createEl("strong", { text: `${line.label}:` });
+			// La etiqueta, con «Etiquetas» (1.10, paso 11c.3d, E6).
+			row.createEl("strong", { cls: "strakes-stat-key", text: `${line.label}:` });
 			if (line.boxes) row.appendChild(renderBoxes(line.boxes, onUse));
 			row.appendText(" ");
 			line.spells.forEach((s, i) => {
@@ -1197,7 +1204,8 @@ async function renderOptions(
 	const namesLine = async (parent: HTMLElement, items: LayoutOption[], title?: string) => {
 		const line = parent.createDiv("strakes-stat-options-line");
 		if (title !== undefined) {
-			line.createEl("strong", { cls: "strakes-stat-options-title", text: `${title}:` });
+			// Con «Etiquetas» (1.10, paso 11c.3d, E7), como el título de las opciones desplegadas.
+			line.createEl("strong", { cls: "strakes-stat-options-title strakes-stat-key", text: `${title}:` });
 			line.appendText(" ");
 		}
 		for (const [i, x] of items.entries()) {
@@ -1246,7 +1254,7 @@ async function renderOptions(
 	};
 	if (o.look === "names") await namesLine(wrap, chosen, o.title);
 	else {
-		wrap.createDiv({ cls: "strakes-stat-options-title", text: o.title });
+		wrap.createDiv({ cls: "strakes-stat-options-title strakes-stat-key", text: o.title });
 		await itemLines(wrap, chosen);
 	}
 	if (!others.length) return;
@@ -1283,25 +1291,27 @@ function bigRow(
 	host: HTMLElement,
 	onUse?: (ref: UseRef, used: number) => void,
 	style: BigStyle = "below",
-): { row: HTMLElement; cell: (label: string, parent?: HTMLElement) => HTMLElement; uses: (b: Boxes, name?: string) => void } {
+): { row: HTMLElement; cell: (label: string, parent?: HTMLElement, counter?: boolean) => HTMLElement; uses: (b: Boxes, name?: string) => void } {
 	const row = host.createDiv(`strakes-stat-bignums is-${style}`);
 	// «Solo valor» y «Texto grande» van sin etiquetas (tampoco el nombre de un contador).
 	const labeled = style !== "value" && style !== "large";
-	const cell = (label: string, parent: HTMLElement = row): HTMLElement => {
+	/** `counter`: la etiqueta es el nombre de un contador, con «Contador» (1.10, paso 11c.3d, E4). */
+	const cell = (label: string, parent: HTMLElement = row, counter = false): HTMLElement => {
 		const c = parent.createDiv("strakes-stat-bignum");
+		const own = (cls: string) => `strakes-stat-bignum-label ${counter ? "strakes-stat-as-counter" : cls}`;
 		// En línea: «Formas 6», la etiqueta con «Etiquetas» y el valor con «Valores», como los datos en línea (17.3).
 		if (style === "line") {
-			c.createSpan({ cls: "strakes-stat-bignum-label strakes-stat-key", text: label });
+			c.createSpan({ cls: own("strakes-stat-key"), text: label });
 			c.appendText(" ");
 			return c.createSpan("strakes-stat-bignum-value strakes-stat-as-value");
 		}
 		// Cuadro: la etiqueta encima y el valor en su cuadro, como una propiedad «Cuadro, con la etiqueta encima».
 		if (style === "box") {
-			c.createDiv({ cls: "strakes-stat-bignum-label strakes-stat-boxed-label", text: label });
+			c.createDiv({ cls: own("strakes-stat-boxed-label"), text: label });
 			return c.createDiv("strakes-stat-bignum-value strakes-stat-boxed-value");
 		}
 		if (style === "value") return c.createDiv("strakes-stat-bignum-value strakes-stat-as-value");
-		const labelDiv = () => c.createDiv({ cls: "strakes-stat-bignum-label strakes-stat-as-boxLabel", text: label });
+		const labelDiv = () => c.createDiv({ cls: own("strakes-stat-as-boxLabel"), text: label });
 		if (style === "above") labelDiv();
 		const value = c.createDiv("strakes-stat-bignum-value strakes-stat-as-large");
 		if (style === "below") labelDiv();
@@ -1334,14 +1344,14 @@ function bigRow(
 	const uses = (b: Boxes, name?: string) => {
 		const plain = name?.replace(/\{@\w+\s+([^|}]*)[^}]*\}/g, "$1");
 		if (!b.counter) {
-			const value = cell(name ?? TC("statblock.usesCell"));
+			const value = cell(name ?? TC("statblock.usesCell"), row, name !== undefined);
 			value.addClass("is-boxes");
 			value.appendChild(renderBoxes(b, onUse));
 			return;
 		}
 		const parent = name === undefined ? row : row.createDiv("strakes-stat-bignum-group");
 		if (name !== undefined && labeled)
-			parent.createDiv({ cls: `strakes-stat-bignum-group-label ${style === "line" ? "strakes-stat-key" : style === "box" ? "strakes-stat-boxed-label" : "strakes-stat-as-boxLabel"}`, text: name });
+			parent.createDiv({ cls: "strakes-stat-bignum-group-label strakes-stat-as-counter", text: name });
 		const cells = name === undefined ? row : parent.createDiv("strakes-stat-bignum-group-cells");
 		cell(TC("statblock.usesCell"), cells).appendText(String(b.total));
 		const label = TC(b.countUsed ? "statblock.usedLabel" : "statblock.leftCell");
@@ -1390,7 +1400,7 @@ function spellCard(
 			// En filas: una línea por nivel, como las de los conjuros, sin conjuros.
 			for (const l of boxed) {
 				const line = mark(wrap.createDiv("strakes-stat-spell-line strakes-stat-slot-row"), l.target);
-				line.createEl("strong", { text: `${l.bareLabel ?? l.label}:` });
+				line.createEl("strong", { cls: "strakes-stat-key", text: `${l.bareLabel ?? l.label}:` });
 				if (l.boxes) line.appendChild(renderBoxes(l.boxes, onUse));
 			}
 		} else if (boxed.length) {

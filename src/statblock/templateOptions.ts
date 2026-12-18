@@ -125,13 +125,27 @@ function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: Option
 	});
 }
 
+/**
+ * El ancho de columna (en veces la letra de la nota, como «Ancho de columna») por debajo del cual la «Tabla de conjuros»
+ * parte palabras (tras probar el paso 11c.3d, pedido del desarrollador el 2026-12-17): medido en la hoja de Danavar, con
+ * cabeceras en grosor 900 y versalitas, ninguna columna parte palabras por encima de unos 600 px (×37,5); con margen para el
+ * relleno del marco, ×40.
+ */
+export const SPELL_TABLE_MIN_EM = 40;
+/** Lo mismo para la «Tabla de armas» (aprobado el 2026-12-17): medido en Danavar, con Maestría, unos 510 px (×32); ×35. */
+export const WEAPON_TABLE_MIN_EM = 35;
+
 export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void {
 	renderOwnOptions(el, b, ctx);
 	if (!ctx.canSpan) return;
 	// «Ancho completo» (1.10, paso 6b): en todos los bloques que pueden.
 	new Setting(el)
 		.setName(T("templateEditor.opt.fullWidth"))
-		.setDesc(T("templateEditor.opt.fullWidthDesc"))
+		.setDesc(
+			b.type === "spellTable" || b.type === "weaponTable"
+				? T("templateEditor.opt.fullWidthTableDesc", { n: b.type === "spellTable" ? SPELL_TABLE_MIN_EM : WEAPON_TABLE_MIN_EM })
+				: T("templateEditor.opt.fullWidthDesc"),
+		)
 		.addToggle((t) =>
 			t
 				.setValue(b.fullWidth === true)

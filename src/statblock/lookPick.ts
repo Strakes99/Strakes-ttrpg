@@ -12,10 +12,10 @@ import type { TextPart } from "./appearance";
  */
 export const LOOK_SELECTORS: readonly [TextPart, string][] = [
 	// El segundo: un daño resaltado, con la letra del «Resaltado» si no se cambia la del daño (paso 10a).
-	["highlight", ".strakes-stat-hl, .strakes-statblock .strakes-stat-hl.strakes-dmg"],
+	["highlight", ".strakes-stat-hl, .strakes-statblock .strakes-stat-hl.strakes-dmg, .strakes-statblock.has-damage-highlight .strakes-dmg"],
 	["entryName", ".strakes-stat-entry-name"],
 	["boxLabel", ".strakes-stat-boxed-label"],
-	["label", ".strakes-stat-key, .strakes-stat-ability-label, .strakes-stat-row-label"],
+	["label", ".strakes-stat-key, .strakes-stat-ability-label, .strakes-stat-row-label, .strakes-statblock .strakes-stat-data-table th"],
 	["large", ".strakes-stat-large"],
 	["title", ".strakes-stat-name"],
 	["subtitle", ".strakes-stat-subtitle"],
@@ -24,9 +24,10 @@ export const LOOK_SELECTORS: readonly [TextPart, string][] = [
 		"value",
 		".strakes-stat-line, .strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell, .strakes-stat-boxed > .strakes-stat-boxed-value, .strakes-stat-abilities, .strakes-stat-all-skills",
 	],
-	["recovery", ".strakes-stat-recovery"],
+	["recovery", ".strakes-stat-recovery, .strakes-stat-origin, .strakes-stat-large-sub, .strakes-stat-boxed-sub"],
 	["counter", ".strakes-stat-counter-name"],
-	["text", ".strakes-stat-entry, .strakes-stat-text"],
+	["optionName", ".strakes-stat-options:not(.is-names) .strakes-stat-option-name"],
+	["text", ".strakes-stat-entry, .strakes-stat-text, .strakes-stat-rest > summary, .strakes-statblock .strakes-stat-data-table td"],
 ];
 
 /**

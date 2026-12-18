@@ -1,4 +1,3 @@
-import { DAMAGE_COLOR_KEYS, DamageColorKey } from "./damageColors";
 
 /**
  * Apariencia de una plantilla (1.6, paso 3; aprobada por el desarrollador el 2026-12-02): fuentes, tamaños, grosor,
@@ -61,18 +60,30 @@ export interface TemplateAppearance {
 	 */
 	entryName?: TextAppearance;
 	/**
-	 * Paso 4c: los valores de las propiedades y de las tablas (no el texto de las entradas), para que la cabecera de 2014
-	 * vaya en rojo y las entradas en el color del texto. Sin él, los de `text`.
+	 * Paso 4c: los valores de las propiedades y de las tablas de características y habilidades (no el texto de las
+	 * entradas), para que la cabecera de 2014 vaya en rojo y las entradas en el color del texto. Sin cambiar, como el texto
+	 * (sus propios valores por defecto, no los de `text`: 1.10, paso 11c.3d, E1).
 	 */
 	value?: TextAppearance;
 	/** Lo resaltado de los ataques y salvaciones (por defecto, el color de acento). */
 	highlight?: TextAppearance;
-	/** 2026-12-04: las propiedades con estilo «Texto grande» (el VD de la tarjeta). Sin él, las del encabezado 2 del tema (hasta el 2026-12-06, las del título). */
+	/**
+	 * 2026-12-04: las propiedades con estilo «Texto grande» (el VD de la tarjeta). Sin cambiar, la fuente, el grosor y el
+	 * color del encabezado 2 del tema y, desde el paso 11c.3d (D11), el tamaño de los títulos de sección (el encabezado 4).
+	 */
 	large?: TextAppearance;
-	/** 1.10, paso 6: las líneas de recuperación debajo del nombre de una entrada. Sin cambiar, como el texto pero en gris. */
+	/**
+	 * «Recuperación y origen» (1.10, paso 6; desde el 11c.3d, E6): las líneas de recuperación debajo del nombre de una
+	 * entrada, su origen y lo de detrás de un valor grande o en cuadro. Sin cambiar, como el texto pero en gris.
+	 */
 	recovery?: TextAppearance;
-	/** 1.10, paso 7: el nombre de los contadores de una entrada. Sin cambiar, como el texto con grosor 700. */
+	/** 1.10, paso 7: el nombre de los contadores de una entrada, también en las filas de las tarjetas (11c.3d, E4). Sin cambiar, como el texto en negrita. */
 	counter?: TextAppearance;
+	/**
+	 * «Nombres de opción» (1.10, paso 11c.3d, E7): los de las opciones de clase desplegadas y plegadas (con «Solo los
+	 * nombres», con `text`). Sin cambiar, como el texto en negrita y cursiva.
+	 */
+	optionName?: TextAppearance;
 	background?: string;
 	/** Grosor y redondeo en píxeles. */
 	border?: { color?: string; width?: number; radius?: number };
@@ -115,14 +126,18 @@ export interface DamageAppearance {
 	weight?: number;
 	smallCaps?: boolean;
 	italic?: boolean;
-	/** El color: sin color (por defecto), `red` (el daño en rojo y la curación en verde) o `type` (cada tipo con el suyo). */
-	colors?: "red" | "type";
 	/**
-	 * Los colores cambiados (maqueta 13.1): uno por clave de `DAMAGE_COLOR_KEYS` (con «Por tipo») o `damage` (el rojo de
-	 * «Rojo y verde»), del tema o propio; uno solo para los dos modos. Sin cambiar, el par de tonos de `styles.css`.
+	 * El color: sin color (por defecto), `highlight` (el del «Resaltado» en toda la ficha; pedido del desarrollador tras
+	 * probar el paso 11c.3d), `red` (el daño en rojo y la curación en verde) o `type` (cada tipo con el suyo). Los de
+	 * `red` y `type` son de los ajustes, no de la plantilla (1.10, paso 11c.3d, D10; `damageColors.ts`).
 	 */
-	color?: Partial<Record<DamageColorKey | "damage", string>>;
+	colors?: DamageColorMode;
 }
+
+/** Los modos de color de «Daño y curación» (sin color: ninguno). */
+export const DAMAGE_COLOR_MODES = ["highlight", "red", "type"] as const;
+export type DamageColorMode = (typeof DAMAGE_COLOR_MODES)[number];
+export const isDamageColorMode = (v: unknown): v is DamageColorMode => (DAMAGE_COLOR_MODES as readonly unknown[]).includes(v);
 
 const THEME_COLORS: Record<string, string> = {
 	accent: "var(--text-accent)",
@@ -164,9 +179,10 @@ const FONT_FALLBACK: Record<TextPart, string> = {
 	large: "var(--h2-font)",
 	recovery: "var(--font-text)",
 	counter: "var(--font-text)",
+	optionName: "var(--font-text)",
 };
-export type TextPart = "title" | "subtitle" | "heading" | "label" | "boxLabel" | "text" | "entryName" | "value" | "highlight" | "large" | "recovery" | "counter";
-export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "boxLabel", "text", "entryName", "value", "highlight", "large", "recovery", "counter"];
+export type TextPart = "title" | "subtitle" | "heading" | "label" | "boxLabel" | "text" | "entryName" | "value" | "highlight" | "large" | "recovery" | "counter" | "optionName";
+export const TEXT_PARTS: readonly TextPart[] = ["title", "subtitle", "heading", "label", "boxLabel", "text", "entryName", "value", "highlight", "large", "recovery", "counter", "optionName"];
 
 /** Las familias genéricas de CSS: van sin comillas (entre comillas serían el nombre de una fuente que no existe). */
 const GENERIC_FONTS = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji", "fangsong"]);
@@ -251,11 +267,7 @@ export function appearanceCss(a: TemplateAppearance | undefined): { props: Recor
 		if (weight !== undefined) props["--sb-damage-weight"] = String(Math.round(weight));
 		if (typeof dmg.smallCaps === "boolean") props["--sb-damage-variant"] = dmg.smallCaps ? "small-caps" : "normal";
 		if (typeof dmg.italic === "boolean") props["--sb-damage-style"] = dmg.italic ? "italic" : "normal";
-		if (dmg.colors === "red" || dmg.colors === "type") classes.push(dmg.colors === "red" ? "has-damage-red" : "has-damage-type");
-		for (const [k, v] of Object.entries(dmg.color ?? {})) {
-			const color = cssColor(v);
-			if (color && (k === "damage" || (DAMAGE_COLOR_KEYS as readonly string[]).includes(k))) props[`--sb-damage-${k}`] = color;
-		}
+		if (isDamageColorMode(dmg.colors)) classes.push(`has-damage-${dmg.colors}`);
 	}
 	const padding = num(a.padding, 0, 5);
 	if (padding !== undefined) props["--sb-padding"] = css(padding);
@@ -308,9 +320,7 @@ export function normalizeAppearance(raw: unknown): TemplateAppearance | undefine
 	if (a.counters === "checkbox" || a.counters === "circle") out.counters = a.counters;
 	const damage: Record<string, unknown> = part(a.damage, { font: "string", size: "number", weight: "number", smallCaps: "boolean", italic: "boolean" }) ?? {};
 	const colors = obj(a.damage)?.colors;
-	if (colors === "red" || colors === "type") damage.colors = colors;
-	const color = part(obj(a.damage)?.color, Object.fromEntries([...DAMAGE_COLOR_KEYS, "damage"].map((k) => [k, "string" as const])));
-	if (color) damage.color = color;
+	if (isDamageColorMode(colors)) damage.colors = colors;
 	if (Object.keys(damage).length) out.damage = damage;
 	return Object.keys(out).length ? out : undefined;
 }

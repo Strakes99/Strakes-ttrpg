@@ -45,7 +45,7 @@ void (async () => {
 
 	// Tras el nombre (por defecto): como siempre, sin origen.
 	const after = await draw(wild, {});
-	t("tras el nombre: como siempre", [text(after.querySelector(".strakes-stat-entry-name")), after.querySelector(".strakes-stat-recovery"), after.querySelector(".strakes-stat-origin")], ["Forma Salvaje (2/descanso largo; Recupera 1 tras un descanso corto):", null, null]);
+	t("tras el nombre: como siempre", [text(after.querySelector(".strakes-stat-entry-name")), after.querySelector(".strakes-stat-recovery"), after.querySelector(".strakes-stat-origin")], ["Forma Salvaje (2/descanso largo; recupera 1 tras un descanso corto):", null, null]);
 
 	// Plegada: el nombre en la línea que se pulsa; la recuperación, dentro, antes del texto.
 	const folded = (await draw({ ...wild, collapsible: "open" }, { showOrigin: true, recovery: "below" })).querySelector("details") as HTMLElement;

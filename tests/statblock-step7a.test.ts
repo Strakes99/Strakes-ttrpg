@@ -132,12 +132,12 @@ t(
 		[
 			"2/descanso corto",
 			"2/descanso corto cada uno",
-			"3/día; Recupera 1 tras un descanso corto",
+			"3/día; recupera 1 tras un descanso corto",
 			"Recarga 5–6",
 			"A voluntad",
 			"Nivel 1 (4 espacios)",
 			"Nivel 2 (2 espacios por descanso corto)",
-			"Nivel 3 (3 espacios; Recupera la mitad tras un descanso corto)",
+			"Nivel 3 (3 espacios; recupera la mitad tras un descanso corto)",
 		],
 	);
 	t(

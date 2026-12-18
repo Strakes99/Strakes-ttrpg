@@ -1,10 +1,13 @@
 import { translationsOf } from "../i18n";
+import { readableTones } from "../links/conditionColors";
 import { ABILITIES, DAMAGE_TYPES } from "./data";
 
 /**
  * Colores del daño (1.10, paso 10a; maqueta 13): qué color lleva cada tipo de daño y dónde se nombra uno en un texto.
- * El color lo pone el CSS («Colores del daño» de la apariencia: la clase `has-damage-type` o `has-damage-red` del
- * statblock); aquí solo se marca cada daño con `strakes-dmg is-<clave>`.
+ * El color lo pone el CSS («Daño y curación» de la apariencia: la clase `has-damage-type` o `has-damage-red` del
+ * statblock); aquí se marca cada daño con `strakes-dmg is-<clave>`. Los colores son de los ajustes (1.10, paso 11c.3d,
+ * D10; Ajustes → Plantillas): uno por clave, ajustado en cada modo para leerse como texto, como los de las condiciones
+ * (`readableTones`), y puesto en el `body` de cada ventana (`damageColorProps`).
  *
  * - Las claves: una por tipo, salvo los tres físicos, que comparten `physical`; `healing`, la curación (la columna
  *   «Daño / Curación» de la tabla de conjuros, paso 11), y `temp`, los PG temporales (en azul, como en el tracker).
@@ -13,6 +16,43 @@ import { ABILITIES, DAMAGE_TYPES } from "./data";
 
 export const DAMAGE_COLOR_KEYS = ["acid", "poison", "fire", "radiant", "cold", "lightning", "thunder", "necrotic", "force", "psychic", "physical", "healing", "temp"] as const;
 export type DamageColorKey = (typeof DAMAGE_COLOR_KEYS)[number];
+
+/** Las claves de los ajustes: `red`, el rojo de «Rojo y verde», delante; después, cada tipo, la curación y los PG temporales. */
+export const DAMAGE_SETTING_KEYS = ["red", ...DAMAGE_COLOR_KEYS] as const;
+export type DamageSettingKey = (typeof DAMAGE_SETTING_KEYS)[number];
+export type DamageColors = Partial<Record<DamageSettingKey, string>>;
+
+/** Los de serie (Open Color; los físicos en marrón, los PG temporales en azul, como en el tracker). */
+export const DAMAGE_COLOR_DEFAULTS: Record<DamageSettingKey, string> = {
+	red: "#ff6b6b",
+	acid: "#94d82d",
+	poison: "#51cf66",
+	fire: "#ff922b",
+	radiant: "#fcc419",
+	cold: "#22b8cf",
+	lightning: "#339af0",
+	thunder: "#5c7cfa",
+	necrotic: "#845ef7",
+	force: "#cc5de8",
+	psychic: "#f06595",
+	physical: "#c99a6e",
+	healing: "#20c997",
+	temp: "#4dabf7",
+};
+
+/**
+ * Las variables de los colores en el `body` de una ventana: `--strakes-dmg-<clave>-light` y `-dark`, el tono de cada modo.
+ * Con `clear`, vacías (al descargar el plugin).
+ */
+export function damageColorProps(colors: DamageColors, clear = false): Record<string, string> {
+	const props: Record<string, string> = {};
+	for (const k of DAMAGE_SETTING_KEYS) {
+		const tones = readableTones(colors[k] ?? DAMAGE_COLOR_DEFAULTS[k]);
+		props[`--strakes-dmg-${k}-light`] = clear ? "" : tones.light;
+		props[`--strakes-dmg-${k}-dark`] = clear ? "" : tones.dark;
+	}
+	return props;
+}
 
 const PHYSICAL = new Set(["bludgeoning", "piercing", "slashing"]);
 

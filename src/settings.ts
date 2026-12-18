@@ -17,6 +17,7 @@ import { armorAcText } from "./statblock/armor";
 import { allArmors, allMasteries, allProperties, allWeapons } from "./statblock/equipment";
 import { ArmorModal, deleteFromList, renderBuiltinGrid, RuleModal, WeaponModal } from "./statblock/equipmentUi";
 import { LINK_KIND_LABEL, LINK_KINDS } from "./links/linkColors";
+import { DAMAGE_COLOR_DEFAULTS, DAMAGE_SETTING_KEYS, DamageSettingKey } from "./statblock/damageColors";
 import type { LinkKind } from "./links/linkTags";
 
 /** El color de enlace (o de enlace roto) del tema en ese documento, para mostrarlo en el selector mientras no se elija otro. */
@@ -608,6 +609,39 @@ export class StrakesSettingTab extends PluginSettingTab {
 	 */
 	private templatesPage(): SettingDefinitionPage<string> {
 		const s = this.plugin.settings;
+		// Los colores del daño (1.10, paso 11c.3d, D10): se ven al momento y se guardan tras 300 ms sin cambios, como los de
+		// los enlaces.
+		const save = debounce(() => void this.plugin.saveSettings(), 300, true);
+		const damageName = (k: DamageSettingKey): string =>
+			k === "red" ? T("settings.damageColorRed") : k === "physical" ? T("settings.damageColorPhysical") : k === "healing" ? T("settings.damageColorHealing") : k === "temp" ? T("settings.damageColorTemp") : TC(`statblock.damage.${k}`);
+		/** Un color con su botón para volver al de serie (desactivado si no se ha cambiado). */
+		const damageRow = (k: DamageSettingKey): SettingGroupItem<string> => ({
+			name: damageName(k),
+			render: (setting: Setting) => {
+				let reset: ExtraButtonComponent | null = null;
+				setting.addColorPicker((c) => {
+					c.setValue(s.damageColors[k] ?? DAMAGE_COLOR_DEFAULTS[k]).onChange((value) => {
+						s.damageColors[k] = value;
+						this.plugin.applyLinkColors();
+						save();
+						reset?.setDisabled(false);
+					});
+					setting.addExtraButton((b) => {
+						reset = b;
+						b.setIcon("rotate-ccw")
+							.setTooltip(T("settings.damageColorReset"))
+							.setDisabled(s.damageColors[k] === undefined)
+							.onClick(() => {
+								delete s.damageColors[k];
+								this.plugin.applyLinkColors();
+								save();
+								c.setValue(DAMAGE_COLOR_DEFAULTS[k]);
+								b.setDisabled(true);
+							});
+					});
+				});
+			},
+		});
 		return {
 			type: "page",
 			name: T("settings.templates"),
@@ -628,6 +662,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 							render: (setting: Setting) => void setting.addButton((b) => b.setButtonText(T("settings.templateEditorButton")).onClick(() => void openTemplateEditor(this.plugin))),
 						},
 					],
+				},
+				{
+					type: "group",
+					heading: T("settings.damageColors"),
+					items: [{ name: T("settings.damageColorsHow"), desc: T("settings.damageColorsDesc") }, ...DAMAGE_SETTING_KEYS.map(damageRow)],
 				},
 			],
 		};

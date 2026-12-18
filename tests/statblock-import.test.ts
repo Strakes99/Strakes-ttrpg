@@ -36,7 +36,7 @@ t("nombre: recarga como marca", parseEntryName("Fire Breath {@recharge 5}"), { n
 t("nombre: recarga 6", parseEntryName("Bite {@recharge}"), { name: "Bite", recharge: 6 });
 t("nombre: usos y usos en la guarida", parseEntryName("Legendary Resistance (3/Day, or 4/Day in Lair)"), { name: "Legendary Resistance", uses: 3, uses_lair: 4 });
 t("nombre: tras un descanso", parseEntryName("Gaze (Recharges after a Short or Long Rest)"), { name: "Gaze", recharge: "short_or_long" });
-t("nombre: lo que no se entiende se queda", parseEntryName("Claw (Bear Form Only; Recharges after a Long Rest)"), { name: "Claw (Bear Form Only)", recharge: "long" });
+t("nombre: lo que no se entiende se queda", parseEntryName("Claw (Bear Form Only; recharges after a Long Rest)"), { name: "Claw (Bear Form Only)", recharge: "long" });
 t("nombre: «Costs 2 Actions» se queda", parseEntryName("Drain (Costs 2 Actions)"), { name: "Drain (Costs 2 Actions)" });
 t("nombre: «Restoration» no es un descanso", parseEntryName("Eldritch Restoration"), { name: "Eldritch Restoration" });
 

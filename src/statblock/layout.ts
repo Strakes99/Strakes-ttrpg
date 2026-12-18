@@ -1043,6 +1043,17 @@ function usesText(e: Pick<UsesFields, "uses" | "uses_lair" | "recovery">): strin
 }
 
 /**
+ * Varias partes de un paréntesis o una etiqueta, con «; ». Lo de detrás de un punto y coma (los usos y la recuperación), en
+ * minúscula; lo del principio, como está, en mayúscula (1.10, paso 11c.3d, H4): «3/día; recupera 1 tras un descanso corto».
+ */
+function semicolons(parts: string[]): string {
+	return parts
+		.filter(Boolean)
+		.map((p, i) => (i ? p.charAt(0).toLowerCase() + p.slice(1) : p))
+		.join("; ");
+}
+
+/**
  * Una condición como recarga: «Recarga 5–6», «Se recarga tras un descanso corto», «Recupera 1 tras un descanso largo»…
  * Con `short` (la opción «Recarga abreviada» de la plantilla, 2026-12-07), las de descanso como en el formulario:
  * «Recarga: descanso corto», «Recarga: descanso corto, 1 uso».
@@ -1138,7 +1149,7 @@ function entryTitle(name: string, extra: string[]): string {
  */
 function entryHeading(name: string, extra: string[]): string {
 	const { base, own } = splitName(keepLinks(name));
-	const paren = [own, ...extra].filter(Boolean).join("; ");
+	const paren = semicolons([own, ...extra]);
 	return `${base}${paren ? ` (${paren})` : ""}`;
 }
 
@@ -1309,17 +1320,17 @@ export const spellEntry = (s: string): { name: string; link?: string; note?: str
 
 /**
  * La etiqueta de una lista de conjuros (paso 7a): «A voluntad», «1/día cada uno», «3/descanso corto», con su recarga
- * detrás («3/día; Recupera 1 tras un descanso corto») o solo la recarga.
+ * detrás («3/día; recupera 1 tras un descanso corto») o solo la recarga.
  */
 function perDayLabel(p: SpellsPerDay, short: boolean): string {
 	if (p.will) return tk("statblock.atWill");
 	const uses = usesText(p);
-	return [uses && p.each ? tk("statblock.usesEach", { uses }) : uses, ...recoveryExtras(p.recovery, p.uses, short)].filter(Boolean).join("; ");
+	return semicolons([uses && p.each ? tk("statblock.usesEach", { uses }) : uses, ...recoveryExtras(p.recovery, p.uses, short)]);
 }
 
 /**
  * La etiqueta de un nivel: «Trucos», «Nivel 3», «Nivel 3 (2 espacios)» y, desde el paso 7a, con el periodo si no es el
- * descanso largo y la recarga: «Nivel 5 (2 espacios por descanso corto; Recupera la mitad tras un descanso corto)».
+ * descanso largo y la recarga: «Nivel 5 (2 espacios por descanso corto; recupera la mitad tras un descanso corto)».
  * `noCount` (1.10, paso 5): sin el número de espacios («Nivel 5 (por descanso corto; …)»).
  */
 function levelLabel(l: SpellLevel, short: boolean, noCount = false): string {
@@ -1331,7 +1342,7 @@ function levelLabel(l: SpellLevel, short: boolean, noCount = false): string {
 	const count = noCount ? undefined : l.slots;
 	if (!per && !extras.length) return count !== undefined ? TC("statblock.levelSlots", { level: l.level, count }) : tk("statblock.level", { level: l.level });
 	const slots = count !== undefined ? `${TC("statblock.slots", { count })}${per ? ` ${per}` : ""}` : noCount && l.slots !== undefined ? per : "";
-	const parts = [slots, ...extras].filter(Boolean).join("; ");
+	const parts = semicolons([slots, ...extras]);
 	return parts ? tk("statblock.levelWith", { level: l.level, parts }) : tk("statblock.level", { level: l.level });
 }
 

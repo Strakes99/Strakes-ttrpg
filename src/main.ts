@@ -168,9 +168,9 @@ export default class StrakesTTRPG extends Plugin {
 		this.applyLinkColors();
 		this.app.workspace.onLayoutReady(() => this.applyLinkColors());
 		this.registerEvent(
-			this.app.workspace.on("window-open", (_win, win) => applyLinkColorsTo(win.document, this.settings.linkColors, this.settings.linkBrokenColors, this.settings.conditionLinkColors)),
+			this.app.workspace.on("window-open", (_win, win) => applyLinkColorsTo(win.document, this.settings.linkColors, this.settings.linkBrokenColors, this.settings.conditionLinkColors, this.settings.damageColors)),
 		);
-		this.register(() => applyLinkColors(this.app.workspace, {}, {}, "", true));
+		this.register(() => applyLinkColors(this.app.workspace, {}, {}, "", {}, true));
 		const invalidate = () => {
 			this.creatures.invalidate();
 			this.spells.invalidate();
@@ -242,6 +242,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings.linkBrokenColors = record(loaded.linkBrokenColors);
 		// El color de cada condición en sus enlaces (1.10, paso 10b): solo los valores conocidos.
 		if (loaded.conditionLinkColors !== "statblocks" && loaded.conditionLinkColors !== "all") this.settings.conditionLinkColors = "";
+		this.settings.damageColors = record(loaded.damageColors);
 		this.settings.combat = Object.assign({}, DEFAULT_SETTINGS.combat, loaded.combat);
 		// Encuentros guardados (1.5, paso 7): lo último elegido al guardar y al cargar.
 		const save: Partial<EncounterSaveOptions> = loaded.encounterSave ?? {};
@@ -316,9 +317,12 @@ export default class StrakesTTRPG extends Plugin {
 		notify(`${state} ${T(currentLanguage() === "es" ? "main.altSpanishRestart" : "main.altSpanishOnlyEs")}`);
 	}
 
-	/** Aplica los colores de los enlaces (ajustes → Enlaces) y el color de cada condición en todas las ventanas abiertas. */
+	/**
+	 * Aplica los colores de los enlaces (ajustes → Enlaces), el color de cada condición y los del daño (ajustes → Plantillas)
+	 * en todas las ventanas abiertas.
+	 */
 	applyLinkColors(): void {
-		applyLinkColors(this.app.workspace, this.settings.linkColors, this.settings.linkBrokenColors, this.settings.conditionLinkColors);
+		applyLinkColors(this.app.workspace, this.settings.linkColors, this.settings.linkBrokenColors, this.settings.conditionLinkColors, this.settings.damageColors);
 	}
 
 	// ---------- Comandos ----------

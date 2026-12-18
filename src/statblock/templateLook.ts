@@ -1,10 +1,9 @@
 import { App, ExtraButtonComponent, Setting } from "obsidian";
 import { numberLocale, T, TranslationKey } from "../i18n";
 import { confirmDialog } from "../ui/modals";
-import { appearanceValue, cssColor, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
+import { appearanceValue, cssColor, isDamageColorMode, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
 import { readColumns } from "./data";
-import { DAMAGE_COLOR_KEYS, DamageColorKey } from "./damageColors";
-import { FeetStyle, StatblockTemplate, templateKind } from "./template";
+import { Block, FeetStyle, innerBlocks, StatblockTemplate, templateKind } from "./template";
 import { NameSuggest } from "./templateOptions";
 import { LookMeasured, LookSample, resolveColor } from "./lookPick";
 
@@ -318,7 +317,11 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */
-const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "boxLabel", "value", "text", "entryName", "highlight", "large", "recovery", "counter"] as const;
+const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "boxLabel", "value", "text", "entryName", "optionName", "highlight", "large", "recovery", "counter"] as const;
+
+/** La plantilla tiene algo con «Títulos de sección»: un Plegable o una tabla con título (1.10, paso 11c.3d, E8). */
+const usesHeading = (blocks: readonly Block[]): boolean =>
+	blocks.some((b) => b.type === "collapsible" || ((b.type === "spellTable" || b.type === "weaponTable") && !!b.title) || usesHeading(innerBlocks(b)));
 const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
@@ -458,15 +461,15 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	};
 
 	// ---------------------------------------------------------------- textos
-	// En una plantilla de conjuro (1.8, paso 4; maqueta final, 5.5), la línea de tipo es la «Línea de nivel» y no hay
-	// títulos de sección.
+	// En una plantilla de conjuro (1.8, paso 4; maqueta final, 5.5), la línea de tipo es la «Línea de nivel»; los títulos de
+	// sección, solo si tiene un Plegable o una tabla con título (1.10, paso 11c.3d, E8).
 	const spell = templateKind(t) === "spell";
 	const m = ctx.measured;
 	const weightLabel = (w: number) => (w === 400 ? L("weightNormal") : w === 700 ? L("weightBold") : String(w));
 	const yesNo = (v: boolean | undefined) => (v === undefined ? undefined : L(v ? "yes" : "no"));
 	for (const part of TEXT_GROUPS) {
-		// Ni títulos de sección ni entradas con usos en los conjuros.
-		if (spell && (part === "heading" || part === "recovery" || part === "counter")) continue;
+		// En los conjuros, ni entradas con usos ni opciones de clase.
+		if (spell && ((part === "heading" && !usesHeading(t.blocks)) || part === "recovery" || part === "counter" || part === "optionName")) continue;
 		const body =
 			spell && part === "subtitle" ? group(part, L("part.levelLine"), L("part.levelLineDesc"), true) : group(part, L(`part.${part}`), L(`part.${part}Desc`), true);
 		// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.
@@ -502,7 +505,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 
 	// ---------------------------------------------------------------- daño y curación (1.10, paso 10a; maqueta 13)
 	// Tras la segunda prueba (pedido del desarrollador el 2026-12-14): un estilo como los de texto (el grosor, después), entre
-	// «Contador» y «Marco», con el color al final. También en las de conjuro (lo resaltado a mano y sus campos «Daño» y
+	// «Contador» y «Marco», con el modo de color al final (los colores, en los ajustes desde el paso 11c.3d, D10). También en las de conjuro (lo resaltado a mano y sus campos «Daño» y
 	// «Curación»).
 	const damage = group("damage", L("damage"), L("damageDesc"), true);
 	const dSeen: LookSample = m?.damage ?? {};
@@ -517,33 +520,34 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	);
 	yesNoChoice(damage, L("smallCaps"), ["damage", "smallCaps"], dSeen.smallCaps, false);
 	yesNoChoice(damage, L("italic"), ["damage", "italic"], dSeen.italic, false);
-	const mode = get(["damage", "colors"]);
-	new Setting(damage).setName(L("color")).addDropdown((d) =>
-		d
-			.addOption("", L("damageNone"))
-			.addOption("red", L("damageRed"))
-			.addOption("type", L("damageType"))
-			.setValue(mode === "red" || mode === "type" ? mode : "")
-			.setDisabled(readOnly)
-			.onChange((v) => ctx.commit(() => put(["damage", "colors"], v === "red" || v === "type" ? v : undefined))),
-	);
-	// Un color por fila: con «Rojo y verde», el daño, la curación y los PG temporales; con «Por tipo», cada tipo («Físico», los tres), la curación y los PG temporales.
-	const typeName = (k: DamageColorKey) =>
-		k === "physical" ? L("damagePhysical") : k === "healing" ? L("damageHealing") : k === "temp" ? L("damageTemp") : T(`statblock.damage.${k}`);
-	if (mode === "red") {
-		color(damage, L("damageDamage"), ["damage", "color", "damage"], undefined, false, "var(--sb-dmg-red)");
-		color(damage, L("damageHealing"), ["damage", "color", "healing"], undefined, false, "var(--sb-dmg-red-healing)");
-		color(damage, L("damageTemp"), ["damage", "color", "temp"], undefined, false, "var(--sb-dmg-temp)");
-	} else if (mode === "type") for (const k of DAMAGE_COLOR_KEYS) color(damage, typeName(k), ["damage", "color", k], undefined, false, `var(--sb-dmg-${k})`);
+	const now = get(["damage", "colors"]);
+	const mode = isDamageColorMode(now) ? now : undefined;
+	// Los colores de cada tipo, en los ajustes (1.10, paso 11c.3d, D10); sin color, dice cómo se ve (E2). «Color de
+	// resaltado», el del «Resaltado» (pedido del desarrollador tras probar el paso 11c.3d).
+	new Setting(damage)
+		.setName(L("color"))
+		.setDesc(L(mode === "highlight" ? "damageHighlightDesc" : mode ? "damageColorsDesc" : "damageNoneDesc"))
+		.addDropdown((d) =>
+			d
+				.addOption("", L("damageNone"))
+				.addOption("highlight", L("damageHighlight"))
+				.addOption("red", L("damageRed"))
+				.addOption("type", L("damageType"))
+				.setValue(mode ?? "")
+				.setDisabled(readOnly)
+				.onChange((v) => ctx.commit(() => put(["damage", "colors"], isDamageColorMode(v) ? v : undefined))),
+		);
 
 	// ---------------------------------------------------------------- marco
 	const px = (v: number) => L("px", { n: num(v) });
 	const frame = group("frame", L("frame"));
-	color(frame, L("background"), ["background"], m?.background);
-	color(frame, L("borderColor"), ["border", "color"], m?.border?.color);
+	// Sin medir (el fondo transparente, el borde o la barra sin dibujar), el selector enseña el color que se ve por
+	// defecto, no el del texto (visto por el desarrollador tras probar el paso 11c.3d).
+	color(frame, L("background"), ["background"], m?.background, false, "var(--background-primary)");
+	color(frame, L("borderColor"), ["border", "color"], m?.border?.color, false, "var(--background-modifier-border)");
 	number(frame, L("borderWidth"), ["border", "width"], { min: 0, max: 10, step: 1, start: 1, unit: px, seen: m?.border?.width });
 	number(frame, L("borderRadius"), ["border", "radius"], { min: 0, max: 30, step: 1, start: 4, unit: px, seen: m?.radius });
-	color(frame, L("barColor"), ["bar", "color"], m?.bar?.color);
+	color(frame, L("barColor"), ["bar", "color"], m?.bar?.color, false, "var(--text-accent)");
 	number(frame, L("barWidth"), ["bar", "width"], { min: 0, max: 12, step: 1, start: 4, unit: px, seen: m?.bar?.width });
 	color(frame, L("linesColor"), ["lines", "color"], m?.lines?.color);
 	number(frame, L("linesWidth"), ["lines", "width"], { min: 0, max: 6, step: 1, start: 1, unit: px, seen: m?.lines?.width });

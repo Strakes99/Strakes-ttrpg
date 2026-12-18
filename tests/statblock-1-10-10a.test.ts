@@ -89,17 +89,17 @@ void (async () => {
 		[undefined, "fire", "healing"],
 	);
 
-	// Apariencia: el modo, los colores cambiados (los que no son colores o claves, fuera) y su lectura.
+	// Apariencia: el modo y su lectura. Los colores ya no son de la plantilla (1.10, paso 11c.3d, D10): se ignoran.
 	t(
-		"apariencia: clase y variables",
-		appearanceCss({ damage: { colors: "type", color: { fire: "#ff0000", healing: "green", x: "#000000", cold: "nada" } } as never }),
-		{ props: { "--sb-damage-fire": "#ff0000", "--sb-damage-healing": "var(--color-green)" }, classes: ["has-damage-type"] },
+		"apariencia: solo la clase del modo",
+		appearanceCss({ damage: { colors: "type", color: { fire: "#ff0000" } } as never }),
+		{ props: {}, classes: ["has-damage-type"] },
 	);
 	t("apariencia: rojo y verde", appearanceCss({ damage: { colors: "red" } }).classes, ["has-damage-red"]);
 	t(
 		"apariencia: lectura",
 		normalizeAppearance({ damage: { colors: "type", color: { fire: "#ff0000", poison: 3 }, font: "Georgia", weight: 700, italic: true } }),
-		{ damage: { font: "Georgia", weight: 700, italic: true, colors: "type", color: { fire: "#ff0000" } } },
+		{ damage: { font: "Georgia", weight: 700, italic: true, colors: "type" } },
 	);
 	t("apariencia: un modo que no es, fuera", normalizeAppearance({ damage: { colors: "x" } }), undefined);
 	// Tras la segunda prueba: la letra del daño (con el grosor, tras la tercera), sin clase: el CSS usa sus variables.

@@ -2,6 +2,7 @@ import type { Workspace } from "obsidian";
 import type { TranslationKey } from "../i18n";
 import type { LinkKind } from "./linkTags";
 import { applyConditionColorClass, ConditionLinkColors } from "./conditionColors";
+import { damageColorProps, DamageColors } from "../statblock/damageColors";
 
 /**
  * Colores de los enlaces por tipo (1.9, paso 3; página de ajustes «Enlaces»). Cada tipo tiene un color para los enlaces y
@@ -48,10 +49,10 @@ function allDocuments(workspace: Workspace): Set<Document> {
 
 /**
  * Aplica los colores en todas las ventanas abiertas (o los quita, con `clear`, al descargar el plugin). `conditions`: el
- * color de cada condición (1.10, paso 10b), una clase del `body`.
+ * color de cada condición (1.10, paso 10b), una clase del `body`; `damage`: los del daño (paso 11c.3d, D10).
  */
-export function applyLinkColors(workspace: Workspace, colors: LinkColors, broken: LinkColors, conditions: ConditionLinkColors, clear = false): void {
-	const props = linkColorProps(clear ? {} : colors, clear ? {} : broken);
+export function applyLinkColors(workspace: Workspace, colors: LinkColors, broken: LinkColors, conditions: ConditionLinkColors, damage: DamageColors, clear = false): void {
+	const props = { ...linkColorProps(clear ? {} : colors, clear ? {} : broken), ...damageColorProps(damage, clear) };
 	for (const doc of allDocuments(workspace)) {
 		doc.body.setCssProps(props);
 		applyConditionColorClass(doc.body, clear ? "" : conditions);
@@ -59,7 +60,7 @@ export function applyLinkColors(workspace: Workspace, colors: LinkColors, broken
 }
 
 /** Aplica los colores en una ventana (al abrirse una emergente). */
-export function applyLinkColorsTo(doc: Document, colors: LinkColors, broken: LinkColors, conditions: ConditionLinkColors): void {
-	doc.body.setCssProps(linkColorProps(colors, broken));
+export function applyLinkColorsTo(doc: Document, colors: LinkColors, broken: LinkColors, conditions: ConditionLinkColors, damage: DamageColors): void {
+	doc.body.setCssProps({ ...linkColorProps(colors, broken), ...damageColorProps(damage) });
 	applyConditionColorClass(doc.body, conditions);
 }

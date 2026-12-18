@@ -156,13 +156,13 @@ t(
 	[["long"], ["long", "short_one"], ["long", "short"], ["day", 6], ["long", "short_half", 6], [5], [], ["long_one"], ["round"]].map((r) => name({ uses: 3, recovery: r })),
 	[
 		"A (3/descanso largo)",
-		"A (3/descanso largo; Recupera 1 tras un descanso corto)",
+		"A (3/descanso largo; recupera 1 tras un descanso corto)",
 		"A (3/descanso corto o largo)",
-		"A (3/día; Recarga 6)",
-		"A (3/descanso largo; Recupera la mitad tras un descanso corto; Recarga 6)",
-		"A (3 usos; Recarga 5–6)",
+		"A (3/día; recarga 6)",
+		"A (3/descanso largo; recupera la mitad tras un descanso corto; recarga 6)",
+		"A (3 usos; recarga 5–6)",
 		"A (3 usos)",
-		"A (3 usos; Recupera 1 tras un descanso largo)",
+		"A (3 usos; recupera 1 tras un descanso largo)",
 		"A (3/ronda)",
 	],
 );
@@ -193,12 +193,12 @@ t(
 			{ level: 4, slots: 1, recovery: ["long", "short_one"], spells: ["J"] },
 		],
 	}),
-	["A voluntad", "2/descanso largo", "1/descanso corto o largo cada uno", "1 uso", "Recarga 5–6", "Nivel 1 (2 espacios)", "Nivel 2 (2 espacios por descanso corto)", "Nivel 4 (1 espacio; Recupera 1 tras un descanso corto)"],
+	["A voluntad", "2/descanso largo", "1/descanso corto o largo cada uno", "1 uso", "Recarga 5–6", "Nivel 1 (2 espacios)", "Nivel 2 (2 espacios por descanso corto)", "Nivel 4 (1 espacio; recupera 1 tras un descanso corto)"],
 );
 t(
 	"textos: bloque con usos y recarga",
 	lay({ spellcasting: [{ name: "B", uses: 2, recovery: ["long", 6], text: "t" }] }).sections.flatMap((s) => s.entries).map((e) => e.name),
-	["B (2/descanso largo; Recarga 6)"],
+	["B (2/descanso largo; recarga 6)"],
 );
 
 // ---------- Por ronda ----------
