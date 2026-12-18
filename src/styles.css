@@ -3534,6 +3534,62 @@ details.strakes-stat-spell-level > summary {
 		border-top: 1px solid var(--background-modifier-border);
 	}
 }
+/*
+ * La línea que se arrastra entre el formulario (o el panel de la plantilla) y la vista previa (1.10, paso 11c.3f;
+ * `splitHandle.ts`): una franja estrecha sobre el borde, que se marca al pasar por encima. Movida, el primero mide
+ * `--strakes-split` y la vista previa, el resto. Uno debajo del otro (pestaña estrecha), no está.
+ */
+.strakes-split-handle {
+	position: relative;
+	z-index: 1;
+	flex: 0 0 auto;
+	width: 9px;
+	margin: 0 -4px;
+	cursor: col-resize;
+	touch-action: none;
+}
+.strakes-split-handle::after {
+	content: "";
+	position: absolute;
+	inset: 0 3px;
+	transition: background-color 0.15s;
+}
+.strakes-split-handle:hover::after,
+.strakes-split-handle.is-dragging::after {
+	background-color: var(--divider-color-hover, var(--interactive-accent));
+}
+/* Con un statblock grande, mientras se arrastra solo se mueve la línea (`is-guide`): bien visible. */
+.strakes-split-handle.is-guide::after {
+	background-color: var(--interactive-accent);
+}
+@container (min-width: 50.01em) {
+	.strakes-sb-editor.has-split > .strakes-sb-form,
+	.strakes-tpl-body.has-split > .strakes-tpl-side {
+		flex: 0 0 var(--strakes-split);
+	}
+	.strakes-sb-editor.has-split > .strakes-sb-preview,
+	.strakes-tpl-body.has-split > .strakes-tpl-preview {
+		flex: 1 1 0;
+	}
+}
+@container (max-width: 50em) {
+	.strakes-split-handle {
+		display: none;
+	}
+}
+@media (max-width: 800px) {
+	.strakes-split-handle {
+		display: none;
+	}
+	.strakes-sb-editor.has-split > .strakes-sb-form,
+	.strakes-sb-editor.has-split > .strakes-sb-preview {
+		flex: 1 1 auto;
+	}
+}
+/* «Abrir la nota», separado de los demás botones de la cabecera de los formularios (paso 11c.3f). */
+.view-actions > .strakes-action-apart {
+	margin-inline-end: var(--size-4-3);
+}
 /* Editor de plantillas (1.6, paso 5): la barra arriba y, debajo, el panel de la plantilla a la izquierda y la vista
    previa a la derecha; uno debajo de otro si la pestaña es estrecha. */
 .workspace-leaf-content[data-type="strakes-template-editor"] {
@@ -4415,7 +4471,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	font-size: var(--font-ui-small);
 }
 .strakes-link-color-label:not(:first-child) {
-	margin-inline-start: var(--size-4-3);
+	margin-inline-end: var(--size-4-3);
 }
 .strakes-link-popover {
 	position: fixed;
@@ -4513,6 +4569,138 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	top: var(--size-2-2);
 	right: var(--size-2-2);
 	display: flex;
+}
+
+/*
+ * Formularios V2 (1.10, paso 11c.3f; maqueta de formularios V2, «Nombres» y «Espacios»): el de conjuros, con la clase
+ * `is-v2`; el de statblocks pasa en el 11c.3g. El nombre de cada campo, encima (4 px), en pequeño y en gris; campos de
+ * una fila y filas, a 16 px; las filas de un mismo grupo, a 8; las secciones, a 24 de su línea; las filas de una
+ * tabla, a 4. Las casillas, a la altura del campo (las filas se alinean por abajo).
+ */
+.strakes-sb-form.is-v2 .strakes-sb-section {
+	margin-bottom: var(--size-4-6);
+	padding-bottom: 0;
+}
+.strakes-sb-form.is-v2 .strakes-sb-section[open] {
+	padding-bottom: var(--size-4-6);
+}
+.strakes-sb-form.is-v2 .strakes-sb-section-body {
+	gap: var(--size-4-4);
+	padding: var(--size-4-3) 0 0;
+}
+.strakes-sb-form.is-v2 .strakes-sb-line,
+.strakes-sb-form.is-v2 .strakes-sb-slot,
+.strakes-f-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--size-4-4);
+}
+.strakes-sb-form.is-v2 .strakes-sb-slot.is-grow {
+	flex: 1 1 12em;
+	min-width: 0;
+}
+.strakes-sb-form.is-v2 .strakes-sb-slot.is-end {
+	align-self: flex-end;
+}
+.strakes-sb-form.is-v2 .strakes-sb-area {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+.strakes-f-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	min-width: 0;
+}
+.strakes-f-field.is-grow {
+	flex: 1 1 12em;
+}
+.strakes-f-label {
+	font-size: var(--font-ui-smaller);
+	line-height: var(--line-height-tight);
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+.strakes-f-label.is-center,
+.strakes-f-field.is-center {
+	text-align: center;
+	align-items: center;
+}
+.strakes-f-control {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-height: var(--input-height);
+}
+.strakes-f-field.is-grow > .strakes-f-control > :is(.strakes-sb-input, .strakes-sb-tags, .strakes-sb-textarea-wrap) {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.strakes-f-field.is-grow > .strakes-f-control > .strakes-sb-textarea-wrap > .strakes-sb-textarea {
+	width: 100%;
+}
+.strakes-f-unit {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+/* Las casillas, a la altura del campo. */
+.strakes-sb-form.is-v2 .strakes-sb-check {
+	min-height: var(--input-height);
+}
+.strakes-f-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+.strakes-f-group.is-grow {
+	flex: 1 1 100%;
+}
+.strakes-f-group-title {
+	font-weight: var(--font-semibold);
+	font-size: var(--font-ui-small);
+}
+.strakes-f-buttons {
+	gap: var(--size-4-2);
+}
+/* Las tablas (tiempos, materiales, daño): los nombres de las columnas una vez, arriba; las filas, a 4 px. */
+.strakes-f-table {
+	display: grid;
+	grid-template-columns: var(--strakes-f-columns);
+	align-items: center;
+	gap: var(--size-4-1) var(--size-4-3);
+}
+.strakes-f-table > .strakes-sb-input,
+.strakes-f-table > .strakes-sb-select,
+.strakes-f-cell > .strakes-sb-input {
+	width: 100%;
+	min-width: 0;
+}
+.strakes-f-cell {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+.strakes-f-cell.is-center {
+	justify-content: center;
+}
+.strakes-f-cell > .strakes-sb-card-buttons {
+	margin-left: 0;
+}
+.strakes-f-joiner {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+/* Un texto libre de una línea que crece hacia abajo (regla 10): sin asa ni barra; el alto, el de su texto. */
+.strakes-f-growtext {
+	display: block;
+	resize: none;
+	overflow: hidden;
+	min-height: var(--input-height);
+	line-height: var(--line-height-tight);
+	font-family: inherit;
 }
 
 /* =========================================================

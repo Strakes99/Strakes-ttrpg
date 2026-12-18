@@ -416,6 +416,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 						control: { type: "toggle", key: "statblockFormShowAll" },
 					},
 					{
+						name: T("settings.formDistanceUnit"),
+						desc: T("settings.formDistanceUnitDesc"),
+						control: { type: "dropdown", key: "formDistanceUnit", options: { feet: T("settings.formDistanceFeet"), meters: T("settings.formDistanceMeters"), squares: T("settings.formDistanceSquares") } },
+					},
+					{
 						name: T("settings.bestiaryBase"),
 						desc: T("settings.bestiaryBaseDesc"),
 						render: (setting: Setting) => {

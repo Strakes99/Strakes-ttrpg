@@ -148,6 +148,8 @@ export type SpellFormVis =
 	| "damage"
 	| "healing"
 	| "conditions"
+	| "shortEffect"
+	| "effectsHint"
 	| "origin"
 	| "book";
 
@@ -211,6 +213,12 @@ export function spellShownBy(u: SpellUsage, vis: SpellFormVis): boolean {
 			return u.description;
 		case "higherLevel":
 			return u.higherLevel;
+		// El efecto breve (paso 11c.3f): aún no hay campo de plantilla que lo dibuje (llega en el 11c.3i).
+		case "shortEffect":
+			return false;
+		// La línea de Efectos, con sus campos: donde esté alguno.
+		case "effectsHint":
+			return (["attack", "save", "damage", "healing", "conditions"] as const).some((x) => f(x));
 		default:
 			return f(vis);
 	}

@@ -57,6 +57,7 @@ import {
 } from "./templateEdit";
 import { FIELD_LABELS, renderBlockOptions, sectionName } from "./templateOptions";
 import { LookContext, renderAppearance, renderGeneral } from "./templateLook";
+import { addSplitHandle } from "../ui/splitHandle";
 import { clearColorCache, LookMeasured, lookGroupAt, measureDefaultLook, textElementAt } from "./lookPick";
 
 export const VIEW_TYPE_TEMPLATE_EDITOR = "strakes-template-editor";
@@ -239,6 +240,8 @@ export class TemplateEditorView extends ItemView {
 		const preview = body.createDiv("strakes-tpl-preview");
 		this.previewHeadEl = preview.createDiv("strakes-tpl-preview-head");
 		this.previewEl = preview.createDiv("strakes-tpl-preview-inner markdown-rendered");
+		// La línea entre el panel y la vista previa, la misma que en los formularios (paso 11c.3f).
+		addSplitHandle(this, this.plugin, body, this.sideEl);
 		// Como en el formulario (1.10): la vista previa con el ancho de la nota o el de los botones (el mismo ajuste).
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		const observer = new ResizeObserver(() => this.fitPreview());

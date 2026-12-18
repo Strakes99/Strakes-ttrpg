@@ -1,5 +1,5 @@
 import { CoinAmount, readCoins } from "./coins";
-import { ABILITIES, Ability, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DAMAGE_TYPES, parseDice, readColumns } from "../statblock/data";
+import { ABILITIES, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DAMAGE_TYPES, parseDice, readColumns, SKILLS } from "../statblock/data";
 
 /**
  * Conjuros (1.8, paso 1): el formato de la nota y su lectura. Como los statblocks, las propiedades llevan los datos y
@@ -43,7 +43,9 @@ export type SpellComponent = (typeof COMPONENTS)[number];
 /** Un tiempo de lanzamiento: «1 acción», «8 horas». */
 export interface CastingTime {
 	amount: number;
-	unit: CastUnit;
+	/** `special` (1.10, paso 11c.3f): sin número; con `text`, lo que se dice en su lugar; sin él, «Especial». */
+	unit: CastUnit | "special";
+	text?: string;
 }
 
 /** El alcance: `amount` y `unit` solo con `distance`. */
@@ -51,14 +53,20 @@ export interface SpellRange {
 	type: RangeType;
 	amount?: number;
 	unit?: DistanceUnit;
+	/** Con `special`, lo que se dice en su lugar (1.10, paso 11c.3f); sin él, «Especial». */
+	text?: string;
 }
 
-/** El área: las formas de 2024, en pies (por defecto) o en millas; `width`, el ancho de una línea. Admite decimales. */
+/**
+ * El área: las formas de 2024, en pies (por defecto) o en millas; `width`, el ancho de una línea. Admite decimales.
+ * `special` (1.10, paso 11c.3f): con `text`, lo que se dice en su lugar; sin él, «especial».
+ */
 export interface SpellArea {
-	shape: AreaShape;
+	shape: AreaShape | "special";
 	size?: number;
 	width?: number;
 	unit?: "miles";
+	text?: string;
 }
 
 /** Un material: su texto, su coste en piezas de cobre y si el conjuro lo consume. */
@@ -71,11 +79,14 @@ export interface Material {
 
 /**
  * La duración. Con `timed`: `amount` y `unit` (sin ellos y con concentración, «Concentración» a secas),
- * `concentration` y `up_to` (el «hasta» sin concentración; con concentración siempre es «hasta»). Con `permanent`:
+ * `concentration` y `up_to` («hasta»; con concentración va solo, salvo con `up_to: false`, paso 11c.3f: se lee
+ * `up_to ?? concentration`). Con `permanent`:
  * `ends` y `concentration` (1.10, paso 11c.3a). Con las demás, la concentración no cuenta.
  */
 export interface Duration {
 	type: DurationType;
+	/** Con `special`, lo que se dice en su lugar (paso 11c.3f); sin él, «Especial». */
+	text?: string;
 	amount?: number;
 	unit?: DurationUnit;
 	concentration?: boolean;
@@ -124,7 +135,7 @@ export interface Spell {
 	level?: number;
 	school?: School;
 	ritual: boolean;
-	/** Uno o dos tiempos, unidos por «o» (*Crecimiento Vegetal*). */
+	/** Los tiempos, unidos por «o» (*Crecimiento Vegetal*); sin máximo desde el paso 11c.3f (antes, dos). */
 	casting_time: CastingTime[];
 	/** El desencadenante de una reacción o una acción adicional. */
 	trigger?: string;
@@ -138,10 +149,16 @@ export interface Spell {
 	/** Markdown, sin su título (lo pone la plantilla). */
 	higher_level: string;
 	attack?: AttackKind;
-	save: Ability[];
+	/**
+	 * Salvación o prueba (1.10, paso 11c.3f; antes, solo características): una característica (`con`), una habilidad
+	 * (`history`) u otro texto, tal cual.
+	 */
+	save: string[];
 	damage: SpellDamageOption[];
 	healing?: Healing;
 	conditions: string[];
+	/** Un efecto corto para la tabla de conjuros, para los que no tienen daño, curación ni condiciones (paso 11c.3f). */
+	short_effect?: string;
 	origin: string[];
 	source?: string;
 	page?: number | string;
@@ -173,6 +190,7 @@ export const SPELL_KEYS = [
 	"damage",
 	"healing",
 	"conditions",
+	"short_effect",
 	"origin",
 	"source",
 	"page",
@@ -227,6 +245,7 @@ const diceBonus = (v: unknown): string | undefined => {
 
 function readCastingTime(v: unknown): CastingTime | undefined {
 	if (!isObj(v)) return undefined;
+	if (v.unit === "special") return clean({ amount: 1, unit: "special" as const, text: opt(v.text) });
 	const unit = pick(v.unit, CAST_UNITS);
 	if (!unit) return undefined;
 	const amount = positive(v.amount);
@@ -237,12 +256,14 @@ function readRange(v: unknown): SpellRange | undefined {
 	if (!isObj(v)) return undefined;
 	const type = pick(v.type, RANGE_TYPES);
 	if (!type) return undefined;
+	if (type === "special") return clean({ type, text: opt(v.text) });
 	if (type !== "distance") return { type };
 	return clean({ type, amount: positive(v.amount), unit: pick(v.unit, DISTANCE_UNITS) ?? "feet" });
 }
 
 function readArea(v: unknown): SpellArea | undefined {
 	if (!isObj(v)) return undefined;
+	if (v.shape === "special") return clean({ shape: "special" as const, text: opt(v.text) });
 	const shape = pick(v.shape, AREA_SHAPES);
 	if (!shape) return undefined;
 	return clean({ shape, size: positive(v.size), width: positive(v.width), unit: pick(v.unit, DISTANCE_UNITS) === "miles" ? ("miles" as const) : undefined });
@@ -272,13 +293,15 @@ function readDuration(v: unknown): Duration | undefined {
 		const amount = positive(v.amount);
 		const unit = pick(v.unit, DURATION_UNITS);
 		const concentration = bool(v.concentration) || undefined;
-		// Con concentración, el «hasta» va siempre: no se guarda aparte.
-		return clean({ type, amount: amount !== undefined && unit ? Math.round(amount) : undefined, unit: amount !== undefined ? unit : undefined, concentration, up_to: (!concentration && bool(v.up_to)) || undefined });
+		// Con concentración, el «hasta» va solo: solo se guarda si se quita (`false`).
+		const upTo = concentration ? (v.up_to === false ? false : undefined) : bool(v.up_to) || undefined;
+		return clean({ type, amount: amount !== undefined && unit ? Math.round(amount) : undefined, unit: amount !== undefined ? unit : undefined, concentration, up_to: upTo });
 	}
 	if (type === "permanent") {
 		const ends = picks(v.ends, DURATION_ENDS);
 		return clean({ type, concentration: bool(v.concentration) || undefined, ends: ends.length ? ends : undefined });
 	}
+	if (type === "special") return clean({ type, text: opt(v.text) });
 	return { type };
 }
 
@@ -319,6 +342,22 @@ function readHealing(v: unknown): Healing | undefined {
 	return Object.keys(h).length ? h : undefined;
 }
 
+/** Una característica o una habilidad, por su id (`con`, `history`); otra cosa, `undefined`. */
+export function checkId(text: string): string | undefined {
+	const id = text.trim().toLowerCase();
+	return (ABILITIES as readonly string[]).includes(id) || id in SKILLS ? id : undefined;
+}
+
+/** Salvación o prueba: características y habilidades por su id, en minúsculas; lo demás, tal cual. Sin repetidos. */
+function readChecks(v: unknown): string[] {
+	const out: string[] = [];
+	for (const x of list(v)) {
+		const value = checkId(x) ?? x;
+		if (!out.some((y) => y.toLowerCase() === value.toLowerCase())) out.push(value);
+	}
+	return out;
+}
+
 /** ¿Las propiedades de la nota son de un conjuro? (tienen `spell`). */
 export function isSpell(fm: unknown): boolean {
 	return isObj(fm) && !!str(fm.spell);
@@ -340,7 +379,7 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
 		level: level !== undefined && Number.isInteger(level) && level >= 0 && level <= 9 ? level : undefined,
 		school: pick(fm.school, SCHOOLS),
 		ritual: bool(fm.ritual),
-		casting_time: times.slice(0, 2),
+		casting_time: times,
 		trigger: opt(fm.trigger),
 		range: readRange(fm.range),
 		area: readArea(fm.area),
@@ -350,10 +389,11 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
 		description: typeof fm.description === "string" ? fm.description.trim() : "",
 		higher_level: typeof fm.higher_level === "string" ? fm.higher_level.trim() : "",
 		attack: pick(fm.attack, ATTACK_KINDS),
-		save: picks(fm.save, ABILITIES),
+		save: readChecks(fm.save),
 		damage: readDamage(fm.damage),
 		healing: readHealing(fm.healing),
 		conditions: list(fm.conditions),
+		short_effect: opt(fm.short_effect),
 		origin: list(fm.origin),
 		source: opt(fm.source),
 		page,
@@ -379,7 +419,9 @@ export function normalizeSpellDraft(draft: Record<string, unknown>): void {
 		if (list) o[key] = list.map((x) => (typeof x === "string" ? x.toLowerCase() : x));
 	};
 	lower(draft, "components");
-	lower(draft, "save");
+	// Las características y habilidades (`DEX`), en minúsculas; otro texto, tal cual (paso 11c.3f).
+	const saves = items(draft.save);
+	if (saves) draft.save = saves.map((x) => (typeof x === "string" ? (checkId(x) ?? x) : x));
 	flag(draft, "ritual");
 	// Un material suelto (texto u objeto) pasa a lista; un texto, a `{ text }`.
 	const materials = items(draft.materials);

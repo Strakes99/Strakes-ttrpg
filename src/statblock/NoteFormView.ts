@@ -2,6 +2,9 @@ import { Component, getFrontMatterInfo, ItemView, Keymap, PaneType, parseYaml, S
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { keepScroll } from "../ui/keepScroll";
+import { addSplitHandle } from "../ui/splitHandle";
+import type { Columns } from "./data";
+import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
 import type { UsedChange } from "./uses";
 import { cleanDraft, Draft, draftFromFrontmatter, writeDraft } from "./notes";
 
@@ -47,6 +50,13 @@ export abstract class NoteFormView extends ItemView {
 	private previewComponent: Component | null = null;
 	private undoButton!: HTMLElement;
 	private redoButton!: HTMLElement;
+	/** Las columnas y el ancho de columna de lo dibujado en la vista previa, para `fitPreview` (lo pone cada tipo al dibujarla). */
+	protected fit: { columns: Columns; columnWidth?: number } | null = null;
+	/** Marca el botón de ancho activo (`addPreviewWidthActions`). */
+	private syncWidthButtons: (() => void) | null = null;
+	private followButton!: HTMLElement;
+	/** El campo del que salió la vista previa la última vez (`followField`): solo se sigue al cambiar de campo. */
+	private followed: string | null = null;
 	/** Secciones del formulario abiertas o cerradas a mano (ver `KitContext.openSections`). */
 	protected openSections = new Map<string, boolean>();
 
@@ -101,6 +111,10 @@ export abstract class NoteFormView extends ItemView {
 		this.formEl = this.contentEl.createDiv("strakes-sb-form");
 		const side = this.contentEl.createDiv("strakes-sb-preview");
 		this.previewEl = side.createDiv("strakes-sb-preview-inner markdown-rendered");
+		// La línea entre los dos se arrastra (paso 11c.3f).
+		addSplitHandle(this, this.plugin, this.contentEl, this.formEl);
+		// Al entrar en un campo, la vista previa va a su parte (paso 11c.3f, regla 12).
+		this.registerDomEvent(this.formEl, "focusin", (evt) => this.followField(evt.target));
 		// Clic en una parte de la vista previa: lleva a su campo del formulario (los enlaces se siguen abriendo).
 		this.registerDomEvent(this.previewEl, "click", (evt) => {
 			const node = evt.target as Node | null;
@@ -110,10 +124,24 @@ export abstract class NoteFormView extends ItemView {
 			if (target) this.focusTarget(target);
 		});
 
+		// La cabecera, igual en los dos formularios (paso 11c.3f): Abrir la nota · Columnas, Ancho completo, Seguir al campo,
+		// Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
 		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.redo());
 		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.undo());
+		this.followButton = this.addAction("crosshair", T("sbForm.followField"), () => {
+			const s = this.plugin.settings;
+			s.formFollowField = !s.formFollowField;
+			void this.plugin.saveSettings();
+			this.plugin.events.trigger("form-follow");
+		});
+		this.syncFollowButton();
+		this.registerEvent(this.plugin.events.on("form-follow", () => this.syncFollowButton()));
+		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		// La nota sustituye al formulario en esta misma pestaña (con Ctrl+clic, como en Obsidian, en otra).
-		this.addAction("file-text", T("sbForm.openNote"), (evt) => void this.openNote(evt));
+		this.addAction("file-text", T("sbForm.openNote"), (evt) => void this.openNote(evt)).addClass("strakes-action-apart");
+		const observer = new ResizeObserver(() => this.fitPreview());
+		observer.observe(side);
+		this.register(() => observer.disconnect());
 		// Escape cierra el formulario y vuelve a la nota en esta pestaña, como «Abrir la nota» (pedido del
 		// desarrollador: antes Obsidian pasaba a otra pestaña y dejaba esta abierta). Una lista de sugerencias
 		// abierta tiene su propio ámbito y se cierra primero.
@@ -144,6 +172,47 @@ export abstract class NoteFormView extends ItemView {
 			}),
 		);
 		this.renderAll();
+	}
+
+	/** El ancho de la vista previa (`fitPreviewWidth`): el de la nota o el de los botones de la cabecera. */
+	protected fitPreview(): void {
+		this.syncWidthButtons?.();
+		const el = this.previewEl?.querySelector<HTMLElement>(".strakes-statblock");
+		if (el && this.fit) fitPreviewWidth(el, this.previewEl.clientWidth, this.fit, this.plugin.settings.statblockPreviewWidth);
+	}
+
+	private syncFollowButton(): void {
+		this.followButton.toggleClass("is-active", this.plugin.settings.formFollowField);
+	}
+
+	/**
+	 * Al entrar en un campo (regla 12 de la maqueta de formularios V2): si su parte de la vista previa no está a la vista,
+	 * la vista previa se desplaza hasta ella y la resalta un momento. Su parte es la primera que lleva a ese campo con un
+	 * clic (`focusCandidates`), la más concreta antes.
+	 */
+	private followField(node: EventTarget | null): void {
+		const field = (node as Node | null)?.instanceOf(HTMLElement) ? (node as HTMLElement) : null;
+		if (!this.plugin.settings.formFollowField || !field) return;
+		const target = field.closest<HTMLElement>("[data-sb-target]")?.getAttr("data-sb-target");
+		// Un campo sin destino propio (solo el de su sección) no mueve la vista previa.
+		if (!target || target.startsWith("section:") || target === this.followed) return;
+		this.followed = target;
+		let best: HTMLElement | null = null;
+		let rank = Infinity;
+		for (const el of Array.from(this.previewEl.querySelectorAll<HTMLElement>("[data-sb-target]"))) {
+			const i = this.focusCandidates(el.getAttr("data-sb-target") ?? "").indexOf(target);
+			if (i >= 0 && i < rank) [best, rank] = [el, i];
+			if (rank === 0) break;
+		}
+		const scroller = this.previewEl.parentElement;
+		if (!best || !scroller) return;
+		const box = best.getBoundingClientRect();
+		const view = scroller.getBoundingClientRect();
+		if (box.height === 0 || (box.top >= view.top && box.bottom <= view.bottom)) return;
+		const el = best;
+		el.scrollIntoView({ block: el.offsetHeight > scroller.clientHeight / 2 ? "start" : "center", behavior: "smooth" });
+		el.addClass("strakes-sb-flash");
+		window.setTimeout(() => el.removeClass("strakes-sb-flash"), 1200);
 	}
 
 	private async openNote(evt?: MouseEvent): Promise<void> {
@@ -316,6 +385,7 @@ export abstract class NoteFormView extends ItemView {
 		}
 		this.buildForm();
 		restoreScroll();
+		this.followed = null;
 		void this.renderPreview();
 	}
 
@@ -357,6 +427,7 @@ export abstract class NoteFormView extends ItemView {
 		const restoreScroll = keepScroll(this.previewEl);
 		this.previewEl.empty();
 		await draw(this.previewEl, component);
+		this.fitPreview();
 		restoreScroll();
 	}
 }

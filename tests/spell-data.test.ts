@@ -58,9 +58,9 @@ t("es conjuro si tiene `spell`", [isSpell({ spell: "dnd5e-2024" }), isSpell({ st
 const r = (fm: Record<string, unknown>) => readSpell({ spell: "dnd5e-2024", ...fm }, "X");
 t("nivel: de 0 a 9, entero", [r({ level: 0 }).level, r({ level: "3" }).level, r({ level: 10 }).level, r({ level: 1.5 }).level], [0, 3, undefined, undefined]);
 t(
-	"dos tiempos de lanzamiento (Crecimiento Vegetal); sin cantidad, 1; un tercero, fuera",
+	"tiempos de lanzamiento sin máximo (paso 11c.3f; antes, dos)",
 	r({ casting_time: [{ amount: 1, unit: "action" }, { amount: 8, unit: "hour" }, { amount: 1, unit: "minute" }] }).casting_time,
-	[{ amount: 1, unit: "action" }, { amount: 8, unit: "hour" }],
+	[{ amount: 1, unit: "action" }, { amount: 8, unit: "hour" }, { amount: 1, unit: "minute" }],
 );
 t("tiempo sin cantidad y unidad que no existe", [r({ casting_time: { unit: "bonus_action" } }).casting_time, r({ casting_time: { amount: 1, unit: "turn" } }).casting_time], [[{ amount: 1, unit: "bonus_action" }], []]);
 t("alcance: sin número fuera de Distancia; Distancia en pies por defecto o en millas", [r({ range: { type: "self", amount: 5 } }).range, r({ range: { type: "distance", amount: 150 } }).range, r({ range: { type: "distance", amount: 1, unit: "miles" } }).range], [
@@ -95,7 +95,7 @@ t("duración permanente: hasta que se disipe o se desencadene; instantánea", [r
 	{ type: "instant" },
 ]);
 t("ataque: cuerpo a cuerpo, a distancia o ambos", [r({ attack: "ranged" }).attack, r({ attack: "both" }).attack, r({ attack: "spell" }).attack], ["ranged", "both", undefined]);
-t("salvación: características conocidas", r({ save: ["DEX", "wis", "luck"] }).save, ["dex", "wis"]);
+t("salvación o prueba: características y habilidades por su id, en minúsculas; otro texto, tal cual (paso 11c.3f)", r({ save: ["DEX", "wis", "History", "luck", "dex"] }).save, ["dex", "wis", "history", "luck"]);
 t(
 	"daño: opciones con «o», solo el tipo (importado), +caract. y lo que sube; sin dados ni tipo, fuera",
 	r({ damage: [{ parts: [{ type: "acid" }] }, { parts: [{ type: "cold" }] }, { parts: [{ dice: "1d10", type: "force", mod: true }, { dice: "x" }] }] }).damage,

@@ -508,6 +508,18 @@ export interface StrakesSettings {
 	 * paso 6; los botones de su barra): el de la nota, una columna a todo el ancho o todas las columnas (`previewWidth.ts`).
 	 */
 	statblockPreviewWidth: "note" | "full" | "columns";
+	/**
+	 * Formularios y editor de plantillas (1.10, paso 11c.3f): dónde está la línea entre el formulario (o el panel de la
+	 * plantilla) y la vista previa, en % del ancho; `null`, a la mitad (la de por defecto). La misma en los tres.
+	 */
+	formSplit: number | null;
+	/** Formularios (1.10, paso 11c.3f): al entrar en un campo, la vista previa se desplaza hasta su parte. */
+	formFollowField: boolean;
+	/**
+	 * Formularios (1.10, paso 11c.3f): las distancias se escriben en pies, en metros o en casillas de 5 pies; la nota guarda
+	 * siempre pies.
+	 */
+	formDistanceUnit: "feet" | "meters" | "squares";
 	/** Statblocks (1.6, paso 7): las habilidades del formulario, agrupadas por característica o en orden alfabético. */
 	statblockSkillOrder: "ability" | "alpha";
 	/** 1.10, paso 7b: la recuperación de los usos de las notas, ya pasada al formato nuevo (`migrateRecoveryNotes`). */
@@ -603,6 +615,9 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockTemplates: [],
 	statblockFormShowAll: false,
 	statblockPreviewWidth: "note",
+	formSplit: null,
+	formFollowField: true,
+	formDistanceUnit: "feet",
 	statblockSkillOrder: "ability",
 	recoveryMigrated: false,
 	translateContent: true,

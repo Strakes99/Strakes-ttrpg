@@ -1,9 +1,9 @@
 import { contentLanguage, TC, TranslationKey } from "../i18n";
 import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
-import { DAMAGE_TYPES } from "../statblock/data";
+import { ABILITIES, DAMAGE_TYPES, SKILLS } from "../statblock/data";
 import { damageOfType } from "../statblock/damageColors";
-import { conditionName, distance, feetText, keepLinks, LabelValue, listOr, SpellRowData, StatblockLayout } from "../statblock/layout";
+import { conditionName, distance, distancesIn, feetText, keepLinks, LabelValue, listOr, SpellRowData, StatblockLayout } from "../statblock/layout";
 import { FeetStyle, PropertyBlock, propertyBlock, SpellFieldId, StatblockTemplate } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
 import { COMPONENTS, CastingTime, Duration, Healing, Material, Spell, SpellArea, SpellDamagePart } from "./data";
@@ -38,8 +38,23 @@ export function levelLine(sp: Spell, o: { ordinal?: boolean; withRitual?: boolea
 	return o.withRitual && sp.ritual && line ? `${line} ${tk("spell.ritualNote")}` : line;
 }
 
+/**
+ * Una salvación o prueba (paso 11c.3f): una característica con su nombre («Destreza»; `short`, su abreviatura en
+ * mayúsculas, «DES»), una habilidad con el suyo («Historia») y otro texto, tal cual.
+ */
+function checkName(x: string, short: boolean, lang = contentLanguage()): string {
+	if ((ABILITIES as readonly string[]).includes(x)) return short ? tk(`statblock.ability.${x}`).toLocaleUpperCase(lang) : tk(`sbAttack.ability.${x}`);
+	return x in SKILLS ? tk(`statblock.skill.${x}`) : x;
+}
+
+/** Un tiempo especial (paso 11c.3f): lo escrito o, sin texto, «Especial». */
+function specialCast(c: CastingTime): string {
+	return c.text ? keepLinks(c.text) : tk("spell.cast.special");
+}
+
 /** Un tiempo de lanzamiento: «Acción» o, con el número (y siempre en minutos y horas), «1 acción», «8 horas». */
 function castText(c: CastingTime, withNumber: boolean): string {
+	if (c.unit === "special") return specialCast(c);
 	if (withNumber || c.amount !== 1 || c.unit === "minute" || c.unit === "hour") return tk(`spell.castN.${c.unit}`, { count: c.amount, n: fmt(c.amount) });
 	return tk(`spell.cast.${c.unit}`);
 }
@@ -73,6 +88,7 @@ function areaSize(n: number, miles: boolean, metric: boolean, feet: FeetStyle): 
 
 /** El área sin artículo: «esfera de 20 pies de radio», «20-foot-radius Sphere» (las frases de las áreas de los ataques). */
 function areaText(a: SpellArea, metric: boolean, feet: FeetStyle): string {
+	if (a.shape === "special") return specialArea(a, metric, feet);
 	const miles = a.unit === "miles";
 	const size = (n: number) => areaSize(n, miles, metric, feet);
 	const text =
@@ -89,12 +105,18 @@ function areaText(a: SpellArea, metric: boolean, feet: FeetStyle): string {
  * «cono 60'», «Line 120 ft × 5 ft». Sin espacios alrededor del «×» solo con el símbolo y sin metros.
  */
 function shortAreaText(a: SpellArea, metric: boolean, feet: FeetStyle): string {
+	if (a.shape === "special") return specialArea(a, metric, feet);
 	const shape = tk(`sbAttack.shapeOnly.${a.shape}`);
 	const name = shape.includes("§") ? shape.slice(shape.indexOf("§") + 1) : shape;
 	if (a.size === undefined) return name;
 	const length = (n: number) => lengthText(n, a.unit === "miles", metric, feet);
 	const by = feet === "symbol" && !metric ? "×" : " × ";
 	return `${name} ${length(a.size)}${a.width !== undefined ? by + length(a.width) : ""}`;
+}
+
+/** Un área especial (paso 11c.3f): lo escrito, con las distancias según la plantilla; sin texto, «especial». */
+function specialArea(a: SpellArea, metric: boolean, feet: FeetStyle): string {
+	return a.text ? keepLinks(distancesIn(a.text, metric, feet)) : tk("spell.area.special");
 }
 
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage()) + s.slice(1);
@@ -104,6 +126,8 @@ function rangeValue(sp: Spell, b: PropertyBlock | undefined, metric: boolean, fe
 	const r = sp.range;
 	if (!r) return "";
 	if (r.type === "distance") return r.amount !== undefined ? lengthText(r.amount, r.unit === "miles", metric, feet) : "";
+	// «Especial» con su texto (paso 11c.3f): lo escrito, con las distancias según la plantilla.
+	if (r.type === "special" && r.text) return keepLinks(distancesIn(r.text, metric, feet));
 	const text = tk(`spell.range.${r.type}`);
 	if (r.type !== "self" || !sp.area || b?.withArea === false) return text;
 	const area = b?.shortArea ? shortAreaText(sp.area, metric, feet) : areaText(sp.area, metric, feet);
@@ -143,7 +167,8 @@ function durationValue(d: Duration | undefined, b?: PropertyBlock): string {
 		case "instant":
 			return tk("spell.duration.instant");
 		case "special":
-			return tk("spell.duration.special");
+			// Con su texto (paso 11c.3f), lo escrito.
+			return d.text ? keepLinks(d.text) : tk("spell.duration.special");
 		case "permanent": {
 			const ends = d.ends ?? [];
 			const text = tk(ends.length === 2 ? "spell.duration.untilDispelledOrTriggered" : ends[0] === "dispel" ? "spell.duration.untilDispelled" : ends[0] === "trigger" ? "spell.duration.untilTriggered" : "spell.duration.permanent");
@@ -154,8 +179,10 @@ function durationValue(d: Duration | undefined, b?: PropertyBlock): string {
 			const time = d.amount !== undefined && d.unit ? tk(`spell.time.${d.unit}`, { count: d.amount, n: fmt(d.amount) }) : "";
 			// «Sin “Concentración”» (2026-12-06): solo el tiempo; el «hasta» también es de la concentración. Sin tiempo, la palabra.
 			if (d.concentration && time && b?.withoutConcentration) return time;
-			if (d.concentration) return time ? tk("spell.duration.concentrationUpTo", { time }) : tk("spell.duration.concentration");
-			return time && d.up_to ? tk("spell.duration.upTo", { time }) : time;
+			// «Hasta»: con concentración va solo, salvo si se quitó (paso 11c.3f: «Concentración, 1 minuto»).
+			const upTo = d.up_to ?? d.concentration === true;
+			if (d.concentration) return time ? tk(upTo ? "spell.duration.concentrationUpTo" : "spell.duration.concentrationTime", { time }) : tk("spell.duration.concentration");
+			return time && upTo ? tk("spell.duration.upTo", { time }) : time;
 		}
 	}
 }
@@ -245,7 +272,7 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 		duration: lv("duration", durationValue(sp.duration, block("duration"))),
 		concentration: lv("concentration", yes(sp.duration?.concentration === true)),
 		attack: lv("attack", sp.attack ? tk(`sbForm.kind.${sp.attack}`) : ""),
-		save: lv("save", sp.save.length ? listOr(sp.save.map((a) => tk(`sbAttack.ability.${a}`))) : ""),
+		save: lv("save", sp.save.length ? listOr(sp.save.map((x) => checkName(x, false))) : ""),
 		damage: damageLv(),
 		healing: withPieces(
 			lv("healing", sp.healing ? effectWithLevel(sp.healing, block("healing")?.withPerLevel === true, cantrip) : ""),
@@ -270,6 +297,7 @@ const CAST_ICONS: Partial<Record<CastingTime["unit"], "actions" | "bonus_actions
 
 /** Un tiempo de lanzamiento abreviado (1.10, paso 11a; maqueta 6.4): «A», «AA», «R», «1 min», «1 hora»; varias acciones, «2 A». */
 function shortCast(c: CastingTime): string {
+	if (c.unit === "special") return specialCast(c);
 	if (c.unit === "minute") return tk("statblock.spellTable.minutes", { n: fmt(c.amount) });
 	if (c.unit === "hour") return tk("spell.castN.hour", { count: c.amount, n: fmt(c.amount) });
 	const abbr = tk(`statblock.spellTable.cast.${c.unit}`);
@@ -300,7 +328,7 @@ export function spellRowData(sp: Spell, template: StatblockTemplate): SpellRowDa
 		time: sp.casting_time.map(shortCast).join(", "),
 		...(iconKey ? { icon: { key: iconKey, label: tk(`spell.cast.${first.unit}`) } } : {}),
 		range: rangeValue(sp, range, template.metric, template.feet ?? "word"),
-		save: sp.save.map((a) => tk(`statblock.ability.${a}`).toLocaleUpperCase(lang)).join("/"),
+		save: sp.save.map((x) => checkName(x, true, lang)).join("/"),
 		effect: damage.length && healing.length ? [...damage, { text: ", " }, ...healing] : [...damage, ...healing],
 		// Para la tabla de armas (1.10, paso 11b): los trucos con tirada de ataque.
 		...(sp.attack ? { attack: { damage: sp.damage.map((o) => o.parts) } } : {}),

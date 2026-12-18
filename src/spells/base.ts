@@ -20,9 +20,9 @@ import { baseYaml, createBase } from "../statblock/bestiary";
 export const SPELL_BASE_FORMULAS: Record<string, string> = {
 	ritual: "if(ritual, true, false)",
 	concentration: 'if(duration, if(duration.concentration && (duration.type == "timed" || duration.type == "permanent"), true, false), false)',
-	time: 'if(casting_time, list(casting_time).map(value.amount + " " + value.unit).join(" / "), "")',
-	range: 'if(range, if(range.type == "distance", range.amount + " " + range.unit, range.type), "")',
-	duration: 'if(duration, if(duration.type == "timed", duration.amount + " " + duration.unit, duration.type), "")',
+	time: 'if(casting_time, list(casting_time).map(if(value.unit == "special", if(value.text, value.text, value.unit), value.amount + " " + value.unit)).join(" / "), "")',
+	range: 'if(range, if(range.type == "distance", range.amount + " " + range.unit, if(range.text, range.text, range.type)), "")',
+	duration: 'if(duration, if(duration.type == "timed", duration.amount + " " + duration.unit, if(duration.text, duration.text, duration.type)), "")',
 	damage: 'if(damage, damage.map(value.parts.map(if(value.dice, value.dice + " ", "") + value.type).join(" + ")).join(" / "), "")',
 	healing: 'if(healing, if(healing.dice, healing.dice.toString(), "") + if(healing.mod, " + mod", ""), "")',
 	cost: 'if(materials && components && list(components).join(" ").lower().contains("m"), list(materials).filter(value.cost).map(value.cost).join(" / "), "")',

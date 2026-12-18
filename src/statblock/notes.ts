@@ -152,8 +152,9 @@ export function cleanValue(v: unknown, key?: string): unknown {
 	if (typeof v === "object") {
 		const out: Record<string, unknown> = {};
 		for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-			// `proficient: false` (un ataque sin competencia, 1.5.2) sí se guarda: sin él, se suma.
-			if (k === "proficient" && x === false) {
+			// `proficient: false` (un ataque sin competencia, 1.5.2) sí se guarda: sin él, se suma. `up_to: false` (la duración
+			// de un conjuro con concentración sin «hasta», 1.10, paso 11c.3f), también: sin él, va el «hasta».
+			if ((k === "proficient" || k === "up_to") && x === false) {
 				out[k] = false;
 				continue;
 			}

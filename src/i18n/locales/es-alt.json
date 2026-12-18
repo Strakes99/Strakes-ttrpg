@@ -68,6 +68,7 @@
 	"statblock.section.spellcasting": "Lanzamiento de Hechizos",
 	"statblock.spellcastingName": "Lanzamiento de hechizos",
 	"settings.statblockFormShowAllDesc": "Desactivado, los campos que la plantilla del statblock o del hechizo no muestra van a la sección plegada «No se muestran en esta plantilla», al final del formulario.",
+	"settings.formDistanceUnitDesc": "En los formularios de statblocks y de hechizos, las distancias se escriben en pies, en metros o en casillas de 5 pies. La nota las guarda siempre en pies.",
 	"templateEditor.newSpell": "Plantilla de hechizo",
 	"templateEditor.kindSpell": "Hechizos",
 	"templateEditor.chooseSpell": "Elegir un hechizo",

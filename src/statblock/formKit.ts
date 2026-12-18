@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, Menu, setIcon } from "obsidian";
 import { notify } from "../ui/notify";
-import { T, TC, TranslationKey } from "../i18n";
+import { currentLanguage, T, TC, TranslationKey } from "../i18n";
 import { DAMAGE_TYPES } from "./data";
 import { LinkKind, wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems } from "../links/linkMenu";
@@ -77,6 +77,8 @@ export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
 		private input: HTMLInputElement,
 		private options: () => SuggestOption[],
 		private onPick: (value: string, label: string) => void,
+		/** Tras elegir, la lista sigue abierta con las que quedan (regla 2 de la maqueta de formularios V2: las listas). */
+		private keepOpen = false,
 	) {
 		super(app, input);
 	}
@@ -100,6 +102,12 @@ export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
 		this.input.value = o.label;
 		this.onPick(o.value, o.label);
 		this.close();
+		if (!this.keepOpen) return;
+		// Vuelve a abrirse con lo que queda, en el campo (que `onPick` dejó vacío).
+		window.setTimeout(() => {
+			this.input.focus();
+			this.input.dispatchEvent(new Event("input"));
+		}, 0);
 	}
 }
 
@@ -550,7 +558,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		// Al salir del campo se añade lo escrito, con un retraso: si se eligió una sugerencia con el ratón,
 		// ya se añadió ella y el campo está vacío.
 		field.addEventListener("blur", () => window.setTimeout(() => add(field.value), 200));
-		if (opts.suggest) new OptionSuggest(app, field, options, (value) => add(value));
+		if (opts.suggest) new OptionSuggest(app, field, options, (value) => add(value), true);
 		draw();
 		return wrap;
 	};
@@ -559,10 +567,13 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	 * Un campo de texto con sugerencias que guarda un id si lo escrito es una de ellas (por su nombre o su id) y, si no, el
 	 * texto (el tipo de daño de un ataque, «qué» de los objetivos).
 	 */
-	const suggestField = (parent: HTMLElement, obj: Obj, key: string, options: { value: string; label: string }[], cls = "is-short", placeholderText = "") => {
+	const suggestField = (parent: HTMLElement, obj: Obj, key: string, list: SuggestOption[] | (() => SuggestOption[]), cls = "is-short", placeholderText = "") => {
 		const el = parent.createEl("input", { type: "text", cls: `strakes-sb-input ${cls}`, placeholder: placeholderText });
-		const known = (text: string) => options.find((o) => o.label.toLowerCase() === text.toLowerCase() || o.value.toLowerCase() === text.toLowerCase());
-		el.value = known(display(obj[key]))?.label ?? display(obj[key]);
+		// Una lista o con qué leerla al usarla (las fuentes de las demás notas, paso 11c.3f).
+		let cached: SuggestOption[] | undefined;
+		const options = () => (cached ??= typeof list === "function" ? list() : list);
+		const known = (text: string) => options().find((o) => o.label.toLowerCase() === text.toLowerCase() || o.value.toLowerCase() === text.toLowerCase());
+		el.value = typeof list === "function" ? display(obj[key]) : (known(display(obj[key]))?.label ?? display(obj[key]));
 		const set = (text: string) => {
 			const t = text.trim();
 			if (!t) delete obj[key];
@@ -570,8 +581,151 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			changed();
 		};
 		el.addEventListener("input", () => set(el.value));
-		new OptionSuggest(app, el, () => options, (_v, label) => set(label));
+		new OptionSuggest(app, el, options, (_v, label) => set(label));
 		return el;
+	};
+
+	// ------------------------------------------------------------ piezas de la V2 (1.10, paso 11c.3f)
+
+	/**
+	 * Un campo con su nombre encima (regla «Nombres» de la maqueta de formularios V2), en pequeño y en gris. Devuelve dónde
+	 * van su campo y lo que lo acompaña (la unidad). `cls`: `is-grow`, que ocupe lo que quede de la fila.
+	 */
+	const field = (parent: HTMLElement, label: string, cls = ""): HTMLElement => {
+		const f = parent.createDiv(`strakes-f-field ${cls}`.trim());
+		f.createDiv({ cls: "strakes-f-label", text: label });
+		return f.createDiv("strakes-f-control");
+	};
+	/** Un grupo (un título y lo suyo, a 8 px; regla «Espacios»). Devuelve dónde va lo suyo. */
+	const group = (parent: HTMLElement, title: string, cls = ""): HTMLElement => {
+		const g = parent.createDiv(`strakes-f-group ${cls}`.trim());
+		g.createDiv({ cls: "strakes-f-group-title", text: title });
+		return g;
+	};
+	/** Una fila de campos (16 px entre ellos), alineados por abajo: las casillas, a la altura del campo. */
+	const row = (parent: HTMLElement, cls = ""): HTMLElement => parent.createDiv(`strakes-f-row ${cls}`.trim());
+
+	/**
+	 * Un texto libre de una línea que crece hacia abajo si no cabe (regla 10): un cuadro de una línea, sin saltos (Intro
+	 * no hace nada) y que se alarga con lo escrito.
+	 */
+	const growText = (parent: HTMLElement, obj: Obj, key: string, placeholderText = ""): HTMLTextAreaElement => {
+		const el = parent.createEl("textarea", { cls: "strakes-sb-input strakes-f-growtext", attr: { rows: "1" } });
+		el.value = display(obj[key]);
+		if (placeholderText) el.placeholder = placeholderText;
+		const fit = () => {
+			el.setCssStyles({ height: "auto" });
+			if (el.scrollHeight > 0) el.setCssStyles({ height: `${el.scrollHeight + el.offsetHeight - el.clientHeight}px` });
+		};
+		el.addEventListener("keydown", (e) => {
+			if (e.key === "Enter") e.preventDefault();
+		});
+		el.addEventListener("input", () => {
+			// Lo pegado con saltos de línea, en una línea.
+			if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, " ");
+			if (el.value.trim()) obj[key] = el.value;
+			else delete obj[key];
+			fit();
+			changed();
+		});
+		// Al dibujarse y si cambia el ancho (no el alto, que lo pone `fit`), a su alto.
+		let width = -1;
+		new ResizeObserver(() => {
+			if (el.clientWidth === width) return;
+			width = el.clientWidth;
+			fit();
+		}).observe(el);
+		return el;
+	};
+
+	/**
+	 * Una distancia (regla 8): el número y, detrás, la unidad. La nota la guarda en pies (o en millas, con `unitKey` a
+	 * `miles`); con `system` (el ajuste `formDistanceUnit`) a `meters` se escribe y se ve en metros (o kilómetros): 5 pies son
+	 * 1,5 m y una milla, 1,6 km, como en las hojas; a `squares`, en casillas de 5 pies (lo que no es múltiplo de 5, con
+	 * decimales; las millas siguen en millas). Con `miles`, la unidad es un desplegable (pies o millas; m o km; al cambiarla, `onUnit`); sin él, un texto;
+	 * con `unit: "none"`, ninguna (otro campo de la fila la lleva). Admite decimales, con coma o punto; lo que no es un
+	 * número se marca y no se guarda.
+	 */
+	const distanceField = (parent: HTMLElement, obj: Obj, key: string, o: { system: "feet" | "meters" | "squares"; miles?: boolean; unitKey?: string; unit?: "none"; onUnit?: () => void }) => {
+		const unitKey = o.unitKey ?? "unit";
+		const inMiles = () => o.miles === true && obj[unitKey] === "miles";
+		const factor = () => (o.system === "meters" ? (inMiles() ? 1.6 : 0.3) : o.system === "squares" && !inMiles() ? 0.2 : 1);
+		const round = (n: number) => Math.round(n * 100) / 100;
+		const lang = currentLanguage();
+		const shown = () => (typeof obj[key] === "number" ? round((obj[key] as number) * factor()).toLocaleString(lang, { maximumFractionDigits: 2, useGrouping: false }) : display(obj[key]));
+		const el = parent.createEl("input", { type: "text", cls: "strakes-sb-input is-tiny" });
+		el.value = shown();
+		el.addEventListener("input", () => {
+			const t = el.value.trim().replace(",", ".");
+			const ok = /^\d+(\.\d+)?$/.test(t);
+			el.toggleClass("is-invalid", t !== "" && !ok);
+			if (!t) delete obj[key];
+			else if (ok) obj[key] = round(Number(t) / factor());
+			changed();
+		});
+		el.addEventListener("blur", () => {
+			if (!el.hasClass("is-invalid")) el.value = shown();
+		});
+		const names =
+			o.system === "meters" ? [T("sbForm.unit.meters"), T("sbForm.unit.kilometers")] : [T(o.system === "squares" ? "sbForm.unit.squares" : "spellForm.unit.feet"), T("spellForm.unit.miles")];
+		if (o.unit === "none") return el;
+		if (!o.miles) {
+			parent.createSpan({ cls: "strakes-f-unit", text: names[0] });
+			return el;
+		}
+		select(
+			parent,
+			[
+				["feet", names[0]],
+				["miles", names[1]],
+			],
+			() => (inMiles() ? "miles" : "feet"),
+			(v) => (v === "miles" ? (obj[unitKey] = v) : delete obj[unitKey]),
+		).addEventListener("change", () => {
+			el.value = shown();
+			o.onUnit?.();
+		});
+		return el;
+	};
+
+	/**
+	 * La tabla de daño (regla 3 de la maqueta V2; la de los conjuros desde el paso 11c.3f, la de los ataques en el 11c.3h):
+	 * `obj[key]`, opciones unidas por «o» y en cada una sus partes, unidas por «más». Los nombres de las columnas, una vez
+	 * arriba; «más» y «o», delante de su fila (esa columna solo está con más de una fila). Cada fila, las columnas de
+	 * `columns` y su ×. Detrás de cada opción, «Añadir daño»; detrás de la última, también «Añadir daño alternativo».
+	 * Sin partes, un daño alternativo desaparece entero.
+	 */
+	const damageTable = (parent: HTMLElement, obj: Obj, key: string, columns: { label: string; width: string; center?: boolean; build: (cell: HTMLElement, part: Obj) => void }[]) => {
+		const options = listAt(obj, key);
+		if (!options.length) options.push({ parts: [] });
+		const rows = options.reduce((n, opt) => n + listAt(opt, "parts").length, 0);
+		const joined = rows > 1;
+		const template = [...(joined ? ["2.2em"] : []), ...columns.map((c) => c.width), "var(--input-height)"].join(" ");
+		let header = false;
+		options.forEach((opt, oi) => {
+			const parts = listAt(opt, "parts");
+			if (parts.length) {
+				const grid = parent.createDiv("strakes-f-table strakes-f-damage");
+				grid.setCssProps({ "--strakes-f-columns": template });
+				if (!header) {
+					header = true;
+					if (joined) grid.createDiv();
+					for (const c of columns) grid.createDiv({ cls: `strakes-f-label${c.center ? " is-center" : ""}`, text: c.label });
+					grid.createDiv();
+				}
+				parts.forEach((p, pi) => {
+					if (joined) grid.createDiv({ cls: "strakes-f-joiner", text: pi > 0 ? T("sbForm.plus") : oi > 0 ? T("sbForm.orOption") : "" });
+					for (const c of columns) c.build(grid.createDiv(`strakes-f-cell${c.center ? " is-center" : ""}`), p);
+					iconRemove(grid, () => {
+						parts.splice(pi, 1);
+						if (!parts.length && options.length > 1) options.splice(oi, 1);
+					});
+				});
+			}
+			const buttons = row(parent, "strakes-f-buttons");
+			addButton(buttons, T("sbForm.addPart"), () => parts.push({}));
+			if (oi === options.length - 1 && rows > 0) addButton(buttons, T("sbForm.addOption"), () => options.push({ parts: [{}] }));
+		});
 	};
 
 	/** Mover y quitar. `path` es la lista en las claves de lo gastado (`entries`, `spellcasting.0.levels`…), si lo tiene. */
@@ -676,9 +830,10 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	/**
 	 * Dibuja las secciones: cada una en su sitio y, sin `showAll`, lo que la plantilla no muestra (`shown`) en la sección
 	 * plegada «No se muestran en esta plantilla», con el título de cada sección encima de lo suyo. Al acabar, los
-	 * placeholders calculados.
+	 * placeholders calculados. `keepGaps`: lo que no es de cada parte deja su hueco, invisible (el formulario de statblocks);
+	 * sin él, no deja nada (regla 6 de la maqueta de formularios V2; el de conjuros desde el paso 11c.3f).
 	 */
-	const renderSections = <V extends string>(sections: FormSection<V>[], shown: (v: V) => boolean, showAll: boolean) => {
+	const renderSections = <V extends string>(sections: FormSection<V>[], shown: (v: V) => boolean, showAll: boolean, keepGaps = true) => {
 		const makeHost = (root: () => HTMLElement, hidden: boolean): Host<V> => {
 			const real = (v: V) => (showAll || shown(v)) !== hidden;
 			const parents: (() => HTMLElement)[] = [root];
@@ -688,6 +843,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 					if (!slots.some((s) => real(s.vis))) return;
 					const r = parent().createDiv(`strakes-sb-line ${cls}`.trim());
 					for (const s of slots) {
+						if (!keepGaps && !real(s.vis)) continue;
 						const el = r.createDiv(`strakes-sb-slot ${s.cls ?? ""}`.trim());
 						if (s.target) mark(el, s.target);
 						s.build(el);
@@ -763,5 +919,11 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		iconRemove,
 		damageEditor,
 		renderSections,
+		field,
+		group,
+		row,
+		growText,
+		distanceField,
+		damageTable,
 	};
 }

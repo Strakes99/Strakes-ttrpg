@@ -66,12 +66,14 @@ export class SpellEditorView extends NoteFormView {
 		const template = spellTemplateFor(s, sp.layout);
 		const supported = /^dnd5e(-|$)/i.test(sp.system);
 		const layout = supported ? spellLayout(sp, { template, catalog: s }) : null;
+		const columns = sp.columns ?? template.columns;
 		return Promise.resolve(async (el: HTMLElement, component: Component) => {
+			this.fit = { columns, ...(template.appearance?.columnWidth !== undefined ? { columnWidth: template.appearance.columnWidth } : {}) };
 			if (!layout) {
 				el.createDiv({ cls: "strakes-statblock-empty", text: T("spell.unsupportedSystem", { system: sp.system }) });
 				return;
 			}
-			await renderStatblock(this.app, el, layout, path, component, sp.columns ?? template.columns, undefined, true, (x) => linkifyElement(this.plugin, x));
+			await renderStatblock(this.app, el, layout, path, component, columns, undefined, true, (x) => linkifyElement(this.plugin, x));
 		});
 	}
 }
