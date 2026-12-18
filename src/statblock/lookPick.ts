@@ -201,14 +201,25 @@ export function hexColor(v: string): string | undefined {
  * oculto con la clase del statblock dentro de `parent`, para que le lleguen las variables del tema y de la paleta.
  */
 export function resolveColor(parent: HTMLElement, css: string): string | undefined {
+	// Guardados por tema (1.10, paso 11c.3e, R1): pedir el color calculado obliga al navegador a recalcular los estilos.
+	const key = `${parent.ownerDocument.body.classList.contains("theme-dark") ? "dark" : "light"}|${css}`;
+	if (colorCache.has(key)) return colorCache.get(key);
 	const box = parent.createDiv("strakes-tpl-measure");
 	try {
 		const probe = box.createDiv("strakes-statblock");
 		probe.setCssStyles({ color: css });
-		return hexColor(probe.win.getComputedStyle(probe).color)?.slice(0, 7);
+		const hex = hexColor(probe.win.getComputedStyle(probe).color)?.slice(0, 7);
+		colorCache.set(key, hex);
+		return hex;
 	} finally {
 		box.remove();
 	}
+}
+
+const colorCache = new Map<string, string | undefined>();
+/** Al cambiar de tema (`css-change`): los colores calculados ya no valen. */
+export function clearColorCache(): void {
+	colorCache.clear();
 }
 
 /** La primera fuente de una lista de CSS, sin comillas. */

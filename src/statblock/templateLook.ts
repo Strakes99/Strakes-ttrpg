@@ -22,8 +22,11 @@ export interface LookContext {
 	app: App;
 	/** Una plantilla de serie: se ve, pero no se cambia. */
 	readOnly: boolean;
-	/** Un cambio: se aplica, es un paso de deshacer y se redibuja el panel. */
-	commit: (apply: () => void) => void;
+	/**
+	 * Un cambio: se aplica y es un paso de deshacer; con `redraw` (por defecto), se redibuja el panel. «Apariencia» no lo
+	 * redibuja: rehace solo sus grupos abiertos (1.10, paso 11c.3e, R1 y R2).
+	 */
+	commit: (apply: () => void, redraw?: boolean) => void;
 	/** Mientras se escribe o se arrastra: se aplica y se ve en la vista previa, sin paso de deshacer. */
 	live: (apply: () => void) => void;
 	/** Al terminar de escribir o de arrastrar: el paso de deshacer (`redraw`: también se redibuja el panel). */
@@ -325,27 +328,52 @@ const usesHeading = (blocks: readonly Block[]): boolean =>
 const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
-export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
-	const { readOnly } = ctx;
+export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: LookContext): void {
+	const { readOnly } = outer;
 	const get = (path: string[]) => appearanceValue(t.appearance, path);
 	const put = (path: string[], value: unknown) => setAppearanceValue(t, path, value);
+	/**
+	 * La velocidad (1.10, paso 11c.3e, R1 y R2): cada grupo se crea la primera vez que se abre, y un cambio no rehace el
+	 * panel, solo los grupos abiertos (lo de uno puede cambiar otro: «Igual a Texto» enseña lo del Texto); los cerrados que
+	 * ya se habían creado se vacían y se rehacen al volver a abrirlos.
+	 */
+	const groups: { key: string; details: HTMLDetailsElement; body: HTMLElement; build: () => void; built: boolean; reset?: ExtraButtonComponent }[] = [];
+	const changed = (key: string) => Object.keys((get([key]) as object | undefined) ?? {}).length > 0;
+	const refresh = () => {
+		for (const g of groups) {
+			g.reset?.setDisabled(readOnly || !changed(g.key));
+			g.body.empty();
+			g.built = g.details.open;
+			if (g.built) g.build();
+		}
+	};
+	const ctx: LookContext = {
+		...outer,
+		commit: (apply) => {
+			outer.commit(apply, false);
+			refresh();
+		},
+		done: (redraw) => {
+			outer.done(false);
+			if (redraw) refresh();
+		},
+	};
 
 	/**
 	 * Un grupo plegable; se recuerda si estaba abierto. Con `resetAll` (los de texto; 1.10, paso 5, maqueta 12), un ⟲ al
 	 * lado del nombre que lo borra entero, con confirmación; sin nada cambiado, desactivado.
 	 */
-	const group = (key: string, title: string, desc?: string, resetAll?: boolean) => {
+	const group = (key: string, title: string, desc: string | undefined, resetAll: boolean, build: (body: HTMLElement) => void) => {
 		// `data-look-group`: para abrirlo desde la vista previa (1.8, paso 7b).
 		const details = el.createEl("details", { cls: "strakes-tpl-group", attr: { "data-look-group": key } });
 		details.open = ctx.open.has(key);
-		details.addEventListener("toggle", () => (details.open ? ctx.open.add(key) : ctx.open.delete(key)));
 		const summary = details.createEl("summary", { text: title });
+		let reset: ExtraButtonComponent | undefined;
 		if (resetAll) {
-			const changed = Object.keys((get([key]) as object | undefined) ?? {}).length > 0;
 			const b = new ExtraButtonComponent(summary.createSpan("strakes-tpl-group-reset"))
 				.setIcon("rotate-ccw")
 				.setTooltip(L("resetAll"))
-				.setDisabled(readOnly || !changed)
+				.setDisabled(readOnly || !changed(key))
 				.onClick(() => {
 					void confirmDialog(ctx.app, L("resetAll"), L("resetAllConfirm", { name: title }), L("resetAll")).then((ok) => {
 						if (ok) ctx.commit(() => put([key], undefined));
@@ -353,10 +381,32 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 				});
 			// Que pulsarlo no abra ni cierre el grupo.
 			b.extraSettingsEl.addEventListener("click", (e) => e.preventDefault());
+			reset = b;
 		}
 		const body = details.createDiv("strakes-tpl-group-body");
-		if (desc) body.createDiv({ cls: "strakes-tpl-hint", text: desc });
-		return body;
+		const g = {
+			key,
+			details,
+			body,
+			reset,
+			built: false,
+			build: () => {
+				if (desc) body.createDiv({ cls: "strakes-tpl-hint", text: desc });
+				build(body);
+			},
+		};
+		groups.push(g);
+		details.addEventListener("toggle", () => {
+			if (!details.open) return void ctx.open.delete(key);
+			ctx.open.add(key);
+			if (g.built) return;
+			g.built = true;
+			g.build();
+		});
+		if (details.open) {
+			g.built = true;
+			g.build();
+		}
 	};
 	/**
 	 * Una lista con «Por defecto» primero (borra la opción; con el valor que se ve, `measured`) y los de `options`.
@@ -470,110 +520,114 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, ctx: Loo
 	for (const part of TEXT_GROUPS) {
 		// En los conjuros, ni entradas con usos ni opciones de clase.
 		if (spell && ((part === "heading" && !usesHeading(t.blocks)) || part === "recovery" || part === "counter" || part === "optionName")) continue;
-		const body =
-			spell && part === "subtitle" ? group(part, L("part.levelLine"), L("part.levelLineDesc"), true) : group(part, L(`part.${part}`), L(`part.${part}Desc`), true);
-		// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.
-		const same = part !== "text" && get([part, "sameAsText"]) === true;
-		if (part !== "text")
-			new Setting(body)
-				.setName(L("sameAsText"))
-				.setDesc(L("sameAsTextDesc"))
-				.addToggle((c) =>
-					c
-						.setValue(same)
-						.setDisabled(readOnly)
-						.onChange((v) => ctx.commit(() => (v ? setSameAsText(t, part) : unsetSameAsText(t, part, m?.text.text, m?.base)))),
-				);
-		const from = same ? "text" : part;
-		const seen: LookSample = m?.text[from] ?? {};
-		const off = readOnly || same;
-		fontSetting(body, [part, "font"], (get([from, "font"]) as string | undefined) ?? "", seen.font, off);
-		sizeSetting(body, [from, "size"], seen.size, same);
-		choice(
-			body,
-			L("weight"),
-			[from, "weight"],
-			WEIGHTS.map((w): [number, string] => [w, weightLabel(w)]),
-			seen.weight === undefined ? undefined : weightLabel(seen.weight),
-			same,
-		);
-		yesNoChoice(body, L("smallCaps"), [from, "smallCaps"], seen.smallCaps, same);
-		yesNoChoice(body, L("italic"), [from, "italic"], seen.italic, same);
-		color(body, L("color"), [from, "color"], seen.color, same);
-		if (part === "heading") toggle(body, L("lineBelow"), ["heading", "lineBelow"]);
+		const level = spell && part === "subtitle";
+		group(part, L(level ? "part.levelLine" : `part.${part}`), L(level ? "part.levelLineDesc" : `part.${part}Desc`), true, (body) => {
+			// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.
+			const same = part !== "text" && get([part, "sameAsText"]) === true;
+			if (part !== "text")
+				new Setting(body)
+					.setName(L("sameAsText"))
+					.setDesc(L("sameAsTextDesc"))
+					.addToggle((c) =>
+						c
+							.setValue(same)
+							.setDisabled(readOnly)
+							.onChange((v) => ctx.commit(() => (v ? setSameAsText(t, part) : unsetSameAsText(t, part, m?.text.text, m?.base)))),
+					);
+			const from = same ? "text" : part;
+			const seen: LookSample = m?.text[from] ?? {};
+			const off = readOnly || same;
+			fontSetting(body, [part, "font"], (get([from, "font"]) as string | undefined) ?? "", seen.font, off);
+			sizeSetting(body, [from, "size"], seen.size, same);
+			choice(
+				body,
+				L("weight"),
+				[from, "weight"],
+				WEIGHTS.map((w): [number, string] => [w, weightLabel(w)]),
+				seen.weight === undefined ? undefined : weightLabel(seen.weight),
+				same,
+			);
+			yesNoChoice(body, L("smallCaps"), [from, "smallCaps"], seen.smallCaps, same);
+			yesNoChoice(body, L("italic"), [from, "italic"], seen.italic, same);
+			color(body, L("color"), [from, "color"], seen.color, same);
+			if (part === "heading") toggle(body, L("lineBelow"), ["heading", "lineBelow"]);
+		});
 	}
 
 	// ---------------------------------------------------------------- daño y curación (1.10, paso 10a; maqueta 13)
 	// Tras la segunda prueba (pedido del desarrollador el 2026-12-14): un estilo como los de texto (el grosor, después), entre
 	// «Contador» y «Marco», con el modo de color al final (los colores, en los ajustes desde el paso 11c.3d, D10). También en las de conjuro (lo resaltado a mano y sus campos «Daño» y
 	// «Curación»).
-	const damage = group("damage", L("damage"), L("damageDesc"), true);
-	const dSeen: LookSample = m?.damage ?? {};
-	fontSetting(damage, ["damage", "font"], (get(["damage", "font"]) as string | undefined) ?? "", dSeen.font, readOnly);
-	sizeSetting(damage, ["damage", "size"], dSeen.size, false);
-	choice(
-		damage,
-		L("weight"),
-		["damage", "weight"],
-		WEIGHTS.map((w): [number, string] => [w, weightLabel(w)]),
-		dSeen.weight === undefined ? undefined : weightLabel(dSeen.weight),
-	);
-	yesNoChoice(damage, L("smallCaps"), ["damage", "smallCaps"], dSeen.smallCaps, false);
-	yesNoChoice(damage, L("italic"), ["damage", "italic"], dSeen.italic, false);
-	const now = get(["damage", "colors"]);
-	const mode = isDamageColorMode(now) ? now : undefined;
-	// Los colores de cada tipo, en los ajustes (1.10, paso 11c.3d, D10); sin color, dice cómo se ve (E2). «Color de
-	// resaltado», el del «Resaltado» (pedido del desarrollador tras probar el paso 11c.3d).
-	new Setting(damage)
-		.setName(L("color"))
-		.setDesc(L(mode === "highlight" ? "damageHighlightDesc" : mode ? "damageColorsDesc" : "damageNoneDesc"))
-		.addDropdown((d) =>
-			d
-				.addOption("", L("damageNone"))
-				.addOption("highlight", L("damageHighlight"))
-				.addOption("red", L("damageRed"))
-				.addOption("type", L("damageType"))
-				.setValue(mode ?? "")
-				.setDisabled(readOnly)
-				.onChange((v) => ctx.commit(() => put(["damage", "colors"], isDamageColorMode(v) ? v : undefined))),
+	group("damage", L("damage"), L("damageDesc"), true, (damage) => {
+		const dSeen: LookSample = m?.damage ?? {};
+		fontSetting(damage, ["damage", "font"], (get(["damage", "font"]) as string | undefined) ?? "", dSeen.font, readOnly);
+		sizeSetting(damage, ["damage", "size"], dSeen.size, false);
+		choice(
+			damage,
+			L("weight"),
+			["damage", "weight"],
+			WEIGHTS.map((w): [number, string] => [w, weightLabel(w)]),
+			dSeen.weight === undefined ? undefined : weightLabel(dSeen.weight),
 		);
+		yesNoChoice(damage, L("smallCaps"), ["damage", "smallCaps"], dSeen.smallCaps, false);
+		yesNoChoice(damage, L("italic"), ["damage", "italic"], dSeen.italic, false);
+		const now = get(["damage", "colors"]);
+		const mode = isDamageColorMode(now) ? now : undefined;
+		// Los colores de cada tipo, en los ajustes (1.10, paso 11c.3d, D10); sin color, dice cómo se ve (E2). «Color de
+		// resaltado», el del «Resaltado» (pedido del desarrollador tras probar el paso 11c.3d).
+		new Setting(damage)
+			.setName(L("color"))
+			.setDesc(L(mode === "highlight" ? "damageHighlightDesc" : mode ? "damageColorsDesc" : "damageNoneDesc"))
+			.addDropdown((d) =>
+				d
+					.addOption("", L("damageNone"))
+					.addOption("highlight", L("damageHighlight"))
+					.addOption("red", L("damageRed"))
+					.addOption("type", L("damageType"))
+					.setValue(mode ?? "")
+					.setDisabled(readOnly)
+					.onChange((v) => ctx.commit(() => put(["damage", "colors"], isDamageColorMode(v) ? v : undefined))),
+			);
+	});
 
 	// ---------------------------------------------------------------- marco
 	const px = (v: number) => L("px", { n: num(v) });
-	const frame = group("frame", L("frame"));
-	// Sin medir (el fondo transparente, el borde o la barra sin dibujar), el selector enseña el color que se ve por
-	// defecto, no el del texto (visto por el desarrollador tras probar el paso 11c.3d).
-	color(frame, L("background"), ["background"], m?.background, false, "var(--background-primary)");
-	color(frame, L("borderColor"), ["border", "color"], m?.border?.color, false, "var(--background-modifier-border)");
-	number(frame, L("borderWidth"), ["border", "width"], { min: 0, max: 10, step: 1, start: 1, unit: px, seen: m?.border?.width });
-	number(frame, L("borderRadius"), ["border", "radius"], { min: 0, max: 30, step: 1, start: 4, unit: px, seen: m?.radius });
-	color(frame, L("barColor"), ["bar", "color"], m?.bar?.color, false, "var(--text-accent)");
-	number(frame, L("barWidth"), ["bar", "width"], { min: 0, max: 12, step: 1, start: 4, unit: px, seen: m?.bar?.width });
-	color(frame, L("linesColor"), ["lines", "color"], m?.lines?.color);
-	number(frame, L("linesWidth"), ["lines", "width"], { min: 0, max: 6, step: 1, start: 1, unit: px, seen: m?.lines?.width });
-	toggle(frame, L("linesFull"), ["lines", "fullWidth"], L("linesFullDesc"));
-	// El margen interior, en veces el de siempre (12 × 16 px): con sus px al lado.
-	const pad = (y: number, x: number) => L("pxPair", { y: num(round(y)), x: num(round(x)) });
-	const unit = m?.paddingUnit;
-	number(frame, L("padding"), ["padding"], {
-		min: 0,
-		max: 2,
-		step: 0.05,
-		start: 1,
-		unit: (v) => (unit ? L("timesPair", { n: num(v), px: pad(v * unit[0], v * unit[1]) }) : L("timesPlain", { n: num(v) })),
-		seen: m?.padding && unit?.[0] ? m.padding[0] / unit[0] : undefined,
+	group("frame", L("frame"), undefined, false, (frame) => {
+		// Sin medir (el fondo transparente, el borde o la barra sin dibujar), el selector enseña el color que se ve por
+		// defecto, no el del texto (visto por el desarrollador tras probar el paso 11c.3d).
+		color(frame, L("background"), ["background"], m?.background, false, "var(--background-primary)");
+		color(frame, L("borderColor"), ["border", "color"], m?.border?.color, false, "var(--background-modifier-border)");
+		number(frame, L("borderWidth"), ["border", "width"], { min: 0, max: 10, step: 1, start: 1, unit: px, seen: m?.border?.width });
+		number(frame, L("borderRadius"), ["border", "radius"], { min: 0, max: 30, step: 1, start: 4, unit: px, seen: m?.radius });
+		color(frame, L("barColor"), ["bar", "color"], m?.bar?.color, false, "var(--text-accent)");
+		number(frame, L("barWidth"), ["bar", "width"], { min: 0, max: 12, step: 1, start: 4, unit: px, seen: m?.bar?.width });
+		color(frame, L("linesColor"), ["lines", "color"], m?.lines?.color);
+		number(frame, L("linesWidth"), ["lines", "width"], { min: 0, max: 6, step: 1, start: 1, unit: px, seen: m?.lines?.width });
+		toggle(frame, L("linesFull"), ["lines", "fullWidth"], L("linesFullDesc"));
+		// El margen interior, en veces el de siempre (12 × 16 px): con sus px al lado.
+		const pad = (y: number, x: number) => L("pxPair", { y: num(round(y)), x: num(round(x)) });
+		const unit = m?.paddingUnit;
+		number(frame, L("padding"), ["padding"], {
+			min: 0,
+			max: 2,
+			step: 0.05,
+			start: 1,
+			unit: (v) => (unit ? L("timesPair", { n: num(v), px: pad(v * unit[0], v * unit[1]) }) : L("timesPlain", { n: num(v) })),
+			seen: m?.padding && unit?.[0] ? m.padding[0] / unit[0] : undefined,
+	});
 	});
 
 	// ---------------------------------------------------------------- otros
-	const other = group("other", L("other"));
-	color(other, L("boxes"), ["boxes", "background"], m?.boxes);
-	toggle(other, L("icons"), ["icons"], L("iconsDesc"));
-	new Setting(other).setName(L("counters")).setDesc(L("countersDesc")).addDropdown((d) =>
-		d
-			.addOption("checkbox", L("countersCheckbox"))
-			.addOption("circle", L("countersCircle"))
-			.setValue(get(["counters"]) === "circle" ? "circle" : "checkbox")
-			.setDisabled(readOnly)
-			.onChange((v) => ctx.commit(() => put(["counters"], v === "circle" ? "circle" : undefined))),
-	);
+	group("other", L("other"), undefined, false, (other) => {
+		color(other, L("boxes"), ["boxes", "background"], m?.boxes);
+		toggle(other, L("icons"), ["icons"], L("iconsDesc"));
+		new Setting(other).setName(L("counters")).setDesc(L("countersDesc")).addDropdown((d) =>
+			d
+				.addOption("checkbox", L("countersCheckbox"))
+				.addOption("circle", L("countersCircle"))
+				.setValue(get(["counters"]) === "circle" ? "circle" : "checkbox")
+				.setDisabled(readOnly)
+				.onChange((v) => ctx.commit(() => put(["counters"], v === "circle" ? "circle" : undefined))),
+		);
+	});
 }

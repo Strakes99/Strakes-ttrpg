@@ -220,14 +220,26 @@ export class SpellIndex {
 		return this.lookup(name, source);
 	}
 
-	/** El conjuro de esa nota, leído de sus propiedades (la «Tabla de conjuros», 1.10, paso 11a); sin nota, nada. */
+	/**
+	 * El conjuro de esa nota, leído de sus propiedades (la «Tabla de conjuros», 1.10, paso 11a); sin nota, nada. Se guarda
+	 * lo leído hasta que la nota cambie (1.10, paso 11c.3e, R3): Obsidian da otras propiedades al cambiarla, y el nombre se
+	 * comprueba (el archivo o el prefijo pueden cambiar).
+	 */
 	read(name: string, source?: string): Spell | undefined {
 		const file = this.find(name, source);
 		const fm: unknown = file ? this.plugin.app.metadataCache.getFileCache(file)?.frontmatter : undefined;
 		if (!file || !isSpell(fm)) return undefined;
 		const { settings } = this.plugin;
-		return readSpell(fm as Record<string, unknown>, nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix));
+		const noteName = nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix);
+		const props = fm as Record<string, unknown>;
+		const known = this.readCache.get(props);
+		if (known?.noteName === noteName) return known.spell;
+		const spell = readSpell(props, noteName);
+		this.readCache.set(props, { noteName, spell });
+		return spell;
 	}
+
+	private readCache = new WeakMap<object, { noteName: string; spell: Spell }>();
 
 	private build(): (name: string, source?: string) => TFile | null {
 		const { app, settings } = this.plugin;

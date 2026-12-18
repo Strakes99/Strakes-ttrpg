@@ -57,7 +57,7 @@ import {
 } from "./templateEdit";
 import { FIELD_LABELS, renderBlockOptions, sectionName } from "./templateOptions";
 import { LookContext, renderAppearance, renderGeneral } from "./templateLook";
-import { LookMeasured, lookGroupAt, measureDefaultLook, textElementAt } from "./lookPick";
+import { clearColorCache, LookMeasured, lookGroupAt, measureDefaultLook, textElementAt } from "./lookPick";
 
 export const VIEW_TYPE_TEMPLATE_EDITOR = "strakes-template-editor";
 
@@ -172,6 +172,11 @@ export class TemplateEditorView extends ItemView {
 	private lookOpen = new Set<string>();
 	/** Lo que se ve en la vista previa, para «General» y «Apariencia» (1.8, paso 7b; `measureLook`). */
 	private lookMeasured: LookMeasured | undefined;
+	/**
+	 * De qué se midió `lookMeasured` (la plantilla y la nota): se mide al elegir una u otra y al cambiar de tema, no en
+	 * cada cambio (1.10, paso 11c.3e, R2 y E10: con E1, lo de por defecto es fijo).
+	 */
+	private measuredFor: string | null = null;
 	/** Los eventos «settings» que lanza el propio editor no lo vuelven a dibujar (se perdería el campo que se escribe). */
 	private ownTrigger = false;
 
@@ -294,6 +299,14 @@ export class TemplateEditorView extends ItemView {
 			}),
 		);
 		this.registerEvent(this.plugin.events.on("settings", () => this.onSettings()));
+		// Otro tema o el modo claro u oscuro (R2): se vuelve a medir, con los colores calculados de nuevo.
+		this.registerEvent(
+			this.app.workspace.on("css-change", () => {
+				clearColorCache();
+				this.measuredFor = null;
+				this.schedulePreview();
+			}),
+		);
 		this.renderAll();
 	}
 
@@ -777,7 +790,7 @@ export class TemplateEditorView extends ItemView {
 			const look: LookContext = {
 				app: this.app,
 				readOnly,
-				commit: (apply) => void (own ? this.commit(apply) : undefined),
+				commit: (apply, redraw = true) => void (own ? this.commit(apply, { redraw }) : undefined),
 				live: (apply) => {
 					if (!own) return;
 					apply();
@@ -945,6 +958,7 @@ export class TemplateEditorView extends ItemView {
 			this.previewComponent = null;
 			this.previewLayout = null;
 			this.lookMeasured = undefined;
+			this.measuredFor = null;
 			this.previewEl.empty();
 			this.previewEl.createDiv({ cls: "strakes-tpl-hint", text });
 		};
@@ -1004,12 +1018,17 @@ export class TemplateEditorView extends ItemView {
 		this.previewEl.appendChild(holder);
 		this.fitPreview();
 		this.highlightPreview();
-		// Los valores por defecto, para las opciones de «General» y «Apariencia» (paso 7b): el panel se rehace con ellos,
-		// salvo mientras se escribe o se arrastra en él.
-		const wrap = holder.querySelector(".strakes-stat-wrap");
-		this.lookMeasured = wrap?.instanceOf(HTMLElement) ? measureDefaultLook(this.previewEl, wrap) : undefined;
-		const active = this.sideEl.doc.activeElement;
-		if (this.tab !== "blocks" && !(active && this.sideEl.contains(active))) this.renderSide();
+		// Los valores por defecto, para las opciones de «General» y «Apariencia» (paso 7b): se miden al elegir la plantilla o
+		// la nota y al cambiar de tema (paso 11c.3e, R2), y entonces el panel se rehace con ellos, salvo mientras se escribe
+		// o se arrastra en él. Tras un cambio, no: el panel ya lo ha rehecho el cambio.
+		const measureFor = `${this.selected}|${file.path}`;
+		if (measureFor !== this.measuredFor) {
+			const wrap = holder.querySelector(".strakes-stat-wrap");
+			this.lookMeasured = wrap?.instanceOf(HTMLElement) ? measureDefaultLook(this.previewEl, wrap) : undefined;
+			this.measuredFor = measureFor;
+			const active = this.sideEl.doc.activeElement;
+			if (this.tab !== "blocks" && !(active && this.sideEl.contains(active))) this.renderSide();
+		}
 		if (this.previewEl.parentElement) this.previewEl.parentElement.scrollTop = top;
 	}
 }

@@ -13,6 +13,7 @@ import { renderStatblock, statblockColumns } from "./render";
 import { templateFor, usesSpellNotes } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { forgetClosedFolds } from "../links/linkPopover";
+import type { ConditionCatalog } from "../initiative/conditions";
 import { openStatblockEditor } from "./StatblockEditorView";
 
 /**
@@ -38,6 +39,9 @@ export function registerStatblockBlock(plugin: StrakesTTRPG): void {
  */
 const drawnBlocks = new Map<string, HTMLElement>();
 
+/** Lo que el statblock toma del combate: las condiciones propias y los cambios a las del SRD (R3). */
+const conditionsKey = (s: ConditionCatalog): string => JSON.stringify([s.customConditions, s.conditionOverrides]);
+
 /** Una copia del dibujo de `from` en `to`, con las casillas y los contadores como estaban (no son atributos). */
 function copyDrawing(from: HTMLElement, to: HTMLElement): void {
 	const holder = createDiv();
@@ -61,6 +65,8 @@ function copyDrawing(from: HTMLElement, to: HTMLElement): void {
 class StatblockRender extends BlockRender {
 	/** Su plantilla tiene una tabla con datos de las notas de los conjuros (`usesSpellNotes`). */
 	private readsSpells = false;
+	/** Las condiciones con las que se dibujó (`conditionsKey`). */
+	private conditions = "";
 
 	constructor(
 		private plugin: StrakesTTRPG,
@@ -81,7 +87,13 @@ class StatblockRender extends BlockRender {
 			}),
 		);
 		this.registerEvent(this.plugin.events.on("settings", () => void this.render()));
-		this.registerEvent(this.plugin.events.on("combat", () => void this.render()));
+		// El combate (1.10, paso 11c.3e, R3): el statblock solo depende de él por los nombres de las condiciones (las
+		// inmunidades), que cambian con el mismo evento; lo demás (PG, turnos, retratos) no lo rehace.
+		this.registerEvent(
+			this.plugin.events.on("combat", () => {
+				if (conditionsKey(this.plugin.settings) !== this.conditions) void this.render();
+			}),
+		);
 		const previous = drawnBlocks.get(this.blockKey);
 		if (previous && previous !== this.containerEl && !this.containerEl.hasChildNodes()) copyDrawing(previous, this.containerEl);
 		// En la vista previa flotante de Obsidian se ve sin marcar (D2); el bloque puede dibujarse antes de entrar en ella.
@@ -113,6 +125,7 @@ class StatblockRender extends BlockRender {
 		// el archivo: así el statblock se dibuja de una vez y la nota no salta al marcar una casilla.
 		if (sb) applyUsed(sb, parseUsed(this.source));
 		const supported = !!sb && /^dnd5e(-|$)/i.test(sb.system);
+		this.conditions = conditionsKey(settings);
 		const template = templateFor(settings, sb?.layout);
 		this.readsSpells = usesSpellNotes(template.blocks);
 		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells) }) : null;
