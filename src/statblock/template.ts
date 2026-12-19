@@ -41,9 +41,9 @@ export type SectionId = EntrySection | "spellcasting" | "loose";
 /**
  * Un campo con su etiqueta: «**CA** 17 (armadura natural)». Opciones (1.6, pasos 1 y 2):
  * - del valor, que salen del **primer** bloque del campo en la plantilla: `passive` (Sentidos: con la Percepción
- *   pasiva), `cr`, `xp` y `xpLair` (Desafío: el VD, los PX y los PX en la guarida), `ifMissing` (lo que se escribe
- *   si el campo está vacío: los Idiomas, «—») y `hideEmpty` (con «no», un campo vacío sin `ifMissing` se escribe
- *   con «—»);
+ *   pasiva), `cr`, `xp` y `xpLair` (Desafío: el VD, los PX y los PX en la guarida), `hideEmpty` (con «no», un campo vacío
+ *   se ve, con «—» o con el texto de `ifMissing`; desde el paso 11c.3i1, C21, `ifMissing` solo cuenta con `hideEmpty: false`,
+ *   y la lectura se lo pone si falta);
  * - de cada bloque: `label` (una etiqueta propia, que no se traduce), `lineAfter` (una línea separadora detrás) y
  *   `lineBefore` (2026-12-06, delante);
  * - del dibujo (paso 4): `style` (`line`, «**CA** 17», el de siempre; `box`, la etiqueta pequeña encima y el valor en
@@ -430,7 +430,7 @@ export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 				prop("immunities"),
 				prop("gear"),
 				prop("senses"),
-				prop("languages", { ifMissing: "—" }),
+				prop("languages", { hideEmpty: false }),
 				prop("challenge"),
 			],
 		},
@@ -543,7 +543,7 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 				prop("damageImmunities"),
 				prop("conditionImmunities"),
 				prop("senses"),
-				prop("languages", { ifMissing: "—" }),
+				prop("languages", { hideEmpty: false }),
 				prop("challenge", { xpStyle: "2014" }),
 				prop("pb", { lineAfter: true }),
 			],
@@ -861,6 +861,13 @@ function normalizeBlock(raw: unknown): Block | null {
 				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
 			});
 			if (raw.allColumns === 1 || raw.allColumns === 2) b.allColumns = raw.allColumns;
+			// Paso 11c.3i1 (C3): sin «texto de detrás» en el Desafío; apagado, era lo mismo que sin los PX.
+			if (field === "challenge" && b.detail === false) {
+				delete b.detail;
+				b.xp = false;
+			}
+			// C21: un texto si está vacío, escrito antes sin más, hace visible el campo vacío (como se veía).
+			if (b.ifMissing && b.hideEmpty === undefined) b.hideEmpty = false;
 			if (b.style === "check" && !isCheck(b)) delete b.style;
 			return b;
 		}

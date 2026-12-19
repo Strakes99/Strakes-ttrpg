@@ -255,7 +255,7 @@ t("las de serie de conjuro no se pueden guardar como del usuario", [isBuiltinTem
 		[val({ components: ["v", "m"], materials: [{ text: "un rubí" }] }, "materials", card), val({ components: ["v"], materials: [{ text: "un rubí" }] }, "materials", card)],
 		["Material: un rubí", undefined],
 	);
-	t("hideEmpty: false, «—»; ifMissing manda; por defecto, nada", [val({}, "range", prop("range", { hideEmpty: false })), val({}, "range", prop("range", { ifMissing: "Ninguno" })), val({}, "range", prop("range", {}))], [
+	t("hideEmpty: false, «—»; con su texto, el texto; por defecto, nada (paso 11c.3i1, C21)", [val({}, "range", prop("range", { hideEmpty: false })), val({}, "range", prop("range", { hideEmpty: false, ifMissing: "Ninguno" })), val({}, "range", prop("range", {}))], [
 		"Alcance: —",
 		"Alcance: Ninguno",
 		undefined,

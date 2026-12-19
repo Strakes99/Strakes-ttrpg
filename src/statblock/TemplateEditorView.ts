@@ -885,7 +885,16 @@ export class TemplateEditorView extends ItemView {
 			entryNames: (section) => this.entryNames(section),
 			kind: this.kind(),
 			canSpan: this.canSpan(b),
+			...this.ancestors(b),
 		});
+	}
+
+	/** Los tipos de los bloques que contienen a uno y si alguno es un grupo a ancho completo (paso 11c.3i1, C27 y C30). */
+	private ancestors(b: Block): { parents: Block["type"][]; spanByGroup: boolean } {
+		const root = this.template().blocks;
+		const path = findPath(root, b) ?? [];
+		const above = path.slice(0, -1).map((_, i) => blockAt(root, path.slice(0, i + 1))).filter((x): x is Block => !!x);
+		return { parents: above.map((x) => x.type), spanByGroup: above.some((x) => x.type === "group" && x.fullWidth === true) };
 	}
 
 	/** Si un bloque puede ir a «Ancho completo» (1.10, paso 6b): suelto o con solo grupos por encima. */

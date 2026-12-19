@@ -907,8 +907,8 @@ const LONG_LABELS = new Set(["statblock.ac", "statblock.hp", "statblock.pb", "st
 /**
  * El catálogo de campos (1.6, paso 1): el valor de cada uno, con su etiqueta y el campo del formulario al que lleva
  * un clic en la vista previa. Las opciones salen del primer bloque del campo en la plantilla (`template.ts`): las
- * que no están escritas valen «sí». Un campo vacío no tiene valor (salvo con `ifMissing`, los Idiomas, «—», o con
- * `hideEmpty: false`). La etiqueta propia de un bloque (`label`) la pone el dibujo.
+ * que no están escritas valen «sí». Un campo vacío no tiene valor (salvo con `hideEmpty: false`: su
+ * `ifMissing` o «—»). La etiqueta propia de un bloque (`label`) la pone el dibujo.
  */
 function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial<Record<FieldId, LabelValue>> {
 	const { blocks, metric } = opts.template;
@@ -1000,8 +1000,8 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 	const out: Partial<Record<FieldId, LabelValue>> = {};
 	for (const [field, v] of Object.entries(values) as [FieldId, LabelValue | undefined][]) {
 		const block = propertyBlock(blocks, field);
-		// Vacío: el texto de `ifMissing` o, con «Ocultar si está vacío» desactivado, «—».
-		const missing = block?.ifMissing || (block?.hideEmpty === false ? "—" : undefined);
+		// Vacío, con «Visible aunque esté vacío» (paso 11c.3i1, C21): su texto o «—».
+		const missing = block?.hideEmpty === false ? block.ifMissing || "—" : undefined;
 		if (v) out[field] = v;
 		else if (missing) {
 			const typeLine: Partial<Record<FieldId, string>> = { size: "statblock.sizeField", type: "statblock.typeField", typeBase: "statblock.typeField", alignment: "statblock.alignmentField" };

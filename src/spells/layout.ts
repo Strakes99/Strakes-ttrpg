@@ -282,11 +282,11 @@ export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<Spell
 		origin: lv("origin", sp.origin.join(", ")),
 		book: lv("book", book),
 	};
-	// Vacío: el texto de `ifMissing` o, con «Ocultar si está vacío» desactivado, «—» (como en los statblocks; 2026-12-06).
+	// Vacío, con «Visible aunque esté vacío» (`hideEmpty: false`; paso 11c.3i1, C21): su texto o «—» (como en los statblocks).
 	const out: Partial<Record<SpellFieldId, LabelValue>> = {};
 	for (const [field, v] of Object.entries(values) as [SpellFieldId, LabelValue | undefined][]) {
 		const b = block(field);
-		const missing = b?.ifMissing || (b?.hideEmpty === false ? "—" : undefined);
+		const missing = b?.hideEmpty === false ? b.ifMissing || "—" : undefined;
 		if (v) out[field] = v;
 		else if (missing) out[field] = { label: label(field), value: missing, field };
 	}
