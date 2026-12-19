@@ -5,7 +5,7 @@ import { confirmDialog } from "../ui/modals";
 import { appearanceCss, appearanceValue, cssColor, isDamageColorMode, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
 import { readColumns } from "./data";
 import { Block, FeetStyle, innerBlocks, StatblockTemplate, templateKind } from "./template";
-import { NameSuggest, pcTag } from "./templateOptions";
+import { NameSuggest, pcTag, resetArrow } from "./templateOptions";
 import { LookMeasured, LookSample, resolveColor } from "./lookPick";
 
 /**
@@ -101,13 +101,7 @@ function numberSetting(
 		});
 		c.sliderEl.addEventListener("change", () => ctx.done(true));
 	});
-	s.addExtraButton((b) =>
-		b
-			.setIcon("rotate-ccw")
-			.setTooltip(L("reset"))
-			.setDisabled(ctx.readOnly || value === undefined)
-			.onClick(() => ctx.commit(() => setAppearanceValue(t, path, undefined))),
-	);
+	resetArrow(s, value === undefined, ctx.readOnly, () => ctx.commit(() => setAppearanceValue(t, path, undefined)));
 }
 
 export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
@@ -132,7 +126,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					),
 			);
 	heading("sectionLayout");
-	new Setting(el)
+	const columns = new Setting(el)
 		.setName(L("columns"))
 		.setDesc(L("columnsDesc"))
 		.addDropdown((d) =>
@@ -145,6 +139,8 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 				.setDisabled(readOnly)
 				.onChange((v) => ctx.commit(() => (t.columns = readColumns(Number(v)) ?? 1))),
 		);
+	// La flecha de restablecer (paso 11c.3i3b, T17): una columna, la de una plantilla nueva.
+	resetArrow(columns, t.columns === 1, readOnly, () => ctx.commit(() => (t.columns = 1)));
 	// Las medidas, en veces el tamaño del texto de la nota (2026-12-06: pasaron de Apariencia a General).
 	const m = ctx.measured;
 	const times = (v: number) => timesText(v, m?.base);
@@ -161,7 +157,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 				.setDisabled(readOnly)
 				.onChange((v) => ctx.commit(() => (t.metric = v))),
 		);
-	new Setting(el).setName(L("feet")).addDropdown((d) => {
+	const feet = new Setting(el).setName(L("feet")).addDropdown((d) => {
 		const options: [FeetStyle, string][] = [
 			["word", L("feetWord")],
 			["ft", L("feetFt")],
@@ -177,6 +173,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 				}),
 			);
 	});
+	resetArrow(feet, t.feet === undefined, readOnly, () => ctx.commit(() => delete t.feet));
 	// Solo en las de statblock: los conjuros no tienen alcance de ataque ni recarga.
 	if (!spell) flag("hideMeleeReach");
 	heading("sectionTexts");
@@ -199,7 +196,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	if (spell) return void boxShape(el, t, ctx);
 	flag("shortRecharge");
 	// Las frases de los ataques y las salvaciones (1.10, paso 1): las de 2024 o las de 2014.
-	new Setting(el)
+	const phrases = new Setting(el)
 		.setName(L("attackPhrases"))
 		.setDesc(L("attackPhrasesDesc"))
 		.addDropdown((d) =>
@@ -215,6 +212,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
+	resetArrow(phrases, t.attackPhrases === undefined, readOnly, () => ctx.commit(() => delete t.attackPhrases));
 }
 
 /**
@@ -224,8 +222,8 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
 	const { readOnly } = ctx;
 	/** Un desplegable cuyo primer valor (`""`) no se escribe. */
-	const pick = (key: "recovery" | "usesDisplay" | "counterShows" | "highlights" | "optionsShow" | "optionsLook", options: [string, string][]) =>
-		new Setting(el)
+	const pick = (key: "recovery" | "usesDisplay" | "counterShows" | "highlights" | "optionsShow" | "optionsLook", options: [string, string][]) => {
+		const s = new Setting(el)
 			.setName(L(key))
 			.setDesc(L(`${key}Desc`))
 			.addDropdown((d) => {
@@ -239,6 +237,9 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 						}),
 					);
 			});
+		resetArrow(s, t[key] === undefined, readOnly, () => ctx.commit(() => delete t[key]));
+		return s;
+	};
 	// Por secciones, como General (pedido al probar el 11c.3i2): lo de junto al nombre, los usos y las opciones.
 	const heading = (key: string) => new Setting(el).setName(L(key)).setHeading();
 	heading("entriesName");
@@ -315,7 +316,7 @@ function lookToggle(parent: HTMLElement, t: StatblockTemplate, ctx: LookContext,
 
 /** «Forma de las casillas» (antes «Casillas de usos», C29): las de usos, las de Ritual y Concentración y los círculos de los componentes. */
 function boxShape(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
-	new Setting(el)
+	const s = new Setting(el)
 		.setName(L("counters"))
 		.setDesc(L(templateKind(t) === "spell" ? "countersSpellDesc" : "countersDesc"))
 		.addDropdown((d) =>
@@ -326,6 +327,7 @@ function boxShape(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void
 				.setDisabled(ctx.readOnly)
 				.onChange((v) => ctx.commit(() => setAppearanceValue(t, ["counters"], v === "circle" ? "circle" : undefined))),
 		);
+	resetArrow(s, appearanceValue(t.appearance, ["counters"]) === undefined, ctx.readOnly, () => ctx.commit(() => setAppearanceValue(t, ["counters"], undefined)));
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */
@@ -336,6 +338,8 @@ const usesHeading = (blocks: readonly Block[]): boolean =>
 	blocks.some((b) => b.type === "collapsible" || ((b.type === "spellTable" || b.type === "weaponTable") && b.showTitle !== false) || usesHeading(innerBlocks(b)));
 const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
+/** Las claves de la apariencia del grupo «Marco y líneas». */
+const FRAME_KEYS = ["background", "border", "bar", "padding", "lines", "boxes"];
 
 export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: LookContext): void {
 	const { readOnly } = outer;
@@ -346,13 +350,18 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 	 * panel, solo los grupos abiertos (lo de uno puede cambiar otro: «Igual a Texto» enseña lo del Texto); los cerrados que
 	 * ya se habían creado se vacían y se rehacen al volver a abrirlos.
 	 */
-	const groups: { key: string; details: HTMLDetailsElement; body: HTMLElement; build: () => void; built: boolean; reset?: ExtraButtonComponent }[] = [];
-	const changed = (key: string) => Object.keys((get([key]) as object | undefined) ?? {}).length > 0;
+	const groups: { keys: string[]; details: HTMLDetailsElement; body: HTMLElement; build: () => void; built: boolean; reset?: ExtraButtonComponent }[] = [];
+	/** Algo cambiado en las claves de un grupo (un objeto con algo dentro, o un valor). */
+	const changed = (keys: string[]) =>
+		keys.some((k) => {
+			const v = get([k]);
+			return v !== undefined && (typeof v !== "object" || v === null || Object.keys(v).length > 0);
+		});
 	const refresh = () => {
 		// Al rehacer los grupos, lo que se ve no se mueve (pedido al probar el 11c.3i2).
 		const restoreScroll = keepScroll(el);
 		for (const g of groups) {
-			g.reset?.setDisabled(readOnly || !changed(g.key));
+			g.reset?.setDisabled(readOnly || !changed(g.keys));
 			g.body.empty();
 			g.built = g.details.open;
 			if (g.built) g.build();
@@ -372,32 +381,32 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 	};
 
 	/**
-	 * Un grupo plegable; se recuerda si estaba abierto. Con `resetAll` (los de texto; 1.10, paso 5, maqueta 12), un ⟲ al
-	 * lado del nombre que lo borra entero, con confirmación; sin nada cambiado, desactivado.
+	 * Un grupo plegable; se recuerda si estaba abierto (`key`). «Restablecer todo» (1.10, paso 5, maqueta 12; en todos los
+	 * grupos desde el paso 11c.3i3b, T17): un ⟲ al lado del nombre que borra `keys` (por defecto, `key`), con
+	 * confirmación; sin nada cambiado, desactivado.
 	 */
-	const group = (key: string, title: string, desc: string | undefined, resetAll: boolean, build: (body: HTMLElement) => void) => {
+	const group = (key: string, title: string, desc: string | undefined, build: (body: HTMLElement) => void, keys = [key]) => {
 		// `data-look-group`: para abrirlo desde la vista previa (1.8, paso 7b).
 		const details = el.createEl("details", { cls: "strakes-tpl-group", attr: { "data-look-group": key } });
 		details.open = ctx.open.has(key);
 		const summary = details.createEl("summary", { text: title });
-		let reset: ExtraButtonComponent | undefined;
-		if (resetAll) {
-			const b = new ExtraButtonComponent(summary.createSpan("strakes-tpl-group-reset"))
-				.setIcon("rotate-ccw")
-				.setTooltip(L("resetAll"))
-				.setDisabled(readOnly || !changed(key))
-				.onClick(() => {
-					void confirmDialog(ctx.app, L("resetAll"), L("resetAllConfirm", { name: title }), L("resetAll")).then((ok) => {
-						if (ok) ctx.commit(() => put([key], undefined));
-					});
+		const reset = new ExtraButtonComponent(summary.createSpan("strakes-tpl-group-reset"));
+		reset.extraSettingsEl.addClass("strakes-extra");
+		reset
+			.setIcon("rotate-ccw")
+			.setTooltip(L("resetAll"))
+			.setDisabled(readOnly || !changed(keys))
+			.onClick(() => {
+				if (readOnly) return;
+				void confirmDialog(ctx.app, L("resetAll"), L("resetAllConfirm", { name: title }), L("resetAll")).then((ok) => {
+					if (ok) ctx.commit(() => keys.forEach((k) => put([k], undefined)));
 				});
-			// Que pulsarlo no abra ni cierre el grupo.
-			b.extraSettingsEl.addEventListener("click", (e) => e.preventDefault());
-			reset = b;
-		}
+			});
+		// Que pulsarlo no abra ni cierre el grupo.
+		reset.extraSettingsEl.addEventListener("click", (e) => e.preventDefault());
 		const body = details.createDiv("strakes-tpl-group-body");
 		const g = {
-			key,
+			keys,
 			details,
 			body,
 			reset,
@@ -424,18 +433,21 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 	 * Una lista con «Por defecto» primero (borra la opción; con el valor que se ve, `measured`) y los de `options`.
 	 * `off`: bloqueada («Igual a Texto»).
 	 */
-	const choice = (parent: HTMLElement, name: string, path: string[], options: [unknown, string][], measured?: string, off = false) =>
-		new Setting(parent).setName(name).addDropdown((d) => {
+	const choice = (parent: HTMLElement, name: string, path: string[], options: [unknown, string][], measured?: string, off = false) => {
+		const now = get(path);
+		const i = options.findIndex(([v]) => v === now);
+		const s = new Setting(parent).setName(name).addDropdown((d) => {
 			d.addOption("", byDefault(measured));
-			options.forEach(([, label], i) => {
-				d.addOption(String(i), label);
+			options.forEach(([, label], n) => {
+				d.addOption(String(n), label);
 			});
-			const now = get(path);
-			const i = options.findIndex(([v]) => v === now);
 			d.setValue(i < 0 ? "" : String(i))
 				.setDisabled(readOnly || off)
 				.onChange((v) => ctx.commit(() => put(path, v === "" ? undefined : options[Number(v)][0])));
 		});
+		resetArrow(s, i < 0, readOnly || off, () => ctx.commit(() => put(path, undefined)));
+		return s;
+	};
 	/** Sí o no; «no» no se escribe. */
 	const toggle = (parent: HTMLElement, name: string, path: string[], desc?: string) => {
 		const s = new Setting(parent).setName(name);
@@ -462,16 +474,24 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 			off,
 		);
 	/** La fuente de un texto (`path`; `value`, la escrita): con las del sistema sugeridas. */
-	const fontSetting = (parent: HTMLElement, path: string[], value: string, seen: string | undefined, off: boolean) =>
-		new Setting(parent)
+	const fontSetting = (parent: HTMLElement, path: string[], value: string, seen: string | undefined, off: boolean) => {
+		let arrow = (_: boolean) => {};
+		const s = new Setting(parent)
 			.setName(L("font"))
 			.setDesc(L("fontDesc"))
 			.addText((c) => {
 				c.setValue(value).setPlaceholder(byDefault(seen)).setDisabled(off);
-				c.onChange((v) => ctx.live(() => put(path, v.trim() ? v.trim() : undefined)));
+				c.onChange((v) =>
+					ctx.live(() => {
+						put(path, v.trim() ? v.trim() : undefined);
+						arrow(!v.trim());
+					}),
+				);
 				c.inputEl.addEventListener("change", () => ctx.done(false));
 				if (!off) new NameSuggest(ctx.app, c.inputEl, systemFonts, (v) => ctx.commit(() => put(path, v)));
 			});
+		arrow = resetArrow(s, !value.trim(), off, () => ctx.commit(() => put(path, undefined)));
+	};
 	/** El tamaño de un texto, en veces la letra de la nota (`seen`: el que se ve, en px). `off`: bloqueado. */
 	const sizeSetting = (parent: HTMLElement, path: string[], seen: number | undefined, off: boolean) => {
 		const base = ctx.measured?.base;
@@ -521,6 +541,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 				.setDisabled(readOnly || off)
 				.onChange((v) => ctx.commit(() => put(path, v))),
 		);
+		resetArrow(s, current === undefined, readOnly || off, () => ctx.commit(() => put(path, undefined)));
 	};
 
 	// ---------------------------------------------------------------- textos
@@ -534,7 +555,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 		// En los conjuros, ni entradas con usos ni opciones de clase.
 		if (spell && ((part === "heading" && !usesHeading(t.blocks)) || part === "recovery" || part === "counter" || part === "optionName")) continue;
 		const level = spell && part === "subtitle";
-		group(part, L(level ? "part.levelLine" : `part.${part}`), L(level ? "part.levelLineDesc" : `part.${part}Desc`), true, (body) => {
+		group(part, L(level ? "part.levelLine" : `part.${part}`), L(level ? "part.levelLineDesc" : `part.${part}Desc`), (body) => {
 			// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.
 			const same = part !== "text" && get([part, "sameAsText"]) === true;
 			if (part !== "text")
@@ -571,7 +592,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 	// Tras la segunda prueba (pedido del desarrollador el 2026-12-14): un estilo como los de texto (el grosor, después), entre
 	// «Contador» y «Marco», con el modo de color al final (los colores, en los ajustes desde el paso 11c.3d, D10). También en las de conjuro (lo resaltado a mano y sus campos «Daño» y
 	// «Curación»).
-	group("damage", L("damage"), L("damageDesc"), true, (damage) => {
+	group("damage", L("damage"), L("damageDesc"), (damage) => {
 		const dSeen: LookSample = m?.damage ?? {};
 		fontSetting(damage, ["damage", "font"], (get(["damage", "font"]) as string | undefined) ?? "", dSeen.font, readOnly);
 		sizeSetting(damage, ["damage", "size"], dSeen.size, false);
@@ -588,7 +609,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 		const mode = isDamageColorMode(now) ? now : undefined;
 		// Los colores de cada tipo, en los ajustes (1.10, paso 11c.3d, D10); sin color, dice cómo se ve (E2). «Color de
 		// resaltado», el del «Resaltado» (pedido del desarrollador tras probar el paso 11c.3d).
-		new Setting(damage)
+		const colors = new Setting(damage)
 			.setName(L("color"))
 			.setDesc(L(mode === "highlight" ? "damageHighlightDesc" : mode ? "damageColorsDesc" : "damageNoneDesc"))
 			.addDropdown((d) =>
@@ -601,13 +622,15 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 					.setDisabled(readOnly)
 					.onChange((v) => ctx.commit(() => put(["damage", "colors"], isDamageColorMode(v) ? v : undefined))),
 			);
+		resetArrow(colors, mode === undefined, readOnly, () => ctx.commit(() => put(["damage", "colors"], undefined)));
 	});
 
 	// ---------------------------------------------------------------- marco y líneas
 	// Desde el paso 11c.3i2 (aprobado el 2026-12-17), «Marco y líneas», con el fondo de los cuadros; los iconos y la forma de
 	// las casillas, a «Entradas» (ya no hay «Otros»).
 	const px = (v: number) => L("px", { n: num(v) });
-	group("frame", L("frame"), undefined, false, (frame) => {
+	// «Restablecer todo» (T17): lo de este grupo está en varias claves de la apariencia (`FRAME_KEYS`).
+	group("frame", L("frame"), undefined, (frame) => {
 		// Sin medir (el fondo transparente, el borde o la barra sin dibujar), el selector enseña el color que se ve por
 		// defecto, no el del texto (visto por el desarrollador tras probar el paso 11c.3d).
 		color(frame, L("background"), ["background"], m?.background, false, "var(--background-primary)");
@@ -636,5 +659,5 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 		// Solo con marco, que es cuando se nota (C13).
 		if (hasFrame(t)) toggle(frame, L("linesFull"), ["lines", "fullWidth"], L("linesFullDesc"));
 		color(frame, L("boxes"), ["boxes", "background"], m?.boxes);
-	});
+	}, FRAME_KEYS);
 }

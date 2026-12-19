@@ -1570,7 +1570,7 @@
 	"templateEditor.look.optionsFolded": "Plegadas",
 	"templateEditor.look.optionsNames": "Solo los nombres",
 	"templateEditor.look.resetAll": "Restablecer todo",
-	"templateEditor.look.resetAllConfirm": "¿Volver a los valores por defecto de «{{name}}»? Se borra todo lo cambiado en este estilo.",
+	"templateEditor.look.resetAllConfirm": "¿Volver a los valores por defecto de «{{name}}»? Se borra todo lo cambiado en este grupo.",
 	"templateEditor.look.sameAsText": "Igual a Texto",
 	"templateEditor.look.sameAsTextDesc": "Toma todo lo del estilo Texto y cambia con él.",
 	"templateEditor.look.colorOwn": "Propio",

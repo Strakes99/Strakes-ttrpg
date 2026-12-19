@@ -3771,6 +3771,18 @@ details.strakes-stat-spell-level > summary {
 .strakes-tpl-side .setting-item-heading.setting-item-heading:hover {
 	background-color: transparent;
 }
+/* Los botones de icono de las filas (`ExtraButtonComponent`) desactivados, con la clase `strakes-extra` (paso 11c.3i3b, T17; al
+   probarlo no se distinguían): como Obsidian deja sus iconos desactivados (`.clickable-icon[aria-disabled=true]`), que
+   `ExtraButtonComponent` no usa (pone `is-disabled`). Solo los del plugin (O11): las flechas de restablecer del editor de
+   plantillas y de los colores de Ajustes, y el «+» de los umbrales de nivel de una condición. */
+.extra-setting-button.strakes-extra.is-disabled {
+	color: var(--text-muted);
+	opacity: 0.4;
+	cursor: default;
+}
+.extra-setting-button.strakes-extra.is-disabled:hover {
+	background-color: unset;
+}
 /* La etiqueta «PJ» (paso 11c.3i3a, D6): junto al nombre de lo que solo sirve en un personaje jugador. */
 .strakes-tpl-pc {
 	margin-inline-start: var(--size-4-2);

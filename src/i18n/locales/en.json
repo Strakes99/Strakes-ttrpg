@@ -1570,7 +1570,7 @@
 	"templateEditor.look.optionsFolded": "Collapsed",
 	"templateEditor.look.optionsNames": "Names only",
 	"templateEditor.look.resetAll": "Reset all",
-	"templateEditor.look.resetAllConfirm": "Go back to the defaults of “{{name}}”? Everything changed in this style is cleared.",
+	"templateEditor.look.resetAllConfirm": "Go back to the defaults of “{{name}}”? Everything changed in this group is cleared.",
 	"templateEditor.look.sameAsText": "Same as Text",
 	"templateEditor.look.sameAsTextDesc": "Takes everything from the Text style and changes with it.",
 	"templateEditor.look.colorOwn": "Custom",

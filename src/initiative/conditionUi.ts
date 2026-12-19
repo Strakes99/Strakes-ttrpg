@@ -606,9 +606,10 @@ export class ConditionModal extends Modal {
 					? T("conditionUi.whenAnotherCumulativeConditionReaches")
 					: T("conditionUi.thereAreNoOtherCumulative"),
 			)
-			.addExtraButton((b) =>
-				b
-					.setIcon("plus")
+			.addExtraButton((b) => {
+				// `strakes-extra`: desactivado (sin otras condiciones acumulativas), se distingue (styles.css).
+				b.extraSettingsEl.addClass("strakes-extra");
+				b.setIcon("plus")
 					.setTooltip(T("conditionUi.addLevelThreshold"))
 					.setDisabled(!cumulative.length)
 					.onClick(() => {
@@ -616,8 +617,8 @@ export class ConditionModal extends Modal {
 						if (!first) return;
 						r.levelTriggers = [...(r.levelTriggers ?? []), { conditionId: first.id, minLevel: first.maxLevel ?? 2 }];
 						this.renderRules();
-					}),
-			);
+					});
+			});
 		(r.levelTriggers ?? []).forEach((t, i) => {
 			const row = new Setting(box).setClass("strakes-rule-row");
 			row.addDropdown((dd) => {

@@ -292,9 +292,19 @@ export abstract class NoteFormView extends ItemView {
 		this.updateHistoryButtons();
 	}
 
+	/**
+	 * Deshacer y rehacer, desactivados sin pasos. Con `aria-disabled` además de `is-disabled` (1.10, paso 11c.3i3b; al
+	 * probarlo no se distinguían): es lo que atenúa Obsidian en sus iconos (`.clickable-icon[aria-disabled=true]`), como en
+	 * la barra del editor de plantillas.
+	 */
 	private updateHistoryButtons(): void {
-		this.undoButton?.toggleClass("is-disabled", this.historyIndex <= 0);
-		this.redoButton?.toggleClass("is-disabled", this.historyIndex >= this.history.length - 1);
+		const set = (el: HTMLElement | undefined, off: boolean) => {
+			el?.toggleClass("is-disabled", off);
+			if (off) el?.setAttr("aria-disabled", "true");
+			else el?.removeAttribute("aria-disabled");
+		};
+		set(this.undoButton, this.historyIndex <= 0);
+		set(this.redoButton, this.historyIndex >= this.history.length - 1);
 	}
 
 	/** Tras cada cambio del formulario: vista previa enseguida, guardado y paso de deshacer al parar. */

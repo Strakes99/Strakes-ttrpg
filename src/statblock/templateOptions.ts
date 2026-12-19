@@ -1,4 +1,4 @@
-import { AbstractInputSuggest, App, Setting } from "obsidian";
+import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
 import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, isPcField, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind, WEAPON_NOTES } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
@@ -117,6 +117,7 @@ const opt = (key: string) => T(`templateEditor.opt.${key}` as TranslationKey);
  * número ni «auto», 1. Vacío, se borra (todas las columnas como siempre).
  */
 function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: OptionsContext): void {
+	let arrow = (_: boolean) => {};
 	s.addText((c) => {
 		c.setValue((g.widths ?? []).map((w) => (w === "auto" ? "auto" : String(w))).join(" "))
 			.setPlaceholder("1 1 auto")
@@ -134,10 +135,12 @@ function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: Option
 					});
 				if (widths.length) g.widths = widths;
 				else delete g.widths;
+				arrow(!g.widths);
 			}),
 		);
 		c.inputEl.addEventListener("change", () => ctx.done());
 	});
+	arrow = resetArrow(s, !g.widths, ctx.readOnly, () => ctx.commit(() => delete g.widths));
 }
 
 /**
@@ -149,6 +152,26 @@ function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: Option
 export const SPELL_TABLE_MIN_EM = 40;
 /** Lo mismo para la «Tabla de armas» (aprobado el 2026-12-17): medido en Danavar, con Maestría, unos 510 px (×32); ×35. */
 export const WEAPON_TABLE_MIN_EM = 35;
+
+/**
+ * La flecha de restablecer (O5, P10; paso 11c.3i3b, T17), detrás del control: en los desplegables, colores, campos de texto
+ * y deslizadores del editor de plantillas (en los interruptores no: basta otro clic). Con su texto al pasar el ratón y
+ * desactivada si ya tiene el valor por defecto. Devuelve con qué cambiarla mientras se escribe (sin redibujar).
+ */
+export function resetArrow(s: Setting, isDefault: boolean, readOnly: boolean, reset: () => void): (isDefault: boolean) => void {
+	let button: ExtraButtonComponent | undefined;
+	s.addExtraButton((b) => {
+		b.extraSettingsEl.addClass("strakes-extra");
+		button = b
+			.setIcon("rotate-ccw")
+			.setTooltip(T("templateEditor.look.reset"))
+			.setDisabled(readOnly || isDefault)
+			.onClick(() => {
+				if (!readOnly) reset();
+			});
+	});
+	return (now) => void button?.setDisabled(readOnly || now);
+}
 
 /** Los grupos de opciones de un bloque (paso 11c.3i3a): qué muestra, cómo se ve y lo demás. */
 type OptionGroup = "content" | "look" | "more";
@@ -249,31 +272,42 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		toggle(opt("lineAfter"), "lineAfter", false, opt("lineDesc"));
 	};
 	/** Una lista; la primera opción es la de por defecto (no se escribe). */
-	const dropdown = (name: string, key: string, options: [string, string][], parse: (v: string) => unknown = (v) => v) =>
-		row(name).addDropdown((d) => {
+	const dropdown = (name: string, key: string, options: [string, string][], parse: (v: string) => unknown = (v) => v) => {
+		const now = (b as unknown as Record<string, unknown>)[key] as string | number | undefined;
+		const s = row(name).addDropdown((d) => {
 			for (const [value, label] of options) d.addOption(value, label);
-			const now = (b as unknown as Record<string, unknown>)[key] as string | number | undefined;
 			d.setValue(now === undefined ? options[0][0] : String(now))
 				.setDisabled(readOnly)
 				.onChange((v) => ctx.commit(() => put(b, key, v === options[0][0] ? undefined : parse(v))));
 		});
+		resetArrow(s, now === undefined || String(now) === options[0][0], readOnly, () => ctx.commit(() => put(b, key, undefined)));
+		return s;
+	};
 	/**
 	 * Un texto; vacío, se borra. Los obligatorios (`required`: el texto de un bloque «Texto», el título de un plegable)
 	 * se quedan vacíos: sin la clave, el árbol y el dibujo fallaban (revisión de la 1.6).
 	 */
 	const text = (name: string, key: string, placeholder: string, desc?: string, area = false, required = false) => {
 		const now = (b as unknown as Record<string, unknown>)[key];
+		// Los obligatorios no tienen valor por defecto: sin flecha (T17).
+		let arrow = (_: boolean) => {};
 		const setup = (c: { setValue(v: string): unknown; setPlaceholder(v: string): unknown; setDisabled(v: boolean): unknown; onChange(f: (v: string) => unknown): unknown; inputEl: HTMLElement }) => {
 			c.setValue(typeof now === "string" ? now : "");
 			c.setPlaceholder(placeholder);
 			c.setDisabled(readOnly);
-			c.onChange((v) => ctx.live(() => put(b, key, v.trim() ? v : required ? "" : undefined)));
+			c.onChange((v) =>
+				ctx.live(() => {
+					put(b, key, v.trim() ? v : required ? "" : undefined);
+					arrow(!v.trim());
+				}),
+			);
 			c.inputEl.addEventListener("change", () => ctx.done());
 			return c;
 		};
 		const s = row(name, desc);
 		if (area) s.addTextArea((c) => void setup(c).inputEl.addClass("strakes-tpl-textarea"));
 		else s.addText((c) => void setup(c));
+		if (!required) arrow = resetArrow(s, typeof now !== "string" || !now.trim(), readOnly, () => ctx.commit(() => put(b, key, undefined)));
 		return s;
 	};
 	/**
@@ -286,13 +320,22 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		const switchable = placeholder !== "";
 		const shown = !switchable || r.showTitle !== false;
 		const s = row(opt("title"), switchable ? opt("titleDesc") : undefined);
+		const written = typeof r[key] === "string" && !!(r[key] as string).trim();
+		let arrow = (_: boolean) => {};
 		s.addText((c) => {
 			c.setValue(typeof r[key] === "string" ? (r[key] as string) : "")
 				.setPlaceholder(placeholder)
 				.setDisabled(readOnly || !shown);
-			c.onChange((v) => ctx.live(() => put(b, key, v.trim() ? v : switchable ? undefined : "")));
+			c.onChange((v) =>
+				ctx.live(() => {
+					put(b, key, v.trim() ? v : switchable ? undefined : "");
+					arrow(!v.trim());
+				}),
+			);
 			c.inputEl.addEventListener("change", () => ctx.done());
 		});
+		// La flecha, del campo (T17): detrás de él y antes del interruptor; el Plegable no la tiene (su título es obligatorio).
+		if (switchable) arrow = resetArrow(s, !written, readOnly || !shown, () => ctx.commit(() => put(b, key, undefined)));
 		if (switchable)
 			s.addToggle((t) =>
 				t
@@ -335,13 +378,16 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		);
 		if (now === undefined) return false;
 		const large = now === true || now === "above" || now === "large";
-		const pick = (name: string, options: [string, string][], value: string, set: (v: string) => true | string) =>
-			row(name).addDropdown((d) => {
+		/** `def`: el valor por defecto (el de al encender la fila: Texto grande con la etiqueta debajo). */
+		const pick = (name: string, options: [string, string][], value: string, set: (v: string) => true | string, def: string) => {
+			const s = row(name).addDropdown((d) => {
 				for (const [v, label] of options) d.addOption(v, label);
 				d.setValue(value)
 					.setDisabled(readOnly)
 					.onChange((v) => ctx.commit(() => (card.bigData = set(v))));
 			});
+			resetArrow(s, value === def, readOnly, () => ctx.commit(() => (card.bigData = set(def))));
+		};
 		pick(
 			opt("cellShape"),
 			[
@@ -352,6 +398,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			],
 			large ? "large" : String(now),
 			(v) => (v === "large" ? true : v),
+			"large",
 		);
 		if (large)
 			pick(
@@ -363,6 +410,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				],
 				now === true ? "below" : now === "above" ? "above" : "none",
 				(v) => (v === "below" ? true : v === "above" ? "above" : "large"),
+				"below",
 			);
 		// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): con la fila de datos. Igual en la sección y en una
 		// entrada suelta (paso 11c.3i2, C28).
@@ -634,8 +682,9 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			into("look");
 			toggle(opt("indent"), "indent", false, opt("indentDesc"));
 			// Un número libre (pedido del desarrollador el 2026-12-06), en veces la letra; vacío o fuera de 0–5, el de por defecto (1).
-			if (b.indent)
-				row(opt("indentSize"), opt("indentSizeDesc")).addText((c) => {
+			if (b.indent) {
+				let arrow = (_: boolean) => {};
+				const size = row(opt("indentSize"), opt("indentSizeDesc")).addText((c) => {
 					c.inputEl.type = "number";
 					c.inputEl.min = "0";
 					c.inputEl.max = "5";
@@ -648,10 +697,13 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 							const n = Number(v.replace(",", "."));
 							if (v.trim() && Number.isFinite(n) && n > 0 && n <= 5 && n !== 1) b.indentSize = n;
 							else delete b.indentSize;
+							arrow(b.indentSize === undefined);
 						}),
 					);
 					c.inputEl.addEventListener("change", () => ctx.done());
 				});
+				arrow = resetArrow(size, b.indentSize === undefined, readOnly, () => ctx.commit(() => delete b.indentSize));
+			}
 			lines();
 			return;
 		case "higherLevel":
@@ -664,16 +716,16 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			// «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): solo los preparados, plegable por nivel y qué columnas.
 			explain("spellTableDesc");
 			// «No preparados» (C22), con `preparedOnly`; sin «Aparte, plegados».
-			pc(
-				row(opt("unprepared")).addDropdown((d) =>
-					d
-						.addOption("", opt("unpreparedWith"))
-						.addOption("hidden", opt("unpreparedHidden"))
-						.setValue(b.preparedOnly ? "hidden" : "")
-						.setDisabled(readOnly)
-						.onChange((v) => ctx.commit(() => put(b, "preparedOnly", v === "hidden" || undefined))),
-				),
+			const unprepared = row(opt("unprepared")).addDropdown((d) =>
+				d
+					.addOption("", opt("unpreparedWith"))
+					.addOption("hidden", opt("unpreparedHidden"))
+					.setValue(b.preparedOnly ? "hidden" : "")
+					.setDisabled(readOnly)
+					.onChange((v) => ctx.commit(() => put(b, "preparedOnly", v === "hidden" || undefined))),
 			);
+			resetArrow(unprepared, !b.preparedOnly, readOnly, () => ctx.commit(() => put(b, "preparedOnly", undefined)));
+			pc(unprepared);
 			hint("spellTableColumns");
 			for (const c of SPELL_TABLE_COLUMNS)
 				row(T(`statblock.spellTable.colFull.${c}` as TranslationKey)).addToggle((t) =>

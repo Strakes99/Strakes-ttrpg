@@ -553,6 +553,8 @@ export class StrakesSettingTab extends PluginSettingTab {
 					});
 					setting.addExtraButton((b) => {
 						reset = b;
+						// `strakes-extra`: desactivada, se distingue (styles.css).
+						b.extraSettingsEl.addClass("strakes-extra");
 						b.setIcon("rotate-ccw")
 							.setTooltip(T("settings.resetToTheme"))
 							.onClick(() => {
@@ -633,6 +635,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 					});
 					setting.addExtraButton((b) => {
 						reset = b;
+						b.extraSettingsEl.addClass("strakes-extra");
 						b.setIcon("rotate-ccw")
 							.setTooltip(T("settings.damageColorReset"))
 							.setDisabled(s.damageColors[k] === undefined)
