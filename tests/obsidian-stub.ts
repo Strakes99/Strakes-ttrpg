@@ -25,7 +25,14 @@ export class Modal {
 export class FuzzySuggestModal {
 	constructor(public app: unknown) {}
 }
-export class AbstractInputSuggest {}
+/** La última creada en `last` (paso 11c.3i3c: elegir en «Campo» desde un test). */
+export class AbstractInputSuggest {
+	static last: unknown = null;
+	constructor() {
+		AbstractInputSuggest.last = this;
+	}
+	close(): void {}
+}
 /** Con el contenedor en `containerEl` (paso 11c.3i3a: en qué grupo de opciones va cada fila). */
 export class Setting {
 	constructor(public containerEl?: HTMLElement) {}

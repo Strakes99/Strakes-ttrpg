@@ -2,7 +2,8 @@ import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidi
 import { T, TC, TranslationKey } from "../i18n";
 import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, isPcField, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind, WEAPON_NOTES } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
-import { fieldsOfKind, SECTION_IDS } from "./templateEdit";
+import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
+import { OptionSuggest, SuggestOption } from "./formKit";
 
 /**
  * Las opciones de un bloque en el editor de plantillas (1.6, paso 5b), debajo de su fila del árbol. Una opción que
@@ -34,6 +35,15 @@ export interface OptionsContext {
 	parents?: Block["type"][];
 	/** Dentro de un grupo a ancho completo (C27): en lugar de su opción, la línea «Ancho completo: lo decide el grupo». */
 	spanByGroup?: boolean;
+	/** Los campos que ya tienen una propiedad en la plantilla (paso 11c.3i3c): en «Campo», con `check` delante. */
+	used?: ReadonlySet<AnyFieldId>;
+	/**
+	 * El valor de un campo en la vista previa, en texto (paso 11c.3i3c: en «Campo», en gris a la derecha); `""`, vacío;
+	 * sin vista previa, `undefined`. `previewName`: el nombre de lo que se ve («Vacío en Goblin»). Se piden al buscar: la
+	 * vista previa puede llegar después de dibujar el panel.
+	 */
+	fieldValue?: (f: AnyFieldId) => string | undefined;
+	previewName?: () => string;
 }
 
 /**
@@ -353,7 +363,6 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 	/** El texto de «Apariencia» con el que se ve el bloque (2026-12-05); `def`, el de por defecto, va primero. */
 	const textStyle = (def: TextPart) =>
 		dropdown(opt("textStyle"), "style", [def, ...partsOfKind(ctx.kind).filter((p) => p !== def)].map((p): [string, string] => [p, partName(p, ctx.kind)]));
-	const fields = fieldsOfKind(ctx.kind);
 	/**
 	 * Las opciones de tarjeta (1.10, paso 7c), en las secciones con tarjetas y en las entradas sueltas como tarjeta.
 	 * `afterSlots`: lo que va justo detrás de «Espacios en la tarjeta» (el número de espacios); devuelve si lo ha puesto.
@@ -452,23 +461,18 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			return;
 		case "property": {
 			// «Desafío» (C26): en un PJ, el nivel y la experiencia.
-			const field = row(opt("field"), b.field === "challenge" ? opt("challengeDesc") : undefined).addDropdown((d) => {
-				for (const f of fields) d.addOption(f, T(FIELD_LABELS[f]));
-				d.setValue(b.field)
-					.setDisabled(readOnly)
-					.onChange((v) =>
-						ctx.commit(() => {
-							b.field = v as AnyFieldId;
-							// El texto de detrás del Desafío ya no existe (C3): apagado era lo mismo que sin los PX.
-							if (b.field === "challenge" && b.detail === false) {
-								delete b.detail;
-								b.xp = false;
-							}
-							// «Casilla» es solo de Ritual y Concentración: con otro campo, vuelve a «En línea» (1.10, paso 11c.3a, C5).
-							if (b.style === "check" && !hasCheckStyle(b.field)) delete b.style;
-						}),
-					);
-			});
+			const setField = (v: AnyFieldId) =>
+				ctx.commit(() => {
+					b.field = v;
+					// El texto de detrás del Desafío ya no existe (C3): apagado era lo mismo que sin los PX.
+					if (b.field === "challenge" && b.detail === false) {
+						delete b.detail;
+						b.xp = false;
+					}
+					// «Casilla» es solo de Ritual y Concentración: con otro campo, vuelve a «En línea» (1.10, paso 11c.3a, C5).
+					if (b.style === "check" && !hasCheckStyle(b.field)) delete b.style;
+				});
+			const field = row(opt("field"), b.field === "challenge" ? opt("challengeDesc") : undefined).addText((c) => fieldPicker(c.inputEl, b.field, ctx, setField));
 			if (isPcField(b.field)) pc(field);
 			// «Con el texto de detrás», con el nombre de su dato (paso 11c.3i1); en el Desafío ya no está: lo hacen los PX.
 			if (b.field === "ac") toggle(opt("detailAc"), "detail", true);
@@ -815,6 +819,57 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			return;
 		}
 	}
+}
+
+/** Lo largo de un valor en «Campo» (paso 11c.3i3c), con «…» detrás. */
+const FIELD_VALUE_MAX = 40;
+
+/**
+ * «Campo» de una propiedad (1.10, paso 11c.3i3c; decidido el 2026-12-19): un campo con buscador (`OptionSuggest`, el de los
+ * formularios). Enseña el campo elegido; al entrar, se vacía (con él en gris) y salen todos, por grupos (`FIELD_GROUPS`, las
+ * secciones del formulario); escribiendo, los que coinciden y, si coincide el nombre de un grupo, todos los suyos. Cada uno con
+ * `check` delante si ya está en la plantilla (se puede elegir igual), «PJ» si es de PJ y, a la derecha y en gris, su valor
+ * en la vista previa (o «Vacío en …»). Al salir sin elegir, vuelve a enseñar el elegido.
+ */
+function fieldPicker(input: HTMLInputElement, now: AnyFieldId, ctx: OptionsContext, pick: (f: AnyFieldId) => void): void {
+	const label = T(FIELD_LABELS[now]);
+	input.value = label;
+	input.addClass("strakes-tpl-field-pick");
+	input.disabled = ctx.readOnly;
+	if (ctx.readOnly) return;
+	input.addEventListener("focus", () => {
+		input.value = "";
+		input.placeholder = label;
+		input.dispatchEvent(new Event("input"));
+	});
+	input.addEventListener("blur", () => {
+		input.value = label;
+		input.placeholder = "";
+	});
+	new OptionSuggest(ctx.app, input, () => fieldOptions(ctx), (value) => pick(value as AnyFieldId)).compact = true;
+}
+
+/** Las opciones de «Campo» (paso 11c.3i3c), por grupos: ver `fieldPicker`. */
+export function fieldOptions(ctx: Pick<OptionsContext, "kind" | "used" | "fieldValue" | "previewName">): SuggestOption[] {
+	const detail = (f: AnyFieldId): string | undefined => {
+		const v = ctx.fieldValue?.(f);
+		if (v === undefined) return undefined;
+		if (!v) return T("templateEditor.opt.fieldEmptyIn", { name: ctx.previewName?.() ?? "" });
+		return v.length > FIELD_VALUE_MAX ? `${v.slice(0, FIELD_VALUE_MAX - 1).trimEnd()}…` : v;
+	};
+	return FIELD_GROUPS[ctx.kind].flatMap((g) =>
+		g.fields.map((f): SuggestOption => {
+			const d = detail(f);
+			return {
+				value: f,
+				label: T(FIELD_LABELS[f]),
+				group: T(g.title),
+				icon: ctx.used?.has(f) ? "check" : "",
+				...(isPcField(f) ? { tag: { text: T("templateEditor.pcTag"), tooltip: T("templateEditor.pcTagDesc") } } : {}),
+				...(d !== undefined ? { detail: d } : {}),
+			};
+		}),
+	);
 }
 
 /**

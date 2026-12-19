@@ -1,3 +1,4 @@
+import { TranslationKey } from "../i18n";
 import { ENTRY_SECTIONS } from "./data";
 import { AnyFieldId, Block, FIELD_IDS, SectionId, SPELL_FIELD_IDS, TemplateKind } from "./template";
 
@@ -146,7 +147,7 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 }
 
 /** Los campos que ya tienen un bloque «propiedad» en la plantilla. */
-function usedFields(blocks: readonly Block[], out = new Set<AnyFieldId>()): Set<AnyFieldId> {
+export function usedFields(blocks: readonly Block[], out = new Set<AnyFieldId>()): Set<AnyFieldId> {
 	for (const b of blocks) {
 		if (b.type === "property") out.add(b.field);
 		if (isContainer(b)) usedFields(b.blocks, out);
@@ -165,6 +166,40 @@ function usedSections(blocks: readonly Block[], out = new Set<SectionId>()): Set
 
 /** Los campos de «Propiedad» de una plantilla de un tipo (1.8, paso 4). */
 export const fieldsOfKind = (kind: TemplateKind): readonly AnyFieldId[] => (kind === "spell" ? SPELL_FIELD_IDS : FIELD_IDS);
+
+/** Un grupo de campos de «Campo»: el nombre de su sección del formulario y sus campos, en orden. */
+export interface FieldGroup {
+	title: TranslationKey;
+	fields: readonly AnyFieldId[];
+}
+
+/**
+ * Los campos de «Campo» por grupos (1.10, paso 11c.3i3c; aprobado el 2026-12-19): las secciones de los formularios, con sus
+ * nombres y su orden; los de PJ, en la suya (la de un PJ), con la etiqueta «PJ». Inspiración heroica y Salvaciones contra
+ * la muerte no están en el formulario (se marcan en la hoja): en Combate. Cada campo de un tipo, una vez (test).
+ */
+export const FIELD_GROUPS: Record<TemplateKind, readonly FieldGroup[]> = {
+	statblock: [
+		{ title: "sbForm.section.general", fields: ["name", "size", "type", "typeBase", "alignment", "species", "background"] },
+		{ title: "sbForm.section.challenge", fields: ["challenge", "pb", "classes", "level", "experience", "hitDice"] },
+		{ title: "sbForm.section.combat", fields: ["ac", "initiative", "hp", "speed", "inspiration", "deathSaves"] },
+		{ title: "sbForm.section.abilities", fields: ["saves"] },
+		{ title: "sbForm.section.proficiencies", fields: ["skills", "tools", "armorProficiencies", "weaponProficiencies", "languages"] },
+		{ title: "sbForm.section.gear", fields: ["gear", "attunement"] },
+		{ title: "sbForm.section.senses", fields: ["senses"] },
+		{ title: "sbForm.section.defenses", fields: ["vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities"] },
+		{ title: "sbForm.section.bestiary", fields: ["source", "page", "habitat", "treasure"] },
+	],
+	spell: [
+		{ title: "sbForm.section.general", fields: ["level", "school", "origin"] },
+		{ title: "spellForm.section.casting", fields: ["castingTime", "ritual", "trigger"] },
+		{ title: "spellForm.section.rangeArea", fields: ["range", "area"] },
+		{ title: "spellForm.section.components", fields: ["components", "materials"] },
+		{ title: "spellForm.section.duration", fields: ["duration", "concentration"] },
+		{ title: "spellForm.section.effects", fields: ["attack", "save", "damage", "healing", "conditions"] },
+		{ title: "spellForm.section.book", fields: ["book"] },
+	],
+};
 
 /**
  * Un bloque nuevo de `type` («Añadir bloque»). Una propiedad, con el primer campo de su tipo de plantilla que aún no

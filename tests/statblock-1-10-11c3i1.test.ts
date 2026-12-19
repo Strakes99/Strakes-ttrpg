@@ -1,10 +1,11 @@
 // 1.10, paso 11c.3i1: las opciones de los bloques del editor de plantillas que se pisan o se mezclan (Resultado del
 // 11c.2, sección 2.8): lo que no aplica se oculta, los controles que mezclaban decisiones se parten (con los mismos
 // valores guardados) y los nombres sin «Con» ni «Sin».
-import { Setting } from "obsidian";
+import { AbstractInputSuggest, Setting } from "obsidian";
 import { dom } from "./jsdom-dom";
 import { Block, normalizeTemplate, BUILTIN_TEMPLATE, PropertyBlock } from "../src/statblock/template";
 import { OptionsContext, renderBlockOptions } from "../src/statblock/templateOptions";
+import { OptionSuggest } from "../src/statblock/formKit";
 import { setLocale, t } from "./helpers";
 
 setLocale("es");
@@ -125,7 +126,9 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	t("C3: sin los PX", optionsOf(prop("challenge", { xp: false })).names().filter((n) => /PX/.test(n)), ["Puntos de experiencia (PX)"]);
 	t("C26: Desafío dice lo que es en un PJ", optionsOf(prop("challenge")).row("Campo").desc, "En un PJ, el nivel y la experiencia.");
 	const b = prop("challenge", { detail: false });
-	optionsOf(b).row("Campo").dropdown?.change("challenge");
+	// «Campo» es un buscador desde el 11c.3i3c: se elige en su lista.
+	optionsOf(b);
+	(AbstractInputSuggest.last as OptionSuggest).selectSuggestion({ value: "challenge", label: "Desafío" });
 	t("C3: el texto de detrás apagado pasa a sin los PX", [b.detail, b.xp], [undefined, false]);
 }
 {

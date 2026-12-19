@@ -68,6 +68,25 @@ export interface SuggestOption {
 	detail?: string;
 	/** Un conjuro «Sin crear» (1.9, paso 5): se ve como un enlace roto de conjuro. */
 	broken?: boolean;
+	/**
+	 * Su grupo (1.10, paso 11c.3i3c: los campos de «Campo», por secciones del formulario): su nombre sale encima del primero
+	 * de cada grupo, y buscarlo trae todos los del grupo.
+	 */
+	group?: string;
+	/** Un icono Lucide delante (`check`: ya está en la plantilla); `""`, su hueco vacío, para que los nombres se alineen. */
+	icon?: string;
+	/** Una etiqueta pequeña detrás del nombre («PJ»), con su texto al pasar el ratón. */
+	tag?: { text: string; tooltip: string };
+}
+
+/**
+ * El nombre de un grupo de sugerencias (1.10, paso 11c.3i3c), encima de su primera opción: fuera de ella, para que no se
+ * elija ni se resalte con las flechas (solo las `.suggestion-item` lo hacen). Si aún no está en la lista, dentro.
+ */
+function groupLabel(item: HTMLElement, text: string, compact: boolean): void {
+	const label = createDiv({ cls: compact ? "strakes-suggest-group strakes-suggest-compact" : "strakes-suggest-group", text });
+	if (item.parentElement) item.before(label);
+	else item.prepend(label);
 }
 
 /** Sugerencias para un campo de texto: una lista de opciones con su etiqueta. */
@@ -83,19 +102,37 @@ export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
 		super(app, input);
 	}
 
+	/** Filas bajas, como las de un desplegable (11c.3i3c, pedido al probarlo: «Campo» del editor de plantillas). */
+	compact = false;
+
+	/** Las que se ven, en orden: para saber cuál abre su grupo. */
+	private shown: SuggestOption[] = [];
+
 	getSuggestions(query: string): SuggestOption[] {
 		const q = query.trim().toLowerCase();
-		return this.options().filter((o) => !q || o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q));
+		this.shown = this.options().filter((o) => !q || o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q) || !!o.group?.toLowerCase().includes(q) || o.tag?.text.toLowerCase() === q);
+		return this.shown;
 	}
 
 	renderSuggestion(o: SuggestOption, el: HTMLElement): void {
-		if (!o.detail) {
+		if (o.group) {
+			const i = this.shown.indexOf(o);
+			if (i <= 0 || this.shown[i - 1].group !== o.group) groupLabel(el, o.group, this.compact);
+		}
+		if (this.compact) el.addClass("strakes-suggest-compact");
+		if (!o.detail && o.icon === undefined && !o.tag) {
 			el.setText(o.label);
 			return;
 		}
 		el.addClass("strakes-suggest-with-detail");
-		el.createSpan({ cls: o.broken ? "strakes-link is-spell is-unresolved" : undefined, text: o.label });
-		el.createSpan({ cls: "strakes-suggest-detail", text: o.detail });
+		const name = el.createSpan("strakes-suggest-name");
+		if (o.icon !== undefined) {
+			const icon = name.createSpan("strakes-suggest-icon");
+			if (o.icon) setIcon(icon, o.icon);
+		}
+		name.createSpan({ cls: o.broken ? "strakes-link is-spell is-unresolved" : undefined, text: o.label });
+		if (o.tag) name.createSpan({ cls: "strakes-tpl-pc", text: o.tag.text, attr: { "aria-label": o.tag.tooltip } });
+		if (o.detail) el.createSpan({ cls: "strakes-suggest-detail", text: o.detail });
 	}
 
 	selectSuggestion(o: SuggestOption): void {

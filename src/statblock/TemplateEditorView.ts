@@ -10,7 +10,7 @@ import { isStatblock, nameFromNote, readStatblock } from "./data";
 import { isSpell, readSpell } from "../spells/data";
 import { spellLayout, spellRowFor } from "../spells/layout";
 import { spellChoices } from "../spells/notes";
-import { plainTags, StatblockLayout, statblockLayout } from "./layout";
+import { LabelValue, plainTags, StatblockLayout, statblockLayout } from "./layout";
 import { notesWithLayout, renameLayout } from "./notes";
 import { renderStatblock } from "./render";
 import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
@@ -18,6 +18,7 @@ import { applyUsed, readUsed } from "./uses";
 import {
 	allSpellTemplates,
 	allTemplates,
+	AnyFieldId,
 	Block,
 	BUILTIN_TEMPLATE,
 	copyTemplate,
@@ -54,6 +55,7 @@ import {
 	sectionToEntries,
 	shiftBlock,
 	unwrapBlock,
+	usedFields,
 	wrapBlock,
 } from "./templateEdit";
 import { FIELD_LABELS, pcTag, renderBlockOptions, sectionName } from "./templateOptions";
@@ -164,6 +166,9 @@ export class TemplateEditorView extends ItemView {
 	private previewPending = false;
 	/** La maqueta de la vista previa (los nombres de sus entradas, para el bloque «entrada»). */
 	private previewLayout: StatblockLayout | null = null;
+	/** Los valores de la vista previa (también de un conjuro) y su nombre, para «Campo» (paso 11c.3i3c). */
+	private previewValues: Partial<Record<AnyFieldId, LabelValue>> | null = null;
+	private previewName = "";
 	/** Marca el botón de ancho activo (`addPreviewWidthActions`). */
 	private syncWidthButtons: (() => void) | null = null;
 	/** El bloque elegido en el árbol (el mismo objeto que el de la plantilla). */
@@ -899,7 +904,21 @@ export class TemplateEditorView extends ItemView {
 			kind: this.kind(),
 			canSpan: this.canSpan(b),
 			...this.ancestors(b),
+			used: usedFields(this.template().blocks),
+			fieldValue: (f) => this.fieldValue(f),
+			previewName: () => this.previewName,
 		});
+	}
+
+	/**
+	 * El valor de un campo en la vista previa, en texto y sin marcas (paso 11c.3i3c, para «Campo»): el de `values` o, si se
+	 * dibuja en trozos (dados de golpe…), sus trozos de texto; `""`, vacío; sin vista previa, `undefined`.
+	 */
+	private fieldValue(f: AnyFieldId): string | undefined {
+		if (!this.previewValues) return undefined;
+		const v = this.previewValues[f];
+		const text = v ? v.value || (v.pieces ?? []).map((p) => ("text" in p ? p.text : "")).join("") : "";
+		return plainTags(text).replace(/\s+/g, " ").trim();
 	}
 
 	/** Los tipos de los bloques que contienen a uno y si alguno es un grupo a ancho completo (paso 11c.3i1, C27 y C30). */
@@ -982,6 +1001,7 @@ export class TemplateEditorView extends ItemView {
 			this.previewComponent?.unload();
 			this.previewComponent = null;
 			this.previewLayout = null;
+			this.previewValues = null;
 			this.lookMeasured = undefined;
 			this.measuredFor = null;
 			this.previewEl.empty();
@@ -992,12 +1012,14 @@ export class TemplateEditorView extends ItemView {
 		const spell = templateKind(template) === "spell";
 		if (!(file instanceof TFile)) return hint(T(spell ? "templateEditor.noSpellPreview" : "templateEditor.noPreview"));
 		let layout: StatblockLayout;
+		let name: string;
 		if (spell) {
 			// Un conjuro (1.8, paso 4), con la plantilla elegida.
 			if (!isSpell(fm)) return hint(this.previewPending ? "" : T("templateEditor.notSpell"));
 			const sp = readSpell(fm as Record<string, unknown>, nameFromNote(file.basename, s.spellPrefix, s.spellSuffix));
 			if (!/^dnd5e(-|$)/i.test(sp.system)) return hint(T("spell.unsupportedSystem", { system: sp.system }));
 			layout = spellLayout(sp, { template, catalog: s });
+			name = sp.name;
 		} else {
 			if (!isStatblock(fm)) return hint(this.previewPending ? "" : T("templateEditor.notStatblock"));
 			const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, [s.statblockPrefix, s.pcPrefix], s.statblockSuffix));
@@ -1005,6 +1027,7 @@ export class TemplateEditorView extends ItemView {
 			applyUsed(sb, await readUsed(this.app, file));
 			if (run !== this.previewRun) return;
 			layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells) });
+			name = sb.name;
 		}
 		const component = new Component();
 		component.load();
@@ -1039,6 +1062,8 @@ export class TemplateEditorView extends ItemView {
 		this.previewComponent?.unload();
 		this.previewComponent = component;
 		this.previewLayout = spell ? null : layout;
+		this.previewValues = layout.values;
+		this.previewName = plainTags(name);
 		this.blockEls = blockEls;
 		this.elBlocks = elBlocks;
 		this.previewEl.empty();

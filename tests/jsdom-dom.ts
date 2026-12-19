@@ -44,6 +44,7 @@ P.setCssProps = function (this: HTMLElement, props: Record<string, string>) {
 	for (const [k, v] of Object.entries(props)) this.style.setProperty(k, v);
 };
 (globalThis as Record<string, unknown>).createSpan = (o?: Opts) => withOpts(dom.window.document.createElement("span"), o);
+(globalThis as Record<string, unknown>).createDiv = (o?: Opts) => withOpts(dom.window.document.createElement("div"), o);
 // El Markdown, como un párrafo con el texto tal cual.
 (MarkdownRenderer as unknown as { render: (app: unknown, text: string, el: HTMLElement) => Promise<void> }).render = (_app, text, el) => {
 	el.appendChild(withOpts(dom.window.document.createElement("p"), { text }));

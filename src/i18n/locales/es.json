@@ -1708,6 +1708,7 @@
 	"templateEditor.opt.gridHint": "Una rejilla solo muestra propiedades, por filas; «Espacio» deja una casilla vacía. Una fila sin nada no se dibuja.",
 	"templateEditor.opt.columnLines": "Líneas entre columnas",
 	"templateEditor.opt.field": "Campo",
+	"templateEditor.opt.fieldEmptyIn": "Vacío en {{name}}",
 	"templateEditor.opt.label": "Etiqueta",
 	"templateEditor.opt.labelDesc": "Vacía, la del plugin, que sigue el idioma. Una propia no se traduce.",
 	"templateEditor.opt.style": "Estilo",

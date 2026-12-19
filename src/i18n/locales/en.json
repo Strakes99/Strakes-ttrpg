@@ -1708,6 +1708,7 @@
 	"templateEditor.opt.gridHint": "A grid only shows properties, by rows; «Space» leaves an empty cell. An empty row isn't drawn.",
 	"templateEditor.opt.columnLines": "Lines between columns",
 	"templateEditor.opt.field": "Field",
+	"templateEditor.opt.fieldEmptyIn": "Empty in {{name}}",
 	"templateEditor.opt.label": "Label",
 	"templateEditor.opt.labelDesc": "Empty, the plugin's, which follows the language. Your own isn't translated.",
 	"templateEditor.opt.style": "Style",

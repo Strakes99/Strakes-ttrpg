@@ -1297,6 +1297,56 @@ input.strakes-portrait-zoom-num {
 	align-items: baseline;
 	gap: var(--size-4-4);
 }
+/* El nombre de una sugerencia con su icono delante y su etiqueta detrás (1.10, paso 11c.3i3c: «Campo» del editor de
+   plantillas); el detalle de la derecha no se parte. */
+.strakes-suggest-name {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+.strakes-suggest-with-detail > .strakes-suggest-detail {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+.strakes-suggest-name .strakes-tpl-pc {
+	margin-inline-start: 0;
+}
+/* El hueco del icono (`check`: ya está en la plantilla), del mismo ancho con o sin él. */
+.strakes-suggest-icon {
+	display: inline-flex;
+	flex-shrink: 0;
+	width: var(--icon-s);
+	color: var(--text-muted);
+	--icon-size: var(--icon-s);
+}
+/* El nombre de un grupo de sugerencias, encima de su primera opción: no se elige. */
+.strakes-suggest-group {
+	padding: var(--size-4-2) var(--size-4-3) var(--size-2-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+}
+/* Filas bajas, como las de un desplegable (11c.3i3c: «Campo» del editor de plantillas). */
+.suggestion-item.strakes-suggest-compact {
+	padding: var(--size-2-1) var(--size-4-2);
+	font-size: var(--font-ui-small);
+	line-height: var(--line-height-tight);
+}
+.strakes-suggest-group.strakes-suggest-compact {
+	padding: var(--size-4-1) var(--size-4-2) var(--size-2-1);
+	line-height: var(--line-height-tight);
+}
+.suggestion-item.strakes-suggest-compact.strakes-suggest-with-detail {
+	align-items: center;
+}
+.strakes-suggest-compact .strakes-suggest-icon {
+	width: var(--icon-xs);
+	--icon-size: var(--icon-xs);
+}
+.strakes-suggest-compact .strakes-tpl-pc {
+	line-height: var(--line-height-tight);
+}
 
 /* =========================================================
    Mapa
