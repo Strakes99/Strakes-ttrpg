@@ -313,13 +313,18 @@ export async function renderStatblock(
 	 */
 	const weaponTable = (parentEl: HTMLElement, b: WeaponTableBlock) => {
 		/**
-		 * Maestría (paso 11b, al probarlo): la casilla del ataque y el nombre de la maestría, en gris si no está marcada.
-		 * Pulsarla la marca o la quita en la nota; sin `onMark` (vistas previas, fichas flotantes), no se pulsa.
+		 * Maestría (paso 11b, al probarlo; desde el 11c.3h2, las del ataque): en un PJ, ● preparada u ○ sin preparar, con el
+		 * nombre en gris; pulsarla la prepara o la quita en la nota (sin `onMark`, en vistas previas y fichas flotantes, no se
+		 * pulsa). En una criatura, sin símbolo. Sin maestría, «—».
 		 */
 		const masteryCell = (td: HTMLElement, r: (typeof rows)[number]) => {
 			const m = r.mastery;
 			if (!m) {
 				td.setText("—");
+				return;
+			}
+			if (m.on === undefined) {
+				td.setText(m.link);
 				return;
 			}
 			// ○ / ● delante (1.10, paso 11c.3c, D1; antes, una casilla), y sin marcar, en gris.
@@ -342,8 +347,10 @@ export async function renderStatblock(
 					if (r.damage.length) damagePieces(td, r.damage);
 					else td.setText("—");
 				} else if (key === "notes") {
-					// Con sus marcas de enlace (las propiedades), que `linkify` convierte, y el Markdown del texto de la entrada.
-					if (r.notes) renders.push(inlineMarkdown(td, r.notes, markdown));
+					// Con sus marcas de enlace (las propiedades), que `linkify` convierte, y el Markdown del texto de la entrada. Sin
+					// las que el bloque oculta (paso 11c.3h2).
+					const notes = r.notes.filter((x) => !b.hideNotes?.includes(x.key)).map((x) => x.text).join("; ");
+					if (notes) renders.push(inlineMarkdown(td, notes, markdown));
 				} else masteryCell(td, r);
 			}
 		}
@@ -446,7 +453,8 @@ export async function renderStatblock(
 			actionIcon(title, s.key, s.title);
 			if (s.boxes) title.appendChild(renderBoxes(s.boxes, onUse));
 		}
-		const introTarget = s.key === "legendary_actions" ? "legendary_header" : s.key === "lair_actions" ? "lair_actions_header" : `section:${s.key}`;
+		// La introducción lleva a su entrada «Introducción» (1.10, paso 11c.3h).
+		const introTarget = s.introTarget ?? `section:${s.key}`;
 		if (s.intro) renders.push(markdown(mark(sec.createDiv("strakes-stat-entry"), introTarget), s.intro));
 		// «Lanzamiento de conjuros» bajo el título de su sección sobra (1.9.3): solo su texto y sus listas.
 		const bare = (e: LayoutEntry): LayoutEntry => {
@@ -977,6 +985,8 @@ async function renderEntry(
 		if (title) title.after(...extras);
 		else body.prepend(...extras);
 	}
+	// La maestría de un ataque de un PJ (paso 11c.3h2): ● preparada u ○ sin preparar, tras «*Maestría:*» (la última del texto).
+	if (e.masteryMark) masterySymbol(inner ?? body, e.masteryMark, onMark);
 	// El origen (1.10, paso 6), a la derecha de la primera línea (flota; si no cabe, baja).
 	if (e.origin) (body.querySelector("p") ?? body).prepend(originSpan(e.origin));
 	// Las opciones de clase (1.10, paso 8), detrás del texto; plegada, dentro.
@@ -1139,6 +1149,21 @@ function markSymbol(el: HTMLElement, state: MarkState, label: string, run?: () =
 		});
 	}
 	return sym;
+}
+
+/**
+ * El ● / ○ de la maestría al final de una entrada (paso 11c.3h2): tras la última «*Maestría:*» del texto, unido a la primera
+ * maestría con un espacio de no separación. Se pulsa como en la tabla de armas.
+ */
+function masterySymbol(el: HTMLElement, m: { on: boolean; ref: MarkRef }, onMark?: OnMark): void {
+	const label = TC("sbAttack.mastery").replace(/\*/g, "").trim();
+	const em = [...el.querySelectorAll("em")].filter((x) => x.textContent?.trim() === label).pop();
+	if (!em) return;
+	const holder = createSpan();
+	const sym = markSymbol(holder, m.on ? "on" : "off", onMark ? T(m.on ? "statblock.masteryUnmark" : "statblock.masteryMark") : T(m.on ? "statblock.state.mastery" : "statblock.state.noMastery"), onMark && (() => onMark(m.ref, !m.on)));
+	const next = em.nextSibling;
+	if (next?.nodeType === 3) next.textContent = (next.textContent ?? "").replace(/^ +/, "\u00a0");
+	em.after(" ", sym);
 }
 
 /** El símbolo de un conjuro preparado o no (o un truco conocido o no); `act`, si se puede cambiar desde aquí. ★ no se cambia en la hoja. */

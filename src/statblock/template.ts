@@ -206,7 +206,17 @@ export interface WeaponTableBlock {
 	title?: string;
 	otherAttacks?: boolean;
 	cantrips?: boolean;
+	/** Las notas que no se ven (paso 11c.3h2; todas se ven por defecto). */
+	hideNotes?: WeaponNote[];
 }
+
+/**
+ * Lo que va en la columna «Notas» de la tabla de armas (1.10, paso 11c.3h2; aprobado el 2026-12-17), en su orden: el texto
+ * de antes, el bonificador alternativo, el alcance o el rango, los objetivos, la salvación o prueba tras el impacto, «Y
+ * además», las propiedades y el texto de la entrada. En un truco, su alcance es `distance`.
+ */
+export const WEAPON_NOTES = ["before", "altBonus", "distance", "targets", "save", "and", "properties", "text"] as const;
+export type WeaponNote = (typeof WEAPON_NOTES)[number];
 
 /** Las opciones de tarjeta de una sección o de una entrada suelta (1.10, paso 7c; las de conjuros, paso 9b). */
 export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData" | "slotsLayout" | "abilityLine">;
@@ -902,8 +912,13 @@ function normalizeBlock(raw: unknown): Block | null {
 			if (hide.length) t.hide = hide;
 			return t;
 		}
-		case "weaponTable":
-			return pick<WeaponTableBlock>(raw, { type: "weaponTable" }, { bools: ["otherAttacks", "cantrips"], strings: ["title"] });
+		case "weaponTable": {
+			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable" }, { bools: ["otherAttacks", "cantrips"], strings: ["title"] });
+			const hidden = Array.isArray(raw.hideNotes) ? (raw.hideNotes as unknown[]) : [];
+			const hideNotes = WEAPON_NOTES.filter((c) => hidden.includes(c));
+			if (hideNotes.length) t.hideNotes = hideNotes;
+			return t;
+		}
 		default:
 			return null;
 	}

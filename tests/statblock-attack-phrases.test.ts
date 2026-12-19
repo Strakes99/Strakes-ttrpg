@@ -173,8 +173,8 @@ setLocale("en");
 }
 
 // Salvaciones de dos características («Fuerza o Destreza», 2026-12-07): `ability: [str, dex]` en la nota.
-t("dos características: las dos, distintas", [sv({ ability: ["str", "dex"] }).ability, sv({ ability: ["str", "dex"] }).ability_or], ["str", "dex"]);
-t("una lista con una sola, o con la misma dos veces: una", [sv({ ability: ["con"] }).ability_or, sv({ ability: ["dex", "DEX"] }).ability_or], [undefined, undefined]);
-t("una lista sin ninguna válida: sin salvación", readSaveRoll({ ability: ["x"] }), undefined);
+t("dos características: las dos, distintas", sv({ ability: ["str", "dex"] }).checks, ["str", "dex"]);
+t("una lista con una sola, o con la misma dos veces: una", [sv({ ability: ["con"] }).checks, sv({ ability: ["dex", "DEX"] }).checks], [["con"], ["dex"]]);
+t("una lista vacía: sin salvación; otro texto, tal cual (11c.3h2)", [readSaveRoll({ ability: [] }), readSaveRoll({ ability: ["x"] })?.checks], [undefined, ["x"]]);
 t("inglés: «Strength or Dexterity»", saveMarkdown(sv({ ability: ["str", "dex"], dc: 13 }), ctx("en")), "*[Strength] or [Dexterity] Saving Throw:* [DC 13].");
 t("español: «Fuerza o Destreza»", saveMarkdown(sv({ ability: ["str", "dex"], dc: 13 }), ctx("es")), "*Tirada de salvación de [Fuerza] o [Destreza]:* [CD 13].");

@@ -69,7 +69,7 @@ const section = (field: string): Block => ({ type: "section", field } as Block);
 	t("destino de la vista previa: lista y posición", lay(fm).sections[0].entries[0].target, "entry:entries:0");
 }
 {
-	const fm = { legendary_uses: 2, entries: [{ kind: "legendary_actions", name: "Mover", text: "x", loose: true }] };
+	const fm = { entries: [{ kind: "legendary_actions", intro: true, uses: 2 }, { kind: "legendary_actions", name: "Mover", text: "x", loose: true }] };
 	const l = lay(fm);
 	t("todas las legendarias fuera de su sección: ni la sección ni sus usos ni su introducción", [l.sections.map((s) => s.key), l.sections[0].intro ?? null, l.sections[0].boxes ?? null], [["loose"], null, null]);
 	const inside = lay({ ...fm, entries: [...fm.entries, { kind: "legendary_actions", name: "Atacar", text: "x" }] }).sections[0];

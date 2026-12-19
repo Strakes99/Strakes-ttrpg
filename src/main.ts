@@ -53,7 +53,7 @@ import { openSpellEditor, SpellEditorView, VIEW_TYPE_SPELL } from "./spells/Spel
 import { importSpells } from "./spells/importUi";
 import { createSpellBase } from "./spells/base";
 import { NoteFormView } from "./statblock/NoteFormView";
-import { collapseOpenProperties, migratePresetProperty, migrateRecoveryNotes } from "./statblock/notes";
+import { collapseOpenProperties, migrateIntroNotes, migratePresetProperty, migrateRecoveryNotes } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
 import { openTemplateEditor, TemplateEditorView, VIEW_TYPE_TEMPLATE_EDITOR } from "./statblock/TemplateEditorView";
@@ -137,7 +137,11 @@ export default class StrakesTTRPG extends Plugin {
 			this.reloadIcons().catch((e) => console.error("Strakes TTRPG: could not load icons", e));
 			this.repairMovedPortraits().catch((e) => console.error("Strakes TTRPG: could not repair portraits", e));
 			migratePresetProperty(this).catch((e) => console.error("Strakes TTRPG: could not rename the preset property", e));
-			this.migrateRecovery().catch((e) => console.error("Strakes TTRPG: could not update the recovery of uses", e));
+			// Una detrás de otra: las dos cambian las propiedades de las mismas notas.
+			this.migrateRecovery()
+				.catch((e) => console.error("Strakes TTRPG: could not update the recovery of uses", e))
+				.then(() => this.migrateIntros())
+				.catch((e) => console.error("Strakes TTRPG: could not update the legendary and lair introductions", e));
 		});
 
 		this.registerView(VIEW_TYPE_PLAYER, (leaf) => new PlayerScreenView(leaf, this));
@@ -225,6 +229,18 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings.recoveryMigrated = true;
 		await this.saveSettings();
 		if (changed > 0) new Notice(T("main.recoveryMigrated", { count: changed }));
+	}
+
+	/**
+	 * 1.10, paso 11c.3h: una sola vez, las introducciones de las acciones legendarias y de guarida a entradas de tipo
+	 * «Introducción» (`migrateIntroNotes`). Avisa de cuántas notas cambió, si alguna.
+	 */
+	private async migrateIntros(): Promise<void> {
+		if (this.settings.introMigrated) return;
+		const changed = await migrateIntroNotes(this);
+		this.settings.introMigrated = true;
+		await this.saveSettings();
+		if (changed > 0) new Notice(T("main.introMigrated", { count: changed }));
 	}
 
 	async loadSettings(): Promise<void> {

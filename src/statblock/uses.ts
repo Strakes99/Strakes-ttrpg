@@ -12,7 +12,7 @@ import type { Recovery } from "./recovery";
  * nota): una línea por casilla con algo gastado, `clave: n`, y el bloque vacío si no hay nada. Así las
  * propiedades (y las Bases) solo tienen la criatura. En la 1.5, cada combatiente del tracker llevará el suyo.
  *
- * Claves (\`useKey\`): `legendary`, `entries.3` (lista e índice de la entrada en la nota; en las notas de antes de la
+ * Claves (\`useKey\`): `entries.3` (lista e índice de la entrada en la nota; en las notas de antes de la
  * 1.6, la lista de su sección: `traits.3`), `spellcasting.0`
  * (el bloque), `spellcasting.0.per_day.1` (una lista al día; en «cada uno», `…per_day.1/Fireball`) y
  * `spellcasting.0.levels.2` (un nivel). De un PJ (1.10, paso 4): `hit_dice.1` (los dados de golpe de la clase 1 de la lista),
@@ -25,7 +25,6 @@ import type { Recovery } from "./recovery";
 
 /** Dónde está una casilla (para su clave). */
 export type UseRef =
-	| { kind: "legendary" }
 	| { kind: "block"; block: number }
 	| { kind: "entry"; list: string; index: number }
 	| { kind: "counter"; list: string; index: number; counter: number }
@@ -38,8 +37,6 @@ export type UseRef =
 
 export function useKey(ref: UseRef): string {
 	switch (ref.kind) {
-		case "legendary":
-			return "legendary";
 		case "entry":
 			return `${ref.list}.${ref.index}`;
 		case "counter":
@@ -117,12 +114,16 @@ export function remapListKeys(used: Map<string, number>, list: string, move: Ind
 export function isPerRound(sb: Statblock, ref: UseRef): boolean {
 	// Desde la 1.10, paso 7b: con la condición «Por ronda» en su recuperación.
 	const round = (row?: { recovery: Recovery[] }) => !!row?.recovery.some((r) => "rest" in r && r.rest === "round");
-	if (ref.kind === "entry") return round(sb.entries.find((e) => e.list === ref.list && e.index === ref.index));
+	if (ref.kind === "entry") {
+		const e = sb.entries.find((x) => x.list === ref.list && x.index === ref.index);
+		// La introducción de las acciones legendarias sin recuperación: por ronda (F9, paso 11c.3h; lo del libro).
+		return round(e) || (!!e?.intro && e.kind === "legendary_actions" && !e.recovery.length);
+	}
 	if (ref.kind === "counter") return round(sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.counters?.find((c) => c.index === ref.counter));
 	if (ref.kind === "option") return round(sb.entries.find((e) => e.list === ref.list && e.index === ref.index)?.options?.items.find((o) => o.index === ref.option));
 	if (ref.kind === "hitDice" || ref.kind === "inspiration" || ref.kind === "deathSaves") return false;
 	// Desde el paso 7a de la 1.6, también las listas y los niveles de conjuros.
-	const block = ref.kind === "legendary" ? undefined : sb.spellcasting.find((b) => b.index === ref.block);
+	const block = sb.spellcasting.find((b) => b.index === ref.block);
 	if (ref.kind === "block") return round(block);
 	if (ref.kind === "perDay") return round(block?.per_day.find((p) => p.index === ref.index));
 	if (ref.kind === "level") return round(block?.levels.find((l) => l.index === ref.index));
@@ -131,7 +132,6 @@ export function isPerRound(sb: Statblock, ref: UseRef): boolean {
 
 /** Pone en el statblock leído de las propiedades lo gastado del bloque. */
 export function applyUsed(sb: Statblock, used: Map<string, number>): void {
-	sb.legendary_used = used.get("legendary") ?? 0;
 	sb.pc_used = {
 		hitDice: Object.fromEntries(sb.classes.map((c) => [c.index, used.get(useKey({ kind: "hitDice", index: c.index })) ?? 0])),
 		inspiration: used.get("inspiration") ?? 0,

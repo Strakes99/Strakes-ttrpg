@@ -2697,17 +2697,6 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-rest > summary {
 	cursor: var(--cursor);
 }
-/* En el formulario: la cuenta de elegidas, en color de aviso si pasa del máximo; el contador propio, sangrado bajo su opción. */
-.strakes-sb-options-count {
-	color: var(--text-muted);
-}
-.strakes-sb-options-count.is-over {
-	color: var(--text-warning);
-}
-.strakes-sb-option,
-.strakes-sb-option-uses {
-	padding-inline-start: var(--size-4-4);
-}
 /* «Datos en grande» (1.10, paso 7c; maqueta 17.2): una fila de celdas de lado a lado de la tarjeta, con una línea encima,
    otra debajo y una entre celdas; el número arriba («Texto grande») y la etiqueta debajo («Etiquetas de cuadro»). Con
    muchas celdas, pasan a otra fila. */
@@ -3847,12 +3836,6 @@ details.strakes-stat-spell-level > summary {
 	gap: var(--size-4-2);
 	padding: var(--size-4-1) 0;
 }
-.strakes-sb-field {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--size-4-2);
-}
 .strakes-sb-form {
 	container-type: inline-size;
 }
@@ -3865,9 +3848,6 @@ details.strakes-stat-spell-level > summary {
 	min-width: 8em;
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
-}
-.strakes-sb-field > .strakes-sb-label:not(:first-child) {
-	min-width: 0;
 }
 /*
  * Formularios que se adaptan al ancho (2026-12-07, pedido del desarrollador; su panel, unos 660 px): un campo o un
@@ -3884,14 +3864,6 @@ details.strakes-stat-spell-level > summary {
 }
 .strakes-sb-input.is-wide {
 	flex: 1 1 8em;
-	min-width: 6em;
-}
-/* El texto de detrás de una parte del daño («a dos manos») y la condición del bonificador alternativo («con shillelagh»)
-   siguen en su fila mientras quepa algo (pedido del desarrollador). */
-.strakes-sb-damage-part > .strakes-sb-input.is-wide,
-.strakes-sb-alt-bonus > .strakes-sb-input.is-wide {
-	flex-basis: 6em;
-	/* Sin esto, el mínimo sería el ancho propio del campo (unos 150 px) y saltaría de fila antes. */
 	min-width: 6em;
 }
 .strakes-sb-input.is-short {
@@ -3918,16 +3890,6 @@ details.strakes-stat-spell-level > summary {
 	gap: var(--size-4-2);
 	padding: var(--size-4-2);
 	border-left: 2px solid var(--background-modifier-border);
-}
-.strakes-sb-damage,
-.strakes-sb-damage-option {
-	display: flex;
-	flex-direction: column;
-	gap: var(--size-4-1);
-}
-.strakes-sb-damage-option + .strakes-sb-damage-option {
-	padding-top: var(--size-4-1);
-	border-top: 1px dashed var(--background-modifier-border);
 }
 .strakes-sb-computed {
 	font-weight: var(--bold-weight);
@@ -3960,13 +3922,6 @@ details.strakes-stat-spell-level > summary {
 .strakes-sb-warning.is-row {
 	flex-basis: 100%;
 }
-.strakes-sb-subfield {
-	padding-left: var(--size-4-4);
-	display: flex;
-	flex-direction: column;
-	gap: var(--size-4-2);
-}
-.strakes-sb-subfield.is-hidden,
 .strakes-sb-check.is-hidden,
 .strakes-sb-warning.is-hidden {
 	display: none;
@@ -4052,9 +4007,7 @@ details.strakes-stat-spell-level > summary {
 	flex: 1 1 10em;
 	min-width: 0;
 }
-.strakes-sb-recharge > .strakes-sb-label,
-.strakes-sb-or > .strakes-sb-label,
-.strakes-sb-dc > .strakes-sb-label {
+.strakes-sb-recharge > .strakes-sb-label {
 	flex: none;
 }
 .strakes-sb-recharge > .strakes-sb-select {
@@ -4083,18 +4036,6 @@ details.strakes-stat-spell-level > summary {
 	flex: none;
 	padding-inline-start: var(--size-4-2);
 	width: calc(var(--size-4-8) + var(--size-4-2) + 1.75em);
-	min-width: 0;
-}
-/* Salvación: la segunda característica (con «o» y ×) y la CD van cada una con su etiqueta; si no caben, pasan enteras. */
-.strakes-sb-or,
-.strakes-sb-dc {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-2);
-	min-width: 0;
-}
-.strakes-sb-or > .strakes-sb-label,
-.strakes-sb-dc > .strakes-sb-label {
 	min-width: 0;
 }
 .strakes-sb-ability-name {
@@ -4251,12 +4192,6 @@ details.strakes-stat-spell-level > summary {
 	padding: var(--size-4-2);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
-}
-.strakes-sb-card-top {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--size-4-2);
 }
 .strakes-sb-card-buttons {
 	display: flex;
@@ -4559,10 +4494,6 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-sb-textarea-wrap {
 	position: relative;
 }
-/* Un desplegable pegado al final de su fila (si el bloque de conjuros es plegable). */
-.strakes-sb-field > .strakes-sb-select.is-end {
-	margin-inline-start: auto;
-}
 /* Los botones de la esquina: resaltar y enlazar. */
 .strakes-sb-textarea-tools {
 	position: absolute;
@@ -4727,8 +4658,8 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-f-group-head > .strakes-segmented > button {
 	padding: var(--size-2-2) var(--size-4-3);
 }
-/* En una columna (grupos, tarjetas, listas), lo que crece lo hace a lo ancho, no a lo alto. */
-:is(.strakes-f-group, .strakes-f-field, .strakes-f-card-body, .strakes-f-spell-list) > :is(.strakes-f-field, .strakes-f-group).is-grow {
+/* En una columna (grupos, tarjetas, listas, el recuadro del ataque y la salvación), lo que crece lo hace a lo ancho, no a lo alto. */
+:is(.strakes-f-group, .strakes-f-field, .strakes-f-card-body, .strakes-f-spell-list, .strakes-sb-subcard) > :is(.strakes-f-field, .strakes-f-group).is-grow {
 	flex: none;
 }
 /* Lo desactivado (regla 6: lo que no aplica y movería su fila al ocultarse; la fila vacía de las tablas), atenuado. */
@@ -4940,9 +4871,85 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-f-senses .strakes-f-label {
 	white-space: pre-line;
 }
-/* Los botones de resaltar y enlazar tienen su sitio: el texto no pasa por debajo (F24). */
-.strakes-sb-textarea-wrap > .strakes-sb-textarea {
+/* Sin su nombre encima, los botones de resaltar y enlazar van en la esquina del cuadro, con su sitio: el texto no pasa por
+   debajo (F24). */
+.strakes-sb-textarea-wrap.has-tools > .strakes-sb-textarea {
 	padding-inline-end: calc(var(--size-4-12) + var(--size-4-2));
+}
+
+/*
+ * Entradas del formulario de statblocks (1.10, paso 11c.3h; maqueta de formularios V2, «Entradas»).
+ */
+/* Una línea en gris: lo que se decide en otro sitio («Guarida», en Desafío) o lo que hace lo de encima. A 8 px de lo suyo. */
+.strakes-f-hint {
+	margin-top: calc(-1 * var(--size-4-2));
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+/* El título fijo de una introducción, en la cabecera de su tarjeta abierta. */
+.strakes-f-card-fixed {
+	padding-block: var(--size-2-2);
+}
+/* Origen y el segundo campo (Clase, Subclase o Dote), juntos: con menos de unos 120 px para el segundo, bajan los dos. */
+.strakes-f-row.strakes-f-origin {
+	flex: 1 1 18em;
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+.strakes-f-origin > .strakes-f-field.is-grow {
+	flex: 1 1 0;
+	min-width: 0;
+}
+.strakes-f-origin > .strakes-f-field.is-grow .strakes-sb-select {
+	width: 100%;
+	min-width: 0;
+	text-overflow: ellipsis;
+}
+/* «Introducción» sin poder elegirse (entrada suelta, o su sección ya tiene una): atenuado; al pulsarlo dice por qué. */
+.strakes-sb-kind > button.is-disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+/* La recuperación de los usos con nombre, en su celda: las condiciones y «Añadir», y si no caben, debajo. */
+.strakes-f-cell.strakes-f-recovery-cell {
+	flex-wrap: wrap;
+	gap: var(--size-4-1);
+}
+/* Los usos de una opción: debajo de ella, a lo ancho de la tabla y sangrados. */
+.strakes-f-option-uses {
+	grid-column: 1 / -1;
+	padding-inline-start: var(--size-4-4);
+	margin-bottom: var(--size-4-2);
+}
+/* F24, segunda parte: los botones de resaltar y enlazar, a la derecha del nombre del cuadro de texto, más pequeños (sin
+   pasar de la altura del nombre: siguen los 4 px hasta el campo). */
+.strakes-f-text-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+.strakes-sb-textarea-tools.is-above {
+	position: static;
+	gap: var(--size-2-1);
+}
+.strakes-sb-textarea-tools.is-above > .clickable-icon {
+	height: auto;
+	padding: 0 var(--size-2-1);
+	--icon-size: var(--icon-xs);
+}
+/*
+ * Ataque y Salvación (1.10, paso 11c.3h2; maqueta de formularios V2, «Ataque» y «Salvación»): sus campos, con la línea a
+ * la izquierda y los espacios de la V2 (16 px entre filas y grupos); la salvación tras el impacto, igual, dentro.
+ */
+.strakes-sb-form.is-v2 .strakes-sb-subcard {
+	gap: var(--size-4-4);
+	padding: var(--size-4-1) 0 var(--size-4-1) var(--size-4-4);
+}
+/* El bonificador: las casillas de Competencia y Pericia, centradas en su columna. */
+.strakes-f-bonus > .strakes-f-cell > .strakes-sb-check {
+	min-height: var(--input-height);
 }
 
 /* =========================================================

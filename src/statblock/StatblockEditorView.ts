@@ -96,7 +96,7 @@ export class StatblockEditorView extends NoteFormView {
 	}
 
 	/**
-	 * Los títulos de las secciones de entradas llevan a «Entradas»; los de las legendarias y de guarida, a su sección; y
+	 * Los títulos de las secciones de entradas llevan a «Entradas» (desde el 11c.3h, también los de las legendarias y de guarida); y
 	 * los campos de la plantilla que van al mismo campo del formulario (paso 7), a él.
 	 */
 	protected focusCandidates(target: string): string[] {
@@ -105,8 +105,7 @@ export class StatblockEditorView extends NoteFormView {
 		if (parts[0] === "entry") candidates.push("section:entries");
 		if (target === "typeBase") candidates.unshift("type");
 		if (target === "damageImmunities") candidates.unshift("immunities");
-		if (target === "section:legendary_actions" || target === "section:lair_actions") candidates.push("section:legendary");
-		else if (parts[0] === "section" && ([...ENTRY_SECTIONS, "loose"] as string[]).includes(parts[1])) candidates.push("section:entries");
+		if (parts[0] === "section" && ([...ENTRY_SECTIONS, "loose"] as string[]).includes(parts[1])) candidates.push("section:entries");
 		if (parts[0] === "spell") candidates.push("section:spellcasting");
 		if (parts[0] === "ability") candidates.push("section:abilities");
 		return candidates;

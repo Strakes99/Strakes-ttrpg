@@ -29,10 +29,10 @@ const weaponAttack = (id: string, extra: Record<string, unknown> = {}) => {
 	return { ...a, ...extra };
 };
 const entries = [
-	{ name: "{@weapon Espada Corta}", kind: "actions", attack: weaponAttack("shortsword", { mastery: true }) },
-	{ name: "{@weapon Lanza}", kind: "actions", attack: weaponAttack("spear", { mastery: true }) },
-	{ name: "{@weapon Arco Corto}", kind: "actions", attack: weaponAttack("shortbow", { mastery: true }) },
-	{ name: "{@weapon Dagger|Daga de Plata}", kind: "actions", attack: weaponAttack("dagger", { magic: 1 }), text: "Plata: ==vs. licántropos==." },
+	{ name: "{@weapon Espada Corta}", kind: "actions", attack: weaponAttack("shortsword", { mastery: ["vex"], mastery_ready: true }) },
+	{ name: "{@weapon Lanza}", kind: "actions", attack: weaponAttack("spear", { mastery: ["sap"], mastery_ready: true }) },
+	{ name: "{@weapon Arco Corto}", kind: "actions", attack: weaponAttack("shortbow", { mastery: ["vex"], mastery_ready: true }) },
+	{ name: "{@weapon Dagger|Daga de Plata}", kind: "actions", attack: weaponAttack("dagger", { magic: 1, mastery: ["nick"] }), text: "Plata: ==vs. licántropos==." },
 	{ name: "Golpe sin armas", kind: "actions", attack: { kind: "melee", ability: "str", range: "5", damage: [{ parts: [{ dice: "1", mod: true, type: "bludgeoning" }] }] } },
 	{ name: "Garra", kind: "actions", attack: { kind: "melee", ability: "str", damage: [{ parts: [{ dice: "1d4", mod: true, type: "slashing" }] }] } },
 	{ name: "Golpe sin armas", kind: "bonus_actions", attack: { kind: "melee", ability: "str", damage: [{ parts: [{ dice: "1d4", type: "bludgeoning" }] }] } },
@@ -45,7 +45,7 @@ const notes: Record<string, Record<string, unknown>> = {
 };
 const spellRow = spellRowFor({ read: (name: string): Spell | undefined => (notes[name] ? readSpell(notes[name], name) : undefined) });
 const caster = { name: "Conjuros", ability: "int", levels: [{ level: 0, spells: [{ spell: "{@spell Descarga de Fuego}", prepared: true }, { spell: "{@spell Guía}", prepared: true }, "{@spell Rayo de Escarcha}"] }] };
-const note = { statblock: "dnd5e-2024", name: "Magnus", pc: true, weapon_mastery: true, classes: [{ class: "Guerrero", level: 5 }], str: 17, dex: 12, int: 14, entries, spellcasting: [caster] };
+const note = { statblock: "dnd5e-2024", name: "Magnus", pc: true, classes: [{ class: "Guerrero", level: 5 }], str: 17, dex: 12, int: 14, entries, spellcasting: [caster] };
 const sections = [
 	{ type: "section", field: "actions" },
 	{ type: "section", field: "bonus_actions" },
@@ -89,22 +89,23 @@ void (async () => {
 		{ text: "1d8 + 3 a dos manos", damage: "physical" },
 	]);
 	t("fila: mágico en el daño; dados fijos", [byName("{@weapon Dagger|Daga de Plata}")?.damage[0].text, byName("Golpe sin armas")?.damage[0].text], ["1d4 + 4 perforante", "4 contundente"]);
-	t("fila: propiedades con su detalle y el texto de la entrada", [byName("{@weapon Lanza}")?.notes, byName("{@weapon Arco Corto}")?.notes, byName("{@weapon Dagger|Daga de Plata}")?.notes], [
+	const joined = (name: string) => byName(name)?.notes.map((x) => x.text).join("; ");
+	t("fila: propiedades con su detalle y el texto de la entrada", [joined("{@weapon Lanza}"), joined("{@weapon Arco Corto}"), joined("{@weapon Dagger|Daga de Plata}")], [
 		"{@property thrown|Arrojadiza} (20/60), {@property versatile|Versátil} (1d8)",
 		"{@property ammunition|Munición} (80/320; flecha), {@property two_handed|A dos manos}",
 		"{@property finesse|Sutil}, {@property light|Ligera}, {@property thrown|Arrojadiza} (20/60); Plata: ==vs. licántropos==.",
 	]);
-	t("fila: maestría de cada arma, marcada o no, con dónde se marca", [byName("{@weapon Lanza}")?.mastery, byName("{@weapon Dagger|Daga de Plata}")?.mastery, byName("Golpe sin armas")?.mastery], [
+	t("fila: maestría de cada ataque, preparada o no, con dónde se marca (11c.3h2: la del ataque)", [byName("{@weapon Lanza}")?.mastery, byName("{@weapon Dagger|Daga de Plata}")?.mastery, byName("Golpe sin armas")?.mastery], [
 		{ link: "{@mastery sap|Debilitar}", on: true, ref: { kind: "mastery", list: "entries", entry: 1 } },
 		{ link: "{@mastery nick|Mellar}", on: false, ref: { kind: "mastery", list: "entries", entry: 3 } },
 		undefined,
 	]);
-	t("fila: sin «Maestría con armas» en el personaje, sin maestría", statblockLayout(readStatblock({ ...note, weapon_mastery: false }, "M"), { template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "weaponTable" }] }, catalog }).weaponTable?.some((r) => r.mastery), false);
+	t("fila: en una criatura, sin «Preparada» (11c.3h2)", statblockLayout(readStatblock({ ...note, pc: false }, "M"), { template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "weaponTable" }] }, catalog }).weaponTable?.find((r) => r.name === "{@weapon Lanza}")?.mastery, { link: "{@mastery sap|Debilitar}", ref: { kind: "mastery", list: "entries", entry: 1 } });
 	const fm = { entries: [{ name: "{@weapon Lanza}", attack: { kind: "melee" } }, { name: "Nota" }] };
-	t("nota: marcar la maestría de un ataque", [setMark(fm, { kind: "mastery", list: "entries", entry: 0 }, true), fm.entries[0].attack], [true, { kind: "melee", mastery: true }]);
+	t("nota: marcar la maestría de un ataque", [setMark(fm, { kind: "mastery", list: "entries", entry: 0 }, true), fm.entries[0].attack], [true, { kind: "melee", mastery_ready: true }]);
 	t("nota: quitarla borra la clave", [setMark(fm, { kind: "mastery", list: "entries", entry: 0 }, false), fm.entries[0].attack], [true, { kind: "melee" }]);
 	t("nota: sin cambios o sin ataque, nada", [setMark(fm, { kind: "mastery", list: "entries", entry: 0 }, false), setMark(fm, { kind: "mastery", list: "entries", entry: 1 }, true)], [false, false]);
-	t("fila: el truco sube al nivel 5, con el alcance en notas", [byName("{@spell Descarga de Fuego}")?.damage, byName("{@spell Descarga de Fuego}")?.notes], [[{ text: "2d10 de fuego", damage: "fire" }], "Alcance: 120 pies"]);
+	t("fila: el truco sube al nivel 5, con el alcance en notas", [byName("{@spell Descarga de Fuego}")?.damage, byName("{@spell Descarga de Fuego}")?.notes], [[{ text: "2d10 de fuego", damage: "fire" }], [{ key: "distance", text: "Alcance: 120 pies" }]]);
 	// Una lista sin característica (la de un PJ) usa la del primer bloque que la tenga; el truco repetido va una vez.
 	const list = { name: "Lista de Hechizos", levels: [{ level: 0, spells: [{ spell: "{@spell Descarga de Fuego}", prepared: true }] }] };
 	const withList = (blocks: unknown[]) =>
@@ -144,7 +145,7 @@ void (async () => {
 	const noMastery = await draw({});
 	t("dibujo: comparte el estilo de tabla", noMastery.querySelector("table")?.className, "strakes-stat-data-table strakes-stat-weapon-table");
 	const plain = dom.window.document.createElement("div");
-	const unmarked = { ...note, weapon_mastery: false, entries: [{ name: "{@weapon Lanza}", kind: "actions", attack: weaponAttack("spear") }] };
+	const unmarked = { ...note, entries: [{ name: "{@weapon Lanza}", kind: "actions", attack: weaponAttack("spear") }] };
 	await renderStatblock({} as never, plain, statblockLayout(readStatblock(unmarked, "M"), { template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "weaponTable" }] }, catalog }), "x.md", {} as never, 1);
-	t("dibujo: sin «Maestría con armas», sin su columna", Array.from(plain.querySelectorAll("th")).map(text), ["Arma", "Ataque", "Daño", "Notas"]);
+	t("dibujo: sin maestría en ningún ataque, sin su columna", Array.from(plain.querySelectorAll("th")).map(text), ["Arma", "Ataque", "Daño", "Notas"]);
 })();

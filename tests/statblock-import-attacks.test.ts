@@ -49,7 +49,9 @@ function phrase(e: Obj): string {
 		kind: "ranged",
 		ability: "dex",
 		range: "80/320",
-		damage: [{ parts: [{ dice: "1d6", mod: true, type: "piercing" }, { dice: "2d6", type: "poison", text: ", and the target has the {@condition Poisoned} condition" }] }],
+		damage: [{ parts: [{ dice: "1d6", mod: true, type: "piercing" }, { dice: "2d6", type: "poison" }] }],
+		// Lo que sigue con una coma, a «Y además» (11c.3h2).
+		and: ", and the target has the {@condition Poisoned} condition",
 	});
 	t("2024: el texto que empieza por coma va pegado", phrase(e), "*Ranged Attack Roll:* +5, range 80/320 ft. *Hit:* 6 (1d6 + 3) Piercing damage plus 7 (2d6) Poison damage, and the target has the {@condition Poisoned} condition.");
 }
@@ -68,7 +70,7 @@ function phrase(e: Obj): string {
 t(
 	"2024: arma mágica (+2 al bono y al daño)",
 	action(["{@atkr m} {@hit 6}, reach 5 ft. {@h}8 ({@damage 1d8 + 4}) Slashing damage."]).attack,
-	{ kind: "melee", ability: "str", magic: 2, range: "5", damage: [{ parts: [{ dice: "1d8", mod: true, type: "slashing" }] }] },
+	{ kind: "melee", ability: "str", adjust: 2, range: "5", damage: [{ parts: [{ dice: "1d8", mod: true, bonus: 2, type: "slashing" }] }] },
 );
 t(
 	"2024: si el bono no cuadra, a mano (la característica, la del daño)",

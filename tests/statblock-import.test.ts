@@ -155,7 +155,7 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 		(conv({ spellcasting: [main] }).data.spellcasting as unknown[])[0],
 		{ name: "Magic", uses: 1, recovery: ["day"], ability: "int", text: "x" },
 	]);
-	t("conjuro legendario y con recarga: entradas de su sección", [ofKind(d, "legendary_actions").map((e) => e.name), ofKind(d, "actions").map((e) => [e.name, e.recovery])], [["Frightful Gaze"], [["Fire Wall", [5]]]]);
+	t("conjuro legendario y con recarga: entradas de su sección", [ofKind(d, "legendary_actions").filter((e) => !(e as { intro?: boolean }).intro).map((e) => e.name), ofKind(d, "actions").map((e) => [e.name, e.recovery])], [["Frightful Gaze"], [["Fire Wall", [5]]]]);
 	const lone = conv({ spellcasting: [{ name: "Invisibility", headerEntries: ["Turns invisible."], displayAs: "action", hidden: ["will"], will: ["{@spell Invisibility|XPHB}"] }] }).data;
 	t("sin bloque principal: el conjuro suelto, una entrada", [lone.spellcasting, (lone.entries as { name: string; text: string }[])[0]], [undefined, { kind: "actions", name: "Invisibility", text: "Turns invisible." }]);
 	const old = convertMonster(
@@ -175,13 +175,13 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 		{ name: "Sea Witch", source: "MM", _copy: { name: "Hag", source: "VGM", _mod: { lairActions: { mode: "appendArr", items: ["Extra."] } } } },
 	];
 	const c = convertMonster({ name: "Sea Witch", source: "MM", legendaryGroup: { name: "Sea Witch", source: "MM" }, variant: [{ type: "variant", name: "Variant: Pet", entries: ["A pet."] }] }, ctx(groups));
-	t("grupo copiado (appendArr): introducción y acciones de guarida", [c.data.lair_actions_header, c.data.entries], ["Intro.", [{ kind: "lair_actions", name: "", text: "Base lair." }, { kind: "lair_actions", name: "", text: "Extra." }]]);
+	t("grupo copiado (appendArr): introducción y acciones de guarida", [c.data.lair_actions_header, c.data.entries], [undefined, [{ kind: "lair_actions", intro: true, text: "Intro." }, { kind: "lair_actions", name: "", text: "Base lair." }, { kind: "lair_actions", name: "", text: "Extra." }]]);
 	t("variantes y efectos regionales, al cuerpo", c.body, "## Variant: Pet\n\nA pet.\n\n## Regional Effects\n\nBase region.");
 	t("grupo que no está cargado", [missingGroup({ legendaryGroup: { name: "Other", source: "MM" } }, legendaryGroupIndex(groups)), missingGroup({ legendaryGroup: { name: "Hag", source: "VGM" } }, legendaryGroupIndex(groups))], [true, false]);
 }
 {
 	const d = conv({ environment: ["underdark", "planar, abyss"], treasure: ["relics"], page: 12, legendaryActionsLair: 4 }).data;
-	t("otros datos y usos legendarios en la guarida", [d.habitat, d.treasure, d.source, d.page, d.legendary_uses_lair], [["underdark", "planar, abyss"], ["relics"], "XMM", 12, 4]);
+	t("otros datos y usos legendarios en la guarida", [d.habitat, d.treasure, d.source, d.page, d.legendary_uses_lair, d.entries], [["underdark", "planar, abyss"], ["relics"], "XMM", 12, undefined, [{ kind: "legendary_actions", intro: true, uses: 3, uses_lair: 4 }]]);
 }
 
 // 1.6, paso 8: un {@item} que es un arma del SRD pasa a {@weapon} (con su texto, sin el libro); los demás objetos, su texto.

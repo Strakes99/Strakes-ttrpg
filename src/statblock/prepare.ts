@@ -10,7 +10,7 @@ import type { App, TFile } from "obsidian";
 export type MarkRef =
 	| { kind: "spell"; block: number; level: number; spell: number }
 	| { kind: "option"; list: string; entry: number; option: number }
-	/** La «Maestría» de un ataque (1.10, paso 11b): su `attack.mastery`. */
+	/** La «Maestría» de un ataque (1.10, paso 11b; desde el 11c.3h2, «Preparada»): su `attack.mastery_ready`. */
 	| { kind: "mastery"; list: string; entry: number };
 
 type Obj = Record<string, unknown>;
@@ -27,9 +27,9 @@ export function setMark(fm: Obj, ref: MarkRef, on: boolean): boolean {
 	if (ref.kind === "mastery") {
 		const entry = at(fm[ref.list], ref.entry);
 		const attack = isObj(entry) ? entry.attack : undefined;
-		if (!isObj(attack) || (attack.mastery === true) === on) return false;
-		if (on) attack.mastery = true;
-		else delete attack.mastery;
+		if (!isObj(attack) || (attack.mastery_ready === true) === on) return false;
+		if (on) attack.mastery_ready = true;
+		else delete attack.mastery_ready;
 		return true;
 	}
 	if (ref.kind === "option") {

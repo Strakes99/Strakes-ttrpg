@@ -4,6 +4,8 @@ import type StrakesTTRPG from "../main";
 import { ABILITIES, defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
 import { migrateRecovery } from "./recovery";
 import { weaponId } from "./weapons";
+import { convertLegendary, needsLegendaryConversion } from "./legendary";
+import { renameUsedKeys } from "./uses";
 import { isSpell } from "../spells/data";
 import type { TemplateKind } from "./template";
 
@@ -234,6 +236,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
  */
 export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<string, string> {
 	const keys = convertEntries(draft);
+	// Las introducciones de las legendarias y de guarida de antes, a entradas de tipo «Introducción» (1.10, paso 11c.3h).
+	for (const [from, to] of convertLegendary(draft)) keys.set(from, to);
 	migrateRecovery(draft);
 	if (Array.isArray(draft.spellcasting))
 		draft.spellcasting.forEach((b, i) => {
@@ -278,12 +282,44 @@ export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<stri
 	if (Array.isArray(draft.weapon_proficiencies)) draft.weapon_proficiencies = (draft.weapon_proficiencies as unknown[]).map((x): unknown => (typeof x === "string" ? weaponValue(x) : x));
 	if (Array.isArray(draft.entries))
 		for (const e of draft.entries) {
-			const alt = isRecord(e) && isRecord(e.attack) ? e.attack.to_hit_alt : undefined;
+			if (!isRecord(e) || !isRecord(e.attack)) continue;
+			convertMagic(e.attack);
+			const alt = e.attack.to_hit_alt;
 			if (!isRecord(alt) || alt.value === undefined) continue;
 			if (alt.to_hit === undefined) alt.to_hit = alt.value;
 			delete alt.value;
 		}
 	return keys;
+}
+
+/**
+ * «Mágico» (`magic`) pasa a «Extra» (1.10, paso 11c.3h2; maqueta V2): al del bonificador (`adjust`) y al de cada parte
+ * del daño con «+ Caract.» (`bonus`), con los mismos resultados (como lo lee `readAttackRoll`); el del bonificador
+ * alternativo, a su «Extra». La maestría de antes (`mastery: true`, la del arma) se quita: ahora se añade en el ataque.
+ */
+export function convertMagic(attack: Record<string, unknown>): void {
+	const n = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && /^\s*-?\d+\s*$/.test(v) ? Number(v) : 0);
+	const sum = (o: Record<string, unknown>, key: string, add: number) => {
+		const total = n(o[key]) + add;
+		if (total) o[key] = total;
+		else delete o[key];
+	};
+	if (typeof attack.mastery === "boolean") delete attack.mastery;
+	const alt = attack.to_hit_alt;
+	if (isRecord(alt) && alt.magic !== undefined) {
+		sum(alt, "adjust", n(alt.magic));
+		delete alt.magic;
+	}
+	if (attack.magic === undefined) return;
+	const magic = n(attack.magic);
+	delete attack.magic;
+	if (!magic) return;
+	sum(attack, "adjust", magic);
+	const options: unknown[] = Array.isArray(attack.damage) ? attack.damage : isRecord(attack.damage) ? [attack.damage] : [];
+	for (const o of options) {
+		const parts: unknown[] = isRecord(o) && Array.isArray(o.parts) ? o.parts : [];
+		for (const p of parts) if (isRecord(p) && p.mod === true) sum(p, "bonus", magic);
+	}
 }
 
 /** Escribe el borrador en las propiedades de la nota: las de statblock en su orden y, detrás, las demás. */
@@ -372,6 +408,27 @@ export async function migrateRecoveryNotes(plugin: StrakesTTRPG): Promise<number
 		await plugin.app.fileManager.processFrontMatter(file, (data: Record<string, unknown>) => {
 			migrateRecovery(data, true);
 		});
+		changed++;
+	}
+	return changed;
+}
+
+/**
+ * 1.10, paso 11c.3h: las introducciones de las acciones legendarias y de guarida de antes pasan a entradas de tipo
+ * «Introducción» en todas las notas de statblock (`convertLegendary`, con las que tenían 3 usos sin escribirlos), y lo
+ * gastado de los usos de acción legendaria, a su entrada. Una sola vez (`introMigrated` en los ajustes). Devuelve cuántas
+ * notas cambió.
+ */
+export async function migrateIntroNotes(plugin: StrakesTTRPG): Promise<number> {
+	let changed = 0;
+	for (const file of plugin.app.vault.getMarkdownFiles()) {
+		const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+		if (!fm || !isStatblock(fm) || !needsLegendaryConversion(fm as Record<string, unknown>)) continue;
+		let keys = new Map<string, string>();
+		await plugin.app.fileManager.processFrontMatter(file, (data: Record<string, unknown>) => {
+			keys = convertLegendary(data, true);
+		});
+		if (keys.size) await renameUsedKeys(plugin.app, file, keys);
 		changed++;
 	}
 	return changed;

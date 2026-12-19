@@ -11,6 +11,7 @@ import {
 	AREA_SHAPES,
 	ARMOR_TRAINING,
 	ATTACK_KINDS,
+	checkId,
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
 	DEFENSE_PHRASE_IDS,
@@ -45,7 +46,6 @@ import {
 	alignmentName,
 	composeAlignment,
 	creatureRef,
-	DEFAULT_LEGENDARY_USES,
 	legendaryIntro,
 	parseAlignment,
 	plainTags,
@@ -60,10 +60,10 @@ import { notify } from "../ui/notify";
 import { createFormKit, display, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, Slot, stringsAt, SuggestOption, tk } from "./formKit";
 import { allTemplates, defaultTemplate, templateFor } from "./template";
 import { openTemplateEditor } from "./TemplateEditorView";
-import { attackBonus, partAverage, PhraseContext, saveDc } from "./attacks";
+import { attackBonus, mod, partAverage, partDice, PhraseContext, saveDc } from "./attacks";
 import { FormVis, shownBy, templateUsage } from "./formVisibility";
 import { fillAttackFrom, WEAPON_IDS, weaponId } from "./weapons";
-import { allArmors, allWeapons, findWeapon, gearArmorClass, gearMark, markedWeapon, missingWeaponAttacks, weaponProficientIn } from "./equipment";
+import { allArmors, allMasteries, allWeapons, findWeapon, gearArmorClass, gearMark, markedWeapon, missingWeaponAttacks, weaponProficientIn } from "./equipment";
 import { spellSuggestions } from "../links/linkResolve";
 
 /**
@@ -191,7 +191,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	});
 	// Las normas de la maqueta de formularios V2 (1.10, paso 11c.3g), como el de conjuros.
 	container.addClass("is-v2");
-	const { refreshers, peers, changed, rerender, mark, fieldRow, lab, input, textarea, check, boolCheck, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconButton, iconRemove, field, group, row, distanceField } = kit;
+	const { refreshers, peers, changed, rerender, mark, input, textarea, check, boolCheck, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconButton, iconRemove, field, group, row, distanceField, growText, damageTable } = kit;
 
 	/** Personaje jugador (1.10, paso 2). */
 	const pc = draft.pc === true;
@@ -332,7 +332,27 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const uses = input(field(r, o.key === "slots" ? T("sbForm.slots") : T("sbForm.uses")), obj, o.key ?? "uses", { kind: "int", cls: "is-tiny" });
 		if (o.lair) input(field(r, T("sbForm.usesLair")), obj, "uses_lair", { kind: "int", cls: "is-tiny" });
 		const each = o.each ? boolCheck(r, T("sbForm.each"), obj, "each") : undefined;
-		const rec = field(r, T("sbForm.recovery"), "is-grow strakes-f-recovery");
+		const { will, kinds } = recoveryChips(field(r, T("sbForm.recovery"), "is-grow strakes-f-recovery"), obj, o.will === true);
+		// «A voluntad»: sin usos ni «cada uno» (desactivados en su sitio; lo escrito se conserva). Una lista sin usos tiene uno
+		// (lo que dibuja el statblock), salvo con solo recarga de dado.
+		uses.disabled = will;
+		if (each) each.disabled = will;
+		const onlyDice = kinds.size === 1 && kinds.has("dice");
+		if (o.each) uses.placeholder = will || onlyDice ? "" : "1";
+		if (o.display) usesDisplay(field(r, T("sbForm.usesDisplay")), obj);
+		if (o.fold) keySelect(field(r, T("sbForm.collapsible")), obj, "collapsible", FOLDS);
+		o.end?.(r);
+		return r;
+	};
+	/** «Mostrar como» de una fila de usos: según la plantilla, casillas o contador. */
+	const usesDisplay = (parent: HTMLElement, obj: Obj) => select(parent, USES_VIEWS, () => display(obj.uses_display), (x) => (x ? (obj.uses_display = x) : delete obj.uses_display));
+
+	/**
+	 * La recuperación de una fila de usos (en su campo): cada condición, con su ×, y «Añadir», que abre un menú con las que
+	 * no chocan con las puestas (un periodo o descanso de cada tipo y una recarga de dado; F7). `will`: también «A
+	 * voluntad» (las listas de conjuros). Devuelve si es «A voluntad» y los tipos puestos.
+	 */
+	const recoveryChips = (rec: HTMLElement, obj: Obj, withWill: boolean): { will: boolean; kinds: Set<string> } => {
 		const raw = (): unknown[] => (Array.isArray(obj.recovery) ? obj.recovery : obj.recovery === undefined || obj.recovery === null || obj.recovery === "" ? [] : [obj.recovery]);
 		const isWill = (x: unknown) => typeof x === "string" && x.trim().toLowerCase() === "will";
 		const will = raw().some(isWill);
@@ -352,7 +372,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		});
 		const kinds = new Set(raw().map((x) => readCondition(x)).filter((c): c is Recovery => !!c).map(conditionKind));
 		const options: (string | number)[] = will ? [] : RECOVERY_OPTIONS.filter((v) => !kinds.has(conditionKind(readCondition(v) as Recovery)));
-		if (o.will && !raw().length) options.unshift("will");
+		if (withWill && !raw().length) options.unshift("will");
 		if (options.length) {
 			const add = rec.createEl("button", { cls: "strakes-sb-add", text: T("sbForm.recoveryAdd"), attr: { "aria-label": T("sbForm.recoveryAddLabel") } });
 			add.addEventListener("click", (ev) => {
@@ -369,16 +389,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				menu.showAtMouseEvent(ev);
 			});
 		}
-		// «A voluntad»: sin usos ni «cada uno» (desactivados en su sitio; lo escrito se conserva). Una lista sin usos tiene uno
-		// (lo que dibuja el statblock), salvo con solo recarga de dado.
-		uses.disabled = will;
-		if (each) each.disabled = will;
-		const onlyDice = kinds.size === 1 && kinds.has("dice");
-		if (o.each) uses.placeholder = will || onlyDice ? "" : "1";
-		if (o.display) select(field(r, T("sbForm.usesDisplay")), USES_VIEWS, () => display(obj.uses_display), (x) => (x ? (obj.uses_display = x) : delete obj.uses_display));
-		if (o.fold) keySelect(field(r, T("sbForm.collapsible")), obj, "collapsible", FOLDS);
-		o.end?.(r);
-		return r;
+		return { will, kinds };
 	};
 
 	/**
@@ -434,12 +445,16 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 * haber dos veces la misma clase o una subclase sin clase); con dote, su nombre.
 	 */
 	const ORIGINS: [string, string][] = [["", "—"], ...ORIGIN_TYPES.map((t): [string, string] => [t, T(`sbForm.origin.${t}`)])];
-	const originRow = (parent: HTMLElement, e: Obj) => {
-		const r = fieldRow(parent, "strakes-sb-origin");
-		lab(r, T("sbForm.origin"));
+	/**
+	 * Maqueta de formularios V2 («Entradas»): Origen y, con clase, subclase o dote, un segundo campo con ese nombre que ocupa
+	 * lo que queda de la fila (un nombre largo se corta con «…» y se lee entero al pasar el ratón). Los dos juntos: si no
+	 * caben (unos 120 px para el segundo), bajan a la fila siguiente.
+	 */
+	const originFields = (parent: HTMLElement, e: Obj) => {
+		const r = parent.createDiv("strakes-f-row strakes-f-origin");
 		const origin = isObj(e.origin) ? e.origin : undefined;
 		const type = typeof origin?.type === "string" ? origin.type : "";
-		select(r, ORIGINS, () => type, (v) => {
+		select(field(r, T("sbForm.origin")), ORIGINS, () => type, (v) => {
 			if (!v) {
 				delete e.origin;
 				return;
@@ -462,10 +477,16 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 						.filter(Boolean),
 				),
 			];
-			const now = origin[key];
-			if (names.length > 1) select(r, names.map((c): [string, string] => [c, c]), () => (typeof now === "string" ? now : names[0]), (v) => (origin[key] = v));
+			const now = display(origin[key]);
+			if (now && !names.includes(now)) names.push(now);
+			const second = field(r, T(`sbForm.origin.${key}`), "is-grow");
+			const el = select(second, names.length ? names.map((c): [string, string] => [c, c]) : [["", "—"]], () => now || names[0] || "", (v) => (origin[key] = v));
+			el.disabled = !names.length;
+			const tip = () => el.setAttr("title", el.selectedOptions[0]?.text ?? "");
+			tip();
+			el.addEventListener("change", tip);
 		}
-		if (type === "feat") input(r, origin, "name", { placeholder: T("sbForm.originFeatName") });
+		if (type === "feat") input(field(r, T("sbForm.origin.feat"), "is-grow"), origin, "name", { cls: "is-wide" });
 	};
 
 	// ------------------------------------------------------------ General
@@ -1055,7 +1076,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			},
 		]);
 		// «Maestría con armas» (1.10, paso 11b): del personaje, debajo. Pasa a cada ataque en el 11c.3h (maqueta V2).
-		h.line([{ vis: "weaponProficiencies", build: (el) => void boolCheck(el, T("sbForm.weaponMastery"), draft, "weapon_mastery") }]);
 		one(h, "tools", "tools", toolsEditor);
 	};
 
@@ -1173,17 +1193,23 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	/** Solo para los cálculos (bono, CD, promedios) que se ven en el formulario. */
 	const calc = (sb: Statblock, d: Derived): PhraseContext => ({ scores: sb.scores, pb: d.pbNum, t: () => "", distance: () => "", areaSize: () => "", hl: (x) => x });
 
+	/** Una fila de tabla: los nombres de sus columnas (`--strakes-f-columns`). */
+	const table = (parent: HTMLElement, cls: string, columns: string[]) => {
+		const grid = parent.createDiv(`strakes-f-table ${cls}`);
+		grid.setCssProps({ "--strakes-f-columns": columns.join(" ") });
+		return grid;
+	};
+
 	/**
-	 * Los objetivos (`obj.targets`), en el orden de la frase: «hasta» (desactivado con «cada»), cuántos (un número o
-	 * «cada»), qué (criatura, objetivo o un texto) y la condición; con `withArea`, el área (solo en las salvaciones).
+	 * Los objetivos (`obj.targets`; maqueta V2, «Objetivos»): «Hasta» (desactivado con «cada»: es el primero de su fila),
+	 * Cantidad (un número o «cada»), Qué (criatura, objetivo o un texto) y Condición.
 	 */
-	const targetsEditor = (parent: HTMLElement, obj: Obj, withArea: boolean) => {
+	const targetsGroup = (parent: HTMLElement, obj: Obj) => {
 		const tg = objAt(obj, "targets");
-		const r = fieldRow(parent);
-		lab(r, T("sbForm.targets"));
-		const upTo = boolCheck(r, T("sbForm.upTo"), tg, "up_to");
+		const r = row(group(parent, T("sbForm.targets")));
+		const upTo = boolCheck(r, T("spellForm.upTo"), tg, "up_to");
 		const eachLabel = T("sbForm.targetsEach");
-		const count = r.createEl("input", { type: "text", cls: "strakes-sb-input is-tiny" });
+		const count = field(r, T("spellForm.amount")).createEl("input", { type: "text", cls: "strakes-sb-input is-tiny" });
 		count.value = tg.count === "each" ? eachLabel : display(tg.count);
 		const setCount = (text: string) => {
 			const t = text.trim().toLowerCase();
@@ -1209,88 +1235,74 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			(_v, label) => setCount(label),
 		);
 		upTo.disabled = tg.count === "each";
-		suggestField(r, tg, "what", [
+		suggestField(field(r, T("sbForm.targetsWhat")), tg, "what", [
 			{ value: "creature", label: T("sbForm.creature") },
 			{ value: "target", label: T("sbForm.target") },
 		]);
-		lab(r, T("sbForm.targetsText"));
-		input(r, tg, "text", { cls: "is-wide" });
-		if (!withArea) return;
+		input(field(r, T("sbForm.targetsText"), "is-grow"), tg, "text", { cls: "is-wide" });
+	};
+
+	/** El área de una salvación (`obj.targets.area`; maqueta V2): Forma, Tamaño (con una forma) y Ancho (solo con «Línea»), con decimales; con «Especial», su texto. */
+	const areaGroup = (parent: HTMLElement, obj: Obj) => {
+		const tg = objAt(obj, "targets");
 		const a = objAt(tg, "area");
-		const ar = fieldRow(parent);
-		lab(ar, T("sbForm.area"));
-		keySelect(ar, a, "shape", [["", "—"], ...AREA_SHAPES.map((sh): [string, string] => [sh, T(`sbForm.shape.${sh}` as TranslationKey)])], () => (width.disabled = a.shape !== "line"));
-		intField(ar, a, "size");
-		ar.createSpan({ cls: "strakes-sb-hint", text: T("sbForm.feet") });
-		lab(ar, T("sbForm.width"));
-		const width = intField(ar, a, "width");
-		width.disabled = a.shape !== "line";
+		const r = row(group(parent, T("sbForm.area")));
+		const shapes: [string, string][] = [["", "—"], ...AREA_SHAPES.map((sh): [string, string] => [sh, T(`sbForm.shape.${sh}` as TranslationKey)]), ["special", T("spellForm.areaSpecial")]];
+		keySelect(field(r, T("sbForm.areaShape")), a, "shape", shapes, rerender);
+		if (!a.shape) return;
+		// «Especial» (pedido al probar el 11c.3h2, como en los conjuros): lo que se dice en su lugar.
+		if (a.shape === "special") return void growText(field(r, T("spellForm.text"), "is-grow"), a, "text", "", true);
+		distanceField(field(r, T("sbForm.size")), a, "size", { system });
+		if (a.shape === "line") distanceField(field(r, T("spellForm.width")), a, "width", { system });
 	};
 
 	/**
-	 * El daño (`obj[key]`): opciones unidas por «o» (cada una, un daño alternativo) y en cada una sus partes, unidas por
-	 * «más». Cada parte: promedio (calculado en gris), dados, + la característica (en los ataques), extra, tipo (se
-	 * escribe o se elige) y el texto de detrás. `attack`, para los promedios.
+	 * La tabla de daño de un ataque o de «Si falla» (maqueta V2, «Ataque»): Dados, + Caract. (solo en el ataque), Extra, Media
+	 * (la calculada, en gris; se puede escribir), Tipo (los del libro o uno propio) y Texto detrás. `attack`, para las medias.
 	 */
-	const damageEditor = (parent: HTMLElement, obj: Obj, key: string, attack?: Obj) =>
-		kit.damageEditor(parent, obj, key, {
-			validDice: (text) => !!readDamagePart({ dice: text }),
-			mod: !!attack,
-			// El promedio delante, como en la frase («5 (1d6 + 2)»): vacío, muestra el calculado en gris.
-			lead: (pr, p) => {
-				const manual = intField(pr, p, "average");
-				refreshers.push((sb) => {
-					const a = attack ? readAttackRoll(attack) : undefined;
-					const score = a?.ability ? sb.scores[a.ability] : undefined;
-					const m = score === undefined ? 0 : abilityMod(score);
-					// El calculado, aunque haya uno a mano (es el marcador del campo del promedio).
-					const part = readDamagePart({ ...p, average: undefined });
-					const value = part ? partAverage(part, m, a?.magic ?? 0) : undefined;
-					manual.placeholder = value !== undefined ? String(value) : "";
-				});
-			},
-			tail: (pr, p) => void input(pr, p, "text", { placeholder: T("sbForm.partTextPlaceholder"), cls: "is-wide" }),
-		});
-
-	/** Una salvación (`obj[key]`), en el orden de la frase: texto de antes, característica y CD, objetivos y área, si falla y si la supera. */
-	const saveEditor = (parent: HTMLElement, obj: Obj, key: string) => {
-		const sv = objAt(obj, key);
-		if (!sv.ability || (Array.isArray(sv.ability) && !sv.ability.length)) sv.ability = "dex";
-		input(fieldRow(parent), sv, "before", { placeholder: T("sbForm.before"), cls: "is-wide" });
-		const r1 = fieldRow(parent);
-		lab(r1, T("sbForm.saveAbility"));
-		// Una característica (`ability: dex`) o dos que la criatura elige (`ability: [str, dex]`; 2026-12-07): «+ o…» añade
-		// la segunda, distinta de la primera, y × la quita.
-		const abilities = (): string[] => (Array.isArray(sv.ability) ? sv.ability.map((a) => display(a)) : [display(sv.ability)]);
-		const setAbilities = (list: string[]) => (sv.ability = list.length > 1 ? list.slice(0, 2) : list[0]);
-		const first = select(r1, abilityList(), () => abilities()[0] ?? "", (v) => {
-			const [, second] = abilities();
-			setAbilities(second && second !== v ? [v, second] : [v]);
-		});
-		const [, second] = abilities();
-		if (second) {
-			// Elegir en la primera la que había en la segunda deja una sola: se redibuja sin la segunda.
-			first.addEventListener("change", () => window.setTimeout(rerender));
-			const or = r1.createSpan("strakes-sb-or");
-			or.createSpan({ cls: "strakes-sb-label", text: T("sbForm.or") });
-			select(
-				or,
-				abilityList().filter(([a]) => a !== abilities()[0]),
-				() => abilities()[1] ?? "",
-				(v) => setAbilities([abilities()[0] ?? "dex", v]),
-			);
-			iconRemove(or, () => setAbilities([abilities()[0] ?? "dex"]));
-		} else {
-			const add = addButton(r1, T("sbForm.addOr"), () => {
-				const one = abilities()[0] ?? "dex";
-				setAbilities([one, one === "dex" ? "str" : "dex"]);
+	const damageGroup = (parent: HTMLElement, obj: Obj, key: string, title: string, attack?: Obj) => {
+		const damageTypes = DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) }));
+		const dice = (c: HTMLElement, p: Obj) => {
+			const el = input(c, p, "dice", { cls: "is-tiny" });
+			const checkDice = () => el.toggleClass("is-invalid", el.value.trim() !== "" && !readDamagePart({ dice: el.value }));
+			el.addEventListener("input", checkDice);
+			checkDice();
+		};
+		const average = (c: HTMLElement, p: Obj) => {
+			const manual = intField(c, p, "average");
+			refreshers.push((sb) => {
+				const at = attack ? readAttackRoll(attack) : undefined;
+				const score = at?.ability ? sb.scores[at.ability] : undefined;
+				const part = readDamagePart({ ...p, average: undefined });
+				manual.placeholder = part ? String(partAverage(part, score === undefined ? 0 : abilityMod(score))) : "";
 			});
-			add.setAttr("title", T("sbForm.addOrHint"));
-		}
-		const dcGroup = r1.createSpan("strakes-sb-dc");
-		lab(dcGroup, T("sbForm.dc"));
-		keySelect(dcGroup, sv, "dc_ability", abilityList("—"));
-		input(dcGroup, sv, "dc", {
+		};
+		damageTable(group(parent, title), obj, key, [
+			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: dice },
+			...(attack ? [{ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c: HTMLElement, p: Obj) => void check(c, "", () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod)) }] : []),
+			{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
+			{ label: T("sbForm.average"), width: "minmax(2.5em, 3.5em)", build: average },
+			{ label: T("spellForm.damageType"), width: "minmax(4.5em, 8em)", build: (c, p) => void suggestField(c, p, "type", damageTypes, "is-grow") },
+			{ label: T("sbForm.partTextPlaceholder"), width: "minmax(4em, 1fr)", build: (c, p) => void input(c, p, "text", { cls: "is-grow" }) },
+		]);
+	};
+
+	/** Las seis características y, detrás, las habilidades (Salvación o prueba; maqueta V2). */
+	const checkOptions = (): SuggestOption[] => [...ABILITIES.map((a) => ({ value: a, label: tk(`sbAttack.ability.${a}`) })), ...Object.keys(SKILLS).map((s) => ({ value: s, label: tk(`statblock.skill.${s}`) }))];
+
+	/**
+	 * Una salvación (`obj[key]`; maqueta V2, «Salvación»), en el orden de la frase: Texto antes; Salvación o prueba (sin
+	 * límite: características, habilidades u otro texto), Caract. de la CD y CD; Objetivos; Área; Si falla (daño) y Y además;
+	 * Si la supera (y su texto, solo con «Texto»). `after`, lo que va detrás (el texto de la entrada).
+	 */
+	const saveEditor = (parent: HTMLElement, obj: Obj, key: string, after?: (parent: HTMLElement) => void) => {
+		const sv = objAt(obj, key);
+		growText(field(parent, T("sbForm.before"), "is-grow"), sv, "before", "", true);
+		const r1 = row(parent);
+		const names = new Map(checkOptions().map((o) => [o.value, o.label]));
+		tags(field(r1, T("spellForm.saveOrCheck"), "is-grow"), sv, "ability", { suggest: checkOptions, label: (x) => names.get(checkId(x) ?? "") ?? x, toValue: (x) => checkId(x) ?? x });
+		keySelect(field(r1, T("sbForm.dcAbility")), sv, "dc_ability", abilityList("—"));
+		input(field(r1, T("sbForm.dc")), sv, "dc", {
 			kind: "int",
 			cls: "is-tiny",
 			computed: (sb, d) => {
@@ -1299,26 +1311,28 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				return value !== undefined ? String(value) : "";
 			},
 		});
-		targetsEditor(parent, sv, true);
+		targetsGroup(parent, sv);
+		areaGroup(parent, sv);
 		const fail = objAt(sv, "fail");
-		parent.createDiv({ cls: "strakes-sb-label", text: T("sbForm.onFail") });
-		const failBox = parent.createDiv("strakes-sb-subfield");
-		damageEditor(failBox, fail, "damage");
-		input(fieldRow(failBox), fail, "text", { placeholder: T("sbForm.failText"), cls: "is-wide" });
-		const r4 = fieldRow(parent);
-		lab(r4, T("sbForm.onSuccess"));
-		keySelect(r4, sv, "success", [["", "—"], ["half", T("sbForm.successHalf")], ["none", T("sbForm.successNone")], ["text", T("sbForm.successText")]], () => (text.disabled = sv.success !== "text"));
-		const text = input(r4, sv, "success_text", { cls: "is-wide" });
-		text.disabled = sv.success !== "text";
+		damageGroup(parent, fail, "damage", T("sbForm.onFail"));
+		growText(field(parent, T("sbForm.and"), "is-grow"), fail, "text", "", true);
+		const r4 = row(parent);
+		keySelect(field(r4, T("sbForm.onSuccess")), sv, "success", [["", "—"], ["half", T("sbForm.successHalf")], ["none", T("sbForm.successNone")], ["text", T("sbForm.successText")]], rerender);
+		if (sv.success === "text") growText(field(r4, T("sbForm.successText"), "is-grow"), sv, "success_text", "", true);
+		after?.(parent);
 	};
 
-	/** Un ataque (`e.attack`), con todos sus campos a la vista (opción A del desarrollador, 2026-12-01), en el orden de la frase. */
-	const attackEditor = (parent: HTMLElement, e: Obj) => {
+	/**
+	 * Un ataque (`e.attack`; maqueta V2, «Ataque»), en el orden de la frase: Texto antes; Tipo de ataque, Con conjuro y la
+	 * distancia (solo lo que usa el tipo: Alcance, Rango y Largo); Bonificador (y el alternativo, con «o» delante); Objetivos;
+	 * Daño; Y además; la salvación tras el impacto; Texto detrás (`text`, el texto de la entrada); la maestría y los botones
+	 * de añadir.
+	 */
+	const attackEditor = (parent: HTMLElement, e: Obj, text: (parent: HTMLElement) => void) => {
 		const a = objAt(e, "attack");
 		if (!a.kind) a.kind = "melee";
-		input(fieldRow(parent), a, "before", { placeholder: T("sbForm.before"), cls: "is-wide" });
-		const r1 = fieldRow(parent);
-		lab(r1, T("sbForm.attackKind"));
+		growText(field(parent, T("sbForm.before"), "is-grow"), a, "before", "", true);
+		const r1 = row(parent);
 		// Al cambiar el tipo, la distancia se rehace con lo que valga del tipo anterior (el alcance o el rango): si no,
 		// quedaría la del otro tipo, y el formulario y el statblock la leerían distinto (revisión de la 1.5.2).
 		const setKind = (to: string) => {
@@ -1334,137 +1348,126 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			else delete a.range;
 			a.kind = to;
 		};
-		select(r1, ATTACK_KINDS.map((k): [string, string] => [k, T(`sbForm.kind.${k}` as TranslationKey)]), () => display(a.kind), setKind).addEventListener("change", rerender);
+		select(field(r1, T("sbForm.attackKind")), ATTACK_KINDS.map((k): [string, string] => [k, T(`sbForm.kind.${k}` as TranslationKey)]), () => display(a.kind), setKind).addEventListener("change", rerender);
 		boolCheck(r1, T("sbForm.spellAttack"), a, "spell");
-
-		// Bonificador: característica, competencia y pericia, mágico, ajuste y el valor (el calculado, en gris).
-		const r2 = fieldRow(parent);
-		lab(r2, T("sbForm.bonus"));
-		keySelect(r2, a, "ability", abilityList("—"));
-		profChecks(r2, () => attackProf(a.proficient), (p) => setAttackProf(a, p));
-		lab(r2, T("sbForm.magic"));
-		intField(r2, a, "magic");
-		lab(r2, T("sbForm.adjust"));
-		intField(r2, a, "adjust");
-		input(r2, a, "to_hit", {
-			kind: "int",
-			cls: "is-tiny",
-			computed: (sb, d) => {
-				const at = readAttackRoll({ ...a, to_hit: undefined });
-				return at ? signed(attackBonus(at, calc(sb, d))) : "";
-			},
-		});
-		// «Maestría» (1.10, paso 4; maqueta 15.2): solo en los ataques cuyo nombre es un arma.
-		// Solo se ve con «Maestría con armas» en el personaje (paso 11b, al probarlo).
-		if (typeof e.name === "string" && markedWeapon(e.name, settings)) {
-			const box = boolCheck(r2, T("sbForm.mastery"), a, "mastery").parentElement;
-			if (box) refreshers.push((sb) => box.toggleClass("is-hidden", !sb.weapon_mastery));
-		}
-		// El bonificador alternativo: la misma fila que el principal, más su condición.
-		const alt = isObj(a.to_hit_alt) ? a.to_hit_alt : undefined;
-		if (alt) {
-			const r = fieldRow(parent, "strakes-sb-alt-bonus");
-			lab(r, T("sbForm.altBonus"));
-			keySelect(r, alt, "ability", abilityList("—"));
-			profChecks(r, () => attackProf(alt.proficient), (p) => setAttackProf(alt, p));
-			lab(r, T("sbForm.magic"));
-			intField(r, alt, "magic");
-			lab(r, T("sbForm.adjust"));
-			intField(r, alt, "adjust");
-			input(r, alt, "to_hit", {
-				kind: "int",
-				cls: "is-tiny",
-				computed: (sb, d) => {
-					// Sin característica propia, la del ataque.
-					const at = readAttackRoll({ ...a, ...alt, to_hit: undefined, ability: alt.ability ?? a.ability, to_hit_alt: undefined });
-					return at ? signed(attackBonus(at, calc(sb, d))) : "";
-				},
-			});
-			lab(r, T("sbForm.targetsText"));
-			input(r, alt, "text", { cls: "is-wide" });
-			iconRemove(r, () => delete a.to_hit_alt);
-		}
-
-		// La distancia: alcance y/o rango normal/largo, guardados juntos en `range` («5», «80/320», «5, 20/60»). Lo que no
-		// tiene el tipo de ataque queda desactivado en su sitio.
+		// La distancia: alcance y/o rango normal/largo, guardados juntos en `range` («5», «80/320», «5, 20/60»), al final de la fila.
 		const both = a.kind === "both";
 		const ranged = a.kind === "ranged";
 		const read = splitDistance(display(a.range), display(a.kind));
-		const dist = { reach: read.reach ?? "", normal: "", long: "" };
-		if (read.rng) [dist.normal, dist.long = ""] = read.rng.split("/");
+		const [normal, long] = (read.rng ?? "").split("/");
+		const num = (x: string | undefined) => (x && /^\d+$/.test(x.trim()) ? Number(x) : undefined);
+		const dist: Obj = { reach: num(read.reach), normal: num(normal), long: num(long) };
 		const saveDist = () => {
-			const reach = dist.reach.trim();
-			const rng = dist.normal.trim() ? `${dist.normal.trim()}${dist.long.trim() ? `/${dist.long.trim()}` : ""}` : "";
-			const value = both ? bothDistance(reach, rng) : ranged ? rng : reach;
+			const n = (k: string) => (typeof dist[k] === "number" ? String(dist[k]) : "");
+			const rng = n("normal") ? `${n("normal")}${n("long") ? `/${n("long")}` : ""}` : "";
+			const value = both ? bothDistance(n("reach"), rng) : ranged ? rng : n("reach");
 			if (value) a.range = value;
 			else delete a.range;
 			changed();
 		};
-		const distInput = (parentEl: HTMLElement, field: keyof typeof dist, disabled: boolean) => {
-			const el = parentEl.createEl("input", { type: "text", cls: "strakes-sb-input is-tiny", attr: { inputmode: "numeric" } });
-			el.value = dist[field];
-			el.disabled = disabled;
-			// En «ambos», sin alcance escrito se guarda 5 (ver `bothDistance`).
-			if (both && field === "reach") el.placeholder = "5";
-			el.addEventListener("input", () => {
-				dist[field] = el.value;
-				saveDist();
-			});
+		const distanceAt = (label: string, k: string) => {
+			const el = distanceField(field(r1, label), dist, k, { system });
+			el.addEventListener("input", saveDist);
+			return el;
 		};
-		const r3 = fieldRow(parent);
-		lab(r3, T("sbForm.reach"));
-		distInput(r3, "reach", ranged);
-		lab(r3, T("sbForm.range"));
-		distInput(r3, "normal", !ranged && !both);
-		r3.appendText("/");
-		distInput(r3, "long", !ranged && !both);
-		r3.createSpan({ cls: "strakes-sb-hint", text: T("sbForm.feet") });
-		targetsEditor(parent, a, false);
-		damageEditor(parent, a, "damage", a);
+		const reachEl = !ranged ? distanceAt(T("sbForm.reach"), "reach") : null;
+		// En «ambos», sin alcance escrito se guarda 5 (ver `bothDistance`).
+		if (reachEl && both) reachEl.placeholder = "5";
+		if (ranged || both) {
+			distanceAt(T("sbForm.range"), "normal");
+			distanceAt(T("sbForm.rangeLong"), "long");
+		}
+
+		// Bonificador (maqueta V2): Característica, Competencia, Pericia, Extra y Valor (el calculado, en gris); con el
+		// alternativo, una segunda fila con «o» delante, su Condición y su ×.
+		const alt = isObj(a.to_hit_alt) ? a.to_hit_alt : undefined;
+		const bonus = table(group(parent, T("sbForm.bonus")), "strakes-f-bonus", [
+			...(alt ? ["2.2em"] : []),
+			"minmax(6em, 9em)",
+			"auto",
+			"auto",
+			"minmax(2.5em, 3.5em)",
+			"minmax(2.5em, 3.5em)",
+			...(alt ? ["minmax(4em, 1fr)", "var(--input-height)"] : []),
+		]);
+		if (alt) bonus.createDiv();
+		bonus.createDiv({ cls: "strakes-f-label", text: T("sbForm.ability") });
+		bonus.createDiv({ cls: "strakes-f-label is-center", text: T("sbForm.proficient") });
+		bonus.createDiv({ cls: "strakes-f-label is-center", text: T("sbForm.expertise") });
+		bonus.createDiv({ cls: "strakes-f-label", text: T("sbForm.extra") });
+		bonus.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") });
+		if (alt) {
+			bonus.createDiv({ cls: "strakes-f-label", text: T("sbForm.targetsText") });
+			bonus.createDiv();
+		}
+		const bonusRow = (o: Obj, value: (sb: Statblock, d: Derived) => string, joiner?: string) => {
+			if (alt) bonus.createDiv({ cls: "strakes-f-joiner", text: joiner ?? "" });
+			keySelect(bonus, o, "ability", abilityList("—"));
+			const pc1 = bonus.createDiv("strakes-f-cell is-center");
+			profChecks(pc1, () => attackProf(o.proficient), (p) => setAttackProf(o, p), bonus.createDiv("strakes-f-cell is-center"));
+			intField(bonus, o, "adjust");
+			input(bonus, o, "to_hit", { kind: "int", cls: "is-tiny", computed: value });
+		};
+		bonusRow(a, (sb, d) => {
+			const at = readAttackRoll({ ...a, to_hit: undefined });
+			return at ? signed(attackBonus(at, calc(sb, d))) : "";
+		});
+		if (alt) {
+			bonus.createDiv();
+			bonus.createDiv();
+			bonusRow(
+				alt,
+				(sb, d) => {
+					// Sin característica propia, la del ataque.
+					const at = readAttackRoll({ ...a, ...alt, to_hit: undefined, ability: alt.ability ?? a.ability, to_hit_alt: undefined });
+					return at ? signed(attackBonus(at, calc(sb, d))) : "";
+				},
+				T("sbForm.or"),
+			);
+			input(bonus, alt, "text", { cls: "is-wide" });
+			iconRemove(bonus, () => delete a.to_hit_alt);
+		}
+		targetsGroup(parent, a);
+		damageGroup(parent, a, "damage", T("sbForm.damage"), a);
+		growText(field(parent, T("sbForm.and"), "is-grow"), a, "and", "", true);
+		// La salvación tras el impacto, entre «Y además» y «Texto detrás» (el orden de la hoja), con su ×.
 		if (isObj(a.save)) {
 			const sub = parent.createDiv("strakes-sb-subcard");
-			const top = fieldRow(sub);
-			lab(top, T("sbForm.saveAfterHit"));
+			const top = row(sub, "strakes-f-group-head");
+			top.createDiv({ cls: "strakes-f-group-title", text: T("sbForm.saveAfterHit") });
 			iconRemove(top, () => delete a.save);
 			saveEditor(sub, a, "save");
 		}
-		const adds = fieldRow(parent);
-		if (!alt) addButton(adds, T("sbForm.addAltBonus"), () => (a.to_hit_alt = { ability: display(a.ability) || "str" }));
-		if (!isObj(a.save)) addButton(adds, T("sbForm.addSaveAfterHit"), () => (a.save = { ability: "con" }));
-	};
-
-	/** El selector Simple | Ataque | Salvación de una entrada (debajo de la sección) y sus campos. */
-	const entryKind = (card: HTMLElement, e: Obj) => {
-		const kind = isObj(e.attack) ? "attack" : isObj(e.save) ? "save" : "text";
-		const seg = card.createDiv("strakes-segmented strakes-sb-kind");
-		const set = (to: "text" | "attack" | "save") => {
-			if (to === kind) return;
-			const keep = stashed.get(e) ?? {};
-			if (e.attack !== undefined) keep.attack = e.attack;
-			if (e.save !== undefined) keep.save = e.save;
-			stashed.set(e, keep);
-			delete e.attack;
-			delete e.save;
-			if (to === "attack") e.attack = isObj(keep.attack) ? keep.attack : { kind: "melee", damage: [{ parts: [{ dice: "" }] }] };
-			if (to === "save") e.save = isObj(keep.save) ? keep.save : { ability: "dex" };
-			changed();
-			rerender();
-		};
-		for (const [k, label] of [
-			["text", T("sbForm.kindText")],
-			["attack", T("sbForm.kindAttack")],
-			["save", T("sbForm.kindSave")],
-		] as const) {
-			const b = seg.createEl("button", { text: label });
-			b.toggleClass("is-active", kind === k);
-			b.addEventListener("click", (ev) => {
-				ev.preventDefault();
-				set(k);
+		text(parent);
+		// La maestría (maqueta V2): solo en este ataque; sugiere todas, la del arma la primera. «Preparada», solo en un PJ.
+		if (Array.isArray(a.mastery)) {
+			const r = row(parent);
+			const masteries = () => {
+				const all = allMasteries(settings).map((m) => ({ value: m.id, label: m.name }));
+				const own = typeof e.name === "string" ? markedWeapon(e.name, settings)?.weapon.mastery : undefined;
+				return own ? [...all.filter((m) => m.value === own), ...all.filter((m) => m.value !== own)] : all;
+			};
+			const names = new Map<string, string>(allMasteries(settings, { includeHidden: true }).map((m) => [m.id, m.name]));
+			tags(field(r, T("sbForm.mastery"), "is-grow"), a, "mastery", {
+				suggest: masteries,
+				label: (x) => names.get(x) ?? x,
+				toValue: (x) => [...names].find(([, n]) => n.toLowerCase() === x.trim().toLowerCase())?.[0] ?? x,
+			});
+			if (pc) boolCheck(r, T("sbForm.masteryReady"), a, "mastery_ready");
+			iconRemove(r, () => {
+				delete a.mastery;
+				delete a.mastery_ready;
 			});
 		}
-		if (kind === "attack") attackEditor(card.createDiv("strakes-sb-subcard"), e);
-		if (kind === "save") saveEditor(card.createDiv("strakes-sb-subcard"), e, "save");
-		return kind;
+		const adds = row(parent, "strakes-f-buttons");
+		if (!alt) addButton(adds, T("sbForm.addAltBonus"), () => (a.to_hit_alt = { ability: display(a.ability) || "str" }));
+		if (!isObj(a.save)) addButton(adds, T("sbForm.addSaveAfterHit"), () => (a.save = { ability: "con" }));
+		if (!Array.isArray(a.mastery))
+			addButton(adds, T("sbForm.addMastery"), () => {
+				a.mastery = [];
+				// Sale marcada al añadirla (en un PJ).
+				if (pc) a.mastery_ready = true;
+			});
 	};
 
 	// ------------------------------------------------------------ Lanzamiento de conjuros
@@ -1613,177 +1616,301 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		});
 	};
 
-	// ------------------------------------------------------------ Entradas
+	// ------------------------------------------------------------ Entradas (maqueta de formularios V2; 1.10, paso 11c.3h)
+
+	/** Las secciones de una entrada; la primera, «Suelta (sin sección)» (sin la casilla «Suelta» de antes). */
+	const SECTION_OPTIONS: [string, string][] = [["", T("sbForm.entryNoSection")], ...ENTRY_SECTIONS.map((k): [string, string] => [k, tk(`statblock.section.${k}`)])];
+	const isSection = (k: unknown): k is string => typeof k === "string" && (ENTRY_SECTIONS as readonly string[]).includes(k);
+	const introTitle = (e: Obj) => T("sbForm.introOf", { section: isSection(e.kind) ? tk(`statblock.section.${e.kind}`) : "" });
+	/** La introducción de la sección `kind` que no es `self`, si la hay: cada sección tiene una como mucho. */
+	const introOf = (list: Obj[], kind: unknown, self?: Obj) => list.find((x) => x !== self && x.intro === true && x.kind === kind);
+	/** Una línea en gris: lo que no está aquí, o lo que hace lo de encima. */
+	const hint = (parent: HTMLElement, text: string) => parent.createDiv({ cls: "strakes-f-hint", text });
+
+	/** El tipo de daño como se ve en el resumen de una tarjeta plegada: el del libro, en minúscula, o el propio. */
+	const damageLabel = (type: string | undefined) =>
+		!type ? "" : (DAMAGE_TYPES as readonly string[]).includes(type) ? tk(`statblock.damage.${type}`).toLocaleLowerCase(contentLanguage()) : type;
 
 	/**
-	 * Las opciones de clase de una entrada (1.10, paso 8; maqueta 5.4), debajo de su texto: «Opciones Título [..] Máximo [..]»
-	 * con la cuenta de elegidas (en color de aviso si pasa del máximo) y una fila por opción: elegida, nombre y texto (los
-	 * dos con sugerencias de enlaces), subir, bajar y quitar. Con contador propio, su fila de usos debajo de la opción.
+	 * Lo que se ve de una entrada plegada (maqueta V2, «Con la tarjeta plegada»): su sección y, según su tipo, el bonificador
+	 * y el primer daño de un ataque, o la salvación y su CD; detrás, sus usos y su recuperación. De una introducción, sus usos y
+	 * su recuperación (en las legendarias, sin ninguna, por ronda).
 	 */
-	const optionsEditor = (card: HTMLElement, e: Obj, i: number) => {
-		const path = `entries.${i}.options.items`;
-		/** ¿Tiene la opción contador? Con algo en su fila de usos (al borrar el número, la fila sigue hasta quitarla). */
-		const hasCounter = (x: Obj) => ["uses", "uses_lair", "recovery", "uses_display"].some((k) => x[k] !== undefined);
-		if (isObj(e.options)) {
-			const opts = e.options;
-			const items = listAt(opts, "items");
-			const head = fieldRow(card, "strakes-sb-options");
-			lab(head, T("sbForm.options"));
-			lab(head, T("sbForm.optionsTitle"));
-			input(head, opts, "title", { placeholder: T("sbForm.optionsTitlePlaceholder"), links: true });
-			lab(head, T("sbForm.optionsMax"));
-			const max = input(head, opts, "max", { kind: "int", cls: "is-tiny" });
-			const count = head.createSpan("strakes-sb-options-count");
-			const refresh = () => {
-				const chosen = items.filter((x) => x.chosen === true).length;
-				const m = typeof opts.max === "number" && opts.max > 0 ? opts.max : undefined;
-				count.setText(m ? T("sbForm.optionsCount", { chosen, max: m }) : T("sbForm.optionsChosen", { count: chosen }));
-				count.toggleClass("is-over", m !== undefined && chosen > m);
-			};
-			max.addEventListener("input", refresh);
-			items.forEach((x, j) => {
-				const row = fieldRow(card, "strakes-sb-option");
-				const chosen = check(row, "", () => x.chosen === true, (v) => (v ? (x.chosen = true) : delete x.chosen), refresh);
-				chosen.setAttr("aria-label", T("sbForm.optionChosen"));
-				input(row, x, "name", { placeholder: T("sbForm.optionName"), links: true });
-				input(row, x, "text", { placeholder: T("sbForm.optionText"), cls: "is-wide", links: true });
-				cardButtons(row, items, j, path);
-				if (!hasCounter(x)) return;
-				const uses = usesRow(card, x, { display: true, lead: (r) => lab(r, T("sbForm.optionCounter", { name: plainTags(display(x.name)) || T("sbForm.optionUnnamed", { n: j + 1 }) })) });
-				uses.addClass("strakes-sb-option-uses");
-				// Quitar el contador: sus usos y lo gastado (la opción se queda).
-				const rm = uses.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.optionCounterRemove") } });
-				setIcon(rm, "trash-2");
-				rm.addEventListener("click", (ev) => {
-					ev.preventDefault();
-					for (const k of ["uses", "uses_lair", "recovery", "uses_display"]) delete x[k];
-					ctx.remapUsed(path, (n) => (n === j ? null : n));
-					changed();
-					rerender();
-				});
-			});
-			refresh();
+	const entrySummary = (i: number, sb: Statblock, d: Derived): string => {
+		const e = sb.entries.find((x) => x.list === "entries" && x.index === i);
+		if (!e) return "";
+		const out: string[] = [];
+		if (!e.intro) out.push(e.kind && !e.loose ? tk(`statblock.section.${e.kind}`) : T("sbForm.entryLoose"));
+		const c = calc(sb, d);
+		if (e.attack) {
+			const a = e.attack;
+			out.push(T("sbForm.kindAttack"), signed(attackBonus(a, c)));
+			const part = a.damage[0]?.parts[0];
+			if (part?.dice) {
+				const m = mod(c, a.ability);
+				const avg = partAverage(part, m);
+				const dice = /d/.test(part.dice) ? ` (${partDice(part, m)})` : "";
+				out.push(`${avg}${dice} ${damageLabel(part.type)}`.trim());
+			}
 		}
-		const adds = card.createDiv("strakes-sb-card-top");
-		addButton(adds, T("sbForm.addClassOption"), () => listAt(objAt(e, "options"), "items").push({ name: "" }));
-		// «Añadir contador a una opción»: la lista de las que no lo tienen; la elegida, con un uso.
-		const without = isObj(e.options) ? listAt(e.options, "items").filter((x) => !hasCounter(x)) : [];
-		if (without.length) {
-			const b = adds.createEl("button", { cls: "strakes-sb-add", text: T("sbForm.addOptionCounter") });
+		if (e.save) {
+			const s = e.save;
+			const dc = saveDc(s, c);
+			const names = s.checks.map((x) => ((ABILITIES as readonly string[]).includes(x) ? tk(`sbAttack.ability.${x}`) : x in SKILLS ? tk(`statblock.skill.${x}`) : x));
+			out.push([T("sbForm.kindSave"), names.join(T("sbForm.orJoin")), dc !== undefined ? `${T("sbForm.dc")} ${dc}` : ""].filter(Boolean).join(" "));
+		}
+		if (e.uses) out.push(T("sbForm.summaryUses", { count: e.uses }));
+		const recovery = e.recovery.map((r) => recoveryLabel(conditionValue(r)));
+		if (e.intro && e.kind === "legendary_actions" && !recovery.length) recovery.push(recoveryLabel("round"));
+		out.push(...recovery);
+		return out.filter(Boolean).join(" · ");
+	};
+
+	/**
+	 * En un ataque, el nombre sugiere las armas (1.6, paso 7b; desde la 1.7, también las propias y con sus cambios, sin las
+	 * ocultas): elegir una rellena el ataque (escribir, no) y guarda el nombre como su marca, `{@weapon Espada Larga}` (maqueta
+	 * 3.3): el nombre del ataque es un enlace a su ficha. Para quitar el vínculo, se borra la marca.
+	 */
+	const weaponSuggest = (name: HTMLInputElement, e: Obj, attack: Obj) => {
+		const weapons = () => allWeapons(settings);
+		new OptionSuggest(app, name, () => weapons().map((w) => ({ value: w.id, label: w.name })), (id, label) => {
+			const w = weapons().find((x) => x.id === id);
+			if (!w) return;
+			e.name = `{@weapon ${label}}`;
+			const sb = readStatblock(draft, ctx.fallbackName);
+			fillAttackFrom(attack, w, sb.scores, weaponProficientIn(w, sb.weapon_proficiencies, settings));
+			stashed.delete(attack);
+			changed();
+			rerender();
+		});
+	};
+
+	type EntryType = "text" | "attack" | "save" | "intro";
+	/**
+	 * El tipo de una entrada: Simple | Ataque | Salvación | Introducción (botones juntos: se elige uno, P26). Lo que se quita
+	 * al cambiarlo (el ataque o la salvación) vuelve si se elige otra vez mientras la nota siga abierta. «Introducción» no se
+	 * puede elegir en una entrada suelta ni si su sección ya tiene una: el botón lo dice al pasar el ratón y al pulsarlo.
+	 */
+	const typeSelector = (card: HTMLElement, list: Obj[], e: Obj, type: EntryType) => {
+		const seg = card.createDiv("strakes-segmented strakes-sb-kind");
+		const set = (to: EntryType) => {
+			if (to === type) return;
+			const keep = stashed.get(e) ?? {};
+			if (e.attack !== undefined) keep.attack = e.attack;
+			if (e.save !== undefined) keep.save = e.save;
+			stashed.set(e, keep);
+			delete e.attack;
+			delete e.save;
+			delete e.intro;
+			if (to === "attack") e.attack = isObj(keep.attack) ? keep.attack : { kind: "melee", damage: [{ parts: [{ dice: "" }] }] };
+			if (to === "save") e.save = isObj(keep.save) ? keep.save : { ability: "dex" };
+			if (to === "intro") e.intro = true;
+			changed();
+			rerender();
+		};
+		const blocked = e.loose === true || !isSection(e.kind) ? T("sbForm.introLoose") : introOf(list, e.kind, e) ? T("sbForm.introTaken") : "";
+		for (const [k, label] of [
+			["text", T("sbForm.kindText")],
+			["attack", T("sbForm.kindAttack")],
+			["save", T("sbForm.kindSave")],
+			["intro", T("sbForm.kindIntro")],
+		] as const) {
+			const b = seg.createEl("button", { text: label });
+			b.toggleClass("is-active", type === k);
+			const off = k === "intro" && type !== "intro" && !!blocked;
+			if (off) {
+				b.addClass("is-disabled");
+				b.setAttr("aria-disabled", "true");
+				b.setAttr("aria-label", blocked);
+			}
 			b.addEventListener("click", (ev) => {
 				ev.preventDefault();
-				const menu = new Menu();
-				const items = listAt(e.options as Obj, "items");
-				for (const x of without)
-					menu.addItem((it) =>
-						it.setTitle(plainTags(display(x.name)) || T("sbForm.optionUnnamed", { n: items.indexOf(x) + 1 })).onClick(() => {
-							x.uses = 1;
-							changed();
-							rerender();
-						}),
-					);
-				menu.showAtMouseEvent(ev);
+				if (off) notify(blocked);
+				else set(k);
 			});
 		}
 	};
 
+	/** Los usos con nombre de una entrada (antes, contadores): una tabla con los nombres de las columnas una vez, arriba. */
+	const namedUses = (card: HTMLElement, e: Obj, i: number) => {
+		if (!Array.isArray(e.counters) || !e.counters.length) return;
+		const counters = listAt(e, "counters");
+		const grid = group(card, T("sbForm.namedUses")).createDiv("strakes-f-table strakes-f-named-uses");
+		grid.setCssProps({ "--strakes-f-columns": "minmax(6em, 1fr) 3.5em minmax(8em, 1.4fr) minmax(7em, 10em) auto" });
+		for (const k of ["sbForm.name", "sbForm.uses", "sbForm.recovery", "sbForm.usesDisplay"] as const) grid.createDiv({ cls: "strakes-f-label", text: T(k) });
+		grid.createDiv();
+		counters.forEach((c, j) => {
+			input(grid, c, "name", { links: true });
+			input(grid, c, "uses", { kind: "int", cls: "is-tiny" });
+			recoveryChips(grid.createDiv("strakes-f-cell strakes-f-recovery-cell"), c, false);
+			usesDisplay(grid, c);
+			// Lo gastado sigue a cada uno al moverlo o eliminarlo.
+			cardButtons(grid.createDiv("strakes-f-cell"), counters, j, `entries.${i}.counters`);
+		});
+	};
+
+	/** Los datos destacados (1.10, paso 7c): Etiqueta y Valor, en una tabla. Solo se ven en las tarjetas con «Datos en grande». */
+	const highlightsTable = (card: HTMLElement, e: Obj) => {
+		if (!Array.isArray(e.highlights) || !e.highlights.length) return;
+		const highlights = listAt(e, "highlights");
+		const grid = group(card, T("sbForm.highlights")).createDiv("strakes-f-table strakes-f-highlights");
+		grid.setCssProps({ "--strakes-f-columns": "minmax(0, 1fr) minmax(0, 1fr) auto" });
+		for (const k of ["sbForm.datumLabel", "sbForm.datumValue"] as const) grid.createDiv({ cls: "strakes-f-label", text: T(k) });
+		grid.createDiv();
+		highlights.forEach((h, j) => {
+			input(grid, h, "label", { links: true });
+			input(grid, h, "value", { links: true });
+			cardButtons(grid.createDiv("strakes-f-cell"), highlights, j);
+		});
+	};
+
 	/**
-	 * Las entradas (1.6, paso 6): una sola lista, en el orden en que se ven. Cada una con su sección («Ninguna»: a
-	 * «Entradas sueltas») y «Suelta» (fuera de su sección). Una entrada nueva, de la sección de la última.
+	 * Las opciones de clase (1.10, paso 8): Título y Elegidas («2 / [3]», como los conjuros preparados; en el color de aviso si
+	 * pasa del máximo) y una tabla: Elegida, Nombre, Texto (crece hacia abajo) y, al final, ⊕ («Añadir usos», si no los tiene),
+	 * subir, bajar y eliminar. Con usos, su fila de usos debajo de la opción, con su ×.
 	 */
-	const entriesEditor = (body: HTMLElement) => {
-		const list = listAt(draft, "entries");
-		const kinds: [string, string][] = [["", T("sbForm.entryTypeNone")], ...ENTRY_SECTIONS.map((k): [string, string] => [k, tk(`statblock.section.${k}`)])];
-		list.forEach((e, i) => {
-			const card = mark(body.createDiv("strakes-sb-card"), `entry:entries:${i}`);
-			const top = card.createDiv("strakes-sb-card-top");
-			const name = input(top, e, "name", { placeholder: T("sbForm.entryName"), cls: "is-wide" });
-			// En un ataque, el nombre sugiere las armas (paso 7b; desde la 1.7, también las propias y con sus cambios, sin las
-			// ocultas): elegir una rellena el ataque (escribir, no) y guarda el nombre como su marca, `{@weapon Espada Larga}`
-			// (maqueta 3.3): el nombre del ataque es un enlace a su ficha. Para quitar el vínculo, se borra la marca.
-			if (isObj(e.attack)) {
-				const attack = e.attack;
-				const weapons = () => allWeapons(settings);
-				new OptionSuggest(app, name, () => weapons().map((w) => ({ value: w.id, label: w.name })), (id, label) => {
-					const w = weapons().find((x) => x.id === id);
-					if (!w) return;
-					e.name = `{@weapon ${label}}`;
-					const sb = readStatblock(draft, ctx.fallbackName);
-					fillAttackFrom(attack, w, sb.scores, weaponProficientIn(w, sb.weapon_proficiencies, settings));
-					stashed.delete(attack);
+	const optionsTable = (card: HTMLElement, e: Obj, i: number) => {
+		if (!isObj(e.options)) return;
+		const opts = e.options;
+		const items = listAt(opts, "items");
+		const path = `entries.${i}.options.items`;
+		const hasUses = (x: Obj) => ["uses", "uses_lair", "recovery", "uses_display"].some((k) => x[k] !== undefined);
+		const g = group(card, T("sbForm.options"));
+		const head = row(g);
+		input(field(head, T("sbForm.optionsTitle"), "is-grow"), opts, "title", { links: true, placeholder: tk("statblock.optionsTitle") });
+		const chosen = field(head, T("sbForm.optionsChosenLabel"));
+		const count = chosen.createSpan("strakes-f-count");
+		chosen.createSpan({ cls: "strakes-f-unit", text: "/" });
+		const max = input(chosen, opts, "max", { kind: "int", cls: "is-tiny" });
+		const recount = () => {
+			const n = items.filter((x) => x.chosen === true).length;
+			count.setText(String(n));
+			count.toggleClass("is-over", typeof opts.max === "number" && opts.max > 0 && n > opts.max);
+		};
+		max.addEventListener("input", recount);
+		// La × quita el bloque entero, con lo gastado de sus opciones (pedido al probar el 11c.3h1).
+		iconRemove(head, () => {
+			delete e.options;
+			ctx.remapUsed(path, () => null);
+		}).setAttr("aria-label", T("sbForm.removeOptions"));
+		if (!items.length) return recount();
+		const grid = g.createDiv("strakes-f-table strakes-f-options");
+		grid.setCssProps({ "--strakes-f-columns": "auto minmax(6em, 1fr) minmax(8em, 2fr) auto" });
+		grid.createDiv({ cls: "strakes-f-label is-center", text: T("sbForm.optionChosen") });
+		for (const k of ["sbForm.name", "sbForm.optionText"] as const) grid.createDiv({ cls: "strakes-f-label", text: T(k) });
+		grid.createDiv();
+		items.forEach((x, j) => {
+			const box = check(grid.createDiv("strakes-f-cell is-center"), "", () => x.chosen === true, (v) => (v ? (x.chosen = true) : delete x.chosen), recount);
+			box.setAttr("aria-label", T("sbForm.optionChosen"));
+			input(grid, x, "name", { links: true });
+			growText(grid, x, "text", "", true);
+			const buttons = grid.createDiv("strakes-f-cell");
+			if (!hasUses(x)) {
+				const add = buttons.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.addUses") } });
+				setIcon(add, "circle-plus");
+				add.addEventListener("click", (ev) => {
+					ev.preventDefault();
+					x.uses = 1;
 					changed();
 					rerender();
 				});
 			}
-			cardButtons(top, list, i, "entries");
-			// «En guarida», solo si el statblock tiene guarida (pedido al probar el paso 7; la casilla de Desafío).
-			usesRow(card, e, { lair: draft.lair === true, display: true, fold: true });
-			// Los contadores con nombre (1.10, paso 7; maqueta 5.2): «Contador [nombre] Usos [n] / [periodo] Además [ ] ↑ ↓ 🗑».
-			const counters: Obj[] = Array.isArray(e.counters) ? (e.counters as Obj[]) : [];
-			counters.forEach((c, j) => {
-				if (!isObj(c)) return;
-				const line = usesRow(card, c, {
-					display: true,
-					lead: (row) => void input(field(row, T("sbForm.counter")), c, "name"),
-				});
-				// Subir, bajar y quitar (pedido al probar el paso 7); lo gastado sigue a cada contador.
-				cardButtons(line, counters, j, `entries.${i}.counters`);
+			cardButtons(buttons, items, j, path);
+			if (!hasUses(x)) return;
+			// Sus usos, debajo y a lo ancho de la tabla; la × los quita, con lo gastado (la opción se queda).
+			const sub = group(grid.createDiv("strakes-f-option-uses"), T("sbForm.optionUses", { name: plainTags(display(x.name)) || T("sbForm.optionUnnamed", { n: j + 1 }) }));
+			usesRow(sub, x, {
+				display: true,
+				end: (r) =>
+					void iconRemove(r, () => {
+						for (const k of ["uses", "uses_lair", "recovery", "uses_display"]) delete x[k];
+						ctx.remapUsed(path, (n) => (n === j ? null : n));
+					}),
 			});
-			// Los datos destacados (1.10, paso 7c; maqueta 17.1): «Dato [etiqueta] [valor] ↑ ↓ 🗑». Solo se ven en las tarjetas
-			// con «Datos en grande».
-			const highlights: Obj[] = Array.isArray(e.highlights) ? (e.highlights as Obj[]) : [];
-			highlights.forEach((h, j) => {
-				if (!isObj(h)) return;
-				const line = fieldRow(card, "strakes-sb-highlight");
-				lab(line, T("sbForm.datum"));
-				input(line, h, "label", { placeholder: T("sbForm.datumLabel") });
-				input(line, h, "value", { placeholder: T("sbForm.datumValue") });
-				cardButtons(line, highlights, j);
-			});
-			const adds = card.createDiv("strakes-sb-card-top");
-			addButton(adds, T("sbForm.addCounter"), () => listAt(e, "counters").push({ name: "" }));
-			addButton(adds, T("sbForm.addDatum"), () => listAt(e, "highlights").push({ label: "" }));
-			const where = fieldRow(card);
-			lab(where, T("sbForm.entrySection"));
-			select(where, kinds, () => display(e.kind), (v) => {
-				if (v) e.kind = v;
-				else {
-					delete e.kind;
-					delete e.loose;
+		});
+		recount();
+	};
+
+	/**
+	 * Una entrada (maqueta de formularios V2, «Entradas», con el orden de la V2.5 A): una tarjeta que se pliega, con su nombre
+	 * arriba; la fila de usos; Sección (y Origen, en un PJ); el tipo con sus campos; los usos con nombre, los datos destacados,
+	 * el texto (en un ataque o una salvación, «Texto detrás», con sus campos) y las opciones; y los botones de añadir. Una
+	 * introducción no tiene nombre, plegable, origen, ni nada de lo que se añade.
+	 */
+	const entryCard = (body: HTMLElement, list: Obj[], e: Obj, i: number) => {
+		const intro = e.intro === true;
+		const type: EntryType = intro ? "intro" : isObj(e.attack) ? "attack" : isObj(e.save) ? "save" : "text";
+		const card = foldCard(body, e, `entry:entries:${i}`, {
+			name: (el) => {
+				if (intro) {
+					el.createDiv({ cls: "strakes-f-card-title strakes-f-card-fixed", text: introTitle(e) });
+					return;
 				}
-			}).addEventListener("change", rerender);
-			const loose = boolCheck(where, T("sbForm.entryLoose"), e, "loose");
-			loose.disabled = !e.kind;
-			if (pc) originRow(card, e);
-			const kind = entryKind(card, e);
-			textarea(card, e, "text").placeholder = kind === "text" ? T("sbForm.entryText") : T("sbForm.textAfter");
-			optionsEditor(card, e, i);
+				const name = input(field(el, T("sbForm.name"), "is-grow"), e, "name", { cls: "is-wide" });
+				if (isObj(e.attack)) weaponSuggest(name, e, e.attack);
+			},
+			title: () => (intro ? introTitle(e) : plainTags(display(e.name)).trim() || T("sbForm.entryUnnamed")),
+			summary: (sb, d) => entrySummary(i, sb, d),
+			buttons: (el) => void cardButtons(el, list, i, "entries"),
 		});
-		addButton(body, T("sbForm.addEntry"), () => {
+		// La fila de usos: «En guarida», solo con «Guarida» (en Desafío); «Plegable», salvo en una introducción.
+		usesRow(card, e, { lair: draft.lair === true, display: true, fold: !intro });
+		if (intro && draft.lair !== true && !pc) hint(card, T("sbForm.introLairHint"));
+		// Sección y, en un PJ, el origen. Una introducción no puede ser suelta ni ir a una sección que ya tenga la suya.
+		const where = row(card, "strakes-f-where");
+		const sections = intro ? SECTION_OPTIONS.filter(([k]) => k && !introOf(list, k, e)) : SECTION_OPTIONS;
+		select(field(where, T("sbForm.entrySection")), sections, () => (e.loose === true ? "" : display(e.kind)), (v) => {
+			delete e.loose;
+			if (v) e.kind = v;
+			else delete e.kind;
+		}).addEventListener("change", rerender);
+		if (pc && !intro) originFields(where, e);
+		// La primera entrada legendaria, mientras no haya introducción: sin usos.
+		const legendaryAt = list.findIndex((x) => x.kind === "legendary_actions" && x.intro !== true && x.loose !== true);
+		if (legendaryAt === i && !introOf(list, "legendary_actions")) hint(card, T("sbForm.legendaryNoUses"));
+		typeSelector(card, list, e, type);
+		if (intro) hint(card, T("sbForm.introHint"));
+		const withFields = type === "attack" || type === "save";
+		// El texto, con su tipo. En la introducción de las legendarias, sin escribir, el del libro (en gris, y en la hoja). En
+		// un ataque o una salvación, «Texto detrás», con sus campos (maqueta V2).
+		const text = (parent: HTMLElement = card) =>
+			void textarea(
+				field(parent, T(withFields ? "sbForm.textAfterLabel" : "sbForm.textLabel"), "is-grow"),
+				e,
+				"text",
+				intro && e.kind === "legendary_actions"
+					? (sb) => {
+							const read = sb.entries.find((x) => x.list === "entries" && x.index === i);
+							return legendaryIntro(sb, read?.uses, read?.uses_lair);
+						}
+					: undefined,
+			);
+		if (type === "attack") attackEditor(card.createDiv("strakes-sb-subcard"), e, text);
+		if (type === "save") saveEditor(card.createDiv("strakes-sb-subcard"), e, "save", text);
+		if (intro) return text();
+		namedUses(card, e, i);
+		highlightsTable(card, e);
+		if (!withFields) text();
+		optionsTable(card, e, i);
+		const adds = row(card, "strakes-f-buttons");
+		addButton(adds, T("sbForm.addNamedUses"), () => listAt(e, "counters").push({ name: "" }));
+		addButton(adds, T("sbForm.addHighlight"), () => listAt(e, "highlights").push({ label: "" }));
+		addButton(adds, T("sbForm.addClassOption"), () => listAt(objAt(e, "options"), "items").push({ name: "" }));
+	};
+
+	/** Las entradas (1.6, paso 6): una sola lista, en el orden en que se ven. Una nueva, de la sección de la última y abierta. */
+	const entriesEditor = (body: HTMLElement) => {
+		const list = listAt(draft, "entries");
+		list.forEach((e, i) => entryCard(body, list, e, i));
+		addButton(row(body, "strakes-f-buttons"), T("sbForm.addEntry"), () => {
 			const last = list[list.length - 1]?.kind;
-			list.push({ ...(typeof last === "string" && last ? { kind: last } : {}), name: "", text: "" });
+			const e: Obj = { ...(isSection(last) ? { kind: last } : {}), name: "", text: "" };
+			stash(e).open = true;
+			list.push(e);
 		});
 	};
 
-	// ------------------------------------------------------------ Legendarias y de guarida; Bestiario o Fuente
-
-	/** Hasta el 11c.3h, que la cambia por las entradas de tipo «Introducción» (maqueta V2), con los nombres encima. */
-	const legendary = (h: Host<FormVis>) => {
-		one(h, "legendary", "legendary_uses", (el) => {
-			const g = group(el, tk("statblock.section.legendary_actions"), "is-grow");
-			const r = row(g);
-			const uses = field(r, T("sbForm.uses"));
-			input(uses, draft, "legendary_uses", { kind: "int", cls: "is-tiny", placeholder: String(DEFAULT_LEGENDARY_USES) });
-			uses.createSpan({ cls: "strakes-f-unit", text: T("sbForm.perRoundShort") });
-			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7); lo escrito se conserva.
-			if (draft.lair === true) input(field(r, T("sbForm.usesLair")), draft, "legendary_uses_lair", { kind: "int", cls: "is-tiny" });
-			mark(textarea(field(g, T("sbForm.lairActionsHeader"), "is-grow"), draft, "legendary_header", (sb) => legendaryIntro({ ...sb, legendary_header: "" })), "legendary_header");
-		});
-		one(h, "lair", "lair_actions_header", (el) => {
-			const g = group(el, tk("statblock.section.lair_actions"), "is-grow");
-			textarea(field(g, T("sbForm.lairActionsHeader"), "is-grow"), draft, "lair_actions_header");
-		});
-	};
+	// ------------------------------------------------------------ Bestiario o Fuente
 
 	/** La fuente: sugiere las que ya se usan en otras notas (regla 2). */
 	const sourceField = (el: HTMLElement) => void suggestField(field(el, T("sbForm.source"), "is-grow"), draft, "source", usedElsewhere((fm) => textsOf(fm.source)), "is-wide");
@@ -1873,19 +2000,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			build: (h) => h.line([{ vis: "spellcasting", cls: "is-grow is-column", build: spellcastingEditor }]),
 		},
 		{ key: "sbForm.section.entries", target: "entries", empty: !entries.length, build: (h) => h.line([{ vis: "always", cls: "is-grow is-column", build: entriesEditor }]) },
-		...(pc
-			? [{ key: "sbForm.section.source", target: "bestiary", empty: !hasValue("source"), build: pcSource }]
-			: [
-					{
-						key: "sbForm.section.legendary",
-						target: "legendary",
-						empty:
-							!entries.some((e) => e.kind === "legendary_actions" || e.kind === "lair_actions") &&
-							!hasValue("legendary_uses", "legendary_uses_lair", "legendary_header", "lair_actions_header"),
-						build: legendary,
-					},
-					{ key: "sbForm.section.bestiary", target: "bestiary", empty: !hasValue("source", "page") && !listed("habitat") && !listed("treasure"), build: bestiary },
-				]),
+		// Las legendarias y de guarida ya no tienen sección: sus usos y su introducción son una entrada «Introducción» (11c.3h).
+		pc
+			? { key: "sbForm.section.source", target: "bestiary", empty: !hasValue("source"), build: pcSource }
+			: { key: "sbForm.section.bestiary", target: "bestiary", empty: !hasValue("source", "page") && !listed("habitat") && !listed("treasure"), build: bestiary },
 	];
 
 	kit.renderSections(sections, (v) => shownBy(usage, v), showAll, false);

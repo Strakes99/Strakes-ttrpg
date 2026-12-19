@@ -14,7 +14,7 @@ import { t } from "./helpers";
 }
 {
 	const alt = readAttackRoll({ ability: "str", to_hit_alt: { text: "with shillelagh", magic: 1 } })?.to_hit_alt;
-	t("bonificador alternativo sin característica propia: se dibuja (con la del ataque)", alt, { proficient: true, magic: 1, text: "with shillelagh" });
+	t("bonificador alternativo sin característica propia: se dibuja (con la del ataque; «Mágico», ya como «Extra», 11c.3h2)", alt, { proficient: true, adjust: 1, text: "with shillelagh" });
 	t("vacío, ninguno", readAttackRoll({ ability: "str", to_hit_alt: {} })?.to_hit_alt, undefined);
 }
 {

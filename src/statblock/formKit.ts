@@ -147,15 +147,17 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
 	});
 
 	/**
-	 * Clic derecho en el cuadro de texto (2026-11-26): «Enlazar como» con su submenú (`linkMenu.ts`) y Nombre
-	 * de la criatura. El menú propio sustituye al del sistema, que no se puede ampliar. Sin Cortar, Copiar ni
-	 * Pegar: usaban el portapapeles y la revisión de la tienda de la 1.4.3 lo señalaba («Clipboard Access»);
-	 * se quitaron a petición del desarrollador (siguen Ctrl+X, Ctrl+C y Ctrl+V).
+	 * Clic derecho en el cuadro de texto (2026-11-26): Resaltar (1.10, paso 11c.3h1, pedido al probarlo), «Enlazar como»
+	 * con su submenú (`linkMenu.ts`) y Nombre de la criatura. El menú propio sustituye al del sistema, que no se puede
+	 * ampliar. Sin Cortar, Copiar ni Pegar: usaban el portapapeles y la revisión de la tienda de la 1.4.3 lo señalaba
+	 * («Clipboard Access»); se quitaron a petición del desarrollador (siguen Ctrl+X, Ctrl+C y Ctrl+V).
 	 */
 	el.addEventListener("contextmenu", (evt) => {
 		evt.preventDefault();
 		const s = textSelection(el);
 		const menu = new Menu();
+		menu.addItem((i) => i.setTitle(T("sbForm.highlightMenu")).setIcon("highlighter").setDisabled(!s.selected.trim()).onClick(() => highlightSelection(el)));
+		menu.addSeparator();
 		addLinkAsItems(menu, s.selected.trim() !== "", (kind) => s.insert(wrapLinkTag(s.selected, kind)));
 		if (withName) menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon("user").onClick(() => s.insert(nameTagFor(s))));
 		menu.showAtMouseEvent(evt);
@@ -171,15 +173,20 @@ function highlightButton(tools: HTMLElement, el: HTMLTextAreaElement): void {
 	setIcon(b, "highlighter");
 	b.addEventListener("click", (evt) => {
 		evt.preventDefault();
-		const edit = toggleHighlight(el.value, el.selectionStart, el.selectionEnd);
-		if (!edit) {
-			notify(T("sbForm.selectToHighlight"));
-			return;
-		}
-		el.setRangeText(edit.insert, edit.from, edit.to, "select");
-		el.dispatchEvent(new Event("input"));
-		el.focus();
+		highlightSelection(el);
 	});
+}
+
+/** Resalta lo seleccionado o le quita el resaltado (el botón y el clic derecho). */
+function highlightSelection(el: HTMLTextAreaElement): void {
+	const edit = toggleHighlight(el.value, el.selectionStart, el.selectionEnd);
+	if (!edit) {
+		notify(T("sbForm.selectToHighlight"));
+		return;
+	}
+	el.setRangeText(edit.insert, edit.from, edit.to, "select");
+	el.dispatchEvent(new Event("input"));
+	el.focus();
 }
 
 /** La selección de un cuadro de texto al abrir un menú, y cómo cambiarla luego por otro texto. */
@@ -306,9 +313,6 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		det.createEl("summary", { text: tk(key) });
 		return det.createDiv("strakes-sb-section-body");
 	};
-	/** Una fila suelta (dentro de las tarjetas de entradas, conjuros y materiales). */
-	const fieldRow = (parent: HTMLElement, cls = ""): HTMLElement => parent.createDiv(`strakes-sb-field ${cls}`.trim());
-	const lab = (parent: HTMLElement, text: string): HTMLElement => parent.createSpan({ cls: "strakes-sb-label", text });
 
 	/**
 	 * Campo de texto ligado a `obj[key]`. `kind`: `text` (texto), `int` (entero; otra cosa no se guarda y
@@ -358,6 +362,15 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		const tools = wrap.createDiv("strakes-sb-textarea-tools");
 		highlightButton(tools, el);
 		linkButton(tools, el, ctx.linkName === true);
+		// F24 (1.10, paso 11c.3h): con su nombre encima (`field`), los botones van a su derecha, más pequeños, y no tapan el
+		// texto; sin él, en la esquina del cuadro, con su sitio a la derecha.
+		const label = parent.hasClass("strakes-f-control") ? parent.parentElement?.firstElementChild : null;
+		if (label instanceof HTMLElement && label.hasClass("strakes-f-label")) {
+			const head = createDiv("strakes-f-text-head");
+			label.replaceWith(head);
+			head.append(label, tools);
+			tools.addClass("is-above");
+		} else wrap.addClass("has-tools");
 		el.value = display(obj[key]);
 		el.rows = 3;
 		el.addEventListener("input", () => {
@@ -613,7 +626,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	 * Un texto libre de una línea que crece hacia abajo si no cabe (regla 10): un cuadro de una línea, sin saltos (Intro
 	 * no hace nada) y que se alarga con lo escrito.
 	 */
-	const growText = (parent: HTMLElement, obj: Obj, key: string, placeholderText = ""): HTMLTextAreaElement => {
+	const growText = (parent: HTMLElement, obj: Obj, key: string, placeholderText = "", links = false): HTMLTextAreaElement => {
 		const el = parent.createEl("textarea", { cls: "strakes-sb-input strakes-f-growtext", attr: { rows: "1" } });
 		el.value = display(obj[key]);
 		if (placeholderText) el.placeholder = placeholderText;
@@ -632,6 +645,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			fit();
 			changed();
 		});
+		// Las marcas de enlace al escribir `{@` (el texto de una opción, 11c.3h), después de guardar el texto.
+		if (links && ctx.links) attachLinkSuggest(el, ctx.links);
 		// Al dibujarse y si cambia el ancho (no el alto, que lo pone `fit`), a su alto.
 		let width = -1;
 		new ResizeObserver(() => {
@@ -787,52 +802,6 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	};
 
 	/**
-	 * El daño (`obj[key]`): opciones unidas por «o» (cada una, un daño alternativo) y en cada una sus partes, unidas por
-	 * «más». Cada parte: lo de `lead` (el promedio de los ataques), dados (lo que `validDice` no entiende se marca), «+
-	 * característica» (`mod`), extra (`bonus`), tipo (se escribe o se elige), lo de `tail` (el texto de detrás de los
-	 * ataques; las veces y lo que sube de los conjuros) y quitar. Sin partes, un daño alternativo desaparece entero.
-	 */
-	const damageEditor = (
-		parent: HTMLElement,
-		obj: Obj,
-		key: string,
-		o: { validDice: (text: string) => boolean; mod: boolean; lead?: (row: HTMLElement, part: Obj) => void; tail?: (row: HTMLElement, part: Obj) => void },
-	) => {
-		const options = listAt(obj, key);
-		if (!options.length) options.push({ parts: [] });
-		const box = parent.createDiv("strakes-sb-damage");
-		const damageTypes = DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) }));
-		options.forEach((opt, oi) => {
-			const optEl = box.createDiv("strakes-sb-damage-option");
-			const parts = listAt(opt, "parts");
-			const first = oi === 0 ? T("sbForm.damage") : T("sbForm.orOption");
-			parts.forEach((p, pi) => {
-				const pr = fieldRow(optEl, "strakes-sb-damage-part");
-				lab(pr, pi === 0 ? first : T("sbForm.plus"));
-				o.lead?.(pr, p);
-				// «NdM» o un número, y lo que se sume detrás («1d6+3») cuenta como extra; lo que no se entiende se marca.
-				const dice = input(pr, p, "dice", { placeholder: "1d6", cls: "is-tiny" });
-				const checkDice = () => dice.toggleClass("is-invalid", !!dice.value.trim() && !o.validDice(dice.value));
-				checkDice();
-				dice.addEventListener("input", checkDice);
-				if (o.mod) check(pr, `+${T("sbForm.abilityShort")}`, () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod));
-				lab(pr, T("sbForm.extra"));
-				intField(pr, p, "bonus");
-				suggestField(pr, p, "type", damageTypes, "is-damage-type", T("sbForm.damageTypePlaceholder"));
-				o.tail?.(pr, p);
-				iconRemove(pr, () => {
-					parts.splice(pi, 1);
-					if (!parts.length && options.length > 1) options.splice(oi, 1);
-				});
-			});
-			const tail = fieldRow(optEl);
-			if (!parts.length) lab(tail, first);
-			addButton(tail, T("sbForm.addPart"), () => parts.push({ dice: "" }));
-		});
-		addButton(fieldRow(box), T("sbForm.addOption"), () => options.push({ parts: [{ dice: "" }] }));
-	};
-
-	/**
 	 * Dibuja las secciones: cada una en su sitio y, sin `showAll`, lo que la plantilla no muestra (`shown`) en la sección
 	 * plegada «No se muestran en esta plantilla», con el título de cada sección encima de lo suyo. Al acabar, los
 	 * placeholders calculados. `keepGaps`: lo que no es de cada parte deja su hueco, invisible (el formulario de statblocks);
@@ -906,8 +875,6 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		rerender,
 		mark,
 		section,
-		fieldRow,
-		lab,
 		input,
 		textarea,
 		check,
@@ -922,7 +889,6 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		addButton,
 		iconButton,
 		iconRemove,
-		damageEditor,
 		renderSections,
 		field,
 		group,

@@ -1,5 +1,5 @@
 import { CoinAmount, readCoins } from "./coins";
-import { ABILITIES, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DAMAGE_TYPES, parseDice, readColumns, SKILLS } from "../statblock/data";
+import { ABILITIES, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DAMAGE_TYPES, checkId, parseDice, readChecks, readColumns } from "../statblock/data";
 
 /**
  * Conjuros (1.8, paso 1): el formato de la nota y su lectura. Como los statblocks, las propiedades llevan los datos y
@@ -342,21 +342,7 @@ function readHealing(v: unknown): Healing | undefined {
 	return Object.keys(h).length ? h : undefined;
 }
 
-/** Una característica o una habilidad, por su id (`con`, `history`); otra cosa, `undefined`. */
-export function checkId(text: string): string | undefined {
-	const id = text.trim().toLowerCase();
-	return (ABILITIES as readonly string[]).includes(id) || id in SKILLS ? id : undefined;
-}
-
-/** Salvación o prueba: características y habilidades por su id, en minúsculas; lo demás, tal cual. Sin repetidos. */
-function readChecks(v: unknown): string[] {
-	const out: string[] = [];
-	for (const x of list(v)) {
-		const value = checkId(x) ?? x;
-		if (!out.some((y) => y.toLowerCase() === value.toLowerCase())) out.push(value);
-	}
-	return out;
-}
+export { checkId };
 
 /** ¿Las propiedades de la nota son de un conjuro? (tienen `spell`). */
 export function isSpell(fm: unknown): boolean {

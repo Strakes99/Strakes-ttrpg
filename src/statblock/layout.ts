@@ -3,13 +3,13 @@ import { damageClass, DamageColorKey } from "./damageColors";
 import en from "../i18n/locales/en.json";
 import { allConditions, ConditionCatalog, conditionById } from "../initiative/conditions";
 import { derive, Derived, signed, signedValue } from "./compute";
-import { attackBonus, attackMarkdown, mod as abilityModOf, partDice, PhraseContext, saveMarkdown } from "./attacks";
+import { altBonus, attackBonus, attackDistance, attackMarkdown, mod as abilityModOf, orList, partDice, PhraseContext, saveDc, saveMarkdown, singleTarget, targetsText } from "./attacks";
 import { damageOfType } from "./damageColors";
 import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import type { SpellDamagePart } from "../spells/data";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts, WeaponTableBlock } from "./template";
+import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
@@ -17,6 +17,8 @@ import { allMasteries, allProperties, EquipmentCatalog, equipmentOf, gearArmorCl
 import {
 	ABILITIES,
 	Ability,
+	AttackRoll,
+	SKILLS,
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
 	defensePhrase,
@@ -541,13 +543,16 @@ export interface WeaponTableRow {
 	bonus: string;
 	/** «1d6 + 3 perforante o 1d8 + 3 a dos manos», en trozos con su color. */
 	damage: { text: string; damage?: DamageColorKey }[];
-	/** Markdown: las propiedades con su detalle (`{@property thrown|Arrojadiza} (20/60)`) y el texto de la entrada; en un truco, su alcance. */
-	notes: string;
 	/**
-	 * La maestría del arma, si el personaje tiene «Maestría con armas» y el arma tiene una: `{@mastery sap|Debilitar}`, si el
-	 * ataque la tiene marcada (`on`) y dónde se marca en la nota.
+	 * Las notas (Markdown), cada una con su clave (paso 11c.3h2; `weaponNotes`): las propiedades con su detalle
+	 * (`{@property thrown|Arrojadiza} (20/60)`), el texto de la entrada…; en un truco, su alcance (`text`).
 	 */
-	mastery?: { link: string; on: boolean; ref: MarkRef };
+	notes: { key: WeaponNote; text: string }[];
+	/**
+	 * Las maestrías del ataque (paso 11c.3h2): `{@mastery sap|Debilitar}`; en un PJ, si está preparada (`on`) y dónde se
+	 * marca en la nota.
+	 */
+	mastery?: { link: string; on?: boolean; ref: MarkRef };
 }
 
 /** Una fila de la «Tabla de conjuros»: el conjuro de la lista (con lo preparado, en un PJ) y, si tiene nota, sus datos. */
@@ -633,6 +638,8 @@ export interface LayoutEntry {
 	};
 	/** De dónde viene (1.10, paso 6, «Mostrar el origen de las entradas»): «Druida», «Dote»… A la derecha de su nombre. */
 	origin?: string;
+	/** La maestría de un ataque de un PJ (paso 11c.3h2): si está preparada y dónde se marca; el dibujo pone ● / ○. */
+	masteryMark?: { on: boolean; ref: MarkRef };
 	/**
 	 * La recuperación debajo del nombre (1.10, paso 6, «Usos y recuperación: Debajo del nombre»): una línea por descanso
 	 * («Descanso corto: 1 uso», «Descanso largo: todos los usos»). El nombre va entonces sin el paréntesis de los usos.
@@ -711,8 +718,10 @@ export interface LayoutSection {
 	key: string;
 	title: string;
 	intro?: string;
+	/** La entrada «Introducción» de la sección (paso 11c.3h), para llevar a ella desde la vista previa. */
+	introTarget?: string;
 	entries: LayoutEntry[];
-	/** Casillas tras el título (los usos de acción legendaria). */
+	/** Casillas tras el título: los usos de su introducción (los de acción legendaria). */
 	boxes?: Boxes;
 }
 
@@ -1425,6 +1434,42 @@ function rowDamage(options: { dice: string; type?: string; text?: string }[][]):
 	]);
 }
 
+/**
+ * Las «Notas» de una fila de la tabla de armas (1.10, paso 11c.3h2; aprobado el 2026-12-17), en este orden: el texto de
+ * antes, el bonificador alternativo («o +6 con shillelagh»), el alcance o el rango si ninguna propiedad lo da (el alcance de
+ * 5 pies, no, si la plantilla lo oculta), los objetivos si no es uno solo, la salvación o prueba tras el impacto en corto
+ * («CD 13 Fuerza»), «Y además», las propiedades y el texto de la entrada. Cada una, con su clave: la tabla oculta las que su
+ * bloque no quiere (`WeaponTableBlock.hideNotes`).
+ */
+function weaponNotes(a: AttackRoll, weaponProps: string[], properties: string, text: string, ctx: PhraseContext): WeaponTableRow["notes"] {
+	const out: WeaponTableRow["notes"] = [];
+	const add = (key: WeaponNote, value: string | undefined) => {
+		if (value?.trim()) out.push({ key, text: value.trim() });
+	};
+	add("before", a.before && keepLinks(a.before));
+	if (a.to_hit_alt) add("altBonus", tk("statblock.weaponTable.altBonus", { bonus: signed(altBonus(a.to_hit_alt, a, ctx)), text: a.to_hit_alt.text }).trim());
+	if (!weaponProps.some((x) => DISTANCE_PROPERTIES.includes(x))) add("distance", attackDistance(a, ctx));
+	if (a.targets && !singleTarget(a.targets)) add("targets", targetsText(a.targets, ctx));
+	if (a.save) {
+		const dc = saveDc(a.save, ctx);
+		const what = orList(a.save.checks.map((c) => checkLabel(c)), ctx);
+		add("save", dc !== undefined ? tk("statblock.weaponTable.save", { dc: tk("sbAttack.dc", { dc }), what }) : what);
+	}
+	add("and", a.and && keepLinks(a.and));
+	add("properties", properties);
+	add("text", text);
+	return out;
+}
+
+/** Las propiedades que ya dan la distancia del arma (alcance o rango), en la tabla de armas. */
+const DISTANCE_PROPERTIES = ["reach", "thrown", "ammunition"];
+
+/** Una característica («Fuerza»), una habilidad («Atletismo») u otro texto, tal cual. */
+function checkLabel(c: string): string {
+	if ((ABILITIES as readonly string[]).includes(c)) return tk(`sbAttack.ability.${c}`);
+	return c in SKILLS ? tk(`statblock.skill.${c}`) : c;
+}
+
 /** El escalón de un truco por el nivel del personaje (5, 11 y 17): cuántas veces sube su daño. */
 /** Los nombres del ataque sin armas (en los dos idiomas, sin mayúsculas): va siempre en la «Tabla de armas». */
 const UNARMED_NAMES = new Set(["golpe sin armas", "ataque sin armas", "unarmed strike"]);
@@ -1447,9 +1492,8 @@ function cantripDice(dice: string, perLevel: string | undefined, tier: number): 
  * subido por el nivel. Las notas: las propiedades visibles del arma con su detalle corto y el texto de la entrada.
  */
 function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate, equipment: EquipmentCatalog, spellRow: StatblockOptions["spellRow"]): WeaponTableRow[] {
-	const ctx = { scores: sb.scores, pb: d.pbNum };
+	const ctx = phraseContext(sb, template.metric, template.feet ?? "word", template.hideMeleeReach === true, template.attackPhrases === "weapon");
 	const props = new Map(allProperties(equipment).map((r) => [r.id, r]));
-	const masteries = allMasteries(equipment, { includeHidden: true });
 	const rows: WeaponTableRow[] = [];
 	for (const e of sb.entries) {
 		const a = e.attack;
@@ -1459,7 +1503,7 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 		// Los demás ataques, solo los de Acciones (el Golpe sin armas, siempre; los otros, con su opción; no los legendarios ni los de guarida).
 		if (!w && e.kind !== "actions") continue;
 		const attackMod = abilityModOf(ctx, a.ability);
-		const damage = rowDamage(a.damage.map((o) => o.parts.map((p) => ({ dice: partDice(p, attackMod, a.magic ?? 0), type: p.type, text: p.text }))));
+		const damage = rowDamage(a.damage.map((o) => o.parts.map((p) => ({ dice: partDice(p, attackMod), type: p.type, text: p.text }))));
 		const properties = (w?.properties ?? [])
 			.filter((p) => props.has(p))
 			.map((p) => {
@@ -1467,15 +1511,15 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 				return `{@property ${p}|${props.get(p)?.name ?? p}}${detail ? ` (${detail})` : ""}`;
 			})
 			.join(", ");
-		const rule = sb.weapon_mastery && w?.mastery ? masteries.find((m) => m.id === w.mastery) : undefined;
 		rows.push({
 			kind: w ? "weapon" : isUnarmed(e) ? "unarmed" : "other",
 			name: e.name,
 			target: `entry:${e.list}:${e.index}`,
 			bonus: signed(attackBonus(a, ctx)),
 			damage,
-			notes: [properties, keepLinks(e.text).trim()].filter(Boolean).join("; "),
-			...(rule ? { mastery: { link: `{@mastery ${rule.id}|${rule.name}}`, on: !!a.mastery, ref: { kind: "mastery", list: e.list, entry: e.index } } } : {}),
+			notes: weaponNotes(a, w?.properties ?? [], properties, keepLinks(e.text).trim(), ctx),
+			// La maestría del ataque (paso 11c.3h2): en un PJ, con «Preparada» (● / ○); en una criatura, sin símbolo.
+			...(a.mastery ? { mastery: { link: masteryLinks(a.mastery, equipment), ...(sb.pc ? { on: a.mastery_ready === true } : {}), ref: { kind: "mastery", list: e.list, entry: e.index } } } : {}),
 		});
 	}
 	if (!spellRow) return rows;
@@ -1510,7 +1554,7 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 					target: `spell:${b.index}:level:${l.index}`,
 					bonus: bonus !== undefined ? signed(bonus) : "—",
 					damage,
-					notes: data.range ? tk("statblock.weaponTable.range", { range: data.range }) : "",
+					notes: data.range ? [{ key: "distance", text: tk("statblock.weaponTable.range", { range: data.range }) }] : [],
 				};
 				// El mismo truco en dos bloques (el preparado y la lista) va una vez.
 				const key = JSON.stringify([row.name, row.bonus, row.damage]);
@@ -1644,23 +1688,26 @@ function withNames(sb: Statblock): Statblock {
 		...sb,
 		entries: sb.entries.map((e) => ({ ...e, text: fill(e.text) })),
 		spellcasting: sb.spellcasting.map((b) => ({ ...b, text: fill(b.text), footer: fill(b.footer) })),
-		legendary_header: fill(sb.legendary_header),
-		lair_actions_header: fill(sb.lair_actions_header),
 	};
 }
 
-/** Usos de acción legendaria por defecto, si `legendary_uses` está vacío (el valor habitual; pedido del desarrollador). */
-export const DEFAULT_LEGENDARY_USES = 3;
-
-export function legendaryIntro(sb: Statblock): string {
-	if (sb.legendary_header) return keepLinks(sb.legendary_header);
+/**
+ * La introducción del libro de las acciones legendarias (1.10, paso 11c.3h: la de una entrada «Introducción» sin texto;
+ * en el formulario, en gris): con usos, la frase de los usos delante («Usos de acción legendaria: 3 (4 en su guarida).»).
+ */
+export function legendaryIntro(sb: Statblock, uses?: number, lair?: number): string {
 	const ref = creatureRef(sb);
-	const n = sb.legendary_uses ?? DEFAULT_LEGENDARY_USES;
-	const uses =
-		sb.legendary_uses_lair && sb.legendary_uses_lair !== n
-			? tk("statblock.legendaryUsesLair", { uses: n, lair: sb.legendary_uses_lair })
-			: tk("statblock.legendaryUses", { uses: n });
-	return `${uses} ${tk("statblock.legendaryIntro", { name: ref, Name: capitalize(ref) })}`;
+	const intro = tk("statblock.legendaryIntro", { name: ref, Name: capitalize(ref) });
+	if (!uses) return intro;
+	const phrase = lair && lair !== uses ? tk("statblock.legendaryUsesLair", { uses, lair }) : tk("statblock.legendaryUses", { uses });
+	return `${phrase} ${intro}`;
+}
+
+/** El texto de la introducción de una sección (paso 11c.3h): el escrito o, sin él, en las acciones legendarias, el del libro. */
+function introText(e: StatEntry, sb: Statblock): string {
+	const text = keepLinks(e.text).trim();
+	if (text || e.kind !== "legendary_actions") return text;
+	return legendaryIntro(sb, e.uses, e.uses_lair);
 }
 
 // ---------------------------------------------------------------- todo junto
@@ -1676,8 +1723,35 @@ const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 
  */
 function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeReach: boolean, classic: boolean, equipment: EquipmentCatalog): Statblock {
 	if (!sb.entries.some((e) => e.attack || e.save)) return sb;
+	const ctx = phraseContext(sb, metric, feet, hideMeleeReach, classic);
+	// «Maestría» (1.10, paso 4; desde el 11c.3h2, las del ataque): al final de la entrada, «*Maestría:* Debilitar», con el
+	// enlace a su ficha. En un PJ, el símbolo de «Preparada» lo pone el dibujo (`LayoutEntry.masteryMark`).
+	const entries = sb.entries.map((e) => {
+		const phrase = e.attack ? attackMarkdown(e.attack, ctx) : e.save ? saveMarkdown(e.save, ctx) : "";
+		const mastery = e.attack?.mastery ? `${tk("sbAttack.mastery")} ${masteryLinks(e.attack.mastery, equipment)}` : "";
+		return phrase ? { ...e, text: [phrase, e.text, mastery].filter((x) => x.trim()).join(" ").trim() } : e;
+	});
+	return { ...sb, entries };
+}
+
+/**
+ * Las maestrías de un ataque (paso 11c.3h2): las conocidas, con el enlace a su ficha (`{@mastery sap|Debilitar}`); las
+ * demás, tal cual; separadas por comas.
+ */
+function masteryLinks(ids: string[], equipment: EquipmentCatalog): string {
+	const all = allMasteries(equipment, { includeHidden: true });
+	return ids
+		.map((id) => {
+			const rule = all.find((m) => m.id === id);
+			return rule ? `{@mastery ${rule.id}|${rule.name}}` : id;
+		})
+		.join(", ");
+}
+
+/** Lo que necesitan las frases de ataques y salvaciones: los cálculos del statblock y cómo se escriben las distancias. */
+function phraseContext(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeReach: boolean, classic: boolean): PhraseContext {
 	const d = derive(sb);
-	const ctx: PhraseContext = {
+	return {
 		scores: sb.scores,
 		pb: d.pbNum,
 		t: (key, vars) => TC(key, vars),
@@ -1696,18 +1770,6 @@ function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeR
 		// Las distancias escritas en los objetivos (paso 7a, regla 8).
 		prose: (text) => distancesIn(text, metric, feet),
 	};
-	// «Maestría» (1.10, paso 4): al final de la entrada, «*Maestría:* Debilitar», con el enlace a su ficha. Solo si el
-	// personaje tiene «Maestría con armas» (paso 11b, al probarlo).
-	const mastery = (e: StatEntry): string => {
-		const id = sb.weapon_mastery && e.attack?.mastery ? markedWeapon(e.name, equipment)?.weapon.mastery : undefined;
-		const rule = id ? allMasteries(equipment, { includeHidden: true }).find((m) => m.id === id) : undefined;
-		return rule ? `${tk("sbAttack.mastery")} {@mastery ${rule.id}|${rule.name}}` : "";
-	};
-	const entries = sb.entries.map((e) => {
-		const phrase = e.attack ? attackMarkdown(e.attack, ctx) : e.save ? saveMarkdown(e.save, ctx) : "";
-		return phrase ? { ...e, text: [phrase, e.text, mastery(e)].filter((x) => x.trim()).join(" ").trim() } : e;
-	});
-	return { ...sb, entries };
 }
 
 /** La maqueta completa de un statblock. */
@@ -1731,21 +1793,22 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		placed.set(i, { block: wanted[i], section, sectionTitle: entry.kind?.title ?? tk(`statblock.section.${section}`), entry });
 		return true;
 	};
-	const section = (key: string, entries: LayoutEntry[], intro?: string, boxes?: Boxes) => {
-		if (entries.length) sections.push({ key: key.replace("statblock.section.", ""), title: tk(key), ...(intro ? { intro } : {}), entries, ...(boxes ? { boxes } : {}) });
-	};
-	// Usos de acción legendaria: una casilla por uso (las de más en la guarida, aparte).
-	const legendaryUses = sb.legendary_uses ?? DEFAULT_LEGENDARY_USES;
-	const legendaryTotal = Math.max(legendaryUses, sb.legendary_uses_lair ?? 0);
-	const legendaryBoxes: Boxes = {
-		total: legendaryTotal,
-		used: Math.min(sb.legendary_used, legendaryTotal),
-		...(legendaryTotal > legendaryUses ? { lairFrom: legendaryUses } : {}),
-		ref: { kind: "legendary" },
-	};
 	// Paso 6: cada sección se queda con las entradas de su tipo que no estén fuera de su sección, en el orden de la lista.
 	// Las que están fuera, las que no tienen tipo y las de un tipo sin su sección en la plantilla van a «Otras entradas».
 	const inSection = (e: StatEntry): e is StatEntry & { kind: EntrySection } => !e.loose && !!e.kind && !!sectionBlock(template.blocks, e.kind);
+	/**
+	 * Una sección, si tiene entradas, con su introducción (1.10, paso 11c.3h): la primera entrada «Introducción» de esa
+	 * sección. Su texto va al principio (el del libro en las legendarias, sin escribir; sin él, si la plantilla lo apaga con
+	 * «Introducción») y sus usos, tras el título, con la clave de su entrada.
+	 */
+	const section = (key: string, entries: LayoutEntry[]) => {
+		if (!entries.length) return;
+		const id = key.replace("statblock.section.", "");
+		const intro = sb.entries.find((e) => e.intro && e.kind === id && inSection(e));
+		const text = intro && (id !== "legendary_actions" || sectionBlock(template.blocks, "legendary_actions")?.intro !== false) ? introText(intro, sb) : "";
+		const boxes = intro ? entryBoxes(intro, { ...(template.usesDisplay ? { display: template.usesDisplay } : {}), ...(template.counterShows === "used" ? { countUsed: true } : {}) }) : undefined;
+		sections.push({ key: id, title: tk(key), ...(text ? { intro: text } : {}), ...(intro ? { introTarget: `entry:${intro.list}:${intro.index}` } : {}), entries, ...(boxes ? { boxes } : {}) });
+	};
 	// «Tabla de armas» (1.10, paso 11b; maqueta 15.3): sus filas, de lo escrito; los ataques con arma (y, si algún bloque lo
 	// pide, los demás ataques) ya no salen en su sección.
 	const tables = weaponTables(template.blocks);
@@ -1754,6 +1817,8 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	const otherInTable = tables.some((b) => b.otherAttacks);
 	const inTable = (e: StatEntry) => tables.length > 0 && !!e.attack && (markedWeapon(e.name, equipment) || isUnarmed(e) ? true : otherInTable && e.kind === "actions");
 	const laid = sb.entries.flatMap((e) => {
+		// Las introducciones van con su sección, no como entradas (paso 11c.3h).
+		if (e.intro) return [];
 		const le = entryBlock(e, {
 			short: template.shortRecharge === true,
 			below: template.recovery === "below",
@@ -1764,6 +1829,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			...(template.optionsShow ? { optionsShow: template.optionsShow } : {}),
 			...(template.optionsLook ? { optionsLook: template.optionsLook } : {}),
 		});
+		if (sb.pc && e.attack?.mastery) le.masteryMark = { on: e.attack.mastery_ready === true, ref: { kind: "mastery", list: e.list, entry: e.index } };
 		const home: SectionId = inSection(e) ? e.kind : "loose";
 		const sections: SectionId[] = e.kind && e.kind !== home ? [e.kind, home] : [home];
 		return pick(sections, e.name, le) || inTable(e) ? [] : [{ le, home }];
@@ -1787,9 +1853,8 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	section("statblock.section.actions", entries("actions"));
 	section("statblock.section.bonus_actions", entries("bonus_actions"));
 	section("statblock.section.reactions", entries("reactions"));
-	const legendaryText = sb.entries.some((e) => e.kind === "legendary_actions" && inSection(e)) && sectionBlock(template.blocks, "legendary_actions")?.intro !== false ? legendaryIntro(sb) : undefined;
-	section("statblock.section.legendary_actions", entries("legendary_actions"), legendaryText, legendaryBoxes);
-	section("statblock.section.lair_actions", entries("lair_actions"), sb.lair_actions_header ? keepLinks(sb.lair_actions_header) : undefined);
+	section("statblock.section.legendary_actions", entries("legendary_actions"));
+	section("statblock.section.lair_actions", entries("lair_actions"));
 	section("statblock.section.loose", entries("loose"));
 	const spellTable = hasSpellTable(template.blocks) ? spellTableLevels(sb, template, opts.spellRow) : [];
 	return {

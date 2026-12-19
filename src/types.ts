@@ -524,6 +524,8 @@ export interface StrakesSettings {
 	statblockSkillOrder: "ability" | "alpha";
 	/** 1.10, paso 7b: la recuperación de los usos de las notas, ya pasada al formato nuevo (`migrateRecoveryNotes`). */
 	recoveryMigrated: boolean;
+	/** 1.10, paso 11c.3h: las introducciones de las legendarias y de guarida de las notas, ya pasadas a entradas (`migrateIntroNotes`). */
+	introMigrated: boolean;
 	/** «Traducir el contenido» (1.4): desactivado, solo se traduce la interfaz; el contenido sale en inglés. */
 	translateContent: boolean;
 	/** Español alternativo (1.9, paso 2): solo con el comando «Alternar el español alternativo», sin ajuste visible. */
@@ -620,6 +622,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	formDistanceUnit: "feet",
 	statblockSkillOrder: "ability",
 	recoveryMigrated: false,
+	introMigrated: false,
 	translateContent: true,
 	altSpanish: false,
 	linkColors: {},

@@ -103,18 +103,17 @@ void (async () => {
 		name: "X",
 		cr: "10",
 		xp_lair: 9000,
-		legendary_uses: 3,
-		legendary_uses_lair: 4,
 		entries: [
 			{ name: "Resistencia", kind: "traits", text: "x", uses: 3, uses_lair: 4, counters: [{ name: "C", uses: 1, uses_lair: 2 }], options: { items: [{ name: "O", uses: 1, uses_lair: 2 }] } },
 			{ name: "Golpe", kind: "legendary_actions", text: "x" },
+			{ kind: "legendary_actions", intro: true, uses: 3, uses_lair: 4 },
 		],
 		spellcasting: [{ name: "Conjuros", uses: 1, uses_lair: 2 }],
 	};
 	const read = (more: Record<string, unknown>) => {
 		const sb = readStatblock({ ...note, ...more }, "X");
 		const e = sb.entries[0];
-		return [derive(sb).xpLair, e.uses_lair, e.counters?.[0].uses_lair, e.options?.items[0].uses_lair, sb.legendary_uses_lair, sb.spellcasting[0].uses_lair].map((x) => x ?? null);
+		return [derive(sb).xpLair, e.uses_lair, e.counters?.[0].uses_lair, e.options?.items[0].uses_lair, sb.entries.find((x) => x.intro)?.uses_lair, sb.spellcasting[0].uses_lair].map((x) => x ?? null);
 	};
 	t("guarida encendida: todo cuenta", read({ lair: true }), [9000, 4, 2, 2, 4, 2]);
 	t("guarida apagada: no cuenta nada de la guarida", read({}), [null, null, null, null, null, null]);

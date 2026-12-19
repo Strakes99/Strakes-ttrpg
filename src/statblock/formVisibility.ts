@@ -80,8 +80,6 @@ export type FormVis =
 	| "immunities"
 	| "conditionImmunities"
 	| "spellcasting"
-	| "legendary"
-	| "lair"
 	| "source"
 	| "page"
 	| "habitat"
@@ -113,10 +111,6 @@ export function shownBy(u: TemplateUsage, vis: FormVis): boolean {
 			return f("immunities") || f("conditionImmunities");
 		case "spellcasting":
 			return u.sections.has("spellcasting");
-		case "legendary":
-			return u.sections.has("legendary_actions");
-		case "lair":
-			return u.sections.has("lair_actions");
 		default:
 			return f(vis);
 	}

@@ -51,6 +51,7 @@ const mage = {
 	languages: ["Common"],
 	actions: [{ name: "Arcane Burst", text: "Attack." }],
 	legendary_actions: [{ name: "Blink", text: "Teleports." }],
+	entries: [{ kind: "legendary_actions", intro: true, uses: 3 }],
 };
 const lay = (template: StatblockTemplate, fm: Record<string, unknown> = mage) => statblockLayout(readStatblock(fm, "Mage"), { template, catalog });
 const settings = (templates: StatblockTemplate[], general = "dnd5e-2024"): TemplateSettings => ({ statblockTemplate: general, statblockTemplates: templates });

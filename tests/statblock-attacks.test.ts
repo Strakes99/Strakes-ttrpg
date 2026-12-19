@@ -18,12 +18,13 @@ t("ataque: lo básico, saneado (minúsculas, tipos de daño por id, sin vacíos)
 	kind: "melee",
 	ability: "str",
 	proficient: true,
-	magic: 1,
+	// «Mágico» se lee como «Extra» (11c.3h2): en el bonificador y en las partes con «+ Caract.».
+	adjust: 1,
 	range: "5",
 	targets: { count: 1, what: "creature", text: "that is grappled" },
 	damage: [
-		{ parts: [{ dice: "1d6", mod: true, type: "slashing" }, { dice: "2d6", type: "necrotic" }] },
-		{ parts: [{ dice: "1d8", mod: true, type: "bludgeoning", text: "if wielded with two hands" }] },
+		{ parts: [{ dice: "1d6", mod: true, type: "slashing", bonus: 1 }, { dice: "2d6", type: "necrotic" }] },
+		{ parts: [{ dice: "1d8", mod: true, type: "bludgeoning", text: "if wielded with two hands", bonus: 1 }] },
 	],
 });
 t("daño: el texto va en cada parte; el de la opción ya no se lee", readAttackRoll({ damage: [{ parts: [{ dice: "1d6", text: " if Bloodied " }, { dice: "1d4", text: "" }], text: "old" }] })?.damage, [{ parts: [{ dice: "1d6", text: "if Bloodied" }, { dice: "1d4" }] }]);
@@ -40,13 +41,13 @@ t("objetivos: cada / hasta N / área", [readSaveRoll({ ability: "dex", targets: 
 ]);
 t("salvación: sin característica válida, nada", [readSaveRoll({ dc: 15 }), readSaveRoll("dex")], [undefined, undefined]);
 t("salvación: completa", readSaveRoll({ ability: "dex", dc_ability: "con", fail: { damage: [{ parts: [{ dice: "6d6", type: "fire" }] }], text: "and is knocked prone" }, success: "half", before: "The dragon exhales fire." }), {
-	ability: "dex",
+	checks: ["dex"],
 	dc_ability: "con",
 	fail: { damage: [{ parts: [{ dice: "6d6", type: "fire" }] }], text: "and is knocked prone" },
 	success: "half",
 	before: "The dragon exhales fire.",
 });
-t("ataque con salvación tras el impacto", readAttackRoll({ save: { ability: "con", dc: 13, fail: { text: "or be cursed" } } })?.save, { ability: "con", dc: 13, fail: { damage: [], text: "or be cursed" } });
+t("ataque con salvación tras el impacto", readAttackRoll({ save: { ability: "con", dc: 13, fail: { text: "or be cursed" } } })?.save, { checks: ["con"], dc: 13, fail: { damage: [], text: "or be cursed" } });
 
 // En las entradas del statblock: en cualquier sección; una entrada solo con el ataque (sin nombre ni texto) también cuenta.
 const sb = readStatblock(

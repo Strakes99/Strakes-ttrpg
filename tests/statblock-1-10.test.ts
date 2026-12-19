@@ -321,14 +321,15 @@ const cone = { area: { shape: "cone", size: 15 } };
 		{ name: "{@weapon dagger|Daga +1}", kind: "actions", attack: { weapon: "dagger" } },
 	]);
 	const spear = { kind: "melee", ability: "str", damage: [{ parts: [{ dice: "1d6", mod: true, type: "piercing" }] }] };
-	const text = (attack: Record<string, unknown>, name = "{@weapon Lanza}", weaponMastery = true) => {
-		const s = readStatblock({ statblock: "dnd5e-2024", name: "X", str: 16, weapon_mastery: weaponMastery, entries: [{ name, kind: "actions", attack, text: "Detrás." }] }, "X");
+	// Desde el paso 11c.3h2, la maestría es la del ataque (una lista), sin «Maestría con armas» en el personaje.
+	const text = (attack: Record<string, unknown>, name = "{@weapon Lanza}") => {
+		const s = readStatblock({ statblock: "dnd5e-2024", name: "X", str: 16, entries: [{ name, kind: "actions", attack, text: "Detrás." }] }, "X");
 		return JSON.stringify(statblockLayout(s, { template: { ...BUILTIN_TEMPLATE }, catalog: { customConditions: [], conditionOverrides: {} } }).sections);
 	};
-	t("maestría marcada: al final de la entrada, con su enlace", text({ ...spear, mastery: true }).includes("Detrás. *Maestría:* {@mastery sap|Debilitar}"), true);
-	t("maestría sin marcar, o en un ataque que no es un arma: nada", [text(spear).includes("Maestría"), text({ ...spear, mastery: true }, "Mordisco").includes("Maestría")], [false, false]);
-	t("maestría marcada, sin «Maestría con armas» en el personaje: nada (paso 11b)", text({ ...spear, mastery: true }, "{@weapon Lanza}", false).includes("Maestría"), false);
-	t("maestría: se lee del ataque", [readAttackRoll({ kind: "melee", mastery: true })?.mastery, readAttackRoll({ kind: "melee" })?.mastery], [true, undefined]);
+	t("maestría: al final de la entrada, con su enlace", text({ ...spear, mastery: ["sap"] }).includes("Detrás. *Maestría:* {@mastery sap|Debilitar}"), true);
+	t("maestría: también en un ataque que no es un arma, y las propias tal cual", text({ ...spear, mastery: ["topple", "Mía"] }, "Mordisco").includes("*Maestría:* {@mastery topple|Derribar}, Mía"), true);
+	t("sin maestría: nada (la del arma no se pone sola)", text(spear).includes("Maestría"), false);
+	t("maestría: se lee del ataque; la de antes (true), no", [readAttackRoll({ kind: "melee", mastery: "sap" })?.mastery, readAttackRoll({ kind: "melee", mastery: true })?.mastery], [["sap"], undefined]);
 }
 
 // ---------- Paso 5: «Igual a Texto» y «Sin el número de espacios» ----------

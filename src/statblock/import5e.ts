@@ -5,6 +5,7 @@ import { findNameRef, insertNameTags } from "./nameTags";
 import { weaponId } from "./weapons";
 import { armorId } from "./armor";
 import { migrateRecovery } from "./recovery";
+import { convertLegendary } from "./legendary";
 
 /**
  * Importar statblocks (1.4, paso 5): convierte una criatura en el formato JSON de 5etools en las
@@ -797,17 +798,22 @@ function readDamageRaw(s: string, lang: PhraseLang): { options: RawPart[][]; end
 	}
 }
 
-/** Las opciones del daño como campos. `attackMod`: el modificador de la característica del ataque (solo en ataques). */
+/**
+ * Las opciones del daño como campos. `attackMod`: el modificador de la característica del ataque (solo en ataques);
+ * `magic`, el bono mágico del arma, que va al «Extra» de las partes con «+ Caract.» (1.10, paso 11c.3h2; antes, `magic`).
+ */
 function damageFields(options: RawPart[][], attackMod?: number, magic = 0): Obj[] {
 	return options.map((parts) => ({
 		parts: parts.map((p, i) => {
 			const out: Obj = { dice: p.dice };
 			const rolled = /d/.test(p.dice);
 			// La característica suma en la primera parte de cada opción si cuadra; lo demás es un extra.
-			if (rolled && i === 0 && attackMod !== undefined && p.plus === attackMod + magic) out.mod = true;
-			else if (rolled && p.plus) out.bonus = p.plus;
+			if (rolled && i === 0 && attackMod !== undefined && p.plus === attackMod + magic) {
+				out.mod = true;
+				if (magic) out.bonus = magic;
+			} else if (rolled && p.plus) out.bonus = p.plus;
 			out.type = p.type;
-			const calc = partAverage({ dice: p.dice, mod: out.mod === true, bonus: out.bonus as number | undefined }, attackMod ?? 0, magic);
+			const calc = partAverage({ dice: p.dice, mod: out.mod === true, bonus: out.bonus as number | undefined }, attackMod ?? 0);
 			if (calc !== p.avg) out.average = p.avg;
 			if (p.text) out.text = convertText(p.text);
 			return out;
@@ -931,13 +937,16 @@ function attackFields(s: string, stats: Stats, lang: PhraseLang): { attack: Obj;
 	if (!where) return null;
 	const dmg = readDamageRaw(g.hit, lang);
 	if (!dmg) return null;
-	// Tras la última parte: su texto hasta el final de la frase («, and the target…», «if…»); el resto, detrás.
+	// Tras la última parte, hasta el final de la frase: lo que sigue con una coma («, and the target…»), a «Y además» (paso
+	// 11c.3h2); lo demás («if…»), el texto de esa parte. El resto, detrás.
 	let tail = g.hit.slice(dmg.end);
+	let and = "";
 	if (!tail.startsWith(".")) {
 		const stop = sentenceEnd(tail);
 		const text = tail.slice(0, stop).trim();
 		const parts = dmg.options[dmg.options.length - 1];
-		if (text) parts[parts.length - 1].text = text;
+		if (text.startsWith(",")) and = text;
+		else if (text) parts[parts.length - 1].text = text;
 		tail = tail.slice(stop);
 	}
 	let rest = tail.replace(/^\.\s*/, "");
@@ -948,13 +957,14 @@ function attackFields(s: string, stats: Stats, lang: PhraseLang): { attack: Obj;
 	const attack: Obj = { kind: type.kind };
 	if (type.spell) attack.spell = true;
 	if (who.ability) attack.ability = who.ability;
-	if (who.magic) attack.magic = who.magic;
+	if (who.magic) attack.adjust = who.magic;
 	if (who.manual) attack.to_hit = bonus;
 	if (g.altValue !== undefined) attack.to_hit_alt = { value: Number(g.altValue), text: convertText(g.altText.trim()) };
 	attack.range = where.range;
 	if (where.targets) attack.targets = targetsFields(convertText(where.targets), lang);
 	const abilityModValue = who.ability ? abilityMod(stats.scores[who.ability] as number) : undefined;
 	attack.damage = damageFields(dmg.options, abilityModValue, who.magic ?? 0);
+	if (and) attack.and = convertText(and);
 	const before = g.before.trim();
 	if (before) attack.before = convertText(before);
 	// Una salvación de 2024 tras el impacto («If the target is a creature, it must make the following saving throw.
@@ -1356,6 +1366,9 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 	// La recuperación, en el formato de la 1.10 (paso 7b): lo de arriba la escribe con el de antes (`uses_per`, `recharge`),
 	// y con usos y sin nada, al día (como se importaba).
 	migrateRecovery(data, true);
+	// Las introducciones de las legendarias y de guarida, como entradas de tipo «Introducción» (1.10, paso 11c.3h): con
+	// acciones legendarias, sus usos (3 si el libro no dice otros). Después de la recuperación: sin ella, «Por ronda».
+	convertLegendary(data, true, true);
 	return { name: str(m.name).trim(), source, data, body: body.join("\n\n") };
 }
 

@@ -2,7 +2,8 @@
 import { abilityMod, averageHp, derive, lairXpForCr, pbForCr, xpForCr } from "../src/statblock/compute";
 import { nameFromNote, readStatblock } from "../src/statblock/data";
 import { alignmentName, creatureRef, hasBoxes, headerLine, LabelValue, speedLine, StatblockLayout, statblockLayout } from "../src/statblock/layout";
-import { applyUsed, findStatblockBlock, parseUsed, remapListKeys, removeMove, serializeUsed, swapMove, useKey, withBlockBody } from "../src/statblock/uses";
+import { applyUsed, findStatblockBlock, parseUsed, remapListKeys, removeMove, renameKeys, serializeUsed, swapMove, useKey, withBlockBody } from "../src/statblock/uses";
+import { convertLegendary } from "../src/statblock/legendary";
 import { BUILTIN_TEMPLATE, FieldId } from "../src/statblock/template";
 import { setTranslateContent, T } from "../src/i18n";
 import { conditionById } from "../src/initiative/conditions";
@@ -10,12 +11,18 @@ import { setLocale, t } from "./helpers";
 
 const catalog = { customConditions: [], conditionOverrides: {} };
 const opts = { template: BUILTIN_TEMPLATE, catalog };
-const sb = (fm: Record<string, unknown>, name = "Criatura") => readStatblock({ statblock: "dnd5e-2024", ...fm }, name);
+/** Las notas de antes (legendarias y de guarida con sus propiedades), como las deja la conversión de la 1.10 (paso 11c.3h). */
+const converted = (fm: Record<string, unknown>) => {
+	const c: Record<string, unknown> = structuredClone({ statblock: "dnd5e-2024", ...fm });
+	return { c, keys: convertLegendary(c, true) };
+};
+const sb = (fm: Record<string, unknown>, name = "Criatura") => readStatblock(converted(fm).c, name);
 const lay = (fm: Record<string, unknown>, metric = false) => statblockLayout(sb(fm), { ...opts, template: { ...BUILTIN_TEMPLATE, metric } });
 /** Con lo gastado escrito en el bloque de la nota («clave: n» por línea). */
 const layUsed = (fm: Record<string, unknown>, used: string) => {
-	const r = sb(fm);
-	applyUsed(r, parseUsed(used));
+	const { c, keys } = converted(fm);
+	const r = readStatblock(c, "Criatura");
+	applyUsed(r, keys.size ? renameKeys(parseUsed(used), keys) : parseUsed(used));
 	return statblockLayout(r, opts);
 };
 /** El valor de una línea («Habilidades», «Sentidos»…), o undefined si no está. */
@@ -306,8 +313,8 @@ t("es: columnas del statblock (1 a 4 o las de los ajustes; 1.10, paso 6b)", [sb(
 }
 {
 	const legendary = (fm: Record<string, unknown>, used = "") => layUsed({ legendary_actions: [{ name: "Lash", text: "x" }], ...fm }, used).sections[0].boxes;
-	t("acciones legendarias: una casilla por uso, las de la guarida aparte", legendary({ lair: true, legendary_uses: 3, legendary_uses_lair: 4 }, "legendary: 1"), { total: 4, used: 1, lairFrom: 3, ref: { kind: "legendary" } });
-	t("acciones legendarias: sin usos escritos, 3 casillas (el valor por defecto)", legendary({}), { total: 3, used: 0, ref: { kind: "legendary" } });
+	t("acciones legendarias: una casilla por uso, las de la guarida aparte", legendary({ lair: true, legendary_uses: 3, legendary_uses_lair: 4 }, "legendary: 1"), { total: 4, used: 1, lairFrom: 3, ref: { kind: "entry", list: "entries", index: 0 } });
+	t("acciones legendarias: sin usos escritos, 3 casillas (el valor por defecto)", legendary({}), { total: 3, used: 0, ref: { kind: "entry", list: "entries", index: 0 } });
 	t("acciones legendarias: la introducción generada también dice 3", lay({ legendary_actions: [{ name: "Lash", text: "x" }] }).sections[0].intro?.startsWith("Usos de acción legendaria: 3."), true);
 	t("acciones legendarias: hasBoxes las cuenta", hasBoxes(lay({ legendary_actions: [{ name: "Lash", text: "x" }] })), true);
 }
@@ -315,14 +322,13 @@ t("es: columnas del statblock (1 a 4 o las de los ajustes; 1.10, paso 6b)", [sb(
 	t(
 		"claves de las casillas",
 		[
-			useKey({ kind: "legendary" }),
 			useKey({ kind: "entry", list: "bonus_actions", index: 2 }),
 			useKey({ kind: "block", block: 1 }),
 			useKey({ kind: "perDay", block: 0, index: 1 }),
 			useKey({ kind: "perDay", block: 0, index: 1, spell: "Fog Cloud" }),
 			useKey({ kind: "level", block: 0, index: 3 }),
 		],
-		["legendary", "bonus_actions.2", "spellcasting.1", "spellcasting.0.per_day.1", "spellcasting.0.per_day.1/Fog Cloud", "spellcasting.0.levels.3"],
+		["bonus_actions.2", "spellcasting.1", "spellcasting.0.per_day.1", "spellcasting.0.per_day.1/Fog Cloud", "spellcasting.0.levels.3"],
 	);
 	t("leer y escribir lo gastado (lo raro se ignora; 0 no se escribe)", [[...parseUsed("traits.1: 2\nbasura\nlegendary: 0\nx: -1\nspellcasting.0.per_day.0/Fog Cloud: 1")], serializeUsed(new Map([["a", 1], ["b", 0]]))], [
 		[["traits.1", 2], ["spellcasting.0.per_day.0/Fog Cloud", 1]],

@@ -128,6 +128,7 @@
 	"settings.spellTemplateDesc": "La que usan todos los hechizos, salvo los que elijan otra con la propiedad layout.",
 	"sbForm.spellAttack": "Con hechizo",
 	"sbForm.dc": "Dificultad",
+	"sbForm.dcAbility": "Caract. de la Dificultad",
 	"sbForm.addSpellcasting": "Añadir bloque de hechizos",
 	"statblock.spellSaveDc": "Dificultad de salvación de hechizos",
 	"statblock.spellAttack": "Bonificador de ataque con hechizos",

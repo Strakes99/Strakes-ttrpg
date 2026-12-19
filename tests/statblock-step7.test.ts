@@ -37,8 +37,6 @@ const ALL: FormVis[] = [
 	"immunities",
 	"conditionImmunities",
 	"spellcasting",
-	"legendary",
-	"lair",
 	"source",
 	"page",
 	"habitat",
@@ -79,7 +77,7 @@ const hidden = (tpl: Pick<StatblockTemplate, "blocks">) => {
 	const nested = templateUsage({
 		blocks: [{ type: "group", blocks: [{ type: "section", field: "legendary_actions" }, { type: "compound", parts: [{ field: "source" }, { text: ", " }, { field: "page" }] }] }],
 	} as unknown as Pick<StatblockTemplate, "blocks">);
-	t("dentro de un grupo: secciones y textos compuestos", ["legendary", "lair", "source", "page", "spellcasting"].map((v) => shownBy(nested, v as FormVis)), [true, false, true, true, false]);
+	t("dentro de un grupo: secciones y textos compuestos", ["source", "page", "spellcasting"].map((v) => shownBy(nested, v as FormVis)), [true, true, false]);
 }
 
 // ---------- Herramientas ----------

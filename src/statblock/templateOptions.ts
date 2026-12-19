@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind, WEAPON_NOTES } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { fieldsOfKind, SECTION_IDS } from "./templateEdit";
 
@@ -479,6 +479,21 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 			text(opt("collapsibleTitle"), "title", "", opt("spellTableTitleDesc"));
 			toggle(opt("weaponTableOther"), "otherAttacks", false, opt("weaponTableOtherDesc"));
 			toggle(opt("weaponTableCantrips"), "cantrips", false, opt("weaponTableCantripsDesc"));
+			// Lo que va en «Notas» (paso 11c.3h2): un interruptor por cada dato, todos encendidos por defecto.
+			hint("weaponTableNotes");
+			for (const n of WEAPON_NOTES)
+				row(T(`templateEditor.opt.weaponNote.${n}` as TranslationKey)).addToggle((t) =>
+					t
+						.setValue(!b.hideNotes?.includes(n))
+						.setDisabled(readOnly)
+						.onChange((on) =>
+							ctx.commit(() => {
+								const hide = WEAPON_NOTES.filter((x) => (x === n ? !on : !!b.hideNotes?.includes(x)));
+								if (hide.length) b.hideNotes = hide;
+								else delete b.hideNotes;
+							}),
+						),
+				);
 			return;
 		case "collapsible":
 			text(opt("collapsibleTitle"), "title", "", undefined, false, true);

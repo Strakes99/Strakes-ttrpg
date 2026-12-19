@@ -256,14 +256,15 @@ export interface DamageOption {
 }
 /**
  * A quién afecta o a quién ataca: `count`, un número o `each` («cada»), con `up_to` («hasta N»); `what`,
- * `creature`, `target` o un texto propio; `area`, forma y tamaño en pies (`width`, el ancho de una línea);
+ * `creature`, `target` o un texto propio; `area`, forma y tamaño en pies (`width`, el ancho de una línea) o, con la forma
+ * `special` (paso 11c.3h2, como en los conjuros), solo su texto;
  * `text`, lo que va detrás.
  */
 export interface Targets {
 	count?: number | "each";
 	up_to?: boolean;
 	what?: string;
-	area?: { shape: AreaShape; size?: number; width?: number };
+	area?: { shape: AreaShape; size?: number; width?: number } | { shape: "special"; text?: string };
 	text?: string;
 }
 /**
@@ -272,12 +273,12 @@ export interface Targets {
  * `success_text`), y el texto narrativo de antes.
  */
 export interface SaveRoll {
-	ability: Ability;
 	/**
-	 * La otra característica de una salvación de dos («Fuerza o Destreza», la criatura elige; 2026-12-07, decidido por el
-	 * desarrollador). En la nota, `ability: [str, dex]`; con una sola, como siempre: `ability: dex`.
+	 * Salvación o prueba (1.10, paso 11c.3h2; maqueta de formularios V2, «Salvación»; antes, una característica o dos):
+	 * características y habilidades por su id (`dex`, `athletics`) u otro texto, tal cual, en su orden. En la nota,
+	 * `ability: dex` o `ability: [dex, athletics]`. Al menos una.
 	 */
-	ability_or?: Ability;
+	checks: string[];
 	dc?: number;
 	dc_ability?: Ability;
 	targets?: Targets;
@@ -302,7 +303,7 @@ export interface AltBonus {
 	ability?: Ability;
 	proficient: boolean;
 	expertise?: boolean;
-	magic?: number;
+	/** «Extra» (paso 11c.3h2; el `magic` de antes se le suma al leer). */
 	adjust?: number;
 	to_hit?: number;
 	text: string;
@@ -315,15 +316,26 @@ export interface AttackRoll {
 	proficient: boolean;
 	/** Pericia (1.6, paso 7a; regla opcional): dos veces el BC. Se guarda como `proficient: expertise`. */
 	expertise?: boolean;
-	magic?: number;
+	/**
+	 * «Extra» (1.10, paso 11c.3h2; antes «Ajuste»): suma al bonificador. Hasta entonces había también `magic` («Mágico»,
+	 * al bonificador y al daño con «+ Caract.»): se lee como «Extra» aquí y en esas partes del daño, con los mismos
+	 * resultados (`readAttackRoll`), y el formulario lo pasa al guardar (`convertMagic`).
+	 */
 	adjust?: number;
-	/** «Maestría» (1.10, paso 4): el personaje domina el arma del ataque (su nombre); la maestría es la del arma. */
-	mastery?: boolean;
+	/**
+	 * Las maestrías del ataque (1.10, paso 11c.3h2; maqueta V2, «Ataque»): ids de `allMasteries` (`sap`) u otro texto.
+	 * Hasta entonces, `mastery: true` (la del arma, con «Maestría con armas» en el personaje): ya no se lee.
+	 */
+	mastery?: string[];
+	/** «Preparada» (paso 11c.3h2): solo en un PJ; sin ella, en la hoja, ○. En una criatura, la maestría se usa siempre. */
+	mastery_ready?: boolean;
 	to_hit?: number;
 	to_hit_alt?: AltBonus;
 	range?: string;
 	targets?: Targets;
 	damage: DamageOption[];
+	/** «Y además» (paso 11c.3h2): sigue la frase del daño («…Poison damage, and the target has the Poisoned condition»). */
+	and?: string;
 	before?: string;
 	save?: SaveRoll;
 }
@@ -361,6 +373,12 @@ export interface StatEntry {
 	kind?: EntrySection;
 	/** «Fuera de su sección» (1.6, paso 6): va a «Otras entradas» aunque la plantilla tenga su sección. */
 	loose: boolean;
+	/**
+	 * Introducción de su sección (1.10, paso 11c.3h; maqueta de formularios V2, «Introducción»): sin nombre, se escribe al
+	 * principio de su sección y sus usos van tras el título de la sección. Sustituye a `legendary_uses`, `legendary_uses_lair`,
+	 * `legendary_header` y `lair_actions_header` (`legendary.ts`). Solo con sección (`kind`) y sin `loose`.
+	 */
+	intro?: boolean;
 	/** Plegable (1.9.3), cerrada o abierta al dibujarla: se ve su nombre con sus usos y, dentro, lo demás. */
 	collapsible?: FoldMode;
 	/** De dónde viene (1.10, paso 6; maqueta 5.1): su clase, subclase, especie, trasfondo o dote. */
@@ -569,26 +587,14 @@ export interface Statblock {
 	/** Competencias con armaduras y armas (paso 7a): ids de `ARMOR_TRAINING`/`WEAPON_TRAINING` (y, en las armas, de `WEAPONS`, paso 7b) o texto. */
 	armor_proficiencies: string[];
 	weapon_proficiencies: string[];
-	/**
-	 * «Maestría con armas» (1.10, paso 11b, al probarlo): si el personaje tiene maestrías. Sin ella, la casilla «Maestría» de
-	 * los ataques no se ve ni cuenta, y la tabla de armas no lleva su columna.
-	 */
-	weapon_mastery: boolean;
 	/** Herramientas (paso 7a): como las habilidades, con su característica, competencia o pericia y su valor escrito. */
 	tools: Tool[];
 
 	/** Todas las entradas, en orden: las de `entries` y después las de las listas de antes, sección a sección. */
 	entries: StatEntry[];
 	spellcasting: SpellcastingBlock[];
-	legendary_uses?: number;
-	legendary_uses_lair?: number;
-	/** Usos de acción legendaria gastados (casillas, paso 4). */
-	legendary_used: number;
 	/** Lo marcado en las casillas de un PJ (1.10, paso 4): dados de golpe por clase (su `index`), inspiración y salvaciones contra la muerte. */
 	pc_used: PcUsed;
-	legendary_header: string;
-	/** Introducción de las acciones de guarida («On initiative count 20…»). */
-	lair_actions_header: string;
 	short_name: string;
 	named: boolean;
 	/** Libro y página, hábitats y tesoro (ids de `HABITATS` y `TREASURES` o texto): se dibujan con su bloque (2026-12-05). */
@@ -759,10 +765,12 @@ function readTargets(v: unknown): Targets | undefined {
 	const count: Targets["count"] = countText === "each" ? "each" : n !== undefined && n >= 1 ? n : undefined;
 	const what = str(v.what);
 	let area: Targets["area"];
-	if (isObj(v.area)) {
+	if (isObj(v.area) && v.area.shape === "special") area = clean({ shape: "special" as const, text: opt(v.area.text) });
+	else if (isObj(v.area)) {
 		const shape = pick(v.area.shape, AREA_SHAPES);
-		const size = int(v.area.size);
-		const width = int(v.area.width);
+		// Con decimales (paso 11c.3h2: «Tamaño y Ancho admiten decimales»).
+		const size = num(v.area.size);
+		const width = num(v.area.width);
 		if (shape) area = clean({ shape, size: size && size > 0 ? size : undefined, width: width && width > 0 ? width : undefined });
 	}
 	const t = clean({
@@ -777,10 +785,8 @@ function readTargets(v: unknown): Targets | undefined {
 
 export function readSaveRoll(v: unknown): SaveRoll | undefined {
 	if (!isObj(v)) return undefined;
-	// Una o, en una lista, dos distintas (las que no lo son se descartan).
-	const abilities = (Array.isArray(v.ability) ? v.ability : [v.ability]).map((a) => pick(a, ABILITIES)).filter((a): a is Ability => !!a);
-	const [ability, second] = [...new Set(abilities)];
-	if (!ability) return undefined;
+	const checks = readChecks(v.ability);
+	if (!checks.length) return undefined;
 	const dc = int(v.dc);
 	let fail: SaveRoll["fail"];
 	if (isObj(v.fail)) {
@@ -789,8 +795,7 @@ export function readSaveRoll(v: unknown): SaveRoll | undefined {
 		if (damage.length || text) fail = clean({ damage, text });
 	}
 	return clean({
-		ability,
-		ability_or: second,
+		checks,
 		dc: dc !== undefined && dc > 0 ? dc : undefined,
 		dc_ability: pick(v.dc_ability, ABILITIES),
 		targets: readTargets(v.targets),
@@ -799,6 +804,34 @@ export function readSaveRoll(v: unknown): SaveRoll | undefined {
 		success_text: opt(v.success_text),
 		before: opt(v.before),
 	});
+}
+
+/** Una característica o una habilidad, por su id (`con`, `history`); otra cosa, `undefined`. También en los conjuros. */
+export function checkId(text: string): string | undefined {
+	const id = text.trim().toLowerCase();
+	return (ABILITIES as readonly string[]).includes(id) || id in SKILLS ? id : undefined;
+}
+
+/** Salvación o prueba (paso 11c.3h2): características y habilidades por su id, en minúsculas; lo demás, tal cual. Sin repetidos. */
+export function readChecks(v: unknown): string[] {
+	const out: string[] = [];
+	for (const x of Array.isArray(v) ? v : [v]) {
+		const text = typeof x === "string" ? x.trim() : typeof x === "number" ? String(x) : "";
+		if (!text) continue;
+		const value = checkId(text) ?? text;
+		if (!out.some((y) => y.toLowerCase() === value.toLowerCase())) out.push(value);
+	}
+	return out;
+}
+
+/** Una lista de textos (las maestrías): sin vacíos ni repetidos; `true` (lo de antes) no es ninguna. */
+function readChecksList(v: unknown): string[] {
+	const out: string[] = [];
+	for (const x of Array.isArray(v) ? v : [v]) {
+		const text = typeof x === "string" ? x.trim() : "";
+		if (text && !out.includes(text)) out.push(text);
+	}
+	return out;
 }
 
 /** Competencia de un ataque: `false`/«no» la quita; `expertise`, pericia (paso 7a); lo demás, competencia. */
@@ -815,27 +848,36 @@ function readAltBonus(v: unknown): AltBonus | undefined {
 	if (!isObj(v)) return undefined;
 	const toHit = int(v.to_hit) ?? int(v.value);
 	const ability = pick(v.ability, ABILITIES);
-	if (toHit === undefined && !ability && !str(v.text) && !int(v.magic) && !int(v.adjust) && v.proficient === undefined) return undefined;
-	return clean({ ability, ...readAttackProficiency(v.proficient), magic: int(v.magic) || undefined, adjust: int(v.adjust) || undefined, to_hit: toHit, text: str(v.text) });
+	// «Mágico» (antes del paso 11c.3h2) se suma al «Extra».
+	const extra = (int(v.magic) ?? 0) + (int(v.adjust) ?? 0);
+	if (toHit === undefined && !ability && !str(v.text) && !extra && v.proficient === undefined) return undefined;
+	return clean({ ability, ...readAttackProficiency(v.proficient), adjust: extra || undefined, to_hit: toHit, text: str(v.text) });
 }
 
 export function readAttackRoll(v: unknown): AttackRoll | undefined {
 	if (!isObj(v)) return undefined;
 	// La distancia: números separados por «/» y, en «ambos», una coma entre el alcance y el rango.
 	const range = str(v.range).replace(/\s+/g, "").replace(",", ", ");
+	// «Mágico» (antes del paso 11c.3h2): al «Extra» del bonificador y al de cada parte del daño con «+ Caract.».
+	const magic = int(v.magic) ?? 0;
+	const extra = magic + (int(v.adjust) ?? 0);
+	const damage = readDamage(v.damage);
+	if (magic) for (const o of damage) for (const p of o.parts) if (p.mod) p.bonus = (p.bonus ?? 0) + magic || undefined;
+	const mastery = readChecksList(v.mastery);
 	return clean({
 		kind: pick(v.kind, ATTACK_KINDS) ?? "melee",
 		spell: bool(v.spell) || undefined,
 		ability: pick(v.ability, ABILITIES),
 		...readAttackProficiency(v.proficient),
-		magic: int(v.magic) || undefined,
-		adjust: int(v.adjust) || undefined,
-		mastery: bool(v.mastery) || undefined,
+		adjust: extra || undefined,
+		mastery: mastery.length ? mastery : undefined,
+		mastery_ready: (mastery.length > 0 && bool(v.mastery_ready)) || undefined,
 		to_hit: int(v.to_hit),
 		to_hit_alt: readAltBonus(v.to_hit_alt),
 		range: /^\d+(\/\d+)?(, \d+(\/\d+)?)?$/.test(range) ? range : undefined,
 		targets: readTargets(v.targets),
-		damage: readDamage(v.damage),
+		damage,
+		and: opt(v.and),
 		before: opt(v.before),
 		save: readSaveRoll(v.save),
 	});
@@ -864,7 +906,9 @@ function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[]
 		const saveRoll = attack ? undefined : readSaveRoll(x.save);
 		if (attack) e.attack = attack;
 		else if (saveRoll) e.save = saveRoll;
-		if (!e.name && !e.text && !attack && !saveRoll && !counters.length && !highlights.length && !options) continue;
+		// Una introducción (paso 11c.3h) se lee aunque no tenga texto: puede tener solo sus usos.
+		if (x.intro === true && k && !e.loose) e.intro = true;
+		if (!e.intro && !e.name && !e.text && !attack && !saveRoll && !counters.length && !highlights.length && !options) continue;
 		out.push({ ...e, ...readUses(x) });
 	}
 	return out;
@@ -1038,8 +1082,6 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 	const entries = [...readEntries(fm.entries, "entries"), ...ENTRY_SECTIONS.flatMap((s) => readEntries(fm[s], s, s))];
 	const prof = (v: unknown): Proficiency | undefined => pick(v, ["none", "proficient", "expertise"] as const);
 	const skillKeys = Object.keys(SKILLS);
-	const legendary = num(fm.legendary_uses);
-	const legendaryLair = num(fm.legendary_uses_lair);
 	const spellcasting = readSpellcasting(fm.spellcasting);
 	// Sin «Guarida», lo escrito para la guarida se conserva en la nota, pero no cuenta (1.10, paso 11c.3a; regla S6).
 	const lair = bool(fm.lair) && !bool(fm.pc);
@@ -1094,17 +1136,11 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		languages: list(fm.languages),
 		armor_proficiencies: knownOrText(fm.armor_proficiencies, ARMOR_TRAINING),
 		weapon_proficiencies: knownOrText(fm.weapon_proficiencies, [...WEAPON_TRAINING, ...WEAPON_IDS]),
-		weapon_mastery: bool(fm.weapon_mastery),
 		tools: readTools(fm.tools),
 
 		entries,
 		spellcasting,
-		legendary_uses: legendary !== undefined && legendary > 0 ? Math.round(legendary) : undefined,
-		legendary_uses_lair: lair && legendaryLair !== undefined && legendaryLair > 0 ? Math.round(legendaryLair) : undefined,
-		legendary_used: 0,
 		pc_used: { hitDice: {}, inspiration: 0, successes: 0, failures: 0 },
-		legendary_header: typeof fm.legendary_header === "string" ? fm.legendary_header.trim() : "",
-		lair_actions_header: typeof fm.lair_actions_header === "string" ? fm.lair_actions_header.trim() : "",
 		short_name: str(fm.short_name),
 		named: bool(fm.named),
 		source: str(fm.source),
