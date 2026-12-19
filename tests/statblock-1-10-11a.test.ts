@@ -97,7 +97,9 @@ void (async () => {
 	// Dibujo: cabecera, filas, «—» sin nota, ★/●/○, daño con color.
 	const sheet = await draw(true);
 	t("dibujo: un título por nivel, con «Nombres de entrada»", Array.from(sheet.querySelectorAll(".strakes-stat-spell-level > .strakes-stat-spell-level-title > .strakes-stat-entry-name")).map(text), ["Trucos", "Conjuros de nivel 1", "Conjuros de nivel 3"]);
-	t("dibujo: sin «Título», ningún título de sección", sheet.querySelector(".strakes-stat-section-title"), null);
+	// Sin «Título», el de por defecto (paso 11c.3i3a, T1); con «Mostrar el título» apagado, ninguno.
+	t("dibujo: sin «Título», «Conjuros»", Array.from(sheet.querySelectorAll(".strakes-stat-section-title")).map(text), ["Conjuros"]);
+	t("dibujo: sin mostrar el título, ninguno", (await draw(true, { showTitle: false, title: "Hechizos" })).querySelector(".strakes-stat-section-title"), null);
 	const titled = await draw(true, { title: " Hechizos " });
 	t("«Título»: encima, como título de sección", [titled.querySelector(".strakes-stat-spell-tables > .strakes-stat-section-title:first-child")?.textContent, titled.querySelectorAll(".strakes-stat-section-title").length], ["Hechizos", 1]);
 	t("«Título»: se lee de la plantilla", normalizeTemplate({ name: "T", blocks: [{ type: "spellTable", title: "Hechizos" }] })?.blocks, [{ type: "spellTable", title: "Hechizos" }]);

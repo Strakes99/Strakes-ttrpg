@@ -3756,6 +3756,40 @@ details.strakes-stat-spell-level > summary {
 .strakes-tpl-options .strakes-tpl-hint {
 	margin: var(--size-4-2) 0;
 }
+/* Los títulos de General, Entradas y los grupos de opciones de un bloque («Contenido», «Aspecto» y «Más opciones»; 1.10, paso
+   11c.3i3a), todos iguales: sin marco, fondo ni relleno, lo que ocupan es su texto, pegado arriba, abajo y a los lados (pedido
+   al probarlo); la separación, con el margen de encima, fuera. */
+.strakes-tpl-side .setting-item-heading {
+	border: none;
+	border-radius: 0;
+	background-color: transparent;
+	padding: 0;
+	margin: var(--size-4-3) 0 0;
+}
+/* Los títulos de las pestañas y de los grupos de opciones no se oscurecen al pasar el ratón: no se pulsan (al probar el 11c.3i3a,
+   con ITS Theme, que oscurece toda fila de ajustes con `.setting-item.setting-item:hover`, parecían un marco). */
+.strakes-tpl-side .setting-item-heading.setting-item-heading:hover {
+	background-color: transparent;
+}
+/* La etiqueta «PJ» (paso 11c.3i3a, D6): junto al nombre de lo que solo sirve en un personaje jugador. */
+.strakes-tpl-pc {
+	margin-inline-start: var(--size-4-2);
+	padding: 0 var(--size-4-1);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+	vertical-align: middle;
+}
+/* En el árbol, pegada al nombre: el nombre deja de estirarse y la etiqueta empuja el menú al final. */
+.strakes-tpl-block-label:has(+ .strakes-tpl-pc) {
+	flex: 0 1 auto;
+}
+.strakes-tpl-block .strakes-tpl-pc {
+	flex-shrink: 0;
+	margin-inline: 0 auto;
+}
 /* Pestaña «Apariencia» (paso 5c): un grupo plegable por texto, el marco, las medidas y otros. */
 .strakes-tpl-group {
 	border-bottom: 1px solid var(--background-modifier-border);

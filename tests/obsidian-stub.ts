@@ -26,7 +26,10 @@ export class FuzzySuggestModal {
 	constructor(public app: unknown) {}
 }
 export class AbstractInputSuggest {}
-export class Setting {}
+/** Con el contenedor en `containerEl` (paso 11c.3i3a: en qué grupo de opciones va cada fila). */
+export class Setting {
+	constructor(public containerEl?: HTMLElement) {}
+}
 export class ExtraButtonComponent {}
 export class MenuItem {}
 export class TFile {}

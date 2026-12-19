@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind, WEAPON_NOTES } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, isPcField, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind, WEAPON_NOTES } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { fieldsOfKind, SECTION_IDS } from "./templateEdit";
 
@@ -150,35 +150,79 @@ export const SPELL_TABLE_MIN_EM = 40;
 /** Lo mismo para la «Tabla de armas» (aprobado el 2026-12-17): medido en Danavar, con Maestría, unos 510 px (×32); ×35. */
 export const WEAPON_TABLE_MIN_EM = 35;
 
-export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void {
-	renderOwnOptions(el, b, ctx);
-	if (!ctx.canSpan) return;
-	// Dentro de un grupo a ancho completo, la opción de cada hijo no hace nada (C27).
-	if (ctx.spanByGroup) return void el.createDiv({ cls: "strakes-tpl-hint", text: T("templateEditor.opt.fullWidthByGroup") });
-	// «Ancho completo» (1.10, paso 6b): en todos los bloques que pueden.
-	new Setting(el)
-		.setName(T("templateEditor.opt.fullWidth"))
-		.setDesc(
-			b.type === "spellTable" || b.type === "weaponTable"
-				? T("templateEditor.opt.fullWidthTableDesc", { n: b.type === "spellTable" ? SPELL_TABLE_MIN_EM : WEAPON_TABLE_MIN_EM })
-				: T("templateEditor.opt.fullWidthDesc"),
-		)
-		.addToggle((t) =>
-			t
-				.setValue(b.fullWidth === true)
-				.setDisabled(ctx.readOnly)
-				.onChange((v) => ctx.commit(() => put(b, "fullWidth", v || undefined))),
-		);
+/** Los grupos de opciones de un bloque (paso 11c.3i3a): qué muestra, cómo se ve y lo demás. */
+type OptionGroup = "content" | "look" | "more";
+const OPTION_GROUPS: readonly OptionGroup[] = ["content", "look", "more"];
+
+/**
+ * Dónde van las filas de un bloque (paso 11c.3i3a): `intro`, la explicación de arriba; `at()`, el grupo en el que se
+ * está (lo apunta como usado); `into()`, el que sigue.
+ */
+interface OptionPlaces {
+	intro: HTMLElement;
+	at: () => HTMLElement;
+	into: (g: OptionGroup) => void;
 }
 
-/** Las opciones propias de cada tipo de bloque. */
-function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void {
+/**
+ * La etiqueta «PJ» (paso 11c.3i3a; D6, corregida el 2026-12-16): junto al nombre de lo que solo sirve en un personaje
+ * jugador. Se ve siempre: una plantilla puede servir para criaturas y para PJ (N3).
+ */
+export function pcTag(nameEl: HTMLElement): HTMLElement {
+	return nameEl.createSpan({ cls: "strakes-tpl-pc", text: T("templateEditor.pcTag"), attr: { "aria-label": T("templateEditor.pcTagDesc") } });
+}
+
+/**
+ * Las opciones de un bloque (paso 11c.3i3a): debajo de la explicación, «Contenido», «Aspecto» y «Más opciones», abiertos y
+ * con su título; con un solo grupo, sin títulos (O2). «Ancho completo» va siempre a «Más opciones».
+ */
+export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void {
+	const intro = el.createDiv();
+	const groups = {} as Record<OptionGroup, HTMLElement>;
+	for (const g of OPTION_GROUPS) groups[g] = el.createDiv({ cls: "strakes-tpl-opt-group" });
+	const used = new Set<OptionGroup>();
+	let now: OptionGroup = "content";
+	const at = () => (used.add(now), groups[now]);
+	renderOwnOptions({ intro, at, into: (g) => (now = g) }, b, ctx);
+	if (ctx.canSpan) {
+		now = "more";
+		// Dentro de un grupo a ancho completo, la opción de cada hijo no hace nada (C27).
+		if (ctx.spanByGroup) at().createDiv({ cls: "strakes-tpl-hint", text: T("templateEditor.opt.fullWidthByGroup") });
+		// «Ancho completo» (1.10, paso 6b): en todos los bloques que pueden.
+		else
+			new Setting(at())
+				.setName(T("templateEditor.opt.fullWidth"))
+				.setDesc(
+					b.type === "spellTable" || b.type === "weaponTable"
+						? T("templateEditor.opt.fullWidthTableDesc", { n: b.type === "spellTable" ? SPELL_TABLE_MIN_EM : WEAPON_TABLE_MIN_EM })
+						: T("templateEditor.opt.fullWidthDesc"),
+				)
+				.addToggle((t) =>
+					t
+						.setValue(b.fullWidth === true)
+						.setDisabled(ctx.readOnly)
+						.onChange((v) => ctx.commit(() => put(b, "fullWidth", v || undefined))),
+				);
+	}
+	const shown = OPTION_GROUPS.filter((g) => used.has(g));
+	for (const g of OPTION_GROUPS) if (!used.has(g)) groups[g].remove();
+	// El título, delante de las filas del grupo (como los de General y Entradas, sin envoltorio).
+	if (shown.length > 1) for (const g of shown) groups[g].prepend(new Setting(groups[g]).setName(opt(`group.${g}`)).setHeading().settingEl);
+	if (!shown.length && !intro.childElementCount) intro.createDiv({ cls: "strakes-tpl-hint", text: opt("noOptions") });
+	if (!intro.childElementCount) intro.remove();
+}
+
+/** Las opciones propias de cada tipo de bloque, cada una en su grupo. */
+function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): void {
 	const { readOnly } = ctx;
+	const { into } = place;
 	const row = (name: string, desc?: string) => {
-		const s = new Setting(el).setName(name);
+		const s = new Setting(place.at()).setName(name);
 		if (desc) s.setDesc(desc);
 		return s;
 	};
+	/** Con la etiqueta «PJ» (D6). */
+	const pc = (s: Setting) => (pcTag(s.nameEl), s);
 	/** Sí o no; `def`: el valor si no está escrito (y entonces no se escribe). */
 	const toggle = (name: string, key: string, def: boolean, desc?: string) =>
 		row(name, desc).addToggle((t) =>
@@ -198,8 +242,9 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 				.setDisabled(readOnly)
 				.onChange((v) => ctx.commit(() => put(b, key, v ? undefined : true))),
 		);
-	/** Las dos líneas, con su explicación (C23). */
+	/** Las dos líneas, con su explicación (C23), en «Más opciones». */
 	const lines = () => {
+		into("more");
 		toggle(opt("lineBefore"), "lineBefore", false, opt("lineDesc"));
 		toggle(opt("lineAfter"), "lineAfter", false, opt("lineDesc"));
 	};
@@ -231,13 +276,46 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 		else s.addText((c) => void setup(c));
 		return s;
 	};
-	const hint = (key: string) => el.createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
+	/**
+	 * La fila «Título» (paso 11c.3i3a, T1), igual en todos los bloques con título: el campo, con el título que tomará en
+	 * gris, y su interruptor «Mostrar el título» (encendido por defecto; apagado, el campo se desactiva sin ocultarse, S6).
+	 * El Plegable, sin interruptor (`placeholder` vacío): el título es lo que se pulsa.
+	 */
+	const titleRow = (key: "label" | "title", placeholder: string) => {
+		const r = b as unknown as Record<string, unknown>;
+		const switchable = placeholder !== "";
+		const shown = !switchable || r.showTitle !== false;
+		const s = row(opt("title"), switchable ? opt("titleDesc") : undefined);
+		s.addText((c) => {
+			c.setValue(typeof r[key] === "string" ? (r[key] as string) : "")
+				.setPlaceholder(placeholder)
+				.setDisabled(readOnly || !shown);
+			c.onChange((v) => ctx.live(() => put(b, key, v.trim() ? v : switchable ? undefined : "")));
+			c.inputEl.addEventListener("change", () => ctx.done());
+		});
+		if (switchable)
+			s.addToggle((t) =>
+				t
+					.setTooltip(opt("showTitle"))
+					.setValue(shown)
+					.setDisabled(readOnly)
+					.onChange((v) => ctx.commit(() => put(b, "showTitle", v ? undefined : false))),
+			);
+		return s;
+	};
+	/** Una explicación del bloque, arriba, antes de los grupos. */
+	const explain = (key: string) => place.intro.createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
+	/** Una línea en gris dentro del grupo en el que se está. */
+	const hint = (key: string) => place.at().createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
 	/** El texto de «Apariencia» con el que se ve el bloque (2026-12-05); `def`, el de por defecto, va primero. */
 	const textStyle = (def: TextPart) =>
 		dropdown(opt("textStyle"), "style", [def, ...partsOfKind(ctx.kind).filter((p) => p !== def)].map((p): [string, string] => [p, partName(p, ctx.kind)]));
 	const fields = fieldsOfKind(ctx.kind);
-	/** Las opciones de tarjeta (1.10, paso 7c), en las secciones con tarjetas y en las entradas sueltas como tarjeta. */
-	const cardLook = () => {
+	/**
+	 * Las opciones de tarjeta (1.10, paso 7c), en las secciones con tarjetas y en las entradas sueltas como tarjeta.
+	 * `afterSlots`: lo que va justo detrás de «Espacios en la tarjeta» (el número de espacios); devuelve si lo ha puesto.
+	 */
+	const cardLook = (afterSlots?: () => void): boolean => {
 		toggle(opt("centerTitle"), "centerTitle", false);
 		// «Campos», en tres controles desde el paso 11c.3i1 (C17), con los valores de siempre en `bigData`: «Fila de datos»
 		// (sin ella, en línea), «Forma de las celdas» y, con Texto grande, «Etiqueta» (debajo, `true`; encima, `above`;
@@ -255,7 +333,7 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 					}),
 				),
 		);
-		if (now === undefined) return;
+		if (now === undefined) return false;
 		const large = now === true || now === "above" || now === "large";
 		const pick = (name: string, options: [string, string][], value: string, set: (v: string) => true | string) =>
 			row(name).addDropdown((d) => {
@@ -289,7 +367,7 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 		// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): con la fila de datos. Igual en la sección y en una
 		// entrada suelta (paso 11c.3i2, C28).
 		const section = b.type === "section" ? b.field : b.type === "entry" ? b.section : undefined;
-		if (section !== "spellcasting") return;
+		if (section !== "spellcasting") return false;
 		dropdown(
 			opt("slotsLayout"),
 			"slotsLayout",
@@ -299,16 +377,22 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 				["rows", opt("slotsLayoutRows")],
 			],
 		).setDesc(opt("slotsLayoutDesc"));
+		afterSlots?.();
 		toggle(opt("abilityLine"), "abilityLine", true, opt("abilityLineDesc"));
+		return true;
 	};
 
 	switch (b.type) {
 		case "group":
-			toggle(opt("keepTogether"), "keepTogether", false, opt("keepTogetherDesc"));
+			into("look");
 			toggle(opt("labelColumn"), "labelColumn", false, opt("labelColumnDesc"));
 			toggle(opt("boxed"), "boxed", false, opt("boxedDesc"));
+			into("more");
+			toggle(opt("keepTogether"), "keepTogether", false, opt("keepTogetherDesc"));
 			return;
 		case "grid":
+			explain("gridHint");
+			into("look");
 			row(opt("columns")).addDropdown((d) => {
 				for (let n = 1; n <= 6; n++) d.addOption(String(n), String(n));
 				d.setValue(String(b.columns))
@@ -317,11 +401,10 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 			});
 			toggle(opt("columnLines"), "columnLines", false);
 			gridWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
-			hint("gridHint");
 			return;
 		case "property": {
 			// «Desafío» (C26): en un PJ, el nivel y la experiencia.
-			row(opt("field"), b.field === "challenge" ? opt("challengeDesc") : undefined).addDropdown((d) => {
+			const field = row(opt("field"), b.field === "challenge" ? opt("challengeDesc") : undefined).addDropdown((d) => {
 				for (const f of fields) d.addOption(f, T(FIELD_LABELS[f]));
 				d.setValue(b.field)
 					.setDisabled(readOnly)
@@ -338,22 +421,7 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 						}),
 					);
 			});
-			const style = dropdown(opt("style"), "style", [
-				["line", opt("styleLine")],
-				["box", opt("styleBox")],
-				["value", opt("styleValue")],
-				["large", opt("styleLarge")],
-				// «Casilla» (1.8, paso 4b): solo Ritual y Concentración.
-				...(hasCheckStyle(b.field) ? [["check", opt("styleCheck")] as [string, string]] : []),
-			]);
-			// De dónde sale su aspecto (C29): «Forma de las casillas», en General (Ritual y Concentración son de conjuro).
-			if (b.style === "check") style.setDesc(opt("styleCheckDesc"));
-			// La etiqueta, sin efecto con Solo valor y Texto grande (C4): oculta, justo detrás del estilo.
-			if (b.style !== "value" && b.style !== "large") text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]), opt("labelDesc"));
-			dropdown(opt("align"), "align", [
-				["start", opt("alignStart")],
-				["end", opt("alignEnd")],
-			]);
+			if (isPcField(b.field)) pc(field);
 			// «Con el texto de detrás», con el nombre de su dato (paso 11c.3i1); en el Desafío ya no está: lo hacen los PX.
 			if (b.field === "ac") toggle(opt("detailAc"), "detail", true);
 			if (b.field === "hp") toggle(opt("detailHp"), "detail", true);
@@ -396,7 +464,6 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 					if (b.withCost) toggle(opt("convertCost"), "convertCost", false, opt("convertCostDesc"));
 					toggle(opt("withConsumed"), "withConsumed", false, opt("withConsumedDesc"));
 				}
-				toggle(opt("withCircles"), "withCircles", false, opt("withCirclesDesc"));
 			}
 			if (b.field === "materials") {
 				toggle(opt("withCost"), "withCost", false, opt("withCostDesc"));
@@ -415,7 +482,7 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 			}
 			if (b.field === "duration") toggleOn(opt("concentrationWord"), "withoutConcentration", opt("concentrationWordDesc"));
 			// Sintonización de un PJ (1.10, paso 4; maqueta 4.3).
-			if (b.field === "attunement") toggle(opt("slots"), "slots", false, opt("slotsDesc"));
+			if (b.field === "attunement") pc(toggle(opt("slots"), "slots", false, opt("slotsDesc")));
 			// «Visible aunque esté vacío» y, con él, su texto (C21; los dos son `hideEmpty: false` e `ifMissing`). Apagado con
 			// un texto escrito, `hideEmpty: true`: el texto se conserva sin contar. Con «Casilla», ninguno: se dibuja siempre.
 			if (b.style !== "check") {
@@ -427,6 +494,25 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 				);
 				if (b.hideEmpty === false) text(opt("emptyText"), "ifMissing", "—");
 			}
+			into("look");
+			const style = dropdown(opt("style"), "style", [
+				["line", opt("styleLine")],
+				["box", opt("styleBox")],
+				["value", opt("styleValue")],
+				["large", opt("styleLarge")],
+				// «Casilla» (1.8, paso 4b): solo Ritual y Concentración.
+				...(hasCheckStyle(b.field) ? [["check", opt("styleCheck")] as [string, string]] : []),
+			]);
+			// De dónde sale su aspecto (C29): «Forma de las casillas», en General (Ritual y Concentración son de conjuro).
+			if (b.style === "check") style.setDesc(opt("styleCheckDesc"));
+			// La etiqueta, sin efecto con Solo valor y Texto grande (C4): oculta, justo detrás del estilo.
+			if (b.style !== "value" && b.style !== "large") text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]), opt("labelDesc"));
+			dropdown(opt("align"), "align", [
+				["start", opt("alignStart")],
+				["end", opt("alignEnd")],
+			]);
+			// «Casilla en cada letra», de cómo se ve: en «Aspecto» (paso 11c.3i3a).
+			if (b.field === "components") toggle(opt("withCircles"), "withCircles", false, opt("withCirclesDesc"));
 			lines();
 			return;
 		}
@@ -435,53 +521,55 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 			toggle(opt("typeLineType"), "withType", true);
 			toggle(opt("typeLineSubtype"), "withSubtype", true);
 			toggle(opt("alignment"), "withAlignment", true);
-			// De un PJ (1.10, paso 4; maqueta 4.2): sin efecto en las criaturas.
-			dropdown(opt("typeLineSpecies"), "species", [
-				["", opt("typeLineNo")],
-				["with", opt("typeLineSpeciesWith")],
-				["instead", opt("typeLineSpeciesInstead")],
-			]);
-			dropdown(opt("typeLineClasses"), "classes", [
-				["", opt("typeLineNo")],
-				["number", opt("typeLineClassesNumber")],
-				["level", opt("typeLineClassesLevel")],
-			]);
-			toggle(opt("typeLineBackground"), "withBackground", false, opt("typeLineBackgroundDesc"));
-			hint("typeLinePcHint");
+			// De un PJ (1.10, paso 4; maqueta 4.2): sin efecto en las criaturas, con la etiqueta «PJ» (D6).
+			pc(
+				dropdown(opt("typeLineSpecies"), "species", [
+					["", opt("typeLineNo")],
+					["with", opt("typeLineSpeciesWith")],
+					["instead", opt("typeLineSpeciesInstead")],
+				]),
+			);
+			pc(
+				dropdown(opt("typeLineClasses"), "classes", [
+					["", opt("typeLineNo")],
+					["number", opt("typeLineClassesNumber")],
+					["level", opt("typeLineClassesLevel")],
+				]),
+			);
+			pc(toggle(opt("typeLineBackground"), "withBackground", false, opt("typeLineBackgroundDesc")));
 			return;
 		case "text":
 			text(opt("text"), "text", "", opt("textDesc"), true, true);
+			into("look");
 			textStyle("text");
 			return;
 		case "compound":
+			compoundParts(place.at(), b, ctx);
+			into("look");
 			textStyle("value");
-			compoundParts(el, b, ctx);
 			return;
 		case "abilities":
+			if (b.style !== "2014") toggle(opt("saves"), "saves", true);
+			toggle(opt("scores"), "scores", true);
+			into("look");
 			dropdown(opt("style"), "style", [
 				["table", opt("abilitiesTable")],
 				["2014", opt("abilities2014")],
 				["2024", opt("abilities2024")],
 			]);
 			if (b.style !== "2014" && b.style !== "2024") toggle(opt("rowLabels"), "rowLabels", true);
-			if (b.style !== "2014") toggle(opt("saves"), "saves", true);
-			toggle(opt("scores"), "scores", true);
 			toggle(opt("fullNames"), "fullNames", false, opt("fullNamesDesc"));
 			return;
-		case "section":
+		case "section": {
 			row(opt("section")).addDropdown((d) => {
 				for (const s of SECTION_IDS) d.addOption(s, sectionName(s));
 				d.setValue(b.field)
 					.setDisabled(readOnly)
 					.onChange((v) => ctx.commit(() => (b.field = v as SectionId)));
 			});
-			text(opt("sectionTitle"), "label", sectionName(b.field), opt("labelDesc"));
-			toggle(opt("showTitle"), "showTitle", true);
 			if (b.field === "legendary_actions") toggle(opt("intro"), "intro", true);
-			toggle(opt("cards"), "cards", false);
-			// Con tarjetas (1.10, paso 7c; maqueta 17.2): el nombre centrado y la fila de datos en grande.
-			if (b.cards) cardLook();
-			if (b.field === "spellcasting") {
+			const spells = b.field === "spellcasting";
+			if (spells) {
 				// Los conjuros preparados de un PJ (1.10, paso 9; maqueta 6.3 y 6.5), en dos controles desde el paso 11c.3i1 (C19),
 				// con los valores de siempre en `spellLists`: apagadas, `none`; «No preparados», los demás.
 				const lists = b.spellLists;
@@ -497,38 +585,53 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 						),
 				);
 				if (lists !== "none")
-					dropdown(opt("unprepared"), "spellLists", [
-						["", opt("unpreparedWith")],
-						["folded", opt("unpreparedApart")],
-						["prepared", opt("unpreparedHidden")],
-					]);
-				dropdown(
-					opt("spellCounts"),
-					"spellCounts",
-					[
-						["", opt("spellCountsMax")],
-						["marked", opt("spellCountsMarked")],
-					],
-				).setDesc(opt("spellCountsDesc"));
-				// Con los espacios aparte, el número no sale: oculto, justo detrás de lo que lo decide (C10).
-				if (!(b.cards && b.bigData && b.slotsLayout)) toggleOn(opt("slotCount"), "noSlotCount", opt("slotCountDesc"));
+					pc(
+						dropdown(opt("unprepared"), "spellLists", [
+							["", opt("unpreparedWith")],
+							["folded", opt("unpreparedApart")],
+							["prepared", opt("unpreparedHidden")],
+						]),
+					);
+				pc(
+					dropdown(
+						opt("spellCounts"),
+						"spellCounts",
+						[
+							["", opt("spellCountsMax")],
+							["marked", opt("spellCountsMarked")],
+						],
+					).setDesc(opt("spellCountsDesc")),
+				);
 			}
+			into("look");
+			titleRow("label", TC(`statblock.section.${b.field}` as TranslationKey));
+			toggle(opt("cards"), "cards", false);
+			// Con los espacios aparte, el número no sale: oculto, justo detrás de lo que lo decide (C10). En «Aspecto» desde el
+			// paso 11c.3i3a, detrás de «Espacios en la tarjeta».
+			const slotCount = () => {
+				if (spells && !(b.cards && b.bigData && b.slotsLayout)) toggleOn(opt("slotCount"), "noSlotCount", opt("slotCountDesc"));
+			};
+			// Con tarjetas (1.10, paso 7c; maqueta 17.2): el nombre centrado y la fila de datos en grande.
+			if (!(b.cards && cardLook(slotCount))) slotCount();
 			lines();
 			// Dentro de un plegable, una fila o una rejilla no puede bajar al pie (C30).
 			if (!ctx.parents?.some((p) => p === "collapsible" || p === "inline" || p === "grid")) toggle(opt("atBottom"), "atBottom", false, opt("atBottomDesc"));
 			return;
+		}
 		case "vline":
-			hint("vlineHint");
+			explain("vlineHint");
 			return;
 		// La «Línea horizontal» (C23).
 		case "line":
-			hint("lineHint");
+			explain("lineHint");
 			return;
 		case "levelLine":
-			toggle(opt("ordinal"), "ordinal", false, opt("ordinalDesc"));
 			toggle(opt("levelWithRitual"), "withRitual", false, opt("levelWithRitualDesc"));
+			into("look");
+			toggle(opt("ordinal"), "ordinal", false, opt("ordinalDesc"));
 			return;
 		case "description":
+			into("look");
 			toggle(opt("indent"), "indent", false, opt("indentDesc"));
 			// Un número libre (pedido del desarrollador el 2026-12-06), en veces la letra; vacío o fuera de 0–5, el de por defecto (1).
 			if (b.indent)
@@ -552,23 +655,41 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 			lines();
 			return;
 		case "higherLevel":
+			into("look");
 			text(opt("higherTitle"), "title", TC("spell.higherLevelTitle"), opt("higherTitleDesc"));
 			text(opt("higherCantripTitle"), "cantripTitle", TC("spell.cantripUpgrade"), opt("higherTitleDesc"));
 			lines();
 			return;
 		case "spellTable": {
 			// «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): solo los preparados, plegable por nivel y qué columnas.
-			hint("spellTableDesc");
-			text(opt("collapsibleTitle"), "title", "", opt("spellTableTitleDesc"));
+			explain("spellTableDesc");
 			// «No preparados» (C22), con `preparedOnly`; sin «Aparte, plegados».
-			row(opt("unprepared")).addDropdown((d) =>
-				d
-					.addOption("", opt("unpreparedWith"))
-					.addOption("hidden", opt("unpreparedHidden"))
-					.setValue(b.preparedOnly ? "hidden" : "")
-					.setDisabled(readOnly)
-					.onChange((v) => ctx.commit(() => put(b, "preparedOnly", v === "hidden" || undefined))),
+			pc(
+				row(opt("unprepared")).addDropdown((d) =>
+					d
+						.addOption("", opt("unpreparedWith"))
+						.addOption("hidden", opt("unpreparedHidden"))
+						.setValue(b.preparedOnly ? "hidden" : "")
+						.setDisabled(readOnly)
+						.onChange((v) => ctx.commit(() => put(b, "preparedOnly", v === "hidden" || undefined))),
+				),
 			);
+			hint("spellTableColumns");
+			for (const c of SPELL_TABLE_COLUMNS)
+				row(T(`statblock.spellTable.colFull.${c}` as TranslationKey)).addToggle((t) =>
+					t
+						.setValue(!b.hide?.includes(c))
+						.setDisabled(readOnly)
+						.onChange((on) =>
+							ctx.commit(() => {
+								const hide = SPELL_TABLE_COLUMNS.filter((x) => (x === c ? !on : !!b.hide?.includes(x)));
+								if (hide.length) b.hide = hide;
+								else delete b.hide;
+							}),
+						),
+				);
+			into("look");
+			titleRow("title", TC("statblock.spellTable.title"));
 			// «Plegable por nivel» y, con él, «Plegado al abrir la nota» (C18), con `fold`: `open` o `closed`.
 			const fold = b.fold;
 			row(opt("spellTableFold")).addToggle((t) =>
@@ -589,26 +710,11 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 						.setDisabled(readOnly)
 						.onChange((v) => ctx.commit(() => (b.fold = v ? "closed" : "open"))),
 				);
-			hint("spellTableColumns");
-			for (const c of SPELL_TABLE_COLUMNS)
-				row(T(`statblock.spellTable.colFull.${c}` as TranslationKey)).addToggle((t) =>
-					t
-						.setValue(!b.hide?.includes(c))
-						.setDisabled(readOnly)
-						.onChange((on) =>
-							ctx.commit(() => {
-								const hide = SPELL_TABLE_COLUMNS.filter((x) => (x === c ? !on : !!b.hide?.includes(x)));
-								if (hide.length) b.hide = hide;
-								else delete b.hide;
-							}),
-						),
-				);
 			return;
 		}
 		case "weaponTable":
 			// «Tabla de armas» (1.10, paso 11b; maqueta 15.3).
-			hint("weaponTableDesc");
-			text(opt("collapsibleTitle"), "title", "", opt("spellTableTitleDesc"));
+			explain("weaponTableDesc");
 			toggle(opt("weaponTableOther"), "otherAttacks", false, opt("weaponTableOtherDesc"));
 			toggle(opt("weaponTableCantrips"), "cantrips", false, opt("weaponTableCantripsDesc"));
 			// Lo que va en «Notas» (paso 11c.3h2): un interruptor por cada dato, todos encendidos por defecto.
@@ -626,9 +732,12 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 							}),
 						),
 				);
+			into("look");
+			titleRow("title", TC("statblock.weaponTable.title"));
 			return;
 		case "collapsible":
-			text(opt("collapsibleTitle"), "title", "", undefined, false, true);
+			into("look");
+			titleRow("title", "");
 			toggle(opt("collapsed"), "collapsed", false);
 			return;
 		case "entry": {
@@ -648,12 +757,11 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 						ctx.done();
 					});
 			});
+			into("look");
 			toggle(opt("card"), "card", false);
 			if (b.card) cardLook();
 			return;
 		}
-		default:
-			if (!ctx.canSpan) hint("noOptions");
 	}
 }
 

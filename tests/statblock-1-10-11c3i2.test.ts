@@ -82,6 +82,20 @@ Object.assign(Setting.prototype, {
 	},
 });
 
+// El nombre de la fila (paso 11c.3i3a): ahí va la etiqueta «PJ».
+// La fila entera (paso 11c.3i3a: el título de un grupo de opciones va delante de sus filas).
+Object.defineProperty(Setting.prototype, "settingEl", {
+	configurable: true,
+	get(this: { fakeEl?: HTMLElement }) {
+		return (this.fakeEl ??= dom.window.document.createElement("div"));
+	},
+});
+Object.defineProperty(Setting.prototype, "nameEl", {
+	configurable: true,
+	get(this: { row: Row & { nameEl?: HTMLElement } }) {
+		return (this.row.nameEl ??= dom.window.document.createElement("div"));
+	},
+});
 // Los colores de Apariencia miden el que se ve (`resolveColor`): aquí no hace falta.
 Object.assign(dom.window.HTMLElement.prototype, {
 	setCssStyles() {},
@@ -180,7 +194,8 @@ const tpl = (blocks: Block[], extra: Partial<StatblockTemplate> = {}) => normali
 
 // ---------- C24: coste, conversión y «se consume» también en «Componentes» ----------
 {
-	t("C24: debajo de «Materiales», apagadas", blockOptions(prop("components"), "spell").slice(4, 8), ["Materiales", "Coste", "«Se consume»", "Casilla en cada letra"]);
+	const comps = blockOptions(prop("components"), "spell");
+	t("C24: debajo de «Materiales», apagadas", comps.slice(comps.indexOf("Materiales"), comps.indexOf("Materiales") + 3), ["Materiales", "Coste", "«Se consume»"]);
 	t("C24: «Convertir el coste», solo con el coste", blockOptions(prop("components", { withCost: true }), "spell").includes("Convertir el coste"), true);
 	t("C24: sin materiales, ninguna", blockOptions(prop("components", { withMaterials: false }), "spell").includes("Coste"), false);
 	const sp = readSpell({ spell: "dnd5e-2024", name: "D", components: ["v", "m"], materials: [{ text: "un diamante", cost: "300 po", consumed: true }] }, "D");

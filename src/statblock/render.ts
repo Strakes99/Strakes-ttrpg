@@ -283,12 +283,12 @@ export async function renderStatblock(
 	 */
 	/**
 	 * Lo común de las tablas de datos (conjuros, 1.10, paso 11a; armas, paso 11b): el contenedor con el «Título» del bloque
-	 * encima, con «Títulos de sección» (vacío, ninguno), y cada tabla con su cabecera (`full`: el nombre entero de una
+	 * encima, con «Títulos de sección» (vacío, el de por defecto, `def`; sin él con `showTitle: false`; paso 11c.3i3a, T1), y cada tabla con su cabecera (`full`: el nombre entero de una
 	 * columna abreviada, en `aria-label`) y el estilo de las tablas de Obsidian (`.strakes-stat-data-table`).
 	 */
-	const tableWrap = (parentEl: HTMLElement, cls: string, b: Block & { title?: string }) => {
+	const tableWrap = (parentEl: HTMLElement, cls: string, b: Block & { title?: string; showTitle?: boolean }, def: string) => {
 		const wrap = tag(parentEl.createDiv(cls), b);
-		if (b.title?.trim()) wrap.createDiv({ cls: "strakes-stat-section-title", text: b.title.trim() });
+		if (b.showTitle !== false) wrap.createDiv({ cls: "strakes-stat-section-title", text: b.title?.trim() || def });
 		return wrap;
 	};
 	const dataTable = (parentEl: HTMLElement, cls: string, target: string | undefined, columns: { key: string; label: string; full?: string }[]) => {
@@ -336,7 +336,7 @@ export async function renderStatblock(
 		if (!rows.length) return;
 		const withMastery = rows.some((r) => r.mastery);
 		const keys = ["name", "bonus", "damage", "notes", ...(withMastery ? ["mastery"] : [])] as const;
-		const wrap = tableWrap(parentEl, "strakes-stat-weapon-tables", b);
+		const wrap = tableWrap(parentEl, "strakes-stat-weapon-tables", b, TC("statblock.weaponTable.title"));
 		const body = dataTable(wrap, "strakes-stat-weapon-table", undefined, keys.map((key) => ({ key, label: TC(`statblock.weaponTable.col.${key}` as TranslationKey) })));
 		for (const r of rows) {
 			const tr = mark(body.createEl("tr"), r.target);
@@ -367,7 +367,7 @@ export async function renderStatblock(
 		const none = "—";
 		const dot = (on: boolean) => (on ? "●" : "");
 		// «Título» (pedido al probarlo): como el de una sección; los niveles van por debajo.
-		const wrap = tableWrap(parentEl, "strakes-stat-spell-tables", b);
+		const wrap = tableWrap(parentEl, "strakes-stat-spell-tables", b, TC("statblock.spellTable.title"));
 		for (const t of levels) {
 			const details = b.fold ? wrap.createEl("details", { cls: "strakes-stat-spell-level" }) : null;
 			const level = details ?? wrap.createDiv("strakes-stat-spell-level");

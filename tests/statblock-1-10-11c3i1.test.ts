@@ -66,6 +66,20 @@ const fake = {
 	},
 };
 Object.assign(Setting.prototype, fake);
+// El nombre de la fila (paso 11c.3i3a): ahí va la etiqueta «PJ».
+// La fila entera (paso 11c.3i3a: el título de un grupo de opciones va delante de sus filas).
+Object.defineProperty(Setting.prototype, "settingEl", {
+	configurable: true,
+	get(this: { fakeEl?: HTMLElement }) {
+		return (this.fakeEl ??= dom.window.document.createElement("div"));
+	},
+});
+Object.defineProperty(Setting.prototype, "nameEl", {
+	configurable: true,
+	get(this: { row: Row & { nameEl?: HTMLElement } }) {
+		return (this.row.nameEl ??= dom.window.document.createElement("div"));
+	},
+});
 
 /** Las filas de las opciones de un bloque; `commit` aplica y vuelve a dibujar (como el editor). */
 function optionsOf(b: Block, extra: Partial<OptionsContext> = {}): { names: () => string[]; row: (name: string) => Row } {
@@ -102,7 +116,7 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 {
 	// C4: la etiqueta, oculta con Solo valor y Texto grande, y justo detrás del estilo.
 	const names = optionsOf(prop("ac")).names();
-	t("C4: la etiqueta, detrás del estilo", names.slice(0, 3), ["Campo", "Estilo", "Etiqueta"]);
+	t("C4: la etiqueta, detrás del estilo", names.slice(names.indexOf("Estilo"), names.indexOf("Estilo") + 2), ["Estilo", "Etiqueta"]);
 	t("C4: sin etiqueta con Solo valor y Texto grande", [optionsOf(prop("ac", { style: "value" })).names().includes("Etiqueta"), optionsOf(prop("ac", { style: "large" })).names().includes("Etiqueta")], [false, false]);
 	t("texto de detrás, con el nombre de su dato", [optionsOf(prop("ac")).names().includes("Nota"), optionsOf(prop("hp")).names().includes("Fórmula"), optionsOf(prop("initiative")).names().includes("Iniciativa pasiva")], [true, true, true]);
 	// C3: el Desafío, sin texto de detrás; sin PX, ni los de la guarida ni cómo se escriben.

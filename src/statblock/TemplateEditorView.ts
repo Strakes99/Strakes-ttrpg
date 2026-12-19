@@ -26,6 +26,7 @@ import {
 	freeTemplateName,
 	importTemplate,
 	isBuiltinTemplate,
+	isPcField,
 	newTemplate,
 	SectionId,
 	SPELL_TEMPLATE_2024,
@@ -55,7 +56,7 @@ import {
 	unwrapBlock,
 	wrapBlock,
 } from "./templateEdit";
-import { FIELD_LABELS, renderBlockOptions, sectionName } from "./templateOptions";
+import { FIELD_LABELS, pcTag, renderBlockOptions, sectionName } from "./templateOptions";
 import { LookContext, renderAppearance, renderEntries, renderGeneral } from "./templateLook";
 import { keepScroll } from "../ui/keepScroll";
 import { addSplitHandle } from "../ui/splitHandle";
@@ -836,6 +837,8 @@ export class TemplateEditorView extends ItemView {
 				this.dragEvents(row, b, p);
 			}
 			const label = row.createDiv({ cls: "strakes-tpl-block-label", text: blockLabel(b) });
+			// Una propiedad con un campo de PJ, con la etiqueta «PJ» (paso 11c.3i3a, D6).
+			if (b.type === "property" && isPcField(b.field)) pcTag(row);
 			if (!readOnly) {
 				const more = row.createDiv({ cls: "clickable-icon strakes-tpl-more", attr: { "aria-label": T("templateEditor.blockMenu"), role: "button" } });
 				setIcon(more, "more-horizontal");

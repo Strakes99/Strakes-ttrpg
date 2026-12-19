@@ -17,6 +17,10 @@ export type { Columns };
  */
 
 /** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
+/** Los campos que solo sirven en un personaje jugador (1.10, paso 4): en el editor, con la etiqueta «PJ» (paso 11c.3i3a, D6). */
+export const PC_FIELD_IDS = ["classes", "level", "experience", "species", "background", "attunement", "hitDice", "inspiration", "deathSaves"] as const;
+export const isPcField = (f: string): boolean => (PC_FIELD_IDS as readonly string[]).includes(f);
+
 export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "type", "typeBase", "alignment", "name", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge", "source", "page", "habitat", "treasure", "tools", "armorProficiencies", "weaponProficiencies", "classes", "level", "experience", "species", "background", "attunement", "hitDice", "inspiration", "deathSaves"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 
@@ -189,7 +193,9 @@ export type SpellTableColumn = (typeof SPELL_TABLE_COLUMNS)[number];
  */
 export interface SpellTableBlock {
 	type: "spellTable";
+	/** Vacío, «Conjuros» (paso 11c.3i3a, T1); con `showTitle: false`, sin título. */
 	title?: string;
+	showTitle?: boolean;
 	preparedOnly?: boolean;
 	hide?: SpellTableColumn[];
 	fold?: "open" | "closed";
@@ -198,12 +204,13 @@ export interface SpellTableBlock {
 /**
  * «Tabla de armas» (1.10, paso 11b; maqueta 15.3): una fila por cada entrada de ataque cuyo nombre es un arma, en su orden,
  * con el bonificador, el daño, las propiedades (y el texto de la entrada) y la maestría; esas entradas ya no salen en su
- * sección. `title`: encima, con «Títulos de sección»; vacío, ninguno. `otherAttacks`: también las demás entradas con ataque
+ * sección. `title`: encima, con «Títulos de sección»; vacío, «Armas», y con `showTitle: false`, ninguno (paso 11c.3i3a, T1). `otherAttacks`: también las demás entradas con ataque
  * (un mordisco, un arma improvisada…; el Golpe sin armas va siempre), que tampoco salen en su sección. `cantrips`: también los trucos con tirada de ataque (desde su nota).
  */
 export interface WeaponTableBlock {
 	type: "weaponTable";
 	title?: string;
+	showTitle?: boolean;
 	otherAttacks?: boolean;
 	cantrips?: boolean;
 	/** Las notas que no se ven (paso 11c.3h2; todas se ven por defecto). */
@@ -923,14 +930,14 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "higherLevel":
 			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
 		case "spellTable": {
-			const t = pick<SpellTableBlock>(raw, { type: "spellTable" }, { bools: ["preparedOnly"], strings: ["title"], enums: { fold: ["open", "closed"] } });
+			const t = pick<SpellTableBlock>(raw, { type: "spellTable" }, { bools: ["preparedOnly", "showTitle"], strings: ["title"], enums: { fold: ["open", "closed"] } });
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
 			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
 			if (hide.length) t.hide = hide;
 			return t;
 		}
 		case "weaponTable": {
-			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable" }, { bools: ["otherAttacks", "cantrips"], strings: ["title"] });
+			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable" }, { bools: ["otherAttacks", "cantrips", "showTitle"], strings: ["title"] });
 			const hidden = Array.isArray(raw.hideNotes) ? (raw.hideNotes as unknown[]) : [];
 			const hideNotes = WEAPON_NOTES.filter((c) => hidden.includes(c));
 			if (hideNotes.length) t.hideNotes = hideNotes;

@@ -5,7 +5,7 @@ import { confirmDialog } from "../ui/modals";
 import { appearanceCss, appearanceValue, cssColor, isDamageColorMode, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
 import { readColumns } from "./data";
 import { Block, FeetStyle, innerBlocks, StatblockTemplate, templateKind } from "./template";
-import { NameSuggest } from "./templateOptions";
+import { NameSuggest, pcTag } from "./templateOptions";
 import { LookMeasured, LookSample, resolveColor } from "./lookPick";
 
 /**
@@ -288,11 +288,14 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 		["folded", L("optionsFolded")],
 		["names", L("optionsNames")],
 	]);
-	pick("optionsShow", [
-		["all", L("optionsWith")],
-		["folded", L("optionsApart")],
-		["", L("optionsHidden")],
-	]);
+	// Solo en un PJ: con la etiqueta «PJ» (paso 11c.3i3a, D6).
+	pcTag(
+		pick("optionsShow", [
+			["all", L("optionsWith")],
+			["folded", L("optionsApart")],
+			["", L("optionsHidden")],
+		]).nameEl,
+	);
 }
 
 /** Hay marco (fondo, borde o barra): con él se notan el margen interior y las líneas de borde a borde (C13). */
@@ -330,7 +333,7 @@ const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "boxLabel", "value
 
 /** La plantilla tiene algo con «Títulos de sección»: un Plegable o una tabla con título (1.10, paso 11c.3d, E8). */
 const usesHeading = (blocks: readonly Block[]): boolean =>
-	blocks.some((b) => b.type === "collapsible" || ((b.type === "spellTable" || b.type === "weaponTable") && !!b.title) || usesHeading(innerBlocks(b)));
+	blocks.some((b) => b.type === "collapsible" || ((b.type === "spellTable" || b.type === "weaponTable") && b.showTitle !== false) || usesHeading(innerBlocks(b)));
 const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
