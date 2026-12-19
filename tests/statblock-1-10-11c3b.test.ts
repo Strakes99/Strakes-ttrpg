@@ -80,7 +80,7 @@ void (async () => {
 	root.innerHTML = '<table><tbody><tr><td class="strakes-stat-text"><input type="checkbox" class="strakes-stat-box" disabled>Vex</td></tr></tbody></table>';
 	const td = root.querySelector("td") as HTMLElement;
 	(root.querySelector("input") as HTMLElement).getBoundingClientRect = () => ({ left: 10, right: 20, top: 10, bottom: 20, width: 10, height: 10 }) as DOMRect;
-	t("V7: en la casilla, «Otros»; al lado, el texto", [lookGroupAt(td, root, false, { x: 15, y: 15 }), lookGroupAt(td, root, true, { x: 30, y: 15 })], ["other", "text"]);
+	t("V7: en la casilla, «Marco y líneas» (sin «Otros» desde el 11c.3i2); al lado, el texto", [lookGroupAt(td, root, false, { x: 15, y: 15 }), lookGroupAt(td, root, true, { x: 30, y: 15 })], ["frame", "text"]);
 }
 
 // ---------- D9: las columnas de una ficha flotante, las de su nota ----------

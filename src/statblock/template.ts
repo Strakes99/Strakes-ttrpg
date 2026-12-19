@@ -233,6 +233,9 @@ export interface EntryBlock {
 	card?: boolean;
 	centerTitle?: boolean;
 	bigData?: BigData;
+	/** Las mismas opciones de tarjeta que la sección (1.10, paso 11c.3i2, C28): las de lanzamiento de conjuros. */
+	slotsLayout?: "columns" | "rows";
+	abilityLine?: boolean;
 }
 
 /** Las partes de la línea de tipo que se ven (2026-12-05); con `false`, esa no. */
@@ -385,10 +388,12 @@ export interface StatblockTemplate {
 	/** El contador cuenta lo gastado (1.10, paso 7): «Usados [ 2 ] / 5». Sin ella, lo que queda. */
 	counterShows?: "used";
 	/**
-	 * Los datos destacados de las entradas (1.10, paso 7c, pedido al probarlo): `inline`, en una línea entre la recuperación y
-	 * el texto (el nombre va entonces solo en su línea). Sin ella, no se ven, salvo en las tarjetas con «Datos en grande».
+	 * Los datos destacados de las entradas (1.10, paso 7c, pedido al probarlo): en una línea entre la recuperación y el texto
+	 * (el nombre va entonces solo en su línea); con `hidden`, no se ven, salvo en las tarjetas con «Fila de datos». Desde la
+	 * prueba del 11c.3i2 (2026-12-19), en línea por defecto (antes `inline` y, sin ella, ocultos; sin conversión: la 1.10 no
+	 * se ha publicado).
 	 */
-	highlights?: "inline";
+	highlights?: "hidden";
 	/**
 	 * Las opciones de clase de las entradas (1.10, paso 8; maqueta 5.4): `all`, también las no elegidas (en gris); `folded`
 	 * (paso 9a, al probarlo), las no elegidas aparte y plegadas. Sin ella, solo las elegidas.
@@ -669,6 +674,11 @@ export function propertyBlock(blocks: readonly Block[], field: AnyFieldId): Prop
 	return undefined;
 }
 
+/** Todos los bloques «propiedad» de un campo, en orden (1.10, paso 11c.3i2, C1: cada uno con sus opciones). */
+export function propertyBlocks(blocks: readonly Block[], field: AnyFieldId): PropertyBlock[] {
+	return blocks.flatMap((b) => (b.type === "property" && b.field === field ? [b] : propertyBlocks(innerBlocks(b), field)));
+}
+
 /** Los bloques «entrada» de una plantilla, en orden. */
 export function entryBlocks(blocks: readonly Block[]): EntryBlock[] {
 	return blocks.flatMap((b) => (b.type === "entry" ? [b] : entryBlocks(innerBlocks(b))));
@@ -901,7 +911,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "entry": {
 			const section = oneOf(raw.section, SECTION_IDS);
 			if (!section || typeof raw.name !== "string") return null;
-			return pick<Block>(raw, { type: "entry", section, name: raw.name }, { bools: ["card", "centerTitle", "bigData"], enums: { bigData: BIG_DATA_STYLES } });
+			return pick<Block>(raw, { type: "entry", section, name: raw.name }, { bools: ["card", "centerTitle", "bigData", "abilityLine"], enums: { bigData: BIG_DATA_STYLES, slotsLayout: ["columns", "rows"] } });
 		}
 		case "levelLine":
 			return pick<Block>(raw, { type: "levelLine" }, { bools: ["ordinal", "withRitual"] });
@@ -957,7 +967,7 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (raw.recovery === "below") out.recovery = "below";
 	if (raw.usesDisplay === "boxes" || raw.usesDisplay === "counter") out.usesDisplay = raw.usesDisplay;
 	if (raw.counterShows === "used") out.counterShows = "used";
-	if (raw.highlights === "inline") out.highlights = "inline";
+	if (raw.highlights === "hidden") out.highlights = "hidden";
 	if (raw.optionsShow === "all" || raw.optionsShow === "folded") out.optionsShow = raw.optionsShow;
 	if (raw.optionsLook === "folded" || raw.optionsLook === "names") out.optionsLook = raw.optionsLook;
 	const appearance = normalizeAppearance(raw.appearance);

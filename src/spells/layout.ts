@@ -3,7 +3,7 @@ import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
 import { ABILITIES, DAMAGE_TYPES, SKILLS } from "../statblock/data";
 import { damageOfType } from "../statblock/damageColors";
-import { conditionName, distance, distancesIn, feetText, keepLinks, LabelValue, listOr, SpellRowData, StatblockLayout } from "../statblock/layout";
+import { blockValues, conditionName, distance, distancesIn, feetText, keepLinks, LabelValue, listOr, SpellRowData, StatblockLayout } from "../statblock/layout";
 import { FeetStyle, PropertyBlock, propertyBlock, SpellFieldId, StatblockTemplate } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
 import { COMPONENTS, CastingTime, Duration, Healing, Material, Spell, SpellArea, SpellDamagePart } from "./data";
@@ -153,10 +153,13 @@ function materialText(m: Material, b?: PropertyBlock): string {
 /** Los materiales, unidos por comas. */
 const materialsText = (sp: Spell, b?: PropertyBlock) => sp.materials.map((m) => materialText(m, b)).join(", ");
 
-/** «V, S, M» y, con los materiales (`withMaterials`), «V, S, M (un trozo de hierro y una llama)». */
+/**
+ * «V, S, M» y, con los materiales (`withMaterials`), «V, S, M (un trozo de hierro y una llama)»; con el coste y «se consume»
+ * del propio bloque (1.10, paso 11c.3i2, C24), como en el bloque Materiales.
+ */
 function componentsValue(sp: Spell, b: PropertyBlock | undefined): LabelValue["parts"] & { value: string } {
 	const text = sp.components.map((c) => tk(`spell.component.${c}`)).join(", ");
-	const materials = b?.withMaterials !== false && sp.components.includes("m") ? materialsText(sp) : "";
+	const materials = b?.withMaterials !== false && sp.components.includes("m") ? materialsText(sp, b) : "";
 	return { value: text && materials ? `${text} (${materials})` : text, main: text, ...(materials ? { sub: materials } : {}) };
 }
 
@@ -222,12 +225,12 @@ const withPieces = (v: LabelValue | undefined, pieces: (v: LabelValue) => NonNul
 
 /**
  * El valor de cada campo de conjuro con su etiqueta. Los vacíos no están, salvo con `ifMissing` o `hideEmpty: false`. Las
- * opciones salen del primer bloque del campo.
+ * opciones salen del primer bloque del campo o, con `own`, de ese bloque para su campo (1.10, paso 11c.3i2, C1).
  */
-export function spellValues(sp: Spell, opts: SpellOptions): Partial<Record<SpellFieldId, LabelValue>> {
+export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock): Partial<Record<SpellFieldId, LabelValue>> {
 	const { blocks, metric, longLabels } = opts.template;
 	const feet = opts.template.feet ?? "word";
-	const block = (field: SpellFieldId) => propertyBlock(blocks, field);
+	const block = (field: SpellFieldId) => (own?.field === field ? own : propertyBlock(blocks, field));
 	// Con etiquetas largas, «Tiempo de lanzamiento» en lugar de «Lanzamiento»; los demás campos no tienen forma larga.
 	const label = (field: SpellFieldId) => tk(longLabels && field === "castingTime" ? "spell.labelLong.castingTime" : `spell.label.${field}`);
 	const lv = (field: SpellFieldId, value: string): LabelValue | undefined => (value ? { label: label(field), value, field } : undefined);
@@ -353,11 +356,13 @@ export function spellLayout(sp: Spell, opts: SpellOptions): StatblockLayout {
 	const first = sp.casting_time[0];
 	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
 	const castIcon = iconKey ? { key: iconKey, label: tk(`spell.cast.${first.unit}`) } : undefined;
+	const values = spellValues(sp, opts);
 	return {
 		name: sp.name,
 		subtitle: levelLine(sp),
 		subtitleWith: () => levelLine(sp),
-		values: spellValues(sp, opts),
+		values,
+		valueOf: blockValues(values, template.blocks, (b) => spellValues(sp, opts, b)),
 		abilities: null,
 		allSkills: null,
 		sections: [],

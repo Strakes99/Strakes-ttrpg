@@ -9,7 +9,7 @@ import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import type { SpellDamagePart } from "../spells/data";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, propertyBlock, SectionId, sectionBlock, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
+import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, SectionId, sectionBlock, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
@@ -743,6 +743,11 @@ export interface StatblockLayout {
 	subtitleWith: (parts: TypeLineParts) => string;
 	/** El valor de cada campo con su etiqueta (`fieldValues`; en un conjuro, `spellValues`); los vacíos no están. */
 	values: Partial<Record<AnyFieldId, LabelValue>>;
+	/**
+	 * El valor de un bloque «propiedad» con sus propias opciones (1.10, paso 11c.3i2, C1): el de `values` en el primer bloque
+	 * de su campo; en los demás, calculado con las suyas.
+	 */
+	valueOf?: (b: PropertyBlock) => LabelValue | undefined;
 	abilities: AbilityCell[] | null;
 	/** Con «Mostrar todas las habilidades», la tabla de las 18 (si no, null y van en una línea). */
 	allSkills: LabelValue[] | null;
@@ -857,11 +862,10 @@ export function classText(c: PcClass, withWord = false): string {
  * inspiración heroica y salvaciones contra la muerte) solo si la plantilla los tiene, para que el botón «Restablecer usos»
  * no salga por ellos en las demás.
  */
-function pcFieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, label: (key: string) => string): Partial<Record<FieldId, LabelValue>> {
+function pcFieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, label: (key: string) => string, blockOf: (field: AnyFieldId) => PropertyBlock | undefined): Partial<Record<FieldId, LabelValue>> {
 	if (!sb.pc) return {};
-	const blocks = opts.template.blocks;
 	const lv = (key: string, value: string | undefined, field: string): LabelValue | undefined => (value ? { label: label(key), value, field } : undefined);
-	const has = (field: FieldId) => propertyBlock(blocks, field) !== undefined;
+	const has = (field: FieldId) => blockOf(field) !== undefined;
 	const out: Partial<Record<FieldId, LabelValue>> = {
 		classes: lv("statblock.classes", sb.classes.map((c) => classText(c)).join(", "), "classes"),
 		level: lv("statblock.pcLevel", d.level !== undefined ? val(d.level) : undefined, "cr"),
@@ -872,7 +876,7 @@ function pcFieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, label:
 	// «Sintonización Capa élfica · ____ · ____»: con huecos hasta el límite de los ajustes (maqueta 4.3).
 	const attuned = sb.attuned.map(keepLinks);
 	const limit = opts.catalog.attunementLimit || 3;
-	if (propertyBlock(blocks, "attunement")?.slots) {
+	if (blockOf("attunement")?.slots) {
 		const slots = [...attuned, ...Array.from({ length: Math.max(0, limit - attuned.length) }, () => "____________")];
 		out.attunement = lv("statblock.attunement", slots.join(" · "), "gear");
 	} else out.attunement = lv("statblock.attunement", attuned.join(", "), "gear");
@@ -906,14 +910,16 @@ const LONG_LABELS = new Set(["statblock.ac", "statblock.hp", "statblock.pb", "st
 
 /**
  * El catálogo de campos (1.6, paso 1): el valor de cada uno, con su etiqueta y el campo del formulario al que lleva
- * un clic en la vista previa. Las opciones salen del primer bloque del campo en la plantilla (`template.ts`): las
- * que no están escritas valen «sí». Un campo vacío no tiene valor (salvo con `hideEmpty: false`: su
+ * un clic en la vista previa. Las opciones salen del primer bloque del campo en la plantilla (`template.ts`) o, con `own`, de
+ * ese bloque para su campo (1.10, paso 11c.3i2, C1: cada bloque, con las suyas): las que no están escritas valen «sí».
+ * `skillsD`: lo derivado para la línea de habilidades (sin las de «Todas las habilidades»). Un campo vacío no tiene valor (salvo con `hideEmpty: false`: su
  * `ifMissing` o «—»). La etiqueta propia de un bloque (`label`) la pone el dibujo.
  */
-function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial<Record<FieldId, LabelValue>> {
+function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: PropertyBlock, skillsD = d): Partial<Record<FieldId, LabelValue>> {
 	const { blocks, metric } = opts.template;
+	const blockOf = (field: AnyFieldId) => (own?.field === field ? own : propertyBlock(blocks, field));
 	const feet = opts.template.feet ?? "word";
-	const option = (field: FieldId, key: "passive" | "cr" | "xp" | "xpLair") => propertyBlock(blocks, field)?.[key] !== false;
+	const option = (field: FieldId, key: "passive" | "cr" | "xp" | "xpLair") => blockOf(field)?.[key] !== false;
 	// Paso 4c: con `longLabels`, la etiqueta larga del campo si la tiene («Clase de Armadura»).
 	const label = (key: string) => (opts.template.longLabels && LONG_LABELS.has(key) ? tk(key.replace("statblock.", "statblock.long.")) : tk(key));
 	const lv = (key: string, value: string | undefined): LabelValue | undefined => (value ? { label: label(key), value, field: key.replace("statblock.", "") } : undefined);
@@ -928,7 +934,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 	const lair = d.xpLair !== undefined && option("challenge", "xpLair");
 	const xp = d.xp === undefined || !option("challenge", "xp") ? "" : lair ? tk("statblock.xpLair", { xp: val(d.xp), lair: val(d.xpLair as NumOrText) }) : val(d.xp);
 	// Los PX como en 2014 (paso 4c), detrás de su número: «5900 PX, o 7200 PX en su guarida».
-	const xp2014 = propertyBlock(blocks, "challenge")?.xpStyle === "2014";
+	const xp2014 = blockOf("challenge")?.xpStyle === "2014";
 	const xpAfter =
 		d.xp === undefined || !option("challenge", "xp") ? "" : lair ? tk("statblock.xpLairAfter", { xp: val(d.xp), lair: val(d.xpLair as NumOrText) }) : tk("statblock.xpAfter", { xp: val(d.xp) });
 	// La CA y su nota (1.7, paso 4; decisión E): vacías y con armaduras en el equipo, la CA se calcula y la nota las nombra
@@ -946,7 +952,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 			d.initiative === undefined ? undefined : typeof d.initiative === "number" ? lvParts("statblock.initiative", signed(d.initiative), String(10 + d.initiative)) : lv("statblock.initiative", d.initiative),
 		hp: lvParts("statblock.hp", d.hp !== undefined ? val(d.hp) : undefined, sb.hp_formula || undefined),
 		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
-		speed: lv("statblock.speed", speedLine(sb, metric, feet, propertyBlock(blocks, "speed")?.walkLabel === true)),
+		speed: lv("statblock.speed", speedLine(sb, metric, feet, blockOf("speed")?.walkLabel === true)),
 		// «Tamaño Mediano» (1.6, paso 4; la tarjeta): el tamaño de la línea de tipo, en masculino (concuerda con «tamaño»,
 		// no con el tipo). Un clic lleva a la línea de tipo del formulario.
 		size: sb.size.length ? { label: tk("statblock.sizeField"), value: listOr(sb.size.map((x) => sizeName(x, "m"))), field: "subtitle" } : undefined,
@@ -964,7 +970,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 		// «Salvaciones Des +3, Con +6» (1.6, paso 2): las que tienen competencia o un valor escrito, en el orden de la tabla.
 		saves: lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.save_expertise.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
 		// Con «Todas las habilidades» (la opción `all` de la plantilla) van en su tabla (`allSkills`), no en una línea.
-		skills: propertyBlock(blocks, "skills")?.all ? undefined : lv("statblock.skills", skillNames(d).map((s) => `${s.name} ${s.value}`).join(", ")),
+		skills: blockOf("skills")?.all ? undefined : lv("statblock.skills", skillNames(skillsD).map((s) => `${s.name} ${s.value}`).join(", ")),
 		vulnerabilities: lv("statblock.vulnerabilities", damageList(sb.vulnerabilities).join(", ")),
 		resistances: lv("statblock.resistances", damageList(sb.resistances).join(", ")),
 		immunities: lv("statblock.immunities", damage && conditions ? `${damage}; ${conditions}` : damage || conditions),
@@ -983,7 +989,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 				.map(keepLinks)
 				.join(", "),
 		),
-		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet, propertyBlock(blocks, "senses")?.passiveEmpty === true)),
+		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet, blockOf("senses")?.passiveEmpty === true)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900». En un PJ (1.10, paso 2), «Nivel 5
 		// (Experiencia Por hitos)»: el nivel escrito o el de sus clases, y la experiencia escrita.
@@ -996,10 +1002,10 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions): Partial
 					? lv("statblock.xp", xpAfter)
 					: lv("statblock.xp", xp),
 	};
-	Object.assign(values, pcFieldValues(sb, d, opts, label));
+	Object.assign(values, pcFieldValues(sb, d, opts, label, blockOf));
 	const out: Partial<Record<FieldId, LabelValue>> = {};
 	for (const [field, v] of Object.entries(values) as [FieldId, LabelValue | undefined][]) {
-		const block = propertyBlock(blocks, field);
+		const block = blockOf(field);
 		// Vacío, con «Visible aunque esté vacío» (paso 11c.3i1, C21): su texto o «—».
 		const missing = block?.hideEmpty === false ? block.ifMissing || "—" : undefined;
 		if (v) out[field] = v;
@@ -1570,12 +1576,17 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
  * Un bloque de conjuros. `showStats`: si muestra la CD y el ataque calculados (paso 7a: solo el primer bloque con su
  * característica; los escritos, siempre).
  */
-function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean, short: boolean, pc = false, look: UsesLook = {}): LayoutEntry {
-	// Usos y recarga del bloque entero («Protective Magic (3/día)»), con sus casillas tras el nombre.
+function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean, short: boolean, pc = false, look: UsesLook & { below?: boolean } = {}): LayoutEntry {
+	// Usos y recarga del bloque entero («Protective Magic (3/día)»), con sus casillas tras el nombre. Con «Usos y recuperación:
+	// Debajo» (1.10, paso 11c.3i2, C14), como en las demás entradas: el nombre solo y la recuperación en su línea, debajo.
 	const blockName = b.name || tk("statblock.spellcastingName");
-	const extra = [usesText(b), ...recoveryExtras(b.recovery, b.uses, short)];
-	const markdown = hardBreaks(entryLines(entryTitle(blockName, extra), b.text));
+	const own = [usesText(b), ...recoveryExtras(b.recovery, b.uses, short)];
+	const recovery = look.below && own.some(Boolean) ? recoveryLines(b, short) : [];
+	const extra = recovery.length ? [] : own;
 	const bodyText = keepLinks(b.text).trim();
+	const markdown = recovery.length
+		? [`***${entryHeading(blockName, [])}***`, hardBreaks(bodyText ? bodyText.split("\n") : [])].filter(Boolean).join("\n\n")
+		: hardBreaks(entryLines(entryTitle(blockName, extra), b.text));
 	// «Mostrar como» del bloque y de sus listas (1.10, paso 11c.3g; F9), como el de los niveles y las entradas.
 	const boxes = usesBoxes(b, { kind: "block", block: b.index }, b.uses_display ?? look.display ?? "auto", look.countUsed);
 	const mod = b.ability ? d.mods[b.ability] : undefined;
@@ -1638,7 +1649,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 	const footer = keepLinks(b.footer).trim();
 	const name = entryHeading(blockName, extra);
 	// Plegable, hace falta: es lo que se pulsa.
-	const defaultName = !b.name.trim() && !extra.some(Boolean) && !b.collapsible;
+	const defaultName = !b.name.trim() && !own.some(Boolean) && !b.collapsible;
 	// Para la tarjeta (1.10, paso 9b): la característica con su nombre entero, y la CD y el ataque sin etiqueta.
 	const card = {
 		...(b.ability ? { ability: tk(`sbAttack.ability.${b.ability}`) } : {}),
@@ -1653,6 +1664,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		...(b.collapsible ? { collapsible: b.collapsible } : {}),
 		body: hardBreaks(bodyText ? bodyText.split("\n") : []),
 		...(boxes ? { boxes } : {}),
+		...(recovery.length ? { recovery } : {}),
 		spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}), ...(counts.length ? { counts } : {}), ...card },
 	};
 }
@@ -1772,12 +1784,28 @@ function phraseContext(sb: Statblock, metric: boolean, feet: FeetStyle, hideMele
 	};
 }
 
+/**
+ * `valueOf` de una maqueta (1.10, paso 11c.3i2, C1): el primer bloque de cada campo, con `values`; los demás, con
+ * `compute` (sus opciones), una vez por bloque.
+ */
+export function blockValues<F extends AnyFieldId>(values: Partial<Record<F, LabelValue>>, blocks: readonly Block[], compute: (b: PropertyBlock) => Partial<Record<F, LabelValue>>): (b: PropertyBlock) => LabelValue | undefined {
+	const own = new WeakMap<PropertyBlock, LabelValue | undefined>();
+	return (b) => {
+		const field = b.field as F;
+		if (propertyBlock(blocks, b.field) === b) return values[field];
+		if (!own.has(b)) own.set(b, compute(b)[field]);
+		return own.get(b);
+	};
+}
+
 /** La maqueta completa de un statblock. */
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
 	const { template } = opts;
 	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word", template.hideMeleeReach === true, template.attackPhrases === "weapon", equipmentOf(opts.catalog)));
-	const allSkills = propertyBlock(template.blocks, "skills")?.all === true;
+	// «Todas las habilidades» en algún bloque (C1: cada uno con sus opciones); la línea, sin las que no tienen competencia.
+	const allSkills = propertyBlocks(template.blocks, "skills").some((b) => b.all === true);
 	const d = derive(sb, allSkills);
+	const lineD = allSkills ? derive(sb, false) : d;
 	const sections: LayoutSection[] = [];
 	// Paso 4b: las entradas de los bloques «entrada» se apartan de su sección. Cada bloque se queda con la primera entrada
 	// de su sección con ese nombre (entero o sin el paréntesis, sin distinguir mayúsculas). Una entrada vale para el
@@ -1825,7 +1853,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			origin: template.showOrigin ? originText(e.origin, sb, e.name) : "",
 			...(template.usesDisplay ? { display: template.usesDisplay } : {}),
 			...(template.counterShows === "used" ? { countUsed: true } : {}),
-			...(template.highlights === "inline" ? { inline: true } : {}),
+			...(template.highlights !== "hidden" ? { inline: true } : {}),
 			...(template.optionsShow ? { optionsShow: template.optionsShow } : {}),
 			...(template.optionsLook ? { optionsLook: template.optionsLook } : {}),
 		});
@@ -1844,6 +1872,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			const first = !!b.ability && !statsShown.has(b.ability);
 			if (b.ability) statsShown.add(b.ability);
 			const le = spellcastingBlock(b, d, first, template.shortRecharge === true, sb.pc, {
+				below: template.recovery === "below",
 				...(template.usesDisplay ? { display: template.usesDisplay } : {}),
 				...(template.counterShows === "used" ? { countUsed: true } : {}),
 			});
@@ -1857,11 +1886,13 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	section("statblock.section.lair_actions", entries("lair_actions"));
 	section("statblock.section.loose", entries("loose"));
 	const spellTable = hasSpellTable(template.blocks) ? spellTableLevels(sb, template, opts.spellRow) : [];
+	const values = fieldValues(sb, d, opts, undefined, lineD);
 	return {
 		name: sb.name,
 		subtitle: headerLine(sb),
 		subtitleWith: (parts) => headerLine(sb, parts),
-		values: fieldValues(sb, d, opts),
+		values,
+		valueOf: blockValues(values, template.blocks, (b) => fieldValues(sb, d, opts, b, lineD)),
 		abilities: abilityCells(sb, d),
 		allSkills: allSkills ? skillNames(d).map((x) => ({ label: x.name, value: x.value })) : null,
 		sections,

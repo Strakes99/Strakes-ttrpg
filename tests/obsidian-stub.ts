@@ -27,6 +27,7 @@ export class FuzzySuggestModal {
 }
 export class AbstractInputSuggest {}
 export class Setting {}
+export class ExtraButtonComponent {}
 export class MenuItem {}
 export class TFile {}
 export class MarkdownView {}

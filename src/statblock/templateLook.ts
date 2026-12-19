@@ -1,7 +1,8 @@
 import { App, ExtraButtonComponent, Setting } from "obsidian";
 import { numberLocale, T, TranslationKey } from "../i18n";
+import { keepScroll } from "../ui/keepScroll";
 import { confirmDialog } from "../ui/modals";
-import { appearanceValue, cssColor, isDamageColorMode, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
+import { appearanceCss, appearanceValue, cssColor, isDamageColorMode, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
 import { readColumns } from "./data";
 import { Block, FeetStyle, innerBlocks, StatblockTemplate, templateKind } from "./template";
 import { NameSuggest } from "./templateOptions";
@@ -115,7 +116,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	// Por secciones (1.10, paso 5; maqueta 10): Disposición, Medidas y Textos (las de conjuro, solo con lo que les sirve).
 	const heading = (key: string) => new Setting(el).setName(L(key)).setHeading();
 	/** Una opción de sí o no que, desactivada, no se escribe. */
-	const flag = (key: "shortRecharge" | "hideMeleeReach" | "showOrigin") =>
+	const flag = (key: "shortRecharge" | "hideMeleeReach") =>
 		new Setting(el)
 			.setName(L(key))
 			.setDesc(L(`${key}Desc`))
@@ -193,7 +194,9 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
-	if (spell) return;
+	// En las de conjuro no hay pestaña «Entradas»: la forma de las casillas (Ritual, Concentración y los círculos de los
+	// componentes) va aquí (decidido el 2026-12-19).
+	if (spell) return void boxShape(el, t, ctx);
 	flag("shortRecharge");
 	// Las frases de los ataques y las salvaciones (1.10, paso 1): las de 2024 o las de 2014.
 	new Setting(el)
@@ -212,110 +215,113 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
-	// Las entradas (1.10, paso 6; maqueta 10): el origen y dónde van los usos y la recuperación.
-	heading("sectionEntries");
-	flag("showOrigin");
+}
+
+/**
+ * La pestaña «Entradas» (1.10, paso 11c.3i2; aprobada el 2026-12-17), solo en las de statblock: lo que era la sección
+ * «Entradas» de General, la forma de las casillas y los iconos de acción (antes en «Otros», de Apariencia).
+ */
+export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
+	const { readOnly } = ctx;
+	/** Un desplegable cuyo primer valor (`""`) no se escribe. */
+	const pick = (key: "recovery" | "usesDisplay" | "counterShows" | "highlights" | "optionsShow" | "optionsLook", options: [string, string][]) =>
+		new Setting(el)
+			.setName(L(key))
+			.setDesc(L(`${key}Desc`))
+			.addDropdown((d) => {
+				for (const [v, label] of options) d.addOption(v, label);
+				d.setValue((t[key] as string | undefined) ?? "")
+					.setDisabled(readOnly)
+					.onChange((v) =>
+						ctx.commit(() => {
+							if (v) (t as unknown as Record<string, unknown>)[key] = v;
+							else delete t[key];
+						}),
+					);
+			});
+	// Por secciones, como General (pedido al probar el 11c.3i2): lo de junto al nombre, los usos y las opciones.
+	const heading = (key: string) => new Setting(el).setName(L(key)).setHeading();
+	heading("entriesName");
 	new Setting(el)
-		.setName(L("recovery"))
-		.setDesc(L("recoveryDesc"))
-		.addDropdown((d) =>
-			d
-				.addOption("after", L("recoveryAfter"))
-				.addOption("below", L("recoveryBelow"))
-				.setValue(t.recovery ?? "after")
+		.setName(L("showOrigin"))
+		.setDesc(L("showOriginDesc"))
+		.addToggle((c) =>
+			c
+				.setValue(!!t.showOrigin)
 				.setDisabled(readOnly)
 				.onChange((v) =>
 					ctx.commit(() => {
-						if (v === "below") t.recovery = "below";
-						else delete t.recovery;
+						if (v) t.showOrigin = true;
+						else delete t.showOrigin;
 					}),
 				),
 		);
+	lookToggle(el, t, ctx, L("icons"), ["icons"], L("iconsDesc"));
+	// Los datos destacados de las entradas (1.10, paso 7c): en línea (por defecto desde la prueba del 11c.3i2) o no se ven; en
+	// las tarjetas con «Fila de datos», en la fila.
+	pick("highlights", [
+		["", L("highlightsInline")],
+		["hidden", L("highlightsHidden")],
+	]);
+	heading("entriesUses");
+	pick("recovery", [
+		["", L("recoveryAfter")],
+		["below", L("recoveryBelow")],
+	]);
 	// Cómo se ven los usos de todas las entradas (1.10, paso 7; maqueta 5.3); cada una puede cambiarlo («Mostrar como»).
+	pick("usesDisplay", [
+		["", L("usesDisplayAuto")],
+		["boxes", L("usesDisplayBoxes")],
+		["counter", L("usesDisplayCounter")],
+	]);
+	pick("counterShows", [
+		["", L("counterRemaining")],
+		["used", L("counterUsed")],
+	]);
+	boxShape(el, t, ctx);
+	// Las opciones de las entradas (1.10, paso 8; maqueta 5.4): su forma y, desde el paso 11c.3i2 (C20), como «No
+	// preparados», las no elegidas con las demás, aparte y plegadas u ocultas (por defecto, como siempre). Los valores
+	// guardados, los de antes. Al probarlo (2026-12-19), primero la forma y sin «de clase», como en el formulario.
+	heading("entriesOptions");
+	pick("optionsLook", [
+		["", L("optionsOpen")],
+		["folded", L("optionsFolded")],
+		["names", L("optionsNames")],
+	]);
+	pick("optionsShow", [
+		["all", L("optionsWith")],
+		["folded", L("optionsApart")],
+		["", L("optionsHidden")],
+	]);
+}
+
+/** Hay marco (fondo, borde o barra): con él se notan el margen interior y las líneas de borde a borde (C13). */
+const hasFrame = (t: StatblockTemplate) => appearanceCss(t.appearance).classes.includes("has-frame");
+
+/** Sí o no de la apariencia; «no» no se escribe. */
+function lookToggle(parent: HTMLElement, t: StatblockTemplate, ctx: LookContext, name: string, path: string[], desc?: string): void {
+	const s = new Setting(parent).setName(name);
+	if (desc) s.setDesc(desc);
+	s.addToggle((c) =>
+		c
+			.setValue(appearanceValue(t.appearance, path) === true)
+			.setDisabled(ctx.readOnly)
+			.onChange((v) => ctx.commit(() => setAppearanceValue(t, path, v ? true : undefined))),
+	);
+}
+
+/** «Forma de las casillas» (antes «Casillas de usos», C29): las de usos, las de Ritual y Concentración y los círculos de los componentes. */
+function boxShape(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
 	new Setting(el)
-		.setName(L("usesDisplay"))
-		.setDesc(L("usesDisplayDesc"))
+		.setName(L("counters"))
+		.setDesc(L(templateKind(t) === "spell" ? "countersSpellDesc" : "countersDesc"))
 		.addDropdown((d) =>
 			d
-				.addOption("", L("usesDisplayAuto"))
-				.addOption("boxes", L("usesDisplayBoxes"))
-				.addOption("counter", L("usesDisplayCounter"))
-				.setValue(t.usesDisplay ?? "")
-				.setDisabled(readOnly)
-				.onChange((v) =>
-					ctx.commit(() => {
-						if (v === "boxes" || v === "counter") t.usesDisplay = v;
-						else delete t.usesDisplay;
-					}),
-				),
-		);
-	new Setting(el)
-		.setName(L("counterShows"))
-		.setDesc(L("counterShowsDesc"))
-		.addDropdown((d) =>
-			d
-				.addOption("", L("counterRemaining"))
-				.addOption("used", L("counterUsed"))
-				.setValue(t.counterShows ?? "")
-				.setDisabled(readOnly)
-				.onChange((v) =>
-					ctx.commit(() => {
-						if (v === "used") t.counterShows = "used";
-						else delete t.counterShows;
-					}),
-				),
-		);
-	// Los datos destacados de las entradas (1.10, paso 7c): no se ven o en línea; en las tarjetas con «Datos en grande», en la fila.
-	new Setting(el)
-		.setName(L("highlights"))
-		.setDesc(L("highlightsDesc"))
-		.addDropdown((d) =>
-			d
-				.addOption("", L("highlightsHidden"))
-				.addOption("inline", L("highlightsInline"))
-				.setValue(t.highlights ?? "")
-				.setDisabled(readOnly)
-				.onChange((v) =>
-					ctx.commit(() => {
-						if (v === "inline") t.highlights = "inline";
-						else delete t.highlights;
-					}),
-				),
-		);
-	// Las opciones de clase (1.10, paso 8; maqueta 5.4): cuáles se ven y cómo.
-	new Setting(el)
-		.setName(L("optionsShow"))
-		.setDesc(L("optionsShowDesc"))
-		.addDropdown((d) =>
-			d
-				.addOption("", L("optionsChosen"))
-				.addOption("all", L("optionsAll"))
-				.addOption("folded", L("optionsFoldRest"))
-				.setValue(t.optionsShow ?? "")
-				.setDisabled(readOnly)
-				.onChange((v) =>
-					ctx.commit(() => {
-						if (v === "all" || v === "folded") t.optionsShow = v;
-						else delete t.optionsShow;
-					}),
-				),
-		);
-	new Setting(el)
-		.setName(L("optionsLook"))
-		.setDesc(L("optionsLookDesc"))
-		.addDropdown((d) =>
-			d
-				.addOption("", L("optionsOpen"))
-				.addOption("folded", L("optionsFolded"))
-				.addOption("names", L("optionsNames"))
-				.setValue(t.optionsLook ?? "")
-				.setDisabled(readOnly)
-				.onChange((v) =>
-					ctx.commit(() => {
-						if (v === "folded" || v === "names") t.optionsLook = v;
-						else delete t.optionsLook;
-					}),
-				),
+				.addOption("checkbox", L("countersCheckbox"))
+				.addOption("circle", L("countersCircle"))
+				.setValue(appearanceValue(t.appearance, ["counters"]) === "circle" ? "circle" : "checkbox")
+				.setDisabled(ctx.readOnly)
+				.onChange((v) => ctx.commit(() => setAppearanceValue(t, ["counters"], v === "circle" ? "circle" : undefined))),
 		);
 }
 
@@ -340,12 +346,15 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 	const groups: { key: string; details: HTMLDetailsElement; body: HTMLElement; build: () => void; built: boolean; reset?: ExtraButtonComponent }[] = [];
 	const changed = (key: string) => Object.keys((get([key]) as object | undefined) ?? {}).length > 0;
 	const refresh = () => {
+		// Al rehacer los grupos, lo que se ve no se mueve (pedido al probar el 11c.3i2).
+		const restoreScroll = keepScroll(el);
 		for (const g of groups) {
 			g.reset?.setDisabled(readOnly || !changed(g.key));
 			g.body.empty();
 			g.built = g.details.open;
 			if (g.built) g.build();
 		}
+		restoreScroll();
 	};
 	const ctx: LookContext = {
 		...outer,
@@ -477,7 +486,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 	 * tono que se ve; cambiarlo lo hace «Propio». `fallback`: el color de
 	 * CSS que se ve por defecto cuando no se puede medir (los del daño: su tono de la paleta).
 	 */
-	const color = (parent: HTMLElement, name: string, path: string[], measured?: string, off = false, fallback?: string) => {
+	const color = (parent: HTMLElement, name: string, path: string[], measured?: string, off = false, fallback?: string, desc?: string) => {
 		const now = get(path);
 		const current = typeof now === "string" ? now : undefined;
 		const own = current !== undefined && !(THEME_COLORS as readonly string[]).includes(current);
@@ -492,6 +501,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 			return resolveColor(parent, fallback ?? "var(--text-normal)");
 		};
 		const s = new Setting(parent).setName(name);
+		if (desc) s.setDesc(desc);
 		s.addDropdown((d) => {
 			d.addOption("", byDefault(measured));
 			for (const c of THEME_COLORS) d.addOption(c, L(`color.${c}`));
@@ -590,7 +600,9 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 			);
 	});
 
-	// ---------------------------------------------------------------- marco
+	// ---------------------------------------------------------------- marco y líneas
+	// Desde el paso 11c.3i2 (aprobado el 2026-12-17), «Marco y líneas», con el fondo de los cuadros; los iconos y la forma de
+	// las casillas, a «Entradas» (ya no hay «Otros»).
 	const px = (v: number) => L("px", { n: num(v) });
 	group("frame", L("frame"), undefined, false, (frame) => {
 		// Sin medir (el fondo transparente, el borde o la barra sin dibujar), el selector enseña el color que se ve por
@@ -599,35 +611,27 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 		color(frame, L("borderColor"), ["border", "color"], m?.border?.color, false, "var(--background-modifier-border)");
 		number(frame, L("borderWidth"), ["border", "width"], { min: 0, max: 10, step: 1, start: 1, unit: px, seen: m?.border?.width });
 		number(frame, L("borderRadius"), ["border", "radius"], { min: 0, max: 30, step: 1, start: 4, unit: px, seen: m?.radius });
-		color(frame, L("barColor"), ["bar", "color"], m?.bar?.color, false, "var(--text-accent)");
+		// La barra tapa el borde de arriba y de abajo (C12).
+		color(frame, L("barColor"), ["bar", "color"], m?.bar?.color, false, "var(--text-accent)", L("barDesc"));
 		number(frame, L("barWidth"), ["bar", "width"], { min: 0, max: 12, step: 1, start: 4, unit: px, seen: m?.bar?.width });
+		// El margen interior, en veces el de siempre (12 × 16 px), con sus px al lado; solo con marco, que es cuando se nota
+		// (C13). En el 11c.3i2 pasó a General; al probarlo volvió aquí, junto a lo que lo hace visible (decidido el 2026-12-19).
+		if (hasFrame(t)) {
+			const pad = (y: number, x: number) => L("pxPair", { y: num(round(y)), x: num(round(x)) });
+			const unit = m?.paddingUnit;
+			number(frame, L("padding"), ["padding"], {
+				min: 0,
+				max: 2,
+				step: 0.05,
+				start: 1,
+				unit: (v) => (unit ? L("timesPair", { n: num(v), px: pad(v * unit[0], v * unit[1]) }) : L("timesPlain", { n: num(v) })),
+				seen: m?.padding && unit?.[0] ? m.padding[0] / unit[0] : undefined,
+			});
+		}
 		color(frame, L("linesColor"), ["lines", "color"], m?.lines?.color);
 		number(frame, L("linesWidth"), ["lines", "width"], { min: 0, max: 6, step: 1, start: 1, unit: px, seen: m?.lines?.width });
-		toggle(frame, L("linesFull"), ["lines", "fullWidth"], L("linesFullDesc"));
-		// El margen interior, en veces el de siempre (12 × 16 px): con sus px al lado.
-		const pad = (y: number, x: number) => L("pxPair", { y: num(round(y)), x: num(round(x)) });
-		const unit = m?.paddingUnit;
-		number(frame, L("padding"), ["padding"], {
-			min: 0,
-			max: 2,
-			step: 0.05,
-			start: 1,
-			unit: (v) => (unit ? L("timesPair", { n: num(v), px: pad(v * unit[0], v * unit[1]) }) : L("timesPlain", { n: num(v) })),
-			seen: m?.padding && unit?.[0] ? m.padding[0] / unit[0] : undefined,
-	});
-	});
-
-	// ---------------------------------------------------------------- otros
-	group("other", L("other"), undefined, false, (other) => {
-		color(other, L("boxes"), ["boxes", "background"], m?.boxes);
-		toggle(other, L("icons"), ["icons"], L("iconsDesc"));
-		new Setting(other).setName(L("counters")).setDesc(L("countersDesc")).addDropdown((d) =>
-			d
-				.addOption("checkbox", L("countersCheckbox"))
-				.addOption("circle", L("countersCircle"))
-				.setValue(get(["counters"]) === "circle" ? "circle" : "checkbox")
-				.setDisabled(readOnly)
-				.onChange((v) => ctx.commit(() => put(["counters"], v === "circle" ? "circle" : undefined))),
-		);
+		// Solo con marco, que es cuando se nota (C13).
+		if (hasFrame(t)) toggle(frame, L("linesFull"), ["lines", "fullWidth"], L("linesFullDesc"));
+		color(frame, L("boxes"), ["boxes", "background"], m?.boxes);
 	});
 }

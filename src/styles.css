@@ -4951,6 +4951,11 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-f-bonus > .strakes-f-cell > .strakes-sb-check {
 	min-height: var(--input-height);
 }
+/* Pegado a la izquierda (pedido al probar el 11c.3i2): sin columna elástica, el sobrante iba a Competencia y Pericia, que
+   quedaban muy separadas. Con el bonificador alternativo, su Condición sí ocupa lo que queda. */
+.strakes-f-bonus {
+	justify-content: start;
+}
 
 /* =========================================================
    Encuentros guardados (1.5, paso 7): ventana Encuentros y ventanas de guardar y cargar

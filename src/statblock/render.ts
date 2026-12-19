@@ -219,7 +219,8 @@ export async function renderStatblock(
 			const flag = flagOf(b.field);
 			return flag ? { label: b.label || flag.label, value: "", field: b.field } : null;
 		}
-		let v = layout.values[b.field];
+		// Con las opciones de este bloque, también si el campo sale más veces (1.10, paso 11c.3i2, C1).
+		let v = layout.valueOf ? layout.valueOf(b) : layout.values[b.field];
 		if (!v) return null;
 		// Sin el texto de detrás (`detail: false`): solo lo principal («17», no «17 (armadura natural)»).
 		if (b.detail === false && v.parts) v = { ...v, value: v.parts.main, parts: { main: v.parts.main } };
@@ -455,7 +456,26 @@ export async function renderStatblock(
 		}
 		// La introducción lleva a su entrada «Introducción» (1.10, paso 11c.3h).
 		const introTarget = s.introTarget ?? `section:${s.key}`;
-		if (s.intro) renders.push(markdown(mark(sec.createDiv("strakes-stat-entry"), introTarget), s.intro));
+		// Sin título, sus casillas no se pierden (1.10, paso 11c.3i2, C7): al final de la introducción o, sin ella, en su línea,
+		// «Usos de acción legendaria: ☐☐☐» (en otra sección, «Usos: ☐☐☐»; decidido el 2026-12-19).
+		const tail = b?.showTitle === false ? s.boxes : undefined;
+		if (s.intro) {
+			const introEl = mark(sec.createDiv("strakes-stat-entry"), introTarget);
+			renders.push(
+				markdown(introEl, s.intro).then(() => {
+					if (!tail) return;
+					const paragraphs = introEl.querySelectorAll("p");
+					const last = paragraphs[paragraphs.length - 1] ?? introEl;
+					last.appendText(" ");
+					last.appendChild(renderBoxes(tail, onUse));
+				}),
+			);
+		} else if (tail) {
+			const line = mark(sec.createDiv("strakes-stat-entry strakes-stat-intro-uses"), introTarget);
+			line.createSpan({ cls: "strakes-stat-key", text: TC(s.key === "legendary_actions" ? "statblock.legendaryUsesLine" : "statblock.sectionUsesLine") });
+			line.appendText(" ");
+			line.appendChild(renderBoxes(tail, onUse));
+		}
 		// «Lanzamiento de conjuros» bajo el título de su sección sobra (1.9.3): solo su texto y sus listas.
 		const bare = (e: LayoutEntry): LayoutEntry => {
 			if (b?.noSlotCount && e.spell) e = { ...e, spell: { ...e.spell, lines: e.spell.lines.map((l) => (l.bareLabel ? { ...l, label: l.bareLabel } : l)) } };
@@ -641,7 +661,7 @@ export async function renderStatblock(
 			return open.el;
 		};
 		for (const b of g.blocks) {
-			if (b.type === "property" && b.field === "skills" && layout.allSkills?.length) {
+			if (b.type === "property" && b.field === "skills" && b.all && layout.allSkills?.length) {
 				open = null;
 				if (b.lineBefore) rule(parentEl);
 				renderAllSkills(tag(mark(parentEl.createDiv(b.allColumns === 1 ? "strakes-stat-all-skills is-one-col" : "strakes-stat-all-skills"), "skills"), b), layout.allSkills, b.allColumns === 1 ? 1 : 2);

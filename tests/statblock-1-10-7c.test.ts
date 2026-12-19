@@ -120,16 +120,16 @@ void (async () => {
 	t("sin centrar: el origen en el título", !!notCentered.querySelector(".strakes-stat-card-title .strakes-stat-origin"), true);
 
 	// «Datos destacados: En línea»: una línea entre la recuperación y el texto; en las tarjetas grandes, en la fila.
-	t("plantilla: «Datos destacados» se lee", normalizeTemplate({ name: "P", highlights: "inline", blocks: [] })?.highlights, "inline");
-	const inlineEntry = (await draw({ ...wild, highlights: [{ label: "Formas", value: 6 }, { label: "Ataque", value: "+7" }] }, { highlights: "inline", recovery: "below" })).querySelector(".strakes-stat-entry") as HTMLElement;
+	t("plantilla: «Datos destacados» se lee (en línea por defecto desde el 11c.3i2; ocultos, `hidden`)", [normalizeTemplate({ name: "P", highlights: "hidden", blocks: [] })?.highlights, normalizeTemplate({ name: "P", highlights: "inline", blocks: [] })?.highlights], ["hidden", undefined]);
+	const inlineEntry = (await draw({ ...wild, highlights: [{ label: "Formas", value: 6 }, { label: "Ataque", value: "+7" }] }, { recovery: "below" })).querySelector(".strakes-stat-entry") as HTMLElement;
 	const kids = Array.from(inlineEntry.querySelectorAll(":scope > div > *")).map((x) => x.className || x.tagName);
 	t("en línea: nombre, recuperación, datos y texto, por este orden", kids, ["P", "strakes-stat-recovery", "strakes-stat-datums", "P"]);
 	t("en línea: el texto de la línea", text(inlineEntry.querySelector(".strakes-stat-datums")), "Formas 6 · Ataque +7");
-	const inlineAfter = (await draw(wild, { highlights: "inline" })).querySelector(".strakes-stat-entry") as HTMLElement;
+	const inlineAfter = (await draw(wild, {})).querySelector(".strakes-stat-entry") as HTMLElement;
 	t("en línea, recuperación tras el nombre: el nombre solo en su línea y los datos debajo", Array.from(inlineAfter.querySelectorAll(":scope > div > *")).map((x) => x.className || x.tagName), ["P", "strakes-stat-datums", "P"]);
-	t("sin la opción: no se ven", (await draw(wild, {})).querySelector(".strakes-stat-datums"), null);
-	const inlineCard = (await draw(wild, { highlights: "inline", blocks: [{ type: "section", field: "traits", cards: true }] })).querySelector(".strakes-stat-card") as HTMLElement;
+	t("«No se ven» (`hidden`): no se ven", (await draw(wild, { highlights: "hidden" })).querySelector(".strakes-stat-datums"), null);
+	const inlineCard = (await draw(wild, { blocks: [{ type: "section", field: "traits", cards: true }] })).querySelector(".strakes-stat-card") as HTMLElement;
 	t("en línea en una tarjeta sin «Datos en grande»: la línea", text(inlineCard.querySelector(".strakes-stat-datums")), "Formas 6");
-	const bigInline = (await draw(wild, { ...big, highlights: "inline" })).querySelector(".strakes-stat-card") as HTMLElement;
+	const bigInline = (await draw(wild, big)).querySelector(".strakes-stat-card") as HTMLElement;
 	t("en línea con «Datos en grande»: solo en la fila", [bigInline.querySelector(".strakes-stat-datums"), cells(bigInline)[0]], [null, ["6", "Formas"]]);
 })();

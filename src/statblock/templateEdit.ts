@@ -130,7 +130,17 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 	const b = blockAt(root, path);
 	const list = listAt(root, path.slice(0, -1));
 	if (!b || b.type !== "section" || !list || !names.length) return null;
-	const entries: Block[] = names.map((name) => (b.cards ? { type: "entry", section: b.field, name, card: true } : { type: "entry", section: b.field, name }));
+	// Con tarjetas, cada entrada con las opciones de tarjeta de la sección (1.10, paso 11c.3i2, C28).
+	const look = b.cards
+		? {
+				card: true,
+				...(b.centerTitle ? { centerTitle: true } : {}),
+				...(b.bigData !== undefined ? { bigData: b.bigData } : {}),
+				...(b.slotsLayout ? { slotsLayout: b.slotsLayout } : {}),
+				...(b.abilityLine === false ? { abilityLine: false } : {}),
+			}
+		: {};
+	const entries: Block[] = names.map((name) => ({ type: "entry", section: b.field, name, ...look }));
 	list.splice(path[path.length - 1], 1, ...entries);
 	return entries;
 }

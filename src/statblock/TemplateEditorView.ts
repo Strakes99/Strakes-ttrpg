@@ -56,15 +56,18 @@ import {
 	wrapBlock,
 } from "./templateEdit";
 import { FIELD_LABELS, renderBlockOptions, sectionName } from "./templateOptions";
-import { LookContext, renderAppearance, renderGeneral } from "./templateLook";
+import { LookContext, renderAppearance, renderEntries, renderGeneral } from "./templateLook";
+import { keepScroll } from "../ui/keepScroll";
 import { addSplitHandle } from "../ui/splitHandle";
 import { clearColorCache, LookMeasured, lookGroupAt, measureDefaultLook, textElementAt } from "./lookPick";
 
 export const VIEW_TYPE_TEMPLATE_EDITOR = "strakes-template-editor";
 
-type Tab = "blocks" | "general" | "appearance";
+type Tab = "blocks" | "general" | "entries" | "appearance";
 const TABS: [Tab, TranslationKey][] = [
 	["general", "templateEditor.tabGeneral"],
+	// «Entradas» (1.10, paso 11c.3i2; aprobada el 2026-12-17), solo en las de statblock; tras General desde la primera prueba.
+	["entries", "templateEditor.tabEntries"],
 	["blocks", "templateEditor.tabBlocks"],
 	["appearance", "templateEditor.tabAppearance"],
 ];
@@ -764,13 +767,19 @@ export class TemplateEditorView extends ItemView {
 	private renderSide(): void {
 		const side = this.sideEl;
 		if (!side) return;
-		const top = side.scrollTop;
+		// Lo que se desplaza puede ser el panel o, con poco ancho, el cuerpo entero (pedido al probar el 11c.3i2: al cambiar
+		// una opción, la vista subía); como en los formularios.
+		const restoreScroll = keepScroll(side);
 		side.empty();
 		const t = this.template();
 		const readOnly = isBuiltinTemplate(t.id);
 		if (readOnly) side.createDiv({ cls: "strakes-tpl-hint", text: T("templateEditor.builtinHint") });
+		// Las de conjuro no tienen «Entradas»: si estaba abierta, General.
+		const spell = templateKind(t) === "spell";
+		if (spell && this.tab === "entries") this.tab = "general";
 		const tabs = side.createDiv("strakes-tpl-tabs");
 		for (const [id, key] of TABS) {
+			if (spell && id === "entries") continue;
 			const b = tabs.createEl("button", { cls: id === this.tab ? "strakes-tpl-tab is-active" : "strakes-tpl-tab", text: T(key) });
 			b.addEventListener("click", () => {
 				this.tab = id;
@@ -804,9 +813,10 @@ export class TemplateEditorView extends ItemView {
 				measured: this.lookMeasured,
 			};
 			if (this.tab === "general") renderGeneral(panel, own ?? t, look);
+			else if (this.tab === "entries") renderEntries(panel, own ?? t, look);
 			else renderAppearance(panel, own ?? t, look);
 		}
-		side.scrollTop = top;
+		restoreScroll();
 	}
 
 	/** Un nivel del árbol de bloques: cada uno con su asa, su nombre y su menú; el elegido, con sus opciones debajo. */
@@ -1021,6 +1031,8 @@ export class TemplateEditorView extends ItemView {
 			return;
 		}
 		const top = this.previewEl.parentElement?.scrollTop ?? 0;
+		// Con poco ancho se desplaza el cuerpo entero: al vaciar la vista previa, encogía y la vista subía (11c.3i2).
+		const restoreScroll = keepScroll(this.previewEl);
 		this.previewComponent?.unload();
 		this.previewComponent = component;
 		this.previewLayout = spell ? null : layout;
@@ -1028,6 +1040,7 @@ export class TemplateEditorView extends ItemView {
 		this.elBlocks = elBlocks;
 		this.previewEl.empty();
 		this.previewEl.appendChild(holder);
+		restoreScroll();
 		this.fitPreview();
 		this.highlightPreview();
 		// Los valores por defecto, para las opciones de «General» y «Apariencia» (paso 7b): se miden al elegir la plantilla o

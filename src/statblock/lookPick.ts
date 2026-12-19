@@ -41,7 +41,7 @@ const LINES = ".strakes-stat-rule, .strakes-stat-vrule";
 /** Cualquier texto con estilo propio, para buscar el más cercano a un clic entre líneas. */
 const ANY_TEXT = [...LOOK_SELECTORS.map(([, sel]) => sel), '[class*="strakes-stat-as-"]'].join(", ");
 
-export type LookGroup = TextPart | "frame" | "other" | "damage";
+export type LookGroup = TextPart | "frame" | "damage";
 
 /** Un daño o una curación (1.10, paso 10a): su estilo, «Daño y curación», gana al del texto en el que está. */
 const DAMAGE = ".strakes-dmg";
@@ -91,8 +91,8 @@ function onFrameEdge(root: Element, x: number, y: number): boolean {
  * `root`, el statblock; `point`, dónde (sin él, no se busca el texto más cercano ni el borde). Fuera del statblock, null.
  * - Sobre un daño o una curación: «Daño y curación» (paso 10a).
  * - Sobre un texto: el de su estilo.
- * - Fuera: una línea separadora, «Marco»; un cuadro, una casilla o un círculo, «Otros»; el borde, la barra o el margen
- *   interior, «Marco». **Entre líneas de texto, el texto** (tras la primera prueba: el marco, solo cuando está claro): el
+ * - Fuera: una línea separadora, un cuadro, una casilla o un círculo, el borde, la barra o el margen interior, «Marco y
+ *   líneas» (desde el paso 11c.3i2 ya no hay «Otros»: el fondo de los cuadros está en él). **Entre líneas de texto, el texto** (tras la primera prueba: el marco, solo cuando está claro): el
  *   del elemento pulsado o, en un contenedor, el texto más cercano al clic.
  */
 export function lookGroupAt(el: Element | null, root: Element, overText: boolean, point?: { x: number; y: number }): LookGroup | null {
@@ -100,11 +100,11 @@ export function lookGroupAt(el: Element | null, root: Element, overText: boolean
 	const damage = el.closest(DAMAGE);
 	if (damage && root.contains(damage)) return "damage";
 	// Una casilla de usos: en la vista previa está desactivada y el clic lo recibe donde está (1.10, paso 11c.3b, V7).
-	if (point && [...el.querySelectorAll(BOX)].some((x) => isInside(x, point.x, point.y))) return "other";
+	if (point && [...el.querySelectorAll(BOX)].some((x) => isInside(x, point.x, point.y))) return "frame";
 	if (overText) return textGroupOf(el, root) ?? "frame";
 	if (el.closest(LINES)) return "frame";
 	const other = el.closest(OTHER);
-	if (other && root.contains(other)) return "other";
+	if (other && root.contains(other)) return "frame";
 	if (point && onFrameEdge(root, point.x, point.y)) return "frame";
 	const own = textGroupOf(el, root);
 	if (own) return own;

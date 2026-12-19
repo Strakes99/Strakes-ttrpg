@@ -199,7 +199,7 @@ void (async () => {
 			lookGroupAt(root, root, false),
 			lookGroupAt(d.body, root, true),
 		],
-		["entryName", "highlight", "text", "label", "title", "boxLabel", "value", "other", "frame", "other", "other", "text", "frame", null],
+		["entryName", "highlight", "text", "label", "title", "boxLabel", "value", "frame", "frame", "frame", "frame", "text", "frame", null],
 	);
 }
 

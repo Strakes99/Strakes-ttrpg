@@ -286,6 +286,20 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 				now === true ? "below" : now === "above" ? "above" : "none",
 				(v) => (v === "below" ? true : v === "above" ? "above" : "large"),
 			);
+		// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): con la fila de datos. Igual en la sección y en una
+		// entrada suelta (paso 11c.3i2, C28).
+		const section = b.type === "section" ? b.field : b.type === "entry" ? b.section : undefined;
+		if (section !== "spellcasting") return;
+		dropdown(
+			opt("slotsLayout"),
+			"slotsLayout",
+			[
+				["", opt("slotsLayoutLines")],
+				["columns", opt("slotsLayoutColumns")],
+				["rows", opt("slotsLayoutRows")],
+			],
+		).setDesc(opt("slotsLayoutDesc"));
+		toggle(opt("abilityLine"), "abilityLine", true, opt("abilityLineDesc"));
 	};
 
 	switch (b.type) {
@@ -324,7 +338,7 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 						}),
 					);
 			});
-			dropdown(opt("style"), "style", [
+			const style = dropdown(opt("style"), "style", [
 				["line", opt("styleLine")],
 				["box", opt("styleBox")],
 				["value", opt("styleValue")],
@@ -332,6 +346,8 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 				// «Casilla» (1.8, paso 4b): solo Ritual y Concentración.
 				...(hasCheckStyle(b.field) ? [["check", opt("styleCheck")] as [string, string]] : []),
 			]);
+			// De dónde sale su aspecto (C29): «Forma de las casillas», en General (Ritual y Concentración son de conjuro).
+			if (b.style === "check") style.setDesc(opt("styleCheckDesc"));
 			// La etiqueta, sin efecto con Solo valor y Texto grande (C4): oculta, justo detrás del estilo.
 			if (b.style !== "value" && b.style !== "large") text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]), opt("labelDesc"));
 			dropdown(opt("align"), "align", [
@@ -374,6 +390,12 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 			}
 			if (b.field === "components") {
 				toggle(opt("withMaterials"), "withMaterials", true, opt("withMaterialsDesc"));
+				// Las de los materiales, también aquí (C24), apagadas por defecto: justo debajo de lo que las enciende.
+				if (b.withMaterials !== false) {
+					toggle(opt("withCost"), "withCost", false, opt("withCostDesc"));
+					if (b.withCost) toggle(opt("convertCost"), "convertCost", false, opt("convertCostDesc"));
+					toggle(opt("withConsumed"), "withConsumed", false, opt("withConsumedDesc"));
+				}
 				toggle(opt("withCircles"), "withCircles", false, opt("withCirclesDesc"));
 			}
 			if (b.field === "materials") {
@@ -406,7 +428,6 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 				if (b.hideEmpty === false) text(opt("emptyText"), "ifMissing", "—");
 			}
 			lines();
-			hint("firstBlockHint");
 			return;
 		}
 		case "subtitle":
@@ -489,21 +510,8 @@ function renderOwnOptions(el: HTMLElement, b: Block, ctx: OptionsContext): void 
 						["marked", opt("spellCountsMarked")],
 					],
 				).setDesc(opt("spellCountsDesc"));
-				// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): solo con tarjetas y datos en grande.
-				if (b.cards && b.bigData) {
-					dropdown(
-						opt("slotsLayout"),
-						"slotsLayout",
-						[
-							["", opt("slotsLayoutLines")],
-							["columns", opt("slotsLayoutColumns")],
-							["rows", opt("slotsLayoutRows")],
-						],
-					).setDesc(opt("slotsLayoutDesc"));
-				}
 				// Con los espacios aparte, el número no sale: oculto, justo detrás de lo que lo decide (C10).
 				if (!(b.cards && b.bigData && b.slotsLayout)) toggleOn(opt("slotCount"), "noSlotCount", opt("slotCountDesc"));
-				if (b.cards && b.bigData) toggle(opt("abilityLine"), "abilityLine", true, opt("abilityLineDesc"));
 			}
 			lines();
 			// Dentro de un plegable, una fila o una rejilla no puede bajar al pie (C30).

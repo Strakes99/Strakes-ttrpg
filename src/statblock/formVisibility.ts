@@ -1,4 +1,4 @@
-import { AnyFieldId, Block, innerBlocks, propertyBlock, SectionId, StatblockTemplate } from "./template";
+import { AnyFieldId, Block, innerBlocks, PropertyBlock, propertyBlocks, SectionId, StatblockTemplate } from "./template";
 
 /**
  * Qué campos del formulario muestra una plantilla (1.6, paso 7; maqueta final del formulario, regla 6): los que la
@@ -155,7 +155,10 @@ export interface SpellUsage {
 	levelRitual: boolean;
 	description: boolean;
 	higherLevel: boolean;
-	/** Opciones del primer bloque de su campo (las que usa la maqueta, `spells/layout.ts`), con sus valores por defecto. */
+	/**
+	 * Opciones de algún bloque de su campo (las que usa la maqueta, `spells/layout.ts`), con sus valores por defecto; desde el
+	 * paso 11c.3i2 (C1) cada bloque usa las suyas, así que basta con uno.
+	 */
 	castRitual: boolean;
 	castTrigger: boolean;
 	rangeArea: boolean;
@@ -176,11 +179,11 @@ export function spellTemplateUsage(template: Pick<StatblockTemplate, "blocks">):
 		}
 	};
 	walk(template.blocks);
-	const opt = (f: AnyFieldId) => propertyBlock(template.blocks, f);
-	u.castRitual = fields.has("castingTime") && opt("castingTime")?.withRitual === true;
-	u.castTrigger = fields.has("castingTime") && opt("castingTime")?.withTrigger !== false;
-	u.rangeArea = fields.has("range") && opt("range")?.withArea !== false;
-	u.componentsMaterials = fields.has("components") && opt("components")?.withMaterials !== false;
+	const any = (f: AnyFieldId, test: (b: PropertyBlock) => boolean) => propertyBlocks(template.blocks, f).some(test);
+	u.castRitual = any("castingTime", (b) => b.withRitual === true);
+	u.castTrigger = any("castingTime", (b) => b.withTrigger !== false);
+	u.rangeArea = any("range", (b) => b.withArea !== false);
+	u.componentsMaterials = any("components", (b) => b.withMaterials !== false);
 	return u;
 }
 
