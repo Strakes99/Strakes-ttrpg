@@ -154,6 +154,8 @@ export class TemplateEditorView extends ItemView {
 	/** Deshacer y rehacer, en la cabecera (T9, 11c.3j2). */
 	private undoButton!: HTMLElement;
 	private redoButton!: HTMLElement;
+	/** «Seguir al bloque» (11c.3j5). */
+	private followButton!: HTMLElement;
 	private sideEl!: HTMLElement;
 	private previewHeadEl!: HTMLElement;
 	private previewEl!: HTMLElement;
@@ -175,6 +177,8 @@ export class TemplateEditorView extends ItemView {
 	/** Lo que dibujó cada bloque en la vista previa, y al revés. */
 	private blockEls = new Map<Block, HTMLElement[]>();
 	private elBlocks = new WeakMap<HTMLElement, Block>();
+	/** El bloque que ir a ver en la vista previa cuando se dibuje (uno nuevo, aún sin dibujar; 11c.3j5). */
+	private revealPending: Block | null = null;
 	/** El camino del bloque que se está arrastrando. */
 	private dragging: Path | null = null;
 	/** Los grupos abiertos de la pestaña «Apariencia». */
@@ -250,10 +254,19 @@ export class TemplateEditorView extends ItemView {
 		this.previewEl = preview.createDiv("strakes-tpl-preview-inner markdown-rendered");
 		// La línea entre el panel y la vista previa, la misma que en los formularios (paso 11c.3f).
 		addSplitHandle(this, this.plugin, body, this.sideEl);
-		// La cabecera, como en los formularios (F22; T9, 11c.3j2): Columnas, Ancho completo, Deshacer y Rehacer. `addAction`
-		// pone cada botón delante de los anteriores: van al revés.
+		// La cabecera, como en los formularios (F22; T9, 11c.3j2): Columnas, Ancho completo, Seguir al bloque (11c.3j5),
+		// Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
 		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.goTo(this.historyIndex + 1));
 		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.goTo(this.historyIndex - 1));
+		// El mismo ajuste que «Seguir al campo» de los formularios (como los botones de ancho, uno para todos).
+		this.followButton = this.addAction("crosshair", T("templateEditor.followBlock"), () => {
+			const s = this.plugin.settings;
+			s.formFollowField = !s.formFollowField;
+			void this.plugin.saveSettings();
+			this.plugin.events.trigger("form-follow");
+		});
+		this.syncFollowButton();
+		this.registerEvent(this.plugin.events.on("form-follow", () => this.syncFollowButton()));
 		// Como en el formulario (1.10): la vista previa con el ancho de la nota o el de los botones (el mismo ajuste).
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		const observer = new ResizeObserver(() => this.fitPreview());
@@ -406,7 +419,11 @@ export class TemplateEditorView extends ItemView {
 		if (!t) return;
 		void this.commit(() => {
 			const chosen = apply(t.blocks);
-			if (chosen !== undefined) this.block = chosen;
+			if (chosen !== undefined) {
+				// Uno nuevo (añadido, duplicado…): se va a ver en cuanto se dibuje (11c.3j5).
+				if (chosen && chosen !== this.block) this.revealPending = chosen;
+				this.block = chosen;
+			}
 		});
 	}
 
@@ -490,7 +507,6 @@ export class TemplateEditorView extends ItemView {
 		// En la copia sigue elegido el bloque del mismo sitio.
 		this.block = path ? blockAt(t.blocks, path) : null;
 		this.renderSide();
-		this.highlightPreview();
 	}
 
 	/** Otro nombre (sin repetir el de otra plantilla: se le añade un número); las notas que lo usaban pasan al nuevo. */
@@ -594,12 +610,13 @@ export class TemplateEditorView extends ItemView {
 		exists()?.scrollIntoView({ block: "start" });
 	}
 
-	/** Elige un bloque (o ninguno): sus opciones en el árbol y su parte marcada en la vista previa. */
+	/** Elige un bloque (o ninguno): sus opciones en el árbol y, en la vista previa, lo que dibuja (`revealBlock`). */
 	private selectBlock(b: Block | null, reveal = false): void {
 		this.block = b;
 		this.tab = "blocks";
 		this.renderSide();
-		this.highlightPreview();
+		if (b && this.blockEls.has(b)) this.revealBlock();
+		else this.revealPending = b;
 		if (reveal) this.sideEl.querySelector(".strakes-tpl-block.is-selected")?.scrollIntoView({ block: "nearest" });
 	}
 
@@ -1007,10 +1024,37 @@ export class TemplateEditorView extends ItemView {
 		fitPreviewWidth(el, this.previewEl.clientWidth, { columns: t.columns, ...(t.appearance?.columnWidth !== undefined ? { columnWidth: t.appearance.columnWidth } : {}) }, this.plugin.settings.statblockPreviewWidth);
 	}
 
-	/** Marca en la vista previa lo que dibujó el bloque elegido. */
-	private highlightPreview(): void {
-		for (const el of Array.from(this.previewEl?.querySelectorAll(".is-tpl-selected") ?? [])) el.removeClass("is-tpl-selected");
-		for (const el of (this.block && this.blockEls.get(this.block)) || []) el.addClass("is-tpl-selected");
+	/**
+	 * Lo que dibuja el bloque elegido, en la vista previa (1.10, paso 11c.3j5; pedido el 2026-12-17): si no está a la vista
+	 * y «Seguir al bloque» está encendido (botón pedido al probarlo), la vista previa va hasta ello, como «Seguir al campo» en
+	 * los formularios; y se resalta un momento (`strakes-sb-flash`,
+	 * el de los formularios), en lugar del contorno fijo de antes, que parecía un borde. Lo visible: la vista previa, dentro
+	 * de la vista (con poco ancho, la que se desplaza es la vista entera).
+	 */
+	/** Encendido o no, y su texto, lo que hará el clic (P13). */
+	private syncFollowButton(): void {
+		const on = this.plugin.settings.formFollowField;
+		this.followButton.toggleClass("is-active", on);
+		this.followButton.setAttr("aria-label", T(on ? "templateEditor.unfollowBlock" : "templateEditor.followBlock"));
+	}
+
+	private revealBlock(): void {
+		const els = ((this.block && this.blockEls.get(this.block)) || []).filter((el) => el.isConnected && el.getClientRects().length > 0);
+		const pane = this.previewEl?.parentElement;
+		if (!els.length || !pane) return;
+		const area = pane.getBoundingClientRect();
+		const view = this.contentEl.getBoundingClientRect();
+		const top = Math.max(area.top, view.top);
+		const bottom = Math.min(area.bottom, view.bottom);
+		const boxes = els.map((el) => el.getBoundingClientRect());
+		const boxTop = Math.min(...boxes.map((r) => r.top));
+		const boxBottom = Math.max(...boxes.map((r) => r.bottom));
+		// Con «Seguir al bloque» apagado, sin moverse; el resalte se queda: es lo que marca el elegido.
+		if (this.plugin.settings.formFollowField && (boxTop < top || boxBottom > bottom)) els[0].scrollIntoView({ block: boxBottom - boxTop > (bottom - top) / 2 ? "start" : "center", behavior: "smooth" });
+		for (const el of els) {
+			el.addClass("strakes-sb-flash");
+			window.setTimeout(() => el.removeClass("strakes-sb-flash"), 1200);
+		}
 	}
 
 	/** El statblock de la nota elegida con la plantilla elegida (y sus columnas, no las de la nota). */
@@ -1093,7 +1137,11 @@ export class TemplateEditorView extends ItemView {
 		this.previewEl.appendChild(holder);
 		restoreScroll();
 		this.fitPreview();
-		this.highlightPreview();
+		// Uno elegido antes de estar dibujado (nuevo, o la vista previa aún no estaba): ahora.
+		if (this.revealPending && this.revealPending === this.block) {
+			this.revealPending = null;
+			this.revealBlock();
+		}
 		// Los valores por defecto, para las opciones de «General» y «Apariencia» (paso 7b): se miden al elegir la plantilla o
 		// la nota y al cambiar de tema (paso 11c.3e, R2), y entonces el panel se rehace con ellos, salvo mientras se escribe
 		// o se arrastra en él. Tras un cambio, no: el panel ya lo ha rehecho el cambio.

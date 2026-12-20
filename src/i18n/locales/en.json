@@ -1719,6 +1719,8 @@
 	"templateEditor.toEntries": "Convert into entries (the preview ones)",
 	"templateEditor.toEntriesNone": "Convert into entries: the preview has none in this section",
 	"templateEditor.blockMenu": "Block options",
+	"templateEditor.followBlock": "Follow the block",
+	"templateEditor.unfollowBlock": "Stop following the block",
 	"templateEditor.dragHandle": "Drag to move",
 	"templateEditor.opt.keepTogether": "Don't split between columns",
 	"templateEditor.opt.keepTogetherDesc": "With two columns, the whole group stays in one (like the header).",

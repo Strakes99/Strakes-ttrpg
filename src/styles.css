@@ -3928,11 +3928,6 @@ details.strakes-stat-spell-level > summary {
 	outline: 1px dashed var(--text-faint);
 	outline-offset: 1px;
 }
-.strakes-tpl-preview .is-tpl-selected,
-.strakes-tpl-preview .is-tpl-selected:hover {
-	outline: 2px solid var(--interactive-accent);
-	outline-offset: 1px;
-}
 .strakes-tpl-import {
 	width: 100%;
 	min-height: 16em;
@@ -4339,6 +4334,8 @@ details.strakes-stat-spell-level > summary {
 .strakes-sb-preview [data-sb-target]:hover {
 	background-color: var(--background-modifier-hover);
 }
+/* El resalte de un momento: la parte de un campo en el formulario («Seguir al campo») y, desde el 11c.3j5, la del bloque
+   elegido en el editor de plantillas (antes, un contorno fijo). */
 .strakes-sb-flash {
 	border-radius: var(--radius-s);
 	box-shadow: 0 0 0 2px var(--interactive-accent);

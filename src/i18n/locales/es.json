@@ -1719,6 +1719,8 @@
 	"templateEditor.toEntries": "Convertir en entradas (las de la vista previa)",
 	"templateEditor.toEntriesNone": "Convertir en entradas: la vista previa no tiene ninguna en esta sección",
 	"templateEditor.blockMenu": "Opciones del bloque",
+	"templateEditor.followBlock": "Seguir al bloque",
+	"templateEditor.unfollowBlock": "Dejar de seguir al bloque",
 	"templateEditor.dragHandle": "Arrastra para mover",
 	"templateEditor.opt.keepTogether": "No partir entre columnas",
 	"templateEditor.opt.keepTogetherDesc": "Con dos columnas, todo el grupo va en la misma (como la cabecera).",
