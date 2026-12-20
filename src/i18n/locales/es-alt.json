@@ -91,7 +91,6 @@
 	"settings.damageColorTemp": "PV temporales",
 	"templateEditor.look.part.entryNameDesc": "Nombre de cada rasgo, acción o bloque de hechizos («Multiataque:») y niveles de la tabla de hechizos.",
 	"templateEditor.opt.styleLine": "En línea («A 17»)",
-	"templateEditor.opt.partLabel": "Etiqueta («A 15»)",
 	"main.createSpell": "Crear hechizo",
 	"spell.newTitle": "Nuevo hechizo",
 	"spell.newPlaceholder": "Nombre del hechizo",

@@ -1,4 +1,4 @@
-import { AbstractInputSuggest, App, FuzzySuggestModal, Modal, Setting, TFile } from "obsidian";
+import { AbstractInputSuggest, App, ButtonComponent, FuzzySuggestModal, Modal, Setting, TFile } from "obsidian";
 import { T } from "../i18n";
 import { IMAGE_EXTENSIONS } from "../types";
 import type { IconConflict, IconConflictChoice } from "../map/icons";
@@ -146,14 +146,13 @@ class PromptModal extends Modal {
 			label.appendText(check.text);
 			cb.addEventListener("change", () => check.onChange(cb.checked));
 		}
-		// Otro camino (1.8: «Importar…» en «Crear statblock» y «Crear conjuro»): cierra este diálogo y abre el suyo.
+		// Otro camino (1.8: «Importar…» en «Crear statblock» y «Crear conjuro»): cierra este diálogo y abre el suyo. Solo, a
+		// la izquierda del todo (P8; F15, 11c.3j2: iba junto a Aceptar).
 		if (extra)
-			buttons.addButton((b) =>
-				b.setButtonText(extra.text).onClick(() => {
-					this.close();
-					extra.onClick();
-				}),
-			);
+			new ButtonComponent(buttons.infoEl).setButtonText(extra.text).onClick(() => {
+				this.close();
+				extra.onClick();
+			});
 		buttons
 			.addButton((b) => b.setButtonText(T("modals.ok")).setCta().onClick(() => this.submit()))
 			.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => this.close()));

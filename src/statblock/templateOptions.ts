@@ -484,6 +484,11 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 	};
 
 	switch (b.type) {
+		// «Línea antes» y «Línea después» en todos los bloques con contenido (T6, 11c.3j2); el Grupo y la Fila no: son
+		// contenedores, y la línea va en su primer o su último bloque.
+		case "title":
+			lines();
+			return;
 		case "group":
 			into("look");
 			toggle(opt("labelColumn"), "labelColumn", false, opt("labelColumnDesc"));
@@ -502,6 +507,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			});
 			toggle(opt("columnLines"), "columnLines", false);
 			gridWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
+			lines();
 			return;
 		case "property": {
 			// «Desafío» (C26): en un PJ, el nivel y la experiencia.
@@ -654,16 +660,19 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				]),
 			);
 			pc(toggle(opt("typeLineBackground"), "withBackground", false, opt("typeLineBackgroundDesc")));
+			lines();
 			return;
 		case "text":
 			text(opt("text"), "text", "", opt("textDesc"), true, true);
 			into("look");
 			textStyle("text");
+			lines();
 			return;
 		case "compound":
 			compoundParts(place.at(), b, ctx);
 			into("look");
 			textStyle("value");
+			lines();
 			return;
 		case "abilities":
 			if (b.style !== "2014") toggle(opt("saves"), "saves", true);
@@ -676,6 +685,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			]);
 			if (b.style !== "2014" && b.style !== "2024") under(() => toggle(opt("rowLabels"), "rowLabels", true));
 			toggle(opt("fullNames"), "fullNames", false, opt("fullNamesDesc"));
+			lines();
 			return;
 		case "section": {
 			row(opt("section")).addDropdown((d) => {
@@ -748,6 +758,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			toggle(opt("levelWithRitual"), "withRitual", false, opt("levelWithRitualDesc"));
 			into("look");
 			toggle(opt("ordinal"), "ordinal", false, opt("ordinalDesc"));
+			lines();
 			return;
 		case "description":
 			into("look");
@@ -939,6 +950,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 							.onChange((v) => ctx.commit(() => (b.fold = v ? "closed" : "open"))),
 					),
 				);
+			lines();
 			return;
 		}
 		case "weaponTable":
@@ -963,11 +975,13 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				);
 			into("look");
 			titleRow("title", TC("statblock.weaponTable.title"));
+			lines();
 			return;
 		case "collapsible":
 			into("look");
 			titleRow("title", "");
 			toggle(opt("collapsed"), "collapsed", false);
+			lines();
 			return;
 		case "entry": {
 			row(opt("section")).addDropdown((d) => {
@@ -989,6 +1003,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			into("look");
 			toggle(opt("card"), "card", false);
 			if (b.card) under(() => cardLook());
+			lines();
 			return;
 		}
 	}
@@ -1063,14 +1078,11 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 			});
 		} else {
 			s.setName(opt("partField"))
-				.addDropdown((d) => {
-					for (const f of fieldsOfKind(ctx.kind)) d.addOption(f, T(FIELD_LABELS[f]));
-					d.setValue(p.field)
-						.setDisabled(readOnly)
-						.onChange((v) => ctx.commit(() => (p.field = v as AnyFieldId)));
-				})
+				// Con el buscador de «Campo» de las propiedades (11c.3j2, propuesto al probarlo).
+				.addText((c) => fieldPicker(c.inputEl, p.field, ctx, (f) => ctx.commit(() => (p.field = f))))
 				.addToggle((t) => {
-					t.setTooltip(opt("partLabel"))
+					// Lo que hará el clic (P13; T10, 11c.3j2).
+					t.setTooltip(opt(p.label ? "partLabelHide" : "partLabelShow"))
 						.setValue(!!p.label)
 						.setDisabled(readOnly)
 						.onChange((v) => ctx.commit(() => put(p, "label", v ? true : undefined)));
@@ -1079,9 +1091,15 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 				});
 		}
 		const move = (to: number) => ctx.commit(() => b.parts.splice(to, 0, ...b.parts.splice(i, 1)));
-		s.addExtraButton((x) => x.setIcon("arrow-up").setTooltip(T("sbForm.moveUp")).setDisabled(readOnly || i === 0).onClick(() => move(i - 1)));
-		s.addExtraButton((x) => x.setIcon("arrow-down").setTooltip(T("sbForm.moveDown")).setDisabled(readOnly || i === b.parts.length - 1).onClick(() => move(i + 1)));
-		s.addExtraButton((x) => x.setIcon("trash-2").setTooltip(T("sbForm.remove")).setDisabled(readOnly).onClick(() => ctx.commit(() => b.parts.splice(i, 1))));
+		// Con `strakes-extra`, que atenúa los desactivados (T17); quitar, con «×» (P7; T12, 11c.3j2: era la papelera).
+		const extra = (icon: string, tip: string, off: boolean, run: () => void) =>
+			s.addExtraButton((x) => {
+				x.extraSettingsEl.addClass("strakes-extra");
+				x.setIcon(icon).setTooltip(tip).setDisabled(off).onClick(run);
+			});
+		extra("arrow-up", T("sbForm.moveUp"), readOnly || i === 0, () => move(i - 1));
+		extra("arrow-down", T("sbForm.moveDown"), readOnly || i === b.parts.length - 1, () => move(i + 1));
+		extra("x", T("sbForm.remove"), readOnly, () => ctx.commit(() => b.parts.splice(i, 1)));
 	});
 	if (readOnly) return;
 	const add = (part: CompoundPart) => ctx.commit(() => b.parts.push(part));

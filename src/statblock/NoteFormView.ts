@@ -181,8 +181,11 @@ export abstract class NoteFormView extends ItemView {
 		if (el && this.fit) fitPreviewWidth(el, this.previewEl.clientWidth, this.fit, this.plugin.settings.statblockPreviewWidth);
 	}
 
+	/** Encendido o no, y su texto, lo que hará el clic (P13; 11c.3j2). */
 	private syncFollowButton(): void {
-		this.followButton.toggleClass("is-active", this.plugin.settings.formFollowField);
+		const on = this.plugin.settings.formFollowField;
+		this.followButton.toggleClass("is-active", on);
+		this.followButton.setAttr("aria-label", T(on ? "sbForm.unfollowField" : "sbForm.followField"));
 	}
 
 	/**

@@ -153,12 +153,13 @@ class ImportModal<C extends ImportItem> extends Modal {
 		this.warnEl = contentEl.createDiv("strakes-import-warning");
 		this.countEl = contentEl.createDiv("strakes-import-count");
 		this.listEl = contentEl.createDiv("strakes-import-list");
+		// Importar · Cancelar (P8; F15, 11c.3j2).
 		modalFooter(this)
-			.addButton((b) => b.setButtonText(T("sbImport.cancel")).onClick(() => this.close()))
 			.addButton((b) => {
 				this.importButton = b.buttonEl;
 				b.setCta().onClick(() => void this.runImport());
-			});
+			})
+			.addButton((b) => b.setButtonText(T("sbImport.cancel")).onClick(() => this.close()));
 		this.renderList();
 		search.focus();
 	}
@@ -289,8 +290,8 @@ function confirmDuplicates<C extends ImportItem>(app: App, kind: ImportKind<C>, 
 					const existing = kind.duplicateOf(c);
 					row.createSpan({ cls: "strakes-import-meta", text: [c.book, existing ? T("sbImport.existingNote", { note: existing.basename }) : ""].filter(Boolean).join(" · ") });
 				}
+				// Continuar · Volver (P8; F15, 11c.3j2).
 				modalFooter(this)
-					.addButton((b) => b.setButtonText(T("sbImport.back")).onClick(() => this.close()))
 					.addButton((b) =>
 						b
 							.setButtonText(T("sbImport.continue"))
@@ -299,7 +300,8 @@ function confirmDuplicates<C extends ImportItem>(app: App, kind: ImportKind<C>, 
 								done = true;
 								this.close();
 							}),
-					);
+					)
+					.addButton((b) => b.setButtonText(T("sbImport.back")).onClick(() => this.close()));
 			}
 			onClose(): void {
 				this.contentEl.empty();

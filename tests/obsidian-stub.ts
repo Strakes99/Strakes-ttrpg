@@ -38,6 +38,7 @@ export class Setting {
 	constructor(public containerEl?: HTMLElement) {}
 }
 export class ExtraButtonComponent {}
+export class ButtonComponent {}
 export class MenuItem {}
 export class TFile {}
 export class MarkdownView {}

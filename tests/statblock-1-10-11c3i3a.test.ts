@@ -146,22 +146,26 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 			[more, [opt("keepTogether")]],
 		],
 	);
-	t("Rejilla: un solo grupo, sin título", groups({ type: "grid", columns: 2, blocks: [] }), [["", [opt("columns"), opt("columnLines"), opt("widths")]]]);
+	// Con las líneas en «Más opciones» (T6, 11c.3j2), ya no tienen un solo grupo.
+	const lineRows = [opt("lineBefore"), opt("lineAfter")];
+	t("Rejilla: Aspecto y Más opciones", groups({ type: "grid", columns: 2, blocks: [] }), [[look, [opt("columns"), opt("columnLines"), opt("widths")]], [more, lineRows]]);
 	t("Rejilla: la explicación, arriba", panel.firstElementChild?.textContent, opt("gridHint"));
-	t("Plegable: un solo grupo, sin título", groups({ type: "collapsible", title: "X", blocks: [] }), [["", [opt("title"), opt("collapsed")]]]);
-	t("Línea de tipo: todo en «Contenido», sin título", groups({ type: "subtitle", field: "typeLine" })[0][0], "");
+	t("Plegable: Aspecto y Más opciones", groups({ type: "collapsible", title: "X", blocks: [] }), [[look, [opt("title"), opt("collapsed")]], [more, lineRows]]);
+	t("Línea de tipo: Contenido y Más opciones", groups({ type: "subtitle", field: "typeLine" }).map((g) => g[0]), [content, more]);
+	t("Título: solo las líneas, sin título de grupo", groups({ type: "title", field: "name" }), [["", lineRows]]);
 	t(
 		"Características",
 		groups({ type: "abilities" } as Block),
 		[
 			[content, [opt("saves"), opt("scores")]],
 			[look, [opt("style"), opt("rowLabels"), opt("fullNames")]],
+			[more, lineRows],
 		],
 	);
 	t(
 		"Línea de nivel y descripción",
 		[groups({ type: "levelLine" } as Block).map((g) => g[1]), groups({ type: "description" } as Block).map((g) => g[0])],
-		[[[opt("levelWithRitual")], [opt("ordinal")]], [look, more]],
+		[[[opt("levelWithRitual")], [opt("ordinal")], lineRows], [look, more]],
 	);
 	t(
 		"Entrada",
@@ -169,13 +173,13 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		[
 			[content, [opt("section"), opt("entryName")]],
 			[look, [opt("card")]],
-			[more, [opt("fullWidth")]],
+			[more, [...lineRows, opt("fullWidth")]],
 		],
 	);
 	t(
 		"Tabla de armas: la explicación arriba y el título en «Aspecto»",
 		[groups({ type: "weaponTable" }).map((g) => g[0]), panel.firstElementChild?.textContent, rows.filter((r) => r.el?.closest(".strakes-tpl-opt-group:nth-child(3)")).map((r) => r.name)],
-		[[content, look], opt("weaponTableDesc"), [opt("title"), look]],
+		[[content, look, more], opt("weaponTableDesc"), [opt("title"), look]],
 	);
 	t("Línea horizontal: solo la explicación", [groups({ type: "line" } as Block), panel.textContent], [[], opt("lineHint")]);
 	t("sin opciones: lo dice", [groups({ type: "inline", blocks: [] }), panel.textContent], [[], opt("noOptions")]);

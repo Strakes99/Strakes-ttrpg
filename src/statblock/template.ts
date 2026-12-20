@@ -389,7 +389,32 @@ export type Block = (
 	 * de antes se reparte en columnas por encima y lo de después, por debajo. Solo sueltos o dentro de grupos.
 	 */
 	fullWidth?: boolean;
+	/** «Línea antes» y «Línea después» (T6, 11c.3j2): solo en los bloques de `LINE_BLOCKS`. */
+	lineBefore?: boolean;
+	lineAfter?: boolean;
 };
+
+/**
+ * Los bloques con «Línea antes» y «Línea después» (T6, 11c.3j2): todos los que dibujan algo. No el Grupo ni la Fila
+ * (contenedores: la línea va en su primer o su último bloque), ni el Espacio ni las líneas.
+ */
+export const LINE_BLOCKS: readonly Block["type"][] = [
+	"title",
+	"subtitle",
+	"property",
+	"grid",
+	"text",
+	"compound",
+	"abilities",
+	"section",
+	"entry",
+	"levelLine",
+	"description",
+	"higherLevel",
+	"spellTable",
+	"weaponTable",
+	"collapsible",
+];
 
 /** El peso de una columna de rejilla (`widths`): una parte del ancho, o `auto`, lo que mida lo suyo. */
 export type GridWidth = number | "auto";
@@ -930,6 +955,9 @@ function normalizeBlocks(raw: unknown): Block[] {
 			const b = normalizeBlock(r);
 			// «Ancho completo» (1.10, paso 6b), en cualquier bloque.
 			if (b && isObj(r) && r.fullWidth === true) b.fullWidth = true;
+			// Las líneas (T6, 11c.3j2), en los bloques que las tienen.
+			if (b && isObj(r) && LINE_BLOCKS.includes(b.type))
+				for (const k of ["lineBefore", "lineAfter"] as const) if (r[k] === true) b[k] = true;
 			return b;
 		})
 		.filter((b): b is Block => b !== null);

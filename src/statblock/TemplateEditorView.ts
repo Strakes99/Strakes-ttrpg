@@ -155,6 +155,9 @@ export class TemplateEditorView extends ItemView {
 	private history: Step[] = [];
 	private historyIndex = -1;
 	private toolbarEl!: HTMLElement;
+	/** Deshacer y rehacer, en la cabecera (T9, 11c.3j2). */
+	private undoButton!: HTMLElement;
+	private redoButton!: HTMLElement;
 	private sideEl!: HTMLElement;
 	private previewHeadEl!: HTMLElement;
 	private previewEl!: HTMLElement;
@@ -251,6 +254,10 @@ export class TemplateEditorView extends ItemView {
 		this.previewEl = preview.createDiv("strakes-tpl-preview-inner markdown-rendered");
 		// La línea entre el panel y la vista previa, la misma que en los formularios (paso 11c.3f).
 		addSplitHandle(this, this.plugin, body, this.sideEl);
+		// La cabecera, como en los formularios (F22; T9, 11c.3j2): Columnas, Ancho completo, Deshacer y Rehacer. `addAction`
+		// pone cada botón delante de los anteriores: van al revés.
+		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.goTo(this.historyIndex + 1));
+		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.goTo(this.historyIndex - 1));
 		// Como en el formulario (1.10): la vista previa con el ancho de la nota o el de los botones (el mismo ajuste).
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		const observer = new ResizeObserver(() => this.fitPreview());
@@ -470,7 +477,7 @@ export class TemplateEditorView extends ItemView {
 		const menu = new Menu();
 		menu.addItem((item) => item.setTitle(T("templateEditor.newStatblock")).setIcon("skull").onClick(() => void this.create("statblock")));
 		menu.addItem((item) => item.setTitle(T("templateEditor.newSpell")).setIcon("wand-sparkles").onClick(() => void this.create("spell")));
-		menu.showAtMouseEvent(evt);
+		showMenu(menu, evt);
 	}
 
 	private async create(kind: TemplateKind): Promise<void> {
@@ -622,7 +629,7 @@ export class TemplateEditorView extends ItemView {
 			menu.addItem((item) => item.setTitle(T(label)).setIsLabel(true));
 			for (const type of types) menu.addItem((item) => item.setTitle(T(`templateEditor.block.${type}` as TranslationKey)).onClick(() => this.addBlock(type)));
 		});
-		menu.showAtMouseEvent(evt);
+		showMenu(menu, evt);
 	}
 
 	/** El menú de un bloque (botón `⋯`): duplicar, subir, bajar, meter en un contenedor, sacar y eliminar. */
@@ -693,7 +700,7 @@ export class TemplateEditorView extends ItemView {
 					}),
 				),
 		);
-		menu.showAtMouseEvent(evt);
+		showMenu(menu, evt);
 	}
 
 	/** Dónde caería el bloque arrastrado sobre la fila `row` (del bloque `b` en `path`), o null si ahí no puede ir. */
@@ -751,8 +758,9 @@ export class TemplateEditorView extends ItemView {
 			for (const t of list) dropdown.addOption(t.id, `\u00a0\u00a0\u00a0\u00a0${t.name}`);
 		}
 		dropdown.setValue(this.selected).onChange((id) => this.select(id));
+		// Botones de verdad (T20, 11c.3j2: eran divs con `role="button"`, a los que no se llegaba con el teclado).
 		const icon = (name: string, label: string, run: (evt: MouseEvent) => unknown, disabled = false) => {
-			const el = bar.createDiv({ cls: "clickable-icon strakes-tpl-icon", attr: { "aria-label": label, role: "button" } });
+			const el = bar.createEl("button", { cls: "clickable-icon strakes-tpl-icon", attr: { "aria-label": label } });
 			setIcon(el, name);
 			if (disabled) {
 				el.addClass("is-disabled");
@@ -766,9 +774,21 @@ export class TemplateEditorView extends ItemView {
 		// Abren un diálogo: con «…» (T18, 11c.3j1).
 		new ButtonComponent(bar).setButtonText(T("templateEditor.importOpen")).onClick(() => this.openImport());
 		new ButtonComponent(bar).setButtonText(T("templateEditor.exportOpen")).onClick(() => this.openExport());
-		bar.createDiv("strakes-tpl-spacer");
-		icon("undo-2", T("sbForm.undo"), () => this.goTo(this.historyIndex - 1), this.historyIndex <= 0);
-		icon("redo-2", T("sbForm.redo"), () => this.goTo(this.historyIndex + 1), this.historyIndex >= this.history.length - 1);
+		this.updateHistoryButtons();
+	}
+
+	/**
+	 * Deshacer y rehacer, en la cabecera (T9, 11c.3j2: estaban en la barra), desactivados sin pasos; como en los
+	 * formularios, con `aria-disabled`, que es lo que atenúa Obsidian.
+	 */
+	private updateHistoryButtons(): void {
+		const set = (el: HTMLElement | undefined, off: boolean) => {
+			el?.toggleClass("is-disabled", off);
+			if (off) el?.setAttr("aria-disabled", "true");
+			else el?.removeAttribute("aria-disabled");
+		};
+		set(this.undoButton, this.historyIndex <= 0);
+		set(this.redoButton, this.historyIndex >= this.history.length - 1);
 	}
 
 	private renderSide(): void {
@@ -846,7 +866,7 @@ export class TemplateEditorView extends ItemView {
 			// Una propiedad con un campo de PJ, con la etiqueta «PJ» (paso 11c.3i3a, D6).
 			if (b.type === "property" && isPcField(b.field)) pcTag(row);
 			if (!readOnly) {
-				const more = row.createDiv({ cls: "clickable-icon strakes-tpl-more", attr: { "aria-label": T("templateEditor.blockMenu"), role: "button" } });
+				const more = row.createEl("button", { cls: "clickable-icon strakes-tpl-more", attr: { "aria-label": T("templateEditor.blockMenu") } });
 				setIcon(more, "more-horizontal");
 				more.addEventListener("click", (evt) => {
 					evt.stopPropagation();
@@ -1128,8 +1148,8 @@ class ImportModal extends Modal {
 		this.contentEl.createEl("p", { cls: "setting-item-description", text: T("templateEditor.importDesc") });
 		const area = this.contentEl.createEl("textarea", { cls: "strakes-tpl-import", attr: { spellcheck: "false" } });
 		const error = this.contentEl.createDiv({ cls: "strakes-tpl-import-error" });
+		// Importar · Cancelar (P8; T19, 11c.3j2).
 		modalFooter(this)
-			.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => this.close()))
 			.addButton((b) =>
 				b
 					.setButtonText(T("templateEditor.import"))
@@ -1138,13 +1158,26 @@ class ImportModal extends Modal {
 						if (this.onImport(area.value)) this.close();
 						else error.setText(T("templateEditor.importInvalid"));
 					}),
-			);
+			)
+			.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => this.close()));
 		window.setTimeout(() => area.focus(), 10);
 	}
 
 	onClose(): void {
 		this.contentEl.empty();
 	}
+}
+
+/**
+ * Un menú al pulsar un botón: donde el ratón o, con el teclado (sin posición, `detail` 0), debajo del botón (T20, 11c.3j2:
+ * los botones de la barra y de los bloques son botones de verdad y se pulsan también con Intro o Espacio).
+ */
+function showMenu(menu: Menu, evt: MouseEvent): void {
+	const el = evt.currentTarget as Node | null;
+	if (evt.detail === 0 && el?.instanceOf(HTMLElement)) {
+		const r = el.getBoundingClientRect();
+		menu.showAtPosition({ x: r.left, y: r.bottom });
+	} else menu.showAtMouseEvent(evt);
 }
 
 /** «Exportar»: el JSON de una plantilla en un cuadro de solo lectura, ya seleccionado, para copiarlo. */

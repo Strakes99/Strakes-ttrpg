@@ -3654,9 +3654,6 @@ details.strakes-stat-spell-level > summary {
 .strakes-tpl-select {
 	max-width: 16em;
 }
-.strakes-tpl-spacer {
-	flex: 1 1 auto;
-}
 .strakes-tpl-icon.is-disabled {
 	opacity: 0.4;
 	cursor: default;

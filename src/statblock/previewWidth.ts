@@ -55,20 +55,33 @@ export function fitPreviewWidth(el: HTMLElement, avail: number, fit: { columns: 
 }
 
 /**
+ * El texto de un botón de ancho (P13; T10, 11c.3j2): lo que hará el clic. Encendido, volver al ancho de la nota.
+ */
+export function widthButtonLabel(mode: Exclude<PreviewWidth, "note">, active: boolean): string {
+	if (active) return T("sbForm.backToNoteWidth");
+	return T(mode === "full" ? "sbForm.fullWidth" : "sbForm.allColumns");
+}
+
+/**
  * Los dos botones de la barra de una vista previa: «una columna a todo el ancho» y, a su lado, «todas las columnas a todo
- * el ancho». Pulsar el activo vuelve al ancho de la nota. Devuelve con qué marcar el activo (`refit` lo llama al pulsar).
+ * el ancho». Pulsar el activo vuelve al ancho de la nota. Devuelve con qué marcar el activo y cambiar su texto (`refit` lo
+ * llama al pulsar).
  */
 export function addPreviewWidthActions(view: ItemView, plugin: StrakesTTRPG, refit: () => void): () => void {
-	const buttons: [PreviewWidth, HTMLElement][] = [];
+	const buttons: [Exclude<PreviewWidth, "note">, HTMLElement][] = [];
 	const sync = () => {
-		for (const [mode, b] of buttons) b.toggleClass("is-active", plugin.settings.statblockPreviewWidth === mode);
+		for (const [mode, b] of buttons) {
+			const active = plugin.settings.statblockPreviewWidth === mode;
+			b.toggleClass("is-active", active);
+			b.setAttr("aria-label", widthButtonLabel(mode, active));
+		}
 	};
-	const actions: [PreviewWidth, string, string][] = [
-		["full", "move-horizontal", T("sbForm.fullWidth")],
-		["columns", "columns-2", T("sbForm.allColumns")],
+	const actions: [Exclude<PreviewWidth, "note">, string][] = [
+		["full", "move-horizontal"],
+		["columns", "columns-2"],
 	];
-	for (const [mode, icon, title] of actions) {
-		const b = view.addAction(icon, title, () => {
+	for (const [mode, icon] of actions) {
+		const b = view.addAction(icon, widthButtonLabel(mode, false), () => {
 			const s = plugin.settings;
 			s.statblockPreviewWidth = s.statblockPreviewWidth === mode ? "note" : mode;
 			void plugin.saveSettings();

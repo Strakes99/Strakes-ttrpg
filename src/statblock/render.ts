@@ -7,7 +7,7 @@ import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } f
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
-import { BigData, Block, CardLook, CellColumn, cellItems, Columns, innerBlocks, isCheck, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { BigData, Block, CardLook, CellColumn, cellItems, Columns, innerBlocks, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
@@ -117,10 +117,13 @@ export async function renderStatblock(
 		// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
 		if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (x) => x.stopPropagation());
 	};
+	/** Lo que dibuja el bloque que lleva líneas (T6, 11c.3j2): sus elementos, para poner las líneas antes y después. */
+	let lining: { b: Block; els: HTMLElement[] } | null = null;
 	const tag = (el: HTMLElement, b: Block) => {
 		// «Ancho completo» (1.10, paso 6b): ocupa todas las columnas.
 		if (b.fullWidth) el.addClass("is-full-width");
 		onBlock?.(el, b);
+		if (lining?.b === b) lining.els.push(el);
 		return el;
 	};
 	const mark = (el: HTMLElement, target: string | undefined) => {
@@ -706,6 +709,22 @@ export async function renderStatblock(
 	 * van siempre sueltos (fuera de la capa) y cierran la capa abierta.
 	 */
 	const block = (parentEl: HTMLElement | (() => HTMLElement), b: Block) => {
+		// «Línea antes» y «Línea después» (T6, 11c.3j2): justo antes de lo primero que dibuja y justo después de lo último;
+		// si no dibuja nada, ni ellas. La propiedad, la sección, la descripción y el nivel superior las ponen ellos.
+		if ((b.lineBefore || b.lineAfter) && LINE_BLOCKS.includes(b.type) && !OWN_LINES.includes(b.type)) {
+			const outer = lining;
+			lining = { b, els: [] };
+			try {
+				drawBlock(parentEl, b);
+				const els = lining.els.filter((el) => el.parentElement && !lining?.els.some((x) => x !== el && x.contains(el)));
+				if (els.length && b.lineBefore) els[0].before(createDiv("strakes-stat-rule"));
+				if (els.length && b.lineAfter) els[els.length - 1].after(createDiv("strakes-stat-rule"));
+			} finally {
+				lining = outer;
+			}
+		} else drawBlock(parentEl, b);
+	};
+	const drawBlock = (parentEl: HTMLElement | (() => HTMLElement), b: Block) => {
 		const host = typeof parentEl === "function" ? parentEl : () => parentEl;
 		switch (b.type) {
 			case "group":
@@ -928,6 +947,9 @@ function renderAbilities(
 	end({ cls: "strakes-stat-row-label", text: TC("statblock.save") });
 	return grid;
 }
+
+/** Los bloques que ponen ellos sus líneas, «Línea antes» y «Línea después» (T6, 11c.3j2: los demás, `block`). */
+const OWN_LINES: readonly Block["type"][] = ["property", "section", "description", "higherLevel"];
 
 /**
  * Iconos de acción de cada sección (paso 4; decididos por el desarrollador el 2026-12-02), de los de Lucide que trae
