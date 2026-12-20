@@ -3615,10 +3615,6 @@ details.strakes-stat-spell-level > summary {
 .strakes-split-handle.is-dragging::after {
 	background-color: var(--divider-color-hover, var(--interactive-accent));
 }
-/* Con un statblock grande, mientras se arrastra solo se mueve la línea (`is-guide`): bien visible. */
-.strakes-split-handle.is-guide::after {
-	background-color: var(--interactive-accent);
-}
 @container (min-width: 50.01em) {
 	.strakes-sb-editor.has-split > .strakes-sb-form,
 	.strakes-tpl-body.has-split > .strakes-tpl-side {
