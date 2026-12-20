@@ -40,6 +40,7 @@ import {
 } from "./template";
 import {
 	blockAt,
+	BLOCK_ICONS,
 	BlockType,
 	ContainerType,
 	duplicateBlock,
@@ -91,13 +92,8 @@ const ADD_GROUPS: Record<TemplateKind, [TranslationKey, BlockType[]][]> = {
 		["templateEditor.addData", ["title", "levelLine", "property", "description", "higherLevel"]],
 	],
 };
-/** «Meter en…» del menú de un bloque, con su icono. */
-const WRAPS: [ContainerType, string][] = [
-	["group", "square-dashed"],
-	["inline", "columns-3"],
-	["grid", "layout-grid"],
-	["collapsible", "chevrons-down-up"],
-];
+/** «Meter en…» del menú de un bloque. */
+const WRAPS: ContainerType[] = ["group", "inline", "grid", "collapsible"];
 
 /** Dónde se suelta un bloque arrastrado: delante o detrás de otro, o dentro de un contenedor. */
 type DropZone = "before" | "after" | "inside";
@@ -627,7 +623,13 @@ export class TemplateEditorView extends ItemView {
 		ADD_GROUPS[this.kind()].forEach(([label, types], i) => {
 			if (i) menu.addSeparator();
 			menu.addItem((item) => item.setTitle(T(label)).setIsLabel(true));
-			for (const type of types) menu.addItem((item) => item.setTitle(T(`templateEditor.block.${type}` as TranslationKey)).onClick(() => this.addBlock(type)));
+			for (const type of types)
+				menu.addItem((item) =>
+					item
+						.setTitle(T(`templateEditor.block.${type}` as TranslationKey))
+						.setIcon(BLOCK_ICONS[type])
+						.onClick(() => this.addBlock(type)),
+				);
 		});
 		showMenu(menu, evt);
 	}
@@ -660,11 +662,11 @@ export class TemplateEditorView extends ItemView {
 				.onClick(() => this.editBlocks((r) => void shiftBlock(r, path, 1))),
 		);
 		menu.addSeparator();
-		for (const [type, icon] of WRAPS)
+		for (const type of WRAPS)
 			menu.addItem((item) =>
 				item
 					.setTitle(T(`templateEditor.wrap.${type}` as TranslationKey))
-					.setIcon(icon)
+					.setIcon(BLOCK_ICONS[type])
 					.onClick(() => this.editBlocks((r) => void wrapBlock(r, path, type, T("templateEditor.block.collapsible")))),
 			);
 		menu.addItem((item) =>

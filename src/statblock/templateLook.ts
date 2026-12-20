@@ -7,6 +7,7 @@ import { readColumns } from "./data";
 import { Block, DISTANCE_UNITS, DistanceUnit, innerBlocks, StatblockTemplate, templateKind } from "./template";
 import { NameSuggest, pcTag, resetArrow } from "./templateOptions";
 import { LookMeasured, LookSample, resolveColor } from "./lookPick";
+import { addFoldIcon } from "../ui/fold";
 
 /**
  * Las pestañas «General» y «Apariencia» del editor de plantillas (1.6, paso 5c; maqueta aprobada el 2026-12-02).
@@ -428,6 +429,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 		const details = el.createEl("details", { cls: "strakes-tpl-group", attr: { "data-look-group": key } });
 		details.open = ctx.open.has(key);
 		const summary = details.createEl("summary", { text: title });
+		addFoldIcon(details, summary);
 		const reset = new ExtraButtonComponent(summary.createSpan("strakes-tpl-group-reset"));
 		reset.extraSettingsEl.addClass("strakes-extra");
 		reset

@@ -3436,7 +3436,8 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-entry-fold > div:last-child > p:last-child {
 	margin-bottom: 0;
 }
-/* En tarjeta: con el triángulo delante, así que el icono de acción va flotado a la derecha (no en una fila flexible). */
+/* En tarjeta: con el triángulo delante, así que el icono de acción va flotado a la derecha (no en una fila flexible; desde
+   el 11c.3j4 el triángulo es el de Obsidian, `.strakes-fold-icon`). */
 .strakes-stat-card > summary.has-icon {
 	display: list-item;
 }
@@ -3445,6 +3446,23 @@ details.strakes-stat-spell-level > summary {
 }
 .strakes-stat-card:not([open]) > summary {
 	margin-bottom: 0;
+}
+/* Los plegables del plugin (hoja, formulario y editor; B4, 1.10, paso 11c.3j4): con el triángulo de plegar de Obsidian
+   (`addFoldIcon` en `ui/fold.ts`; su color, tamaño y giro, los de `.collapse-icon`), a la izquierda del título, en lugar
+   del del navegador. Cerrado, apunta a la derecha, como en el explorador. */
+.strakes-fold > summary {
+	list-style: none;
+}
+.strakes-fold > summary::-webkit-details-marker {
+	display: none;
+}
+.collapse-icon.strakes-fold-icon {
+	display: inline-flex;
+	vertical-align: middle;
+	margin-inline-end: var(--size-2-2);
+}
+.strakes-fold:not([open]) > summary > .strakes-fold-icon svg.svg-icon {
+	transform: rotate(calc(var(--direction) * -1 * 90deg));
 }
 
 /* Casillas de usos (paso 4): tras el nombre de la entrada, la etiqueta de una lista o un conjuro. Las de
@@ -3931,7 +3949,7 @@ details.strakes-stat-spell-level > summary {
 	padding-bottom: var(--size-4-2);
 }
 .strakes-sb-section > summary {
-	cursor: pointer;
+	cursor: var(--cursor);
 	font-weight: var(--font-semibold);
 	font-size: var(--font-ui-medium);
 	padding: var(--size-4-1) 0;

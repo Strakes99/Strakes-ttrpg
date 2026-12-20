@@ -135,7 +135,7 @@ void test("plegable entre dos grupos de líneas: no se juntan las capas", async 
 		{ type: "collapsible", title: "X", blocks: [{ type: "property", field: "hp" }] },
 		{ type: "group", blocks: [{ type: "property", field: "challenge" }] },
 	]);
-	assert.deepEqual(kids(sb), [".strakes-stat-lines", "details.strakes-stat-collapsible", ".strakes-stat-lines"]);
+	assert.deepEqual(kids(sb), [".strakes-stat-lines", "details.strakes-stat-collapsible.strakes-fold", ".strakes-stat-lines"]);
 });
 
 void test("etiqueta propia, sin traducir; también en una rejilla", async () => {

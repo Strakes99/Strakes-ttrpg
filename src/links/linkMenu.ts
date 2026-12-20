@@ -13,14 +13,30 @@ import { LinkKind } from "./linkTags";
  * («Enlazar como conjuro»…). Anotado en «Notes for reviewers» del README.
  */
 
+/** Los tipos que se enlazan desde los menús (no las maestrías ni las propiedades). */
+export type MenuLinkKind = Extract<LinkKind, "spell" | "creature" | "condition" | "weapon" | "armor">;
+
 /** En el orden pedido por el desarrollador. */
-const KINDS: [LinkKind, TranslationKey][] = [
+const KINDS: [MenuLinkKind, TranslationKey][] = [
 	["spell", "sbForm.linkSpell"],
 	["creature", "sbForm.linkCreature"],
 	["condition", "sbForm.linkCondition"],
 	["weapon", "sbForm.linkWeapon"],
 	["armor", "sbForm.linkArmor"],
 ];
+
+/**
+ * El icono de cada tipo de enlace en los menús de enlazar (O4; B3, aprobado en el 11c.2): Condición, el matraz del tracker.
+ * `LINK_NAME_ICON`: «Nombre de la criatura».
+ */
+export const LINK_ICONS: Record<MenuLinkKind, string> = {
+	spell: "wand-sparkles",
+	creature: "scroll-text",
+	condition: "flask-conical",
+	weapon: "sword",
+	armor: "shield",
+};
+export const LINK_NAME_ICON = "user";
 
 type WithSubmenu = { setSubmenu?: () => Menu };
 
@@ -31,7 +47,7 @@ export function addLinkAsItems(menu: Menu, enabled: boolean, onPick: (kind: Link
 		menu.addItem((item) => {
 			item.setTitle(T("links.linkAs")).setIcon("link").setDisabled(!enabled);
 			const sub = (item as unknown as WithSubmenu).setSubmenu?.();
-			for (const [kind, label] of KINDS) sub?.addItem((i) => i.setTitle(T(label)).onClick(() => onPick(kind)));
+			for (const [kind, label] of KINDS) sub?.addItem((i) => i.setTitle(T(label)).setIcon(LINK_ICONS[kind]).onClick(() => onPick(kind)));
 		});
 		return;
 	}
@@ -39,7 +55,7 @@ export function addLinkAsItems(menu: Menu, enabled: boolean, onPick: (kind: Link
 		menu.addItem((i) =>
 			i
 				.setTitle(T("links.linkAsKind", { kind: T(label) }))
-				.setIcon("link")
+				.setIcon(LINK_ICONS[kind])
 				.setDisabled(!enabled)
 				.onClick(() => onPick(kind)),
 		);

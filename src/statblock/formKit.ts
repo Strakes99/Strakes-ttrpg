@@ -2,11 +2,12 @@ import { AbstractInputSuggest, App, Menu, setIcon } from "obsidian";
 import { notify } from "../ui/notify";
 import { currentLanguage, T, TC, TranslationKey } from "../i18n";
 import { DAMAGE_TYPES } from "./data";
-import { LinkKind, wrapLinkTag } from "../links/linkTags";
-import { addLinkAsItems } from "../links/linkMenu";
+import { wrapLinkTag } from "../links/linkTags";
+import { addLinkAsItems, LINK_ICONS, LINK_NAME_ICON, MenuLinkKind } from "../links/linkMenu";
 import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSuggest";
 import { toggleHighlight } from "./highlight";
 import { IndexMove, removeMove, swapMove } from "./uses";
+import { addFoldIcon } from "../ui/fold";
 
 /**
  * Las piezas de los formularios de notas (1.8, paso 5): las del formulario de statblocks (1.4; rehecho en el paso 7 de la
@@ -161,9 +162,9 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
 		evt.preventDefault();
 		const s = textSelection(el);
 		const menu = new Menu();
-		const add = (label: string, kind: LinkKind) =>
+		const add = (label: string, kind: MenuLinkKind) =>
 			menu.addItem((i) =>
-				i.setTitle(label).onClick(() => {
+				i.setTitle(label).setIcon(LINK_ICONS[kind]).onClick(() => {
 					if (!s.selected.trim()) {
 						notify(T("sbForm.selectToLink"));
 						return;
@@ -178,7 +179,7 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
 		add(T("sbForm.linkArmor"), "armor");
 		if (withName) {
 			menu.addSeparator();
-			menu.addItem((i) => i.setTitle(T("sbForm.linkName")).onClick(() => s.insert(nameTagFor(s))));
+			menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon(LINK_NAME_ICON).onClick(() => s.insert(nameTagFor(s))));
 		}
 		menu.showAtMouseEvent(evt);
 	});
@@ -196,7 +197,7 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
 		menu.addItem((i) => i.setTitle(T("sbForm.highlightMenu")).setIcon("highlighter").setDisabled(!s.selected.trim()).onClick(() => highlightSelection(el)));
 		menu.addSeparator();
 		addLinkAsItems(menu, s.selected.trim() !== "", (kind) => s.insert(wrapLinkTag(s.selected, kind)));
-		if (withName) menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon("user").onClick(() => s.insert(nameTagFor(s))));
+		if (withName) menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon(LINK_NAME_ICON).onClick(() => s.insert(nameTagFor(s))));
 		menu.showAtMouseEvent(evt);
 	});
 }
@@ -347,7 +348,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		det.open = ctx.openSections.get(target) ?? byDefault;
 		// Solo se guarda lo distinto del valor por defecto (el evento también salta al abrirla aquí).
 		det.addEventListener("toggle", () => (det.open === byDefault ? ctx.openSections.delete(target) : ctx.openSections.set(target, det.open)));
-		det.createEl("summary", { text: tk(key) });
+		addFoldIcon(det, det.createEl("summary", { text: tk(key) }));
 		return det.createDiv("strakes-sb-section-body");
 	};
 

@@ -10,6 +10,7 @@ import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOpti
 import { BigData, Block, CardLook, CellColumn, cellItems, Columns, innerBlocks, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
+import { addFoldIcons } from "../ui/fold";
 
 /** Prepara una entrada plegable (1.9.3): abierta o cerrada, y que se recuerde. */
 type Fold = (details: HTMLDetailsElement, summary: HTMLElement, e: LayoutEntry) => void;
@@ -878,6 +879,8 @@ export async function renderStatblock(
 		if (v.nextElementSibling?.classList.contains("is-end")) v.classList.add("is-before-end");
 	});
 	await Promise.all(renders);
+	// El triángulo de Obsidian en los plegables (B4, 11c.3j4), con todo ya dibujado (las opciones esperan a su Markdown).
+	addFoldIcons(sb);
 	linkify?.(sb);
 	// Las palabras de los tipos de daño de las vulnerabilidades, resistencias e inmunidades (1.10, paso 10a; maqueta 13.4),
 	// después de los enlaces: así las condiciones de las inmunidades quedan como están.

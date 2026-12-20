@@ -11,6 +11,33 @@ import { AnyFieldId, Block, FIELD_IDS, SectionId, SPELL_FIELD_IDS, TemplateKind 
 
 export type Path = number[];
 export type BlockType = Block["type"];
+
+/**
+ * El icono de cada bloque en «Añadir bloque» y en «Meter en…» (O4; B3, 11c.3j4: los de los contenedores y las tablas,
+ * aprobados en el 11c.2; los demás, elegidos el 2026-12-20). De los de Lucide que trae Obsidian.
+ */
+export const BLOCK_ICONS: Record<BlockType, string> = {
+	group: "square-dashed",
+	inline: "columns-3",
+	grid: "layout-grid",
+	collapsible: "chevrons-down-up",
+	title: "heading",
+	subtitle: "captions",
+	text: "pilcrow",
+	compound: "text-cursor-input",
+	line: "separator-horizontal",
+	vline: "separator-vertical",
+	space: "space",
+	property: "tag",
+	abilities: "table-2",
+	section: "layout-list",
+	entry: "file-text",
+	spellTable: "wand-sparkles",
+	weaponTable: "sword",
+	levelLine: "rectangle-ellipsis",
+	description: "text-align-justify",
+	higherLevel: "chevrons-up",
+};
 /** Los bloques que llevan otros dentro. */
 export type Container = Extract<Block, { blocks: Block[] }>;
 export type ContainerType = Container["type"];
