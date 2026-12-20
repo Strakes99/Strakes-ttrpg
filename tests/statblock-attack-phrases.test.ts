@@ -20,7 +20,7 @@ function ctx(lang: "en" | "es", metric = false): PhraseContext {
 			const f = long !== undefined ? `${feet}/${long} ${unit}` : `${feet} ${unit}`;
 			return metric ? `${f} (${long !== undefined ? `${m(feet)}/${m(long)}` : m(feet)} m)` : f;
 		},
-		areaSize: (feet) => (metric ? TC("sbAttack.areaSizeMetric", { n: feet, m: m(feet) }) : TC("sbAttack.areaSize", { n: feet })),
+		areaSize: (feet) => (metric ? `${TC("sbAttack.areaSize", { n: feet })} (${TC("statblock.meters", { n: m(feet) })})` : TC("sbAttack.areaSize", { n: feet })),
 		hl: (s) => `[${s}]`,
 	};
 }
@@ -161,7 +161,7 @@ setLocale("en");
 		bonus_actions: [{ name: "Spit", save: { ability: "dex", dc: 12, targets: { area: { shape: "line", size: 15, width: 5 } } } }],
 	};
 	const md = (metric: boolean) => {
-		const l = statblockLayout(readStatblock(fm, "Goblin"), { template: { ...BUILTIN_TEMPLATE, metric }, catalog: { customConditions: [], conditionOverrides: {} } });
+		const l = statblockLayout(readStatblock(fm, "Goblin"), { template: { ...BUILTIN_TEMPLATE, ...(metric ? { alsoUnits: ["meters" as const] } : {}) }, catalog: { customConditions: [], conditionOverrides: {} } });
 		return l.sections.flatMap((s) => s.entries.map((e) => e.markdown));
 	};
 	const hl = (x: string) => `<span class="strakes-stat-hl">${x}</span>`;

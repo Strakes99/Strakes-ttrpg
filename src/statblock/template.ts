@@ -411,6 +411,33 @@ export const hasCheckStyle = (field: AnyFieldId): boolean => field === "ritual" 
 export const isCheck = (b: Block): boolean => b.type === "property" && b.style === "check" && hasCheckStyle(b.field);
 
 export type FeetStyle = "word" | "ft" | "symbol";
+/** Cómo se escriben los metros (paso 11c.3i3e): con el símbolo («9 m», por defecto) o con la palabra («9 metros»). */
+export type MetersStyle = "symbol" | "word";
+/** Cómo se escriben las casillas (paso 11c.3i3e): con la palabra («6 casillas», por defecto) o con «□» pegado («6□»). */
+export type SquaresStyle = "word" | "symbol";
+
+/** Las unidades de las distancias (1.10, paso 11c.3i3e), en el orden en que van entre paréntesis. */
+export const DISTANCE_UNITS = ["feet", "meters", "squares"] as const;
+export type DistanceUnit = (typeof DISTANCE_UNITS)[number];
+
+/**
+ * Cómo se escriben las distancias de una plantilla (paso 11c.3i3e): la unidad principal, las que van detrás entre
+ * paréntesis («6 casillas (30 pies, 9 m)») y cómo se escribe cada una.
+ */
+export interface Units {
+	main: DistanceUnit;
+	also: readonly DistanceUnit[];
+	feet: FeetStyle;
+	meters: MetersStyle;
+	squares: SquaresStyle;
+}
+export const unitsOf = (t: Pick<StatblockTemplate, "distanceUnit" | "alsoUnits" | "feet" | "meters" | "squares">): Units => ({
+	main: t.distanceUnit ?? "feet",
+	also: t.alsoUnits ?? [],
+	feet: t.feet ?? "word",
+	meters: t.meters ?? "symbol",
+	squares: t.squares ?? "word",
+});
 
 export interface StatblockTemplate {
 	id: string;
@@ -418,10 +445,18 @@ export interface StatblockTemplate {
 	/** 1.8: `spell`, una plantilla de conjuro; sin él, de statblock. */
 	kind?: "spell";
 	columns: Columns;
-	/** Distancias también en metros, entre paréntesis («60 ft. (18 m)»). */
-	metric: boolean;
+	/**
+	 * Las distancias (1.10, paso 11c.3i3e; sustituye a `metric`, «También en metros»): `distanceUnit`, la unidad principal
+	 * (sin la clave, pies); `alsoUnits`, las otras que van detrás entre paréntesis, en el orden de `DISTANCE_UNITS`
+	 * («60 pies (18 m)», «6 casillas (30 pies, 9 m)»). Las millas, en millas o en kilómetros.
+	 */
+	distanceUnit?: "meters" | "squares";
+	alsoUnits?: DistanceUnit[];
 	/** Cómo se escriben los pies (paso 4): la palabra del idioma (por defecto), «ft» o «'». */
 	feet?: FeetStyle;
+	/** Cómo se escriben los metros y las casillas (paso 11c.3i3e); sin la clave, «9 m» y «6 casillas». Van con su unidad, se use o no. */
+	meters?: "word";
+	squares?: "symbol";
 	/**
 	 * Paso 4c: las etiquetas largas del plugin, que siguen el idioma («Clase de Armadura», «Puntos de golpe», «Tiradas de
 	 * salvación», «Resistencias al daño», «Desafío»…), en lugar de las cortas («CA», «PG», «Salvaciones», «VD»…). Los
@@ -474,7 +509,6 @@ export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 	id: "dnd5e-2024",
 	name: "D&D 2024",
 	columns: 1,
-	metric: false,
 	blocks: [
 		{
 			type: "group",
@@ -521,7 +555,6 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
 	id: "card",
 	name: "Tarjeta",
 	columns: 1,
-	metric: false,
 	feet: "symbol",
 	appearance: {
 		title: { size: 1.3, weight: 700 },
@@ -571,7 +604,6 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 	id: "dnd5e-2014",
 	name: "D&D 2014",
 	columns: 1,
-	metric: false,
 	longLabels: true,
 	attackPhrases: "weapon",
 	appearance: {
@@ -637,7 +669,7 @@ const SPELL_TEMPLATE_IDS: readonly string[] = [SPELL_TEMPLATE_2024, "spell-dnd5e
  * Etiquetas largas en las tres («Tiempo de lanzamiento») y el nombre sin versalitas.
  */
 export function builtinSpellTemplates(): StatblockTemplate[] {
-	const base = { kind: "spell" as const, columns: 1 as const, metric: false, longLabels: true, appearance: { title: { smallCaps: false } } };
+	const base = { kind: "spell" as const, columns: 1 as const, longLabels: true, appearance: { title: { smallCaps: false } } };
 	const title: Block = { type: "title", field: "name" };
 	const atHigher = TC("spell.atHigherLevels");
 	const cardHigher = TC("spell.cardHigherLevel");
@@ -862,8 +894,7 @@ export function newTemplate(s: TemplateSettings, name: string, kind: TemplateKin
 		name: freeTemplateName(s, name, undefined, kind),
 		...(kind === "spell" ? { kind: "spell" as const } : {}),
 		columns: 1,
-		metric: false,
-		blocks: [{ type: "group", keepTogether: true, blocks: [{ type: "title", field: "name" }, second] }],
+			blocks: [{ type: "group", keepTogether: true, blocks: [{ type: "title", field: "name" }, second] }],
 	};
 }
 
@@ -1038,12 +1069,18 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 		id: id ?? (typeof raw.id === "string" ? raw.id : ""),
 		name,
 		columns: readColumns(raw.columns) ?? 1,
-		metric: raw.metric === true,
 		blocks: normalizeBlocks(raw.blocks),
 	};
 	if (raw.kind === "spell") out.kind = "spell";
+	// Las distancias (paso 11c.3i3e): la principal y las de entre paréntesis, en su orden y sin la principal.
+	const unit = oneOf(raw.distanceUnit, ["meters", "squares"] as const);
+	if (unit) out.distanceUnit = unit;
+	const also = Array.isArray(raw.alsoUnits) ? DISTANCE_UNITS.filter((u) => u !== (unit ?? "feet") && (raw.alsoUnits as unknown[]).includes(u)) : [];
+	if (also.length) out.alsoUnits = also;
 	const feet = oneOf(raw.feet, ["word", "ft", "symbol"] as const);
 	if (feet) out.feet = feet;
+	if (raw.meters === "word") out.meters = "word";
+	if (raw.squares === "symbol") out.squares = "symbol";
 	if (raw.longLabels === true) out.longLabels = true;
 	if (raw.shortRecharge === true) out.shortRecharge = true;
 	if (raw.hideMeleeReach === true) out.hideMeleeReach = true;

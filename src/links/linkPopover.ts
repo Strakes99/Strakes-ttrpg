@@ -4,7 +4,7 @@ import { renderConditionIcon } from "../initiative/conditionUi";
 import type StrakesTTRPG from "../main";
 import { isStatblock, nameFromNote, readStatblock } from "../statblock/data";
 import { statblockLayout } from "../statblock/layout";
-import { templateFor } from "../statblock/template";
+import { templateFor, unitsOf } from "../statblock/template";
 import { forgetFolds, renderStatblock } from "../statblock/render";
 import { LiveBlock } from "../statblock/blockRender";
 import { noteColumns, popoverColumns, popoverFit, STATBLOCK_WIDTH } from "./popoverColumns";
@@ -369,7 +369,7 @@ class LinkPopover {
 		this.equipRow(rows, TC("equipCard.damage"), [`${w.dice} ${type}`, ...(w.versatile ? [TC("equipCard.twoHanded", { dice: w.versatile })] : [])].join(" · "));
 
 		const template = defaultTemplate(s);
-		const detail = (p: string): string | null => weaponPropertyDetail(w, p, (r) => rangeText(r, template.metric, template.feet ?? "word"));
+		const detail = (p: string): string | null => weaponPropertyDetail(w, p, (r) => rangeText(r, unitsOf(template)));
 		const props = new Map(allProperties(s).map((r) => [r.id, r]));
 		const shown = w.properties.map((p) => props.get(p)).filter((r): r is RuleInfo => !!r);
 		if (shown.length) {

@@ -67,8 +67,8 @@ t("los textos del statblock la conservan; los nombres, solo su texto", [keepLink
 
 // ---------- Ficha del arma: detalle de las propiedades ----------
 {
-	const feet = (r: string) => rangeText(r, false);
-	const metric = (r: string) => rangeText(r, true);
+	const feet = (r: string) => rangeText(r, { main: "feet", also: [], feet: "word" });
+	const metric = (r: string) => rangeText(r, { main: "feet", also: ["meters"], feet: "word" });
 	t("munición: rango y tipo", weaponPropertyDetail(WEAPONS.light_crossbow, "ammunition", feet), "rango 80/320 pies; virote");
 	t("con metros", weaponPropertyDetail(WEAPONS.light_crossbow, "ammunition", metric), "rango 80/320 pies (24/96 m); virote");
 	t("arrojadiza, versátil y la lanza de caballería", [weaponPropertyDetail(WEAPONS.javelin, "thrown", feet), weaponPropertyDetail(WEAPONS.longsword, "versatile", feet), weaponPropertyDetail(WEAPONS.lance, "two_handed", feet)], [
@@ -77,11 +77,11 @@ t("los textos del statblock la conservan; los nombres, solo su texto", [keepLink
 		"salvo a caballo",
 	]);
 	t("las demás, nada", [weaponPropertyDetail(WEAPONS.dagger, "finesse", feet), weaponPropertyDetail(WEAPONS.greatsword, "two_handed", feet)], [null, null]);
-	t("un rango de un solo número, o que no es un número", [rangeText("20", false), rangeText("a ojo", false)], ["20 pies", "a ojo"]);
+	t("un rango de un solo número, o que no es un número", [rangeText("20", { main: "feet", also: [], feet: "word" }), rangeText("a ojo", { main: "feet", also: [], feet: "word" })], ["20 pies", "a ojo"]);
 }
 
 // ---------- Revisión de la 1.7 ----------
-t("un rango largo que no es un número: tal cual", [rangeText("30/120 ft", false), rangeText("80/abc", false)], ["30/120 ft", "80/abc"]);
+t("un rango largo que no es un número: tal cual", [rangeText("30/120 ft", { main: "feet", also: [], feet: "word" }), rangeText("80/abc", { main: "feet", also: [], feet: "word" })], ["30/120 ft", "80/abc"]);
 {
 	const c = empty();
 	c.customProperties.push({ id: "custom-p", name: "Llameante", text: "Arde." });

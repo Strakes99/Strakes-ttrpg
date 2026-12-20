@@ -17,7 +17,7 @@ const converted = (fm: Record<string, unknown>) => {
 	return { c, keys: convertLegendary(c, true) };
 };
 const sb = (fm: Record<string, unknown>, name = "Criatura") => readStatblock(converted(fm).c, name);
-const lay = (fm: Record<string, unknown>, metric = false) => statblockLayout(sb(fm), { ...opts, template: { ...BUILTIN_TEMPLATE, metric } });
+const lay = (fm: Record<string, unknown>, metric = false) => statblockLayout(sb(fm), { ...opts, template: { ...BUILTIN_TEMPLATE, ...(metric ? { alsoUnits: ["meters" as const] } : {}) } });
 /** Con lo gastado escrito en el bloque de la nota («clave: n» por línea). */
 const layUsed = (fm: Record<string, unknown>, used: string) => {
 	const { c, keys } = converted(fm);
@@ -168,12 +168,12 @@ t("en: Medium Swarm of Tiny Beasts", headerLine(sb({ size: "medium", type: "beas
 t("en: Type of a swarm, without its size", lay({ size: "medium", type: "beast", swarm_creature_size: "tiny" }).values.type?.value, "Swarm of Tiny Beasts");
 
 // ---------- Velocidad y distancias ----------
-t("en: caminando primero y el resto por orden alfabético, con (hover)", speedLine(sb({ speed: { fly: 80, walk: 60, burrow: 40, climb: 60 }, hover: true }), false), "60 ft., Burrow 40 ft., Climb 60 ft., Fly 80 ft. (hover)");
-t("en: en metros entre paréntesis", speedLine(sb({ speed: { walk: 25 } }), true), "25 ft. (7.5 m)");
+t("en: caminando primero y el resto por orden alfabético, con (hover)", speedLine(sb({ speed: { fly: 80, walk: 60, burrow: 40, climb: 60 }, hover: true }), { main: "feet", also: [], feet: "word" }), "60 ft., Burrow 40 ft., Climb 60 ft., Fly 80 ft. (hover)");
+t("en: en metros entre paréntesis", speedLine(sb({ speed: { walk: 25 } }), { main: "feet", also: ["meters"], feet: "word" }), "25 ft. (7.5 m)");
 setLocale("es");
-t("es: orden alfabético del idioma y metros con coma", speedLine(sb({ speed: { walk: 25, swim: 40, fly: 30 } }), true), "25 pies (7,5 m), Nadar 40 pies (12 m), Volar 30 pies (9 m)");
-t("es: velocidad en texto: los pies, traducidos; lo demás, tal cual", speedLine(sb({ speed: { walk: "30 ft. (only in water)" } }), false), "30 pies (only in water)");
-t("es: velocidad en texto con alternativa y metros", speedLine(sb({ speed: { walk: "30 ft., or 40 ft. (solo en forma de lobo)" } }), true), "30 pies (9 m), o 40 pies (12 m) (solo en forma de lobo)");
+t("es: orden alfabético del idioma y metros con coma", speedLine(sb({ speed: { walk: 25, swim: 40, fly: 30 } }), { main: "feet", also: ["meters"], feet: "word" }), "25 pies (7,5 m), Nadar 40 pies (12 m), Volar 30 pies (9 m)");
+t("es: velocidad en texto: los pies, traducidos; lo demás, tal cual", speedLine(sb({ speed: { walk: "30 ft. (only in water)" } }), { main: "feet", also: [], feet: "word" }), "30 pies (only in water)");
+t("es: velocidad en texto con alternativa y metros", speedLine(sb({ speed: { walk: "30 ft., or 40 ft. (solo en forma de lobo)" } }), { main: "feet", also: ["meters"], feet: "word" }), "30 pies (9 m), o 40 pies (12 m) (solo en forma de lobo)");
 t("es: sentido en texto con frase conocida", line(lay({ senses: { blindsight: "60 ft. (blind beyond this radius)" } }), "Sentidos"), "Vista ciega 60 pies (ciego más allá de este radio)");;
 
 // ---------- Callout completo ----------
@@ -281,7 +281,7 @@ t("es: columnas del statblock (1 a 4 o las de los ajustes; 1.10, paso 6b)", [sb(
 	t("es: sin la opción, en su línea", lay({ all_skills: true, dex: 14, skill_proficiencies: { stealth: "proficient" } }).allSkills, null);
 	t("es: mostrar todas las habilidades: las 18", l.allSkills?.length, 18);
 	t("es: con todas, no hay línea de Habilidades", line(l, "Habilidades"), undefined);
-	t("es: habilidades en orden alfabético", l.allSkills?.slice(0, 2), [{ label: "Acrobacias", value: "+2" }, { label: "Atletismo", value: "+0" }]);
+	t("es: habilidades en orden alfabético", l.allSkills?.slice(0, 2), [{ label: "Acrobacias", value: "+2" }, { label: "Arcanos", value: "+0" }]);
 	t("es: con competencia, el BC", l.allSkills?.find((x) => x.label === "Sigilo")?.value, "+4");
 }
 // ---------- Casillas de usos (paso 4); lo gastado, en el bloque de la nota ----------

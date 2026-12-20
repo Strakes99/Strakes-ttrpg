@@ -87,7 +87,7 @@ t("D&D 2024: bloques en el orden de siempre", outline(BUILTIN_TEMPLATE.blocks), 
 	t("D&D 2024: introducción de las acciones legendarias", !!l.sections.find((s) => s.key === "legendary_actions")?.intro, true);
 }
 t("Idiomas vacíos: «—» (ifMissing)", lay(BUILTIN_TEMPLATE, { ...mage, languages: [] }).values.languages, { label: "Languages", value: "—", field: "languages" });
-t("metros de la plantilla", lay({ ...BUILTIN_TEMPLATE, metric: true }).values.speed?.value, "30 ft. (9 m)");
+t("metros de la plantilla", lay({ ...BUILTIN_TEMPLATE, alsoUnits: ["meters"] }).values.speed?.value, "30 ft. (9 m)");
 t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockColumns(readStatblock({ ...mage, columns: 1 }, "M"), 2), statblockColumns(readStatblock(mage, "M"), 2)], [1, 2]);
 
 // ---------- La lista de plantillas (paso 5) ----------
@@ -142,7 +142,7 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 		id: "x1",
 		name: "  Rara  ",
 		columns: 2,
-		metric: true,
+		alsoUnits: ["meters"],
 		feet: "ft",
 		longLabels: true,
 		blocks: [
@@ -162,7 +162,7 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 		appearance: { title: { color: "red", size: "big" }, heading: { lineBelow: true }, border: { width: 2, radius: "x" }, shadow: true, counters: "square", extra: 1 },
 	};
 	const n = normalizeTemplate(raw);
-	t("leer: nombre sin espacios, columnas, metros, pies y etiquetas largas", [n?.id, n?.name, n?.columns, n?.metric, n?.feet, n?.longLabels], ["x1", "Rara", 2, true, "ft", true]);
+	t("leer: nombre sin espacios, columnas, metros, pies y etiquetas largas", [n?.id, n?.name, n?.columns, n?.alsoUnits, n?.feet, n?.longLabels], ["x1", "Rara", 2, ["meters"], "ft", true]);
 	t("leer: los bloques que se entienden, con sus opciones válidas", n?.blocks, [
 		{ type: "group", blocks: [{ type: "title", field: "name" }, { type: "subtitle", field: "typeLine" }], keepTogether: true },
 		{ type: "property", field: "ac", lineAfter: true, style: "box" },
@@ -183,7 +183,7 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 		normalizeTemplate({ name: "A", kind: "spell", blocks: [{ type: "description", indent: true, indentSize: 1.5 }] })?.blocks,
 		normalizeTemplate({ name: "A", kind: "spell", blocks: [{ type: "description", indent: true, indentSize: 9 }] })?.blocks,
 	], [[{ type: "description", indent: true, indentSize: 1.5 }], [{ type: "description", indent: true }]]);
-	t("leer: con lo mínimo, una columna y sin metros", normalizeTemplate({ name: "A", blocks: [] }), { id: "", name: "A", columns: 1, metric: false, blocks: [] });
+	t("leer: con lo mínimo, una columna y sin metros", normalizeTemplate({ name: "A", blocks: [] }), { id: "", name: "A", columns: 1, blocks: [] });
 	t("apariencia vacía o que no es un objeto: nada", [normalizeAppearance({}), normalizeAppearance([]), normalizeAppearance({ title: { size: "x" } })], [undefined, undefined, undefined]);
 	t(
 		"ajustes: sin las que no valen, sin ids repetidos, vacíos ni de una de serie",

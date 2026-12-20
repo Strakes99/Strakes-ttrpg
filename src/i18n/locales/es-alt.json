@@ -3,6 +3,7 @@
 	"sbForm.spells": "Hechizos",
 	"sbForm.spellsPrepared": "Hechizos preparados",
 	"sbForm.hitPoints": "Puntos de vida",
+	"statblock.skill.arcana": "Conocimiento Arcano",
 	"conditionDetails.spell2": "Hechizo",
 	"conditionDetails.ifYouChangeSpellThe": "Si cambias de hechizo, terminan las condiciones que duraban mientras se mantuviera esta concentración.",
 	"conditionDetails.dc": "Dificultad",

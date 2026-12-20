@@ -23,7 +23,7 @@ import { setLocale, t } from "./helpers";
 
 const catalog = { customConditions: [], conditionOverrides: {} };
 const sb = (fm: Record<string, unknown>) => readStatblock({ statblock: "dnd5e-2024", ...fm }, "Criatura");
-const lay = (fm: Record<string, unknown>, metric = false): StatblockLayout => statblockLayout(sb(fm), { template: { ...BUILTIN_TEMPLATE, metric }, catalog });
+const lay = (fm: Record<string, unknown>, metric = false): StatblockLayout => statblockLayout(sb(fm), { template: { ...BUILTIN_TEMPLATE, ...(metric ? { alsoUnits: ["meters" as const] } : {}) }, catalog });
 const spellLines = (l: StatblockLayout) => l.sections.flatMap((s) => s.entries.flatMap((e) => e.spell?.lines ?? []));
 
 setLocale("es");
@@ -49,10 +49,10 @@ setTranslateContent(true);
 
 // ---------- Distancias, velocidades y sentidos ----------
 {
-	t("distancias: ft., feet, foot, pies, pie y '", distancesIn("a 10 ft. de, 20 feet, 1 foot, 30 pies, 5 pie y 40'", false, "word"), "a 10 pies de, 20 pies, 1 pies, 30 pies, 5 pies y 40 pies");
-	t("distancias: con metros y abreviadas; lo que no es distancia, igual", [distancesIn("teletransporte 30 pies", true, "symbol"), distancesIn("the creature's 3 eyes", false, "word")], ["teletransporte 30' (9 m)", "the creature's 3 eyes"]);
+	t("distancias: ft., feet, foot, pies, pie y '", distancesIn("a 10 ft. de, 20 feet, 1 foot, 30 pies, 5 pie y 40'", { main: "feet", also: [], feet: "word" }), "a 10 pies de, 20 pies, 1 pies, 30 pies, 5 pies y 40 pies");
+	t("distancias: con metros y abreviadas; lo que no es distancia, igual", [distancesIn("teletransporte 30 pies", { main: "feet", also: ["meters"], feet: "symbol" }), distancesIn("the creature's 3 eyes", { main: "feet", also: [], feet: "word" })], ["teletransporte 30' (9 m)", "the creature's 3 eyes"]);
 	t("otras velocidades, detrás, con sus distancias", lay({ speed: { walk: 30, fly: 60 }, hover: true, speed_other: ["teletransporte 30 ft."] }).values.speed?.value, "30 pies, Volar 60 pies (flotar), teletransporte 30 pies");
-	t("«Caminar» escrito (walkLabel)", speedLine(sb({ speed: { walk: 30 } }), false, "ft", true), "Caminar 30 ft");
+	t("«Caminar» escrito (walkLabel)", speedLine(sb({ speed: { walk: 30 } }), { main: "feet", also: [], feet: "ft" }, true), "Caminar 30 ft");
 	t("otros sentidos con sus distancias", lay({ senses_other: ["eco 60 ft."], wis: 10 }).values.senses?.value, "eco 60 pies; Percepción pasiva 10");
 }
 

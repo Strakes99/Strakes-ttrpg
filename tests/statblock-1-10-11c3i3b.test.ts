@@ -204,9 +204,9 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	const general = tpl({ columns: 2, feet: "ft" });
 	rows = [];
 	renderGeneral(dom.window.document.createElement("div"), general, ctx());
-	t("General: columnas, pies y frases, con flecha", [arrow(look("columns")), arrow(look("feet")), arrow(look("attackPhrases")), arrow(look("metric"))], [false, false, true, null]);
+	t("General: columnas, pies y frases, con flecha", [arrow(look("columns")), arrow(look("unitStyle")), arrow(look("attackPhrases")), arrow(look("distanceUnit"))], [false, false, true, true]);
 	click(look("columns"));
-	click(look("feet"));
+	click(look("unitStyle"));
 	t("General: al pulsarlas, una columna y «pies»", [general.columns, general.feet], [1, undefined]);
 	t("General: los deslizadores, con la misma flecha", arrow(look("columnWidth")), true);
 

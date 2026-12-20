@@ -4,7 +4,7 @@ import { keepScroll } from "../ui/keepScroll";
 import { confirmDialog } from "../ui/modals";
 import { appearanceCss, appearanceValue, cssColor, isDamageColorMode, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
 import { readColumns } from "./data";
-import { Block, FeetStyle, innerBlocks, StatblockTemplate, templateKind } from "./template";
+import { Block, DISTANCE_UNITS, DistanceUnit, innerBlocks, StatblockTemplate, templateKind } from "./template";
 import { NameSuggest, pcTag, resetArrow } from "./templateOptions";
 import { LookMeasured, LookSample, resolveColor } from "./lookPick";
 
@@ -148,32 +148,70 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	numberSetting(el, t, ctx, L("columnWidth"), ["columnWidth"], { min: 10, max: 80, step: 1, start: 30, unit: times, seen: inTimes(m?.columnWidth) });
 	numberSetting(el, t, ctx, L("minHeight"), ["minHeight"], { min: 5, max: 100, step: 1, start: 30, unit: times, seen: inTimes(m?.minHeight) });
 	heading("sectionMeasures");
-	new Setting(el)
-		.setName(L("metric"))
-		.setDesc(L("metricDesc"))
-		.addToggle((c) =>
-			c
-				.setValue(t.metric)
+	// Las distancias (1.10, paso 11c.3i3e; sustituye a «También en metros» y a «Pies»): la unidad principal y, debajo y
+	// en escalón (S24), cómo se escribe y un interruptor por cada una de las otras dos para escribirlas detrás, entre
+	// paréntesis; cada una que se use, con su «Cómo se escribe» debajo. El formato va con la unidad, no con la fila.
+	const main = t.distanceUnit ?? "feet";
+	const setAlso = (list: DistanceUnit[]) => {
+		const also = DISTANCE_UNITS.filter((u) => u !== (t.distanceUnit ?? "feet") && list.includes(u));
+		if (also.length) t.alsoUnits = also;
+		else delete t.alsoUnits;
+	};
+	const setMain = (v: DistanceUnit) =>
+		ctx.commit(() => {
+			if (v === "feet") delete t.distanceUnit;
+			else t.distanceUnit = v;
+			setAlso(t.alsoUnits ?? []);
+		});
+	const unit = new Setting(el)
+		.setName(L("distanceUnit"))
+		.setDesc(L("distanceUnitDesc"))
+		.addDropdown((d) => {
+			for (const u of DISTANCE_UNITS) d.addOption(u, L(`unit.${u}`));
+			d.setValue(main)
 				.setDisabled(readOnly)
-				.onChange((v) => ctx.commit(() => (t.metric = v))),
+				.onChange((v) => setMain(v as DistanceUnit));
+		});
+	resetArrow(unit, main === "feet", readOnly, () => setMain("feet"));
+	const sub = (s: Setting, depth: number) => {
+		s.settingEl.addClass("strakes-tpl-sub");
+		s.settingEl.setCssProps({ "--strakes-tpl-depth": String(depth) });
+	};
+	/** Cómo se escribe una unidad: un desplegable con su flecha; la primera opción es la de por defecto (sin la clave). */
+	const style = (u: DistanceUnit, depth: number) => {
+		const key = u === "feet" ? "feet" : u === "meters" ? "meters" : "squares";
+		const options: [string, string][] =
+			u === "feet"
+				? [["word", L("feetWord")], ["ft", L("feetFt")], ["symbol", L("feetSymbol")]]
+				: u === "meters"
+					? [["symbol", L("metersSymbol")], ["word", L("metersWord")]]
+					: [["word", L("squaresWord")], ["symbol", L("squaresSymbol")]];
+		const set = (v: string | undefined) =>
+			ctx.commit(() => {
+				if (v === undefined || v === options[0][0]) delete t[key];
+				else (t as unknown as Record<string, string>)[key] = v;
+			});
+		const s = new Setting(el).setName(L("unitStyle")).addDropdown((d) => {
+			for (const [value, label] of options) d.addOption(value, label);
+			d.setValue(t[key] ?? options[0][0])
+				.setDisabled(readOnly)
+				.onChange((v) => set(v));
+		});
+		sub(s, depth);
+		resetArrow(s, t[key] === undefined, readOnly, () => set(undefined));
+	};
+	style(main, 1);
+	for (const u of DISTANCE_UNITS) {
+		if (u === main) continue;
+		const also = new Setting(el).setName(L(`alsoUnit.${u}`)).addToggle((c) =>
+			c
+				.setValue(!!t.alsoUnits?.includes(u))
+				.setDisabled(readOnly)
+				.onChange((on) => ctx.commit(() => setAlso(on ? [...(t.alsoUnits ?? []), u] : (t.alsoUnits ?? []).filter((x) => x !== u)))),
 		);
-	const feet = new Setting(el).setName(L("feet")).addDropdown((d) => {
-		const options: [FeetStyle, string][] = [
-			["word", L("feetWord")],
-			["ft", L("feetFt")],
-			["symbol", L("feetSymbol")],
-		];
-		for (const [value, label] of options) d.addOption(value, label);
-		d.setValue(t.feet ?? "word")
-			.setDisabled(readOnly)
-			.onChange((v) =>
-				ctx.commit(() => {
-					if (v === "ft" || v === "symbol") t.feet = v;
-					else delete t.feet;
-				}),
-			);
-	});
-	resetArrow(feet, t.feet === undefined, readOnly, () => ctx.commit(() => delete t.feet));
+		sub(also, 1);
+		if (t.alsoUnits?.includes(u)) style(u, 2);
+	}
 	// Solo en las de statblock: los conjuros no tienen alcance de ataque ni recarga.
 	if (!spell) flag("hideMeleeReach");
 	heading("sectionTexts");

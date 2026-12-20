@@ -64,7 +64,7 @@ const lay = (fm: Record<string, unknown>, template: Partial<StatblockTemplate> =
 		lay({ entries: [{ kind: "actions", name: "A", attack: { to_hit: 2, damage: [], ...attack } }] }, template).sections[0].entries[0].body.replace(/<[^>]+>/g, "");
 	t("alcance 5: oculto en cuerpo a cuerpo", phrase({ kind: "melee", range: "5" }), "*Tirada de ataque cuerpo a cuerpo:* +2.");
 	t("alcance 5: sin la opción, sale", phrase({ kind: "melee", range: "5" }, {}), "*Tirada de ataque cuerpo a cuerpo:* +2, alcance 5 pies.");
-	t("alcance 5: con metros, también oculto", phrase({ kind: "melee", range: "5" }, { hideMeleeReach: true, metric: true }), "*Tirada de ataque cuerpo a cuerpo:* +2.");
+	t("alcance 5: con metros, también oculto", phrase({ kind: "melee", range: "5" }, { hideMeleeReach: true, alsoUnits: ["meters"] }), "*Tirada de ataque cuerpo a cuerpo:* +2.");
 	t("alcance 10: sale", phrase({ kind: "melee", range: "10" }), "*Tirada de ataque cuerpo a cuerpo:* +2, alcance 10 pies.");
 	t("alcance 5: los objetivos se quedan", phrase({ kind: "melee", range: "5", targets: { count: 2, what: "target" } }), "*Tirada de ataque cuerpo a cuerpo:* +2, dos objetivos.");
 	t("alcance 5: en «cuerpo a cuerpo o a distancia» se queda", phrase({ kind: "both", range: "5, 20/60" }).includes("alcance 5 pies"), true);

@@ -3,8 +3,8 @@ import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
 import { ABILITIES, DAMAGE_TYPES, SKILLS } from "../statblock/data";
 import { damageOfType } from "../statblock/damageColors";
-import { blockValues, conditionName, distance, distancesIn, feetText, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
-import { FeetStyle, PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE } from "../statblock/template";
+import { areaSizeText, blockValues, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
+import { DistanceUnit, PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE, Units, unitsOf } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
 import { COMPONENTS, CastingTime, Duration, Healing, Material, Spell, SpellArea, SpellDamagePart } from "./data";
 
@@ -18,8 +18,11 @@ import { COMPONENTS, CastingTime, Duration, Healing, Material, Spell, SpellArea,
 
 const tk = (key: string, vars?: Record<string, string | number | null | undefined>) => TC(key as TranslationKey, vars);
 const fmt = (n: number) => n.toLocaleString(contentLanguage(), { maximumFractionDigits: 2, useGrouping: false });
-/** Kilómetros de unas millas, con un decimal. */
-const km = (miles: number) => tk("spell.km", { n: fmt(Math.round(miles * 16) / 10) });
+/** Kilómetros de unas millas, con un decimal; con los metros con la palabra, «kilómetros» (paso 11c.3i3e). */
+const km = (miles: number, u: Units) => {
+	const v = Math.round(miles * 16) / 10;
+	return u.meters === "word" ? tk("spell.kmWord", { count: v, n: fmt(v) }) : tk("spell.km", { n: fmt(v) });
+};
 
 export interface SpellOptions {
 	template: StatblockTemplate;
@@ -69,28 +72,32 @@ function castingTimeValue(sp: Spell, b: PropertyBlock | undefined): string {
 }
 
 /** Una longitud: en pies, con la unidad de la plantilla (y metros, si toca); en millas, «5 millas» (y «(8 km)»). */
-function lengthText(n: number, miles: boolean, metric: boolean, feet: FeetStyle): string {
-	if (!miles) return distance(n, metric, feet);
-	const text = tk("spell.miles", { count: n, n: fmt(n) });
-	return metric ? `${text} (${km(n)})` : text;
+function lengthText(n: number, miles: boolean, u: Units): string {
+	return miles ? milesText(n, u, "spell.miles") : distance(n, u);
+}
+
+/**
+ * Unas millas (paso 11c.3i3e): con pies o casillas, en millas; con metros, en kilómetros; la principal y, si la otra
+ * también está, entre paréntesis («5 millas (8 km)»).
+ */
+function milesText(n: number, u: Units, key: "spell.miles" | "spell.areaMiles"): string {
+	const kind = (x: DistanceUnit) => (x === "meters" ? "km" : "mi");
+	const main = kind(u.main);
+	const other = u.also.some((x) => kind(x) !== main);
+	const write = (k: "km" | "mi") => (k === "km" ? km(n, u) : tk(key, { count: n, n: fmt(n) }));
+	return other ? `${write(main)} (${write(main === "km" ? "mi" : "km")})` : write(main);
 }
 
 /** El tamaño de un área en una frase («20 pies», «20-foot»; en millas, «5 millas», «5-mile»), como las áreas de los ataques. */
-function areaSize(n: number, miles: boolean, metric: boolean, feet: FeetStyle): string {
-	if (miles) {
-		const text = tk("spell.areaMiles", { count: n, n: fmt(n) });
-		return metric ? `${text} (${km(n)})` : text;
-	}
-	const m = fmt(Math.round(n * 3) / 10);
-	if (feet === "word") return metric ? tk("sbAttack.areaSizeMetric", { n: fmt(n), m }) : tk("sbAttack.areaSize", { n: fmt(n) });
-	return metric ? `${feetText(fmt(n), feet)} (${tk("statblock.meters", { n: m })})` : feetText(fmt(n), feet);
+function areaSize(n: number, miles: boolean, u: Units): string {
+	return miles ? milesText(n, u, "spell.areaMiles") : areaSizeText(n, u);
 }
 
 /** El área sin artículo: «esfera de 20 pies de radio», «20-foot-radius Sphere» (las frases de las áreas de los ataques). */
-function areaText(a: SpellArea, metric: boolean, feet: FeetStyle): string {
-	if (a.shape === "special") return specialArea(a, metric, feet);
+function areaText(a: SpellArea, u: Units): string {
+	if (a.shape === "special") return specialArea(a, u);
 	const miles = a.unit === "miles";
-	const size = (n: number) => areaSize(n, miles, metric, feet);
+	const size = (n: number) => areaSize(n, miles, u);
 	const text =
 		a.size === undefined
 			? tk(`sbAttack.shapeOnly.${a.shape}`)
@@ -102,30 +109,31 @@ function areaText(a: SpellArea, metric: boolean, feet: FeetStyle): string {
 
 /**
  * El área abreviada (`shortArea`, 2026-12-06): la forma y sus medidas, con los pies de la plantilla: «línea 120'×5'»,
- * «cono 60'», «Line 120 ft × 5 ft». Sin espacios alrededor del «×» solo con el símbolo y sin metros.
+ * «cono 60'», «Line 120 ft × 5 ft». Sin espacios alrededor del «×» solo con una unidad y con su símbolo pegado («'», «□»).
  */
-function shortAreaText(a: SpellArea, metric: boolean, feet: FeetStyle): string {
-	if (a.shape === "special") return specialArea(a, metric, feet);
+function shortAreaText(a: SpellArea, u: Units): string {
+	if (a.shape === "special") return specialArea(a, u);
 	const shape = tk(`sbAttack.shapeOnly.${a.shape}`);
 	const name = shape.includes("§") ? shape.slice(shape.indexOf("§") + 1) : shape;
 	if (a.size === undefined) return name;
-	const length = (n: number) => lengthText(n, a.unit === "miles", metric, feet);
-	const by = feet === "symbol" && !metric ? "×" : " × ";
+	const length = (n: number) => lengthText(n, a.unit === "miles", u);
+	const glued = u.main === "feet" ? u.feet === "symbol" : u.main === "squares" && u.squares === "symbol";
+	const by = glued && !u.also.length ? "×" : " × ";
 	return `${name} ${length(a.size)}${a.width !== undefined ? by + length(a.width) : ""}`;
 }
 
 /** Un área especial (paso 11c.3f): lo escrito, con las distancias según la plantilla; sin texto, «especial». */
-function specialArea(a: SpellArea, metric: boolean, feet: FeetStyle): string {
-	return a.text ? keepLinks(distancesIn(a.text, metric, feet)) : tk("spell.area.special");
+function specialArea(a: SpellArea, u: Units): string {
+	return a.text ? keepLinks(distancesIn(a.text, u)) : tk("spell.area.special");
 }
 
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage()) + s.slice(1);
 
 /** El alcance sin el área: «Personal», «Toque», «150 pies»; «Especial» con su texto, lo escrito. */
-function rangeOnly(r: NonNullable<Spell["range"]>, metric: boolean, feet: FeetStyle): string {
-	if (r.type === "distance") return r.amount !== undefined ? lengthText(r.amount, r.unit === "miles", metric, feet) : "";
+function rangeOnly(r: NonNullable<Spell["range"]>, u: Units): string {
+	if (r.type === "distance") return r.amount !== undefined ? lengthText(r.amount, r.unit === "miles", u) : "";
 	// «Especial» con su texto (paso 11c.3f): lo escrito, con las distancias según la plantilla.
-	if (r.type === "special" && r.text) return keepLinks(distancesIn(r.text, metric, feet));
+	if (r.type === "special" && r.text) return keepLinks(distancesIn(r.text, u));
 	return tk(`spell.range.${r.type}`);
 }
 
@@ -136,17 +144,17 @@ function rangeOnly(r: NonNullable<Spell["range"]>, metric: boolean, feet: FeetSt
  * `space`, «150' Esfera 20'»). Sin alcance escrito, o con «Sin “Personal”» (`withoutSelf`) y alcance Personal, solo el
  * área: «Línea 120'×5'».
  */
-function rangeValue(sp: Spell, b: PropertyBlock | undefined, metric: boolean, feet: FeetStyle): string {
-	return rangeWithArea(rangeParts(sp, metric, feet), propertyRange(b));
+function rangeValue(sp: Spell, b: PropertyBlock | undefined, u: Units): string {
+	return rangeWithArea(rangeParts(sp, u), propertyRange(b));
 }
 
 /** El alcance y el área por separado (`RangeParts`), para unirlos según la plantilla o la tabla. */
-function rangeParts(sp: Spell, metric: boolean, feet: FeetStyle): RangeParts {
+function rangeParts(sp: Spell, u: Units): RangeParts {
 	const r = sp.range;
 	return {
-		text: r ? rangeOnly(r, metric, feet) : "",
+		text: r ? rangeOnly(r, u) : "",
 		self: r?.type === "self",
-		...(sp.area ? { area: areaText(sp.area, metric, feet), short: shortAreaText(sp.area, metric, feet) } : {}),
+		...(sp.area ? { area: areaText(sp.area, u), short: shortAreaText(sp.area, u) } : {}),
 	};
 }
 
@@ -243,8 +251,8 @@ const withPieces = (v: LabelValue | undefined, pieces: (v: LabelValue) => NonNul
  * opciones salen del primer bloque del campo o, con `own`, de ese bloque para su campo (1.10, paso 11c.3i2, C1).
  */
 export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock): Partial<Record<SpellFieldId, LabelValue>> {
-	const { blocks, metric, longLabels } = opts.template;
-	const feet = opts.template.feet ?? "word";
+	const { blocks, longLabels } = opts.template;
+	const u = unitsOf(opts.template);
 	const block = (field: SpellFieldId) => (own?.field === field ? own : propertyBlock(blocks, field));
 	// Con etiquetas largas, «Tiempo de lanzamiento» en lugar de «Lanzamiento»; los demás campos no tienen forma larga.
 	const label = (field: SpellFieldId) => tk(longLabels && field === "castingTime" ? "spell.labelLong.castingTime" : `spell.label.${field}`);
@@ -282,8 +290,8 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 		castingTime: lv("castingTime", castingTimeValue(sp, block("castingTime"))),
 		trigger: lv("trigger", sp.trigger ? keepLinks(sp.trigger) : ""),
 		ritual: lv("ritual", yes(sp.ritual)),
-		range: lv("range", rangeValue(sp, block("range"), metric, feet)),
-		area: lv("area", sp.area ? capitalize(areaText(sp.area, metric, feet)) : ""),
+		range: lv("range", rangeValue(sp, block("range"), u)),
+		area: lv("area", sp.area ? capitalize(areaText(sp.area, u)) : ""),
 		components: componentsLv(),
 		// Sin M no hay materiales (2026-12-06: lo escrito se conserva en la nota, pero no se dibuja).
 		materials: lv("materials", sp.components.includes("m") ? materialsText(sp, block("materials")) : ""),
@@ -298,7 +306,7 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 		),
 		conditions: lv("conditions", sp.conditions.map((c) => conditionName(c, opts.catalog)).join(", ")),
 		// «Efecto breve» (1.10, paso 11c.3i3d): lo escrito, con las distancias según la plantilla.
-		shortEffect: lv("shortEffect", sp.short_effect ? keepLinks(distancesIn(sp.short_effect, metric, feet)) : ""),
+		shortEffect: lv("shortEffect", sp.short_effect ? keepLinks(distancesIn(sp.short_effect, u)) : ""),
 		origin: lv("origin", sp.origin.join(", ")),
 		book: lv("book", book),
 	};
@@ -332,7 +340,7 @@ function shortCast(c: CastingTime): string {
 export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: ConditionCatalog): SpellRowData {
 	const first = sp.casting_time[0];
 	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
-	const range = rangeParts(sp, template.metric, template.feet ?? "word");
+	const range = rangeParts(sp, unitsOf(template));
 	const plus = tk("sbAttack.plus");
 	const or = ` ${tk("spell.or")} `;
 	const damage: SpellRowData["damage"] = sp.damage.flatMap((o, i) => [
@@ -353,7 +361,7 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 		healing,
 		// Para «Efecto» (paso 11c.3i3d): sin daño ni curación, las condiciones y el efecto breve.
 		conditions: sp.conditions.map((c) => (catalog ? conditionName(c, catalog) : keepLinks(c))).join(", "),
-		short: sp.short_effect ? keepLinks(distancesIn(sp.short_effect, template.metric, template.feet ?? "word")) : "",
+		short: sp.short_effect ? keepLinks(distancesIn(sp.short_effect, unitsOf(template))) : "",
 		// Para la tabla de armas (1.10, paso 11b): los trucos con tirada de ataque.
 		...(sp.attack ? { attack: { damage: sp.damage.map((o) => o.parts) } } : {}),
 	};

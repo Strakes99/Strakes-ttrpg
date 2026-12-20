@@ -74,7 +74,7 @@ t("área suelta, con mayúscula; en millas con decimales", [val({ area: { shape:
 	"Área: Cilindro de 0,5 millas de radio",
 ]);
 t("con metros y los pies de la plantilla", [
-	val({ range: { type: "distance", amount: 60 } }, "range", { ...T2024, metric: true }),
+	val({ range: { type: "distance", amount: 60 } }, "range", { ...T2024, alsoUnits: ["meters"] }),
 	val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", { ...T2024, feet: "symbol" }),
 ], ["Alcance: 60 pies (18 m)", "Alcance: Personal (cono de 60')"]);
 t("componentes sin materiales escritos y sin M", [val({ components: ["v", "s"], materials: ["una pluma"] }, "components"), val({ components: ["m"] }, "components")], ["Componentes: V, S", "Componentes: M"]);
@@ -157,11 +157,10 @@ t("plantilla de conjuro leída: tipo, bloques y opciones nuevas", mine, {
 	id: "t1",
 	name: "Mía",
 	columns: 1,
-	metric: false,
 	blocks: [{ type: "levelLine", ordinal: true }, { type: "description" }, { type: "higherLevel", title: "Más" }, { type: "group", blocks: [{ type: "property", field: "castingTime", withNumber: true, withTrigger: false }], labelColumn: true }],
 	kind: "spell",
 });
-const s = settings([mine, { id: "t2", name: "D&D 2024", columns: 1, metric: false, blocks: [] }]);
+const s = settings([mine, { id: "t2", name: "D&D 2024", columns: 1, blocks: [] }]);
 t("las de conjuro y las de statblock, por separado", [allSpellTemplates(s).map((x) => x.name), allTemplates(s).map((x) => x.name)], [
 	["D&D 2024", "D&D 2014", "Compacta", "Tarjeta", "Mía"],
 	["D&D 2024", "D&D 2014", "Tarjeta", "D&D 2024"],
@@ -177,7 +176,7 @@ t("las de serie de conjuro no se pueden guardar como del usuario", [isBuiltinTem
 // ---------- Paso 4b: opciones nuevas y la Tarjeta ----------
 {
 	const CARD = builtinSpellTemplates()[3];
-	const own = (blocks: StatblockTemplate["blocks"], over: Partial<StatblockTemplate> = {}): StatblockTemplate => ({ id: "o", name: "O", kind: "spell", columns: 1, metric: false, blocks, ...over });
+	const own = (blocks: StatblockTemplate["blocks"], over: Partial<StatblockTemplate> = {}): StatblockTemplate => ({ id: "o", name: "O", kind: "spell", columns: 1, blocks, ...over });
 	const prop = (field: string, o: Record<string, unknown> = {}) => ({ type: "property" as const, field: field as "level", ...o });
 	const mats = { components: ["v", "m"], materials: [{ text: "un diamante", cost: "300 gp", consumed: true }, { text: "una llama" }] };
 	t("materiales: con el coste y con «se consume», cada uno por su cuenta", [
@@ -196,7 +195,7 @@ t("las de serie de conjuro no se pueden guardar como del usuario", [isBuiltinTem
 	t("alcance con el área abreviada (2026-12-06), con los pies de la plantilla", [
 		val({ range: { type: "self" }, area: { shape: "line", size: 120, width: 5 } }, "range", own([prop("range", { shortArea: true })], { feet: "symbol" })),
 		val({ range: { type: "self" }, area: { shape: "line", size: 120, width: 5 } }, "range", own([prop("range", { shortArea: true })])),
-		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { shortArea: true })], { feet: "symbol", metric: true })),
+		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { shortArea: true })], { feet: "symbol", alsoUnits: ["meters"] })),
 		val({ range: { type: "self" }, area: { shape: "sphere" } }, "range", own([prop("range", { shortArea: true })])),
 		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { shortArea: true, rangeArea: "none" })])),
 	], ["Alcance: Personal (línea 120'×5')", "Alcance: Personal (línea 120 pies × 5 pies)", "Alcance: Personal (cono 60' (18 m))", "Alcance: Personal (esfera)", "Alcance: Personal"]);

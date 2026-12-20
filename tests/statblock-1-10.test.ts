@@ -438,7 +438,7 @@ const cone = { area: { shape: "cone", size: 15 } };
 	t(
 		"plantilla: guarda el origen y la recuperación",
 		normalizeTemplate({ name: "A", blocks: [], showOrigin: true, recovery: "below" }),
-		{ id: "", name: "A", columns: 1, metric: false, blocks: [], showOrigin: true, recovery: "below" },
+		{ id: "", name: "A", columns: 1, blocks: [], showOrigin: true, recovery: "below" },
 	);
 }
 

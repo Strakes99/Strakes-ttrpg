@@ -9,7 +9,7 @@ import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import type { SpellDamagePart } from "../spells/data";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, RangeLook, SectionId, sectionBlock, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
+import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, RangeLook, SectionId, DISTANCE_UNITS, DistanceUnit, Units, unitsOf, sectionBlock, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
@@ -372,8 +372,8 @@ export function headerLine(sb: Statblock, parts: TypeLineParts = {}): string {
  * como las deja el importador): cada «N ft.» pasa a la distancia del idioma (y a metros, si toca), el «or» entre
  * distancias se traduce y las frases conocidas entre paréntesis, también. Lo demás, tal cual.
  */
-function distanceText(text: string, metric: boolean, feet: FeetStyle): string {
-	return distancesIn(text, metric, feet)
+function distanceText(text: string, u: Units): string {
+	return distancesIn(text, u)
 		.replace(/\bor\b(?=\s+\d)/g, tk("statblock.distanceOr"))
 		.replace(/\(([^()]*)\)/g, (_all, inner: string) => `(${knownPhrases(inner, SENSE_TEXT, "statblock.senseText")})`);
 }
@@ -384,9 +384,9 @@ function distanceText(text: string, metric: boolean, feet: FeetStyle): string {
  */
 const DISTANCE_RE = /(\d+(?:\.\d+)?)(?:\s*(?:feet|foot|pies|pie|ft\.?)(?![\p{L}\d])|'(?![\p{L}\d]))/giu;
 
-/** Solo las distancias de un texto, con la unidad de la plantilla (y metros, si toca); lo demás, tal cual. */
-export function distancesIn(text: string, metric: boolean, feet: FeetStyle): string {
-	return text.replace(DISTANCE_RE, (_all, n: string) => distance(Number(n), metric, feet));
+/** Solo las distancias de un texto, con las unidades de la plantilla; lo demás, tal cual. */
+export function distancesIn(text: string, u: Units): string {
+	return text.replace(DISTANCE_RE, (_all, n: string) => distance(Number(n), u));
 }
 
 /**
@@ -397,48 +397,78 @@ export function feetText(n: string, style: FeetStyle): string {
 	return style === "ft" ? `${n} ft` : style === "symbol" ? `${n}'` : tk("statblock.feet", { n });
 }
 
-export function distance(v: NumOrText, metric: boolean, style: FeetStyle = "word"): string {
-	if (typeof v !== "number") return distanceText(v, metric, style);
-	const feet = feetText(fmt(v), style);
-	return metric ? `${feet} (${tk("statblock.meters", { n: fmt(Math.round(v * 3) / 10) })})` : feet;
+/**
+ * Unos pies en las unidades de la plantilla (1.10, paso 11c.3i3e): la principal y, detrás, las demás entre paréntesis,
+ * separadas por comas. Los metros, con la conversión de los libros (1,5 m por cada 5 pies); las casillas, de 5 pies (lo
+ * que no es múltiplo de 5, con decimales). `write` escribe el número ya convertido en cada unidad.
+ */
+export function inUnits(u: Units, write: (unit: DistanceUnit, convert: (feet: number) => number) => string): string {
+	const list = [u.main, ...DISTANCE_UNITS.filter((x) => x !== u.main && u.also.includes(x))];
+	const convert = (unit: DistanceUnit) => (feet: number) => (unit === "meters" ? Math.round(feet * 3) / 10 : unit === "squares" ? Math.round((feet / 5) * 100) / 100 : feet);
+	const [main, ...rest] = list.map((unit) => write(unit, convert(unit)));
+	return rest.length ? `${main} (${rest.join(", ")})` : main;
+}
+
+/** Una distancia en una unidad: «30 pies» (con el estilo de los pies), «9 m», «6 casillas». */
+function unitText(unit: DistanceUnit, n: string, count: number, u: Units): string {
+	if (unit === "meters") return u.meters === "word" ? tk("statblock.metersWord", { count, n }) : tk("statblock.meters", { n });
+	if (unit === "squares") return u.squares === "symbol" ? `${n}□` : tk("statblock.squares", { count, n });
+	return feetText(n, u.feet);
+}
+
+export function distance(v: NumOrText, u: Units): string {
+	if (typeof v !== "number") return distanceText(v, u);
+	return inUnits(u, (unit, c) => unitText(unit, fmt(c(v)), c(v), u));
 }
 
 /** Dos distancias con una sola unidad, como en los libros: «80/320 ft.» (y, con metros, «(24/96 m)»). */
-function distancePair(normal: number, long: number, metric: boolean, style: FeetStyle): string {
-	const feet = feetText(`${fmt(normal)}/${fmt(long)}`, style);
-	const m = (v: number) => fmt(Math.round(v * 3) / 10);
-	return metric ? `${feet} (${tk("statblock.meters", { n: `${m(normal)}/${m(long)}` })})` : feet;
+function distancePair(normal: number, long: number, u: Units): string {
+	return inUnits(u, (unit, c) => unitText(unit, `${fmt(c(normal))}/${fmt(c(long))}`, c(long), u));
+}
+
+/**
+ * El tamaño de un área en una frase (`areaSize` de los ataques y de los conjuros): con la palabra, la forma de la frase
+ * («15 pies», «15-foot»; «6 m», «6-meter»; «3 casillas», «3-square»); abreviado, como las demás distancias («15'», «15 ft»;
+ * pedido del desarrollador el 2026-12-02).
+ */
+export function areaSizeText(n: number, u: Units): string {
+	return inUnits(u, (unit, c) => {
+		const v = c(n);
+		if (unit === "meters") return u.meters === "word" ? tk("sbAttack.areaSizeMeters", { count: v, n: fmt(v) }) : tk("statblock.meters", { n: fmt(v) });
+		if (unit === "squares") return u.squares === "symbol" ? `${fmt(v)}□` : tk("sbAttack.areaSizeSquares", { count: v, n: fmt(v) });
+		return u.feet === "word" ? tk("sbAttack.areaSize", { n: fmt(v) }) : feetText(fmt(v), u.feet);
+	});
 }
 
 /**
  * El rango de un arma («80/320» o «20») con la unidad de la plantilla y, si toca, metros: «80/320 pies (24/96 m)»
  * (1.7, ficha del arma). Si no son números, tal cual.
  */
-export function rangeText(range: string, metric: boolean, feet: FeetStyle = "word"): string {
+export function rangeText(range: string, u: Units): string {
 	const [n, l] = range.split("/").map((x) => x.trim());
 	const normal = Number(n);
 	if (!n || !Number.isFinite(normal)) return range;
 	const long = l ? Number(l) : NaN;
 	// «30/120 ft», «80/abc»: tal cual (revisión de la 1.7; antes se perdía el rango largo).
 	if (l && !Number.isFinite(long)) return range;
-	return Number.isFinite(long) ? distancePair(normal, long, metric, feet) : distance(normal, metric, feet);
+	return Number.isFinite(long) ? distancePair(normal, long, u) : distance(normal, u);
 }
 
 /**
  * «60 ft., Burrow 40 ft., Fly 80 ft. (hover)»: caminando primero y el resto por orden alfabético. Con `walkLabel` (1.6,
  * paso 7a), «Caminar» escrito delante. Detrás, las otras velocidades (`speed_other`), con sus distancias.
  */
-export function speedLine(sb: Statblock, metric: boolean, feet: FeetStyle = "word", walkLabel = false): string {
+export function speedLine(sb: Statblock, u: Units, walkLabel = false): string {
 	const collator = new Intl.Collator(contentLanguage());
 	const hover = tk("statblock.hover");
 	const others = SPEEDS.filter((s) => s !== "walk" && sb.speed[s] !== undefined)
 		.map((s) => ({ s, label: tk(`statblock.speed.${s}`) }))
 		.sort((a, b) => collator.compare(a.label, b.label))
-		.map(({ s, label }) => `${label} ${distance(sb.speed[s] as NumOrText, metric, feet)}${s === "fly" && sb.hover ? ` ${hover}` : ""}`);
-	const walk = sb.speed.walk !== undefined ? [`${walkLabel ? `${tk("statblock.speed.walk")} ` : ""}${distance(sb.speed.walk, metric, feet)}`] : [];
+		.map(({ s, label }) => `${label} ${distance(sb.speed[s] as NumOrText, u)}${s === "fly" && sb.hover ? ` ${hover}` : ""}`);
+	const walk = sb.speed.walk !== undefined ? [`${walkLabel ? `${tk("statblock.speed.walk")} ` : ""}${distance(sb.speed.walk, u)}`] : [];
 	const parts = [...walk, ...others];
 	if (sb.hover && sb.speed.fly === undefined && parts.length) parts[parts.length - 1] += ` ${hover}`;
-	return [...parts, ...sb.speed_other.map((x) => distanceText(keepLinks(x), metric, feet))].join(", ");
+	return [...parts, ...sb.speed_other.map((x) => distanceText(keepLinks(x), u))].join(", ");
 }
 
 /** Un par etiqueta + valor del bloque superior (CA, Iniciativa, PG, BC). */
@@ -855,9 +885,9 @@ export function conditionName(x: string, catalog: ConditionCatalog): string {
 	return info ? `{@condition ${info.custom ? info.name : info.id}|${info.name}}` : keepLinks(x);
 }
 
-function sensesLine(sb: Statblock, d: Derived, metric: boolean, passivePerception: boolean, feet: FeetStyle, passiveEmpty = false): string {
-	const senses = SENSES.filter((s) => sb.senses[s] !== undefined).map((s) => `${tk(`statblock.sense.${s}`)} ${distance(sb.senses[s] as NumOrText, metric, feet)}`);
-	const list = [...senses, ...sb.senses_other.map((s) => knownPhrases(distancesIn(s, metric, feet), SENSE_TEXT, "statblock.senseText"))].join(", ");
+function sensesLine(sb: Statblock, d: Derived, u: Units, passivePerception: boolean, passiveEmpty = false): string {
+	const senses = SENSES.filter((s) => sb.senses[s] !== undefined).map((s) => `${tk(`statblock.sense.${s}`)} ${distance(sb.senses[s] as NumOrText, u)}`);
+	const list = [...senses, ...sb.senses_other.map((s) => knownPhrases(distancesIn(s, u), SENSE_TEXT, "statblock.senseText"))].join(", ");
 	// «Vacío si solo hay Percepción pasiva» (1.9.3): sin otros sentidos, nada.
 	if (!list && passiveEmpty) return "";
 	const passive = d.passivePerception !== undefined && passivePerception ? tk("statblock.passivePerception", { n: val(d.passivePerception) }) : "";
@@ -947,9 +977,9 @@ const LONG_LABELS = new Set(["statblock.ac", "statblock.hp", "statblock.pb", "st
  * `ifMissing` o «—»). La etiqueta propia de un bloque (`label`) la pone el dibujo.
  */
 function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: PropertyBlock, skillsD = d): Partial<Record<FieldId, LabelValue>> {
-	const { blocks, metric } = opts.template;
+	const { blocks } = opts.template;
 	const blockOf = (field: AnyFieldId) => (own?.field === field ? own : propertyBlock(blocks, field));
-	const feet = opts.template.feet ?? "word";
+	const u = unitsOf(opts.template);
 	const option = (field: FieldId, key: "passive" | "cr" | "xp" | "xpLair") => blockOf(field)?.[key] !== false;
 	// Paso 4c: con `longLabels`, la etiqueta larga del campo si la tiene («Clase de Armadura»).
 	const label = (key: string) => (opts.template.longLabels && LONG_LABELS.has(key) ? tk(key.replace("statblock.", "statblock.long.")) : tk(key));
@@ -983,7 +1013,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 			d.initiative === undefined ? undefined : typeof d.initiative === "number" ? lvParts("statblock.initiative", signed(d.initiative), String(10 + d.initiative)) : lv("statblock.initiative", d.initiative),
 		hp: lvParts("statblock.hp", d.hp !== undefined ? val(d.hp) : undefined, sb.hp_formula || undefined),
 		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
-		speed: lv("statblock.speed", speedLine(sb, metric, feet, blockOf("speed")?.walkLabel === true)),
+		speed: lv("statblock.speed", speedLine(sb, u, blockOf("speed")?.walkLabel === true)),
 		// «Tamaño Mediano» (1.6, paso 4; la tarjeta): el tamaño de la línea de tipo, en masculino (concuerda con «tamaño»,
 		// no con el tipo). Un clic lleva a la línea de tipo del formulario.
 		size: sb.size.length ? { label: tk("statblock.sizeField"), value: listOr(sb.size.map((x) => sizeName(x, "m"))), field: "subtitle" } : undefined,
@@ -1020,7 +1050,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 				.map(keepLinks)
 				.join(", "),
 		),
-		senses: lv("statblock.senses", sensesLine(sb, d, metric, option("senses", "passive"), feet, blockOf("senses")?.passiveEmpty === true)),
+		senses: lv("statblock.senses", sensesLine(sb, d, u, option("senses", "passive"), blockOf("senses")?.passiveEmpty === true)),
 		languages: lv("statblock.languages", sb.languages.map(keepLinks).join(", ")),
 		// «VD 10 (PX 5900, o 7200 en su guarida)»; sin VD (o con el VD oculto), «PX 5900». En un PJ (1.10, paso 2), «Nivel 5
 		// (Experiencia Por hitos)»: el nivel escrito o el de sus clases, y la experiencia escrita.
@@ -1529,7 +1559,7 @@ function cantripDice(dice: string, perLevel: string | undefined, tier: number): 
  * subido por el nivel. Las notas: las propiedades visibles del arma con su detalle corto y el texto de la entrada.
  */
 function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate, equipment: EquipmentCatalog, spellRow: StatblockOptions["spellRow"]): WeaponTableRow[] {
-	const ctx = phraseContext(sb, template.metric, template.feet ?? "word", template.hideMeleeReach === true, template.attackPhrases === "weapon");
+	const ctx = phraseContext(sb, unitsOf(template), template.hideMeleeReach === true, template.attackPhrases === "weapon");
 	const props = new Map(allProperties(equipment).map((r) => [r.id, r]));
 	const rows: WeaponTableRow[] = [];
 	for (const e of sb.entries) {
@@ -1764,9 +1794,9 @@ const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 
  * textos de los campos. Lo resaltado va en `strakes-stat-hl` (por ahora, el color de acento; en la 1.6, el de la
  * plantilla).
  */
-function withPhrases(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeReach: boolean, classic: boolean, equipment: EquipmentCatalog): Statblock {
+function withPhrases(sb: Statblock, u: Units, hideMeleeReach: boolean, classic: boolean, equipment: EquipmentCatalog): Statblock {
 	if (!sb.entries.some((e) => e.attack || e.save)) return sb;
-	const ctx = phraseContext(sb, metric, feet, hideMeleeReach, classic);
+	const ctx = phraseContext(sb, u, hideMeleeReach, classic);
 	// «Maestría» (1.10, paso 4; desde el 11c.3h2, las del ataque): al final de la entrada, «*Maestría:* Debilitar», con el
 	// enlace a su ficha. En un PJ, el símbolo de «Preparada» lo pone el dibujo (`LayoutEntry.masteryMark`).
 	const entries = sb.entries.map((e) => {
@@ -1792,26 +1822,20 @@ function masteryLinks(ids: string[], equipment: EquipmentCatalog): string {
 }
 
 /** Lo que necesitan las frases de ataques y salvaciones: los cálculos del statblock y cómo se escriben las distancias. */
-function phraseContext(sb: Statblock, metric: boolean, feet: FeetStyle, hideMeleeReach: boolean, classic: boolean): PhraseContext {
+function phraseContext(sb: Statblock, u: Units, hideMeleeReach: boolean, classic: boolean): PhraseContext {
 	const d = derive(sb);
 	return {
 		scores: sb.scores,
 		pb: d.pbNum,
 		t: (key, vars) => TC(key, vars),
-		distance: (n, long) => (long !== undefined ? distancePair(n, long, metric, feet) : distance(n, metric, feet)),
-		// El tamaño de las áreas: con la palabra, la forma de la frase («15-foot», «15 pies»); abreviado, como las demás
-		// distancias de la plantilla («15'», «15 ft»; pedido del desarrollador el 2026-12-02).
-		areaSize: (n) => {
-			const m = fmt(Math.round(n * 3) / 10);
-			if (feet === "word") return metric ? tk("sbAttack.areaSizeMetric", { n: fmt(n), m }) : tk("sbAttack.areaSize", { n: fmt(n) });
-			return metric ? `${feetText(fmt(n), feet)} (${tk("statblock.meters", { n: m })})` : feetText(fmt(n), feet);
-		},
+		distance: (n, long) => (long !== undefined ? distancePair(n, long, u) : distance(n, u)),
+		areaSize: (n) => areaSizeText(n, u),
 		hideMeleeReach,
 		classic,
 		// Con el color de su daño (1.10, paso 10a): lo pone el CSS con «Colores del daño».
 		hl: (text, damage) => `<span class="${damage ? `strakes-stat-hl ${damageClass(damage)}` : "strakes-stat-hl"}">${text}</span>`,
 		// Las distancias escritas en los objetivos (paso 7a, regla 8).
-		prose: (text) => distancesIn(text, metric, feet),
+		prose: (text) => distancesIn(text, u),
 	};
 }
 
@@ -1832,7 +1856,7 @@ export function blockValues<F extends AnyFieldId>(values: Partial<Record<F, Labe
 /** La maqueta completa de un statblock. */
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
 	const { template } = opts;
-	const sb = withNames(withPhrases(source, template.metric, template.feet ?? "word", template.hideMeleeReach === true, template.attackPhrases === "weapon", equipmentOf(opts.catalog)));
+	const sb = withNames(withPhrases(source, unitsOf(template), template.hideMeleeReach === true, template.attackPhrases === "weapon", equipmentOf(opts.catalog)));
 	// «Todas las habilidades» en algún bloque (C1: cada uno con sus opciones); la línea, sin las que no tienen competencia.
 	const allSkills = propertyBlocks(template.blocks, "skills").some((b) => b.all === true);
 	const d = derive(sb, allSkills);
