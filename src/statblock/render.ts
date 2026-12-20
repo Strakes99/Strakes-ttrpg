@@ -6,8 +6,8 @@ import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } f
 /** Los campos con tipos de daño (1.10, paso 10a): en las inmunidades, las dos juntas (2024) o solo las de daño (2014). */
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { Statblock } from "./data";
-import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
-import { BigData, Block, CardLook, CellColumn, cellItems, Columns, gridCells, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { AbilityBox, Boxes, LabelValue, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
+import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, Columns, gridCells, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 import { addFoldIcons } from "../ui/fold";
@@ -676,7 +676,7 @@ export async function renderStatblock(
 	/** Lo de una casilla de rejilla; devuelve si dibujó algo. */
 	const drawCell = (cell: HTMLElement, b: Block): boolean => {
 		if (b.type === "space") return false;
-		if (b.type !== "property") {
+		if (b.type !== "property" || allTable(b)) {
 			block(cell, b);
 			return cell.hasChildNodes();
 		}
@@ -719,14 +719,33 @@ export async function renderStatblock(
 			return open.el;
 		};
 		for (const b of g.blocks) {
-			if (b.type === "property" && b.field === "skills" && b.all && layout.allSkills?.length) {
+			if (allTable(b)) {
 				open = null;
-				if (b.lineBefore) rule(parentEl);
-				renderAllSkills(tag(mark(parentEl.createDiv(b.allColumns === 1 ? "strakes-stat-all-skills is-one-col" : "strakes-stat-all-skills"), "skills"), b), layout.allSkills, b.allColumns === 1 ? 1 : 2);
-				if (b.lineAfter) rule(parentEl);
+				drawAllTable(parentEl, b as PropertyBlock);
 			} else if (b.type === "section" || b.type === "collapsible" || b.type === "spellTable" || b.type === "weaponTable") block(parentEl, b);
 			else block(() => host(!!(g.fullWidth || b.fullWidth)), b);
 		}
+	};
+	/**
+	 * La tabla de todas las habilidades o, desde el paso 11c.5, de todas las salvaciones (`all` en su propiedad), o null.
+	 */
+	const allTable = (b: Block) => {
+		if (b.type !== "property" || !b.all) return null;
+		if (b.field === "skills" && layout.allSkills?.length) return { rows: layout.allSkills, header: "statblock.skillHeader" as const, cls: "strakes-stat-all-skills" };
+		if (b.field === "saves" && layout.allSaves?.length) return { rows: layout.allSaves, header: "statblock.saveFull" as const, cls: "strakes-stat-all-skills strakes-stat-all-saves" };
+		return null;
+	};
+	/**
+	 * Dibuja la tabla de `allTable` con sus líneas: suelta, en un grupo o en una casilla de rejilla (hasta el paso 11c.5, solo
+	 * en un grupo: suelta no salía).
+	 */
+	const drawAllTable = (el: HTMLElement, b: PropertyBlock) => {
+		const table = allTable(b);
+		if (!table) return;
+		if (b.lineBefore) rule(el);
+		const cls = b.allColumns === 1 ? `${table.cls} is-one-col` : table.cls;
+		renderAllTable(tag(mark(el.createDiv(cls), b.field), b), table.rows, b.allColumns === 1 ? 1 : 2, TC(table.header), b.marks === true);
+		if (b.lineAfter) rule(el);
 	};
 	/**
 	 * Un bloque, dentro de `parentEl` (o de la capa de su grupo, que se crea al usarla). Las secciones y los plegables
@@ -776,9 +795,16 @@ export async function renderStatblock(
 				compound(host, b);
 				return;
 			case "abilities":
-				if (layout.abilities) tag(renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style ?? "table", b.rowLabels !== false, mark, b.fullNames === true), b);
+				if (layout.abilities) tag(renderAbilities(host(), layout.abilities, b.saves !== false, b.scores !== false, b.style ?? "table", b.rowLabels !== false, mark, b.fullNames === true, b.big === "score"), b);
+				return;
+			case "abilitySkills":
+				if (layout.abilitySkills) tag(renderAbilitySkills(host(), layout.abilitySkills, b, mark), b);
 				return;
 			case "property": {
+				if (allTable(b)) {
+					drawAllTable(host(), b);
+					return;
+				}
 				const v = propValue(b);
 				if (!v) return;
 				const el = host();
@@ -921,13 +947,31 @@ function renderAbilities(
 	abilities: NonNullable<StatblockLayout["abilities"]>,
 	saves: boolean,
 	scores: boolean,
-	style: "table" | "2014" | "2024",
+	style: "table" | "2014" | "2024" | "cards",
 	rowLabels: boolean,
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
 	/** «Fuerza», «Destreza»… en lugar de «Fue», «Des»… (opción del bloque, 2026-12-07). */
 	fullNames = false,
+	/** «Dato principal: Puntuación» de la Ficha (paso 11c.5): la puntuación grande y el modificador en la pestaña. */
+	bigScore = false,
 ): HTMLElement {
 	const label = (a: (typeof abilities)[number]) => (fullNames ? a.name : a.label);
+	if (style === "cards") {
+		// «Ficha» (paso 11c.5, pedida el 2026-12-20): una ficha por característica, en una fila (con poco sitio, 3, 2 o 1 por
+		// fila; `styles.css`): el nombre («Etiquetas de cuadro»), el modificador grande («Texto grande»), la salvación y la
+		// puntuación en una pestaña que asoma por debajo.
+		const wrap = parent.createDiv("strakes-stat-abilities is-cards");
+		const grid = wrap.createDiv("strakes-stat-ability-cards");
+		for (const a of abilities) {
+			const card = mark(grid.createDiv(scores ? "strakes-stat-ability-card is-boxed has-tab" : "strakes-stat-ability-card is-boxed"), `ability:${a.ability}`);
+			card.createDiv({ cls: "strakes-stat-boxed-label", text: label(a) });
+			const main = scores && bigScore;
+			card.createDiv({ cls: "strakes-stat-large", text: main ? a.score : a.mod });
+			if (saves) card.createDiv({ cls: "strakes-stat-ability-card-save", text: `${TC("statblock.save")} ${a.save}` });
+			if (scores) card.createDiv({ cls: "strakes-stat-ability-card-score", text: main ? a.mod : a.score });
+		}
+		return wrap;
+	}
 	if (style === "2024") {
 		// Como en 2024 (1.6, paso 7a): dos bloques de tres filas (Fue/Des/Con e Int/Sab/Car), con la abreviatura, la
 		// puntuación, el Mod y la Salv. en columnas, y «Mod» y «Salv.» encima. Si no caben, el segundo baja.
@@ -990,17 +1034,66 @@ const ACTION_ICONS: Record<string, string> = {
 	lair_actions: "hexagon",
 };
 
-/** Todas las habilidades: tabla de cuatro columnas, de arriba abajo. */
-function renderAllSkills(grid: HTMLElement, skills: LabelValue[], columns: 1 | 2): void {
+/** Las marcas de competencia de «Características con habilidades» (paso 11c.5, H1): sin, con competencia y con pericia. */
+const PROF_MARKS = { none: "○", proficient: "●", expertise: "◉" } as const;
+
+/**
+ * «Características con habilidades» (1.10, paso 11c.5; maqueta aprobada el 2026-12-20): un recuadro por característica con
+ * su nombre («Etiquetas de cuadro»), el número grande («Texto grande») y el pequeño, la salvación y sus habilidades (con
+ * «Texto»), cada una con ○ ● ◉. En dos columnas, Fue/Des/Con | Int/Sab/Car, cada columna con su alto; en una o tres, por
+ * filas. Con poco sitio, una columna (`styles.css`). Un clic en la vista previa del formulario lleva a su campo.
+ */
+function renderAbilitySkills(parent: HTMLElement, boxes: AbilityBox[], b: AbilitySkillsBlock, mark: (el: HTMLElement, target: string | undefined) => HTMLElement): HTMLElement {
+	const cols = b.layout ?? 2;
+	const scores = b.scores !== false;
+	const bigScore = scores && b.big === "score";
+	// Sin salvación ni habilidades, cada recuadro necesita menos sitio (`styles.css`).
+	const compact = b.saves === false && b.skills === "none";
+	const wrap = parent.createDiv(`strakes-stat-ability-skills is-cols-${cols}${compact ? " is-compact" : ""}`);
+	const grid = wrap.createDiv("strakes-stat-ability-skills-grid");
+	const row = (host: HTMLElement, prof: keyof typeof PROF_MARKS, value: string, name: string, target: string) => {
+		const r = mark(host.createDiv("strakes-stat-ability-row"), target);
+		if (b.marks !== false) r.createSpan({ cls: "strakes-stat-mark-symbol is-prof", text: PROF_MARKS[prof] });
+		r.createSpan({ cls: "strakes-stat-ability-value", text: value });
+		r.createSpan({ text: name });
+	};
+	const box = (host: HTMLElement, a: AbilityBox) => {
+		const el = host.createDiv(b.boxed === false ? "strakes-stat-ability-box" : "strakes-stat-ability-box is-boxed");
+		mark(el.createDiv({ cls: "strakes-stat-boxed-label", text: b.fullNames === false ? a.label : a.name }), `ability:${a.ability}`);
+		const numbers = mark(el.createDiv("strakes-stat-ability-numbers"), `ability:${a.ability}`);
+		numbers.createSpan({ cls: "strakes-stat-large strakes-stat-ability-big", text: bigScore ? a.score : a.mod });
+		if (scores) numbers.createSpan({ cls: "strakes-stat-ability-small", text: bigScore ? a.mod : a.score });
+		if (b.saves !== false) row(el, a.saveProf, a.save, TC("statblock.saveFull"), "saves");
+		const skills = b.skills === "none" ? [] : b.skills === "proficient" ? a.skills.filter((s) => s.prof !== "none") : a.skills;
+		if (!skills.length) return;
+		const list = el.createDiv(b.saves !== false ? "strakes-stat-ability-skill-list has-line" : "strakes-stat-ability-skill-list");
+		for (const s of skills) row(list, s.prof, s.value, s.name, "skills");
+	};
+	if (cols === 2) {
+		for (const half of [boxes.slice(0, 3), boxes.slice(3)]) {
+			const column = grid.createDiv("strakes-stat-ability-column");
+			for (const a of half) box(column, a);
+		}
+	} else for (const a of boxes) box(grid, a);
+	return wrap;
+}
+
+/**
+ * Todas las habilidades o todas las salvaciones (paso 11c.5): tabla de cuatro columnas, de arriba abajo. Con `marks`
+ * (paso 11c.5), delante de cada nombre su marca de competencia: ○ ● ◉.
+ */
+function renderAllTable(grid: HTMLElement, rows: TableRow[], columns: 1 | 2, header: string, marks: boolean): void {
 	// En dos columnas, la primera mitad a la izquierda y la otra a la derecha; en una (`allColumns: 1`), una debajo de otra.
-	const half = Math.ceil(skills.length / columns);
+	const half = Math.ceil(rows.length / columns);
 	for (let h = 0; h < columns; h++) {
-		grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.skillHeader") });
+		grid.createDiv({ cls: "strakes-stat-row-label", text: header });
 		grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.mod") });
 	}
 	for (let i = 0; i < half; i++)
-		for (const s of columns === 1 ? [skills[i]] : [skills[i], skills[i + half]]) {
-			grid.createDiv({ text: s?.label ?? "" });
+		for (const s of columns === 1 ? [rows[i]] : [rows[i], rows[i + half]]) {
+			const name = grid.createDiv();
+			if (s && marks) name.createSpan({ cls: "strakes-stat-mark-symbol is-prof", text: PROF_MARKS[s.prof] });
+			name.appendText(s?.label ?? "");
 			grid.createDiv({ text: s?.value ?? "" });
 		}
 }

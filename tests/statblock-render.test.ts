@@ -281,7 +281,7 @@ t("es: columnas del statblock (1 a 4 o las de los ajustes; 1.10, paso 6b)", [sb(
 	t("es: sin la opción, en su línea", lay({ all_skills: true, dex: 14, skill_proficiencies: { stealth: "proficient" } }).allSkills, null);
 	t("es: mostrar todas las habilidades: las 18", l.allSkills?.length, 18);
 	t("es: con todas, no hay línea de Habilidades", line(l, "Habilidades"), undefined);
-	t("es: habilidades en orden alfabético", l.allSkills?.slice(0, 2), [{ label: "Acrobacias", value: "+2" }, { label: "Arcanos", value: "+0" }]);
+	t("es: habilidades en orden alfabético", l.allSkills?.slice(0, 2), [{ label: "Acrobacias", value: "+2", prof: "none" }, { label: "Arcanos", value: "+0", prof: "none" }]);
 	t("es: con competencia, el BC", l.allSkills?.find((x) => x.label === "Sigilo")?.value, "+4");
 }
 // ---------- Casillas de usos (paso 4); lo gastado, en el bloque de la nota ----------

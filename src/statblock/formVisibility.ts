@@ -15,7 +15,7 @@ export interface TemplateUsage {
 	/** Secciones de entradas (y las de los bloques «entrada»). */
 	sections: Set<SectionId>;
 	/** El bloque de características: si hay alguno, con puntuaciones, con salvaciones y su estilo (el del primero). */
-	abilities?: { scores: boolean; saves: boolean; style: "table" | "2014" | "2024" };
+	abilities?: { scores: boolean; saves: boolean; style: "table" | "2014" | "2024" | "cards" };
 }
 
 export function templateUsage(template: Pick<StatblockTemplate, "blocks">): TemplateUsage {
@@ -39,6 +39,12 @@ export function templateUsage(template: Pick<StatblockTemplate, "blocks">): Temp
 				const scores = b.scores !== false;
 				const saves = style !== "2014" && b.saves !== false;
 				u.abilities = u.abilities ? { ...u.abilities, scores: u.abilities.scores || scores, saves: u.abilities.saves || saves } : { scores, saves, style };
+			} else if (b.type === "abilitySkills") {
+				// «Características con habilidades» (paso 11c.5): las puntuaciones, las salvaciones y las habilidades que dibuja.
+				const scores = b.scores !== false;
+				const saves = b.saves !== false;
+				u.abilities = u.abilities ? { ...u.abilities, scores: u.abilities.scores || scores, saves: u.abilities.saves || saves } : { scores, saves, style: "2024" };
+				if (b.skills !== "none") u.fields.add("skills");
 			}
 			walk(innerBlocks(b));
 		}

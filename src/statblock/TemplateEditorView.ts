@@ -85,7 +85,7 @@ const ADD_GROUPS: Record<TemplateKind, [TranslationKey, BlockType[]][]> = {
 	statblock: [
 		["templateEditor.addStructure", ["group", "inline", "grid", "collapsible"]],
 		["templateEditor.addText", ["title", "subtitle", "text", "compound", "line", "vline", "space"]],
-		["templateEditor.addData", ["property", "abilities", "section", "entry", "spellTable", "weaponTable"]],
+		["templateEditor.addData", ["property", "abilities", "abilitySkills", "section", "entry", "spellTable", "weaponTable"]],
 	],
 	spell: [
 		["templateEditor.addStructure", ["group", "grid", "inline", "collapsible", "line", "vline", "space"]],

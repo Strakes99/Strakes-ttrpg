@@ -32,6 +32,7 @@ import {
 	EntrySection,
 	NumOrText,
 	PcClass,
+	Proficiency,
 	SENSES,
 	SPEEDS,
 	SpellcastingBlock,
@@ -503,6 +504,23 @@ export interface AbilityCell {
 	save: string;
 }
 
+/**
+ * Una característica del bloque «Características con habilidades» (1.10, paso 11c.5): lo de la tabla, la competencia en su
+ * salvación y sus habilidades (en orden alfabético, con su valor, «—» sin él, y su competencia). Un valor escrito a mano
+ * (en la salvación o en una habilidad) cuenta como competencia si no tiene pericia: es lo que sale en su línea.
+ */
+export interface AbilityBox extends AbilityCell {
+	saveProf: Proficiency;
+	skills: { id: string; name: string; value: string; prof: Proficiency }[];
+}
+
+/** Una fila de la tabla de todas las habilidades o de todas las salvaciones: con su competencia (paso 11c.5, sus marcas). */
+export interface TableRow {
+	label: string;
+	value: string;
+	prof: Proficiency;
+}
+
 /** Una sección (Rasgos, Acciones…): título, introducción opcional (Markdown) y entradas (Markdown). */
 /**
  * Casillas de usos (paso 4): `total` casillas, las `used` primeras marcadas. Desde `lairFrom`, solo en
@@ -815,7 +833,11 @@ export interface StatblockLayout {
 	valueOf?: (b: PropertyBlock) => LabelValue | undefined;
 	abilities: AbilityCell[] | null;
 	/** Con «Mostrar todas las habilidades», la tabla de las 18 (si no, null y van en una línea). */
-	allSkills: LabelValue[] | null;
+	allSkills: TableRow[] | null;
+	/** Con «Todas las salvaciones» (paso 11c.5), la tabla de las seis (si no, null y van en una línea). */
+	allSaves?: TableRow[] | null;
+	/** Con un bloque «Características con habilidades» (paso 11c.5), sus seis recuadros; si no, o sin características, null. */
+	abilitySkills?: AbilityBox[] | null;
 	sections: LayoutSection[];
 	/** Cómo se colocan (los bloques de la plantilla). Lo que no tiene nada no se dibuja. */
 	blocks: readonly Block[];
@@ -864,12 +886,46 @@ function abilityCells(sb: Statblock, d: Derived): AbilityCell[] | null {
 	}));
 }
 
+/** Los recuadros de «Características con habilidades» (paso 11c.5), con `all`: lo derivado con todas las habilidades. */
+function abilityBoxes(sb: Statblock, cells: AbilityCell[] | null, all: Derived): AbilityBox[] | null {
+	if (!cells) return null;
+	const none = tk("statblock.none");
+	const collator = new Intl.Collator(contentLanguage());
+	return cells.map((c) => ({
+		...c,
+		saveProf: saveProf(sb, c.ability),
+		skills: Object.entries(SKILLS)
+			.filter(([, a]) => a === c.ability)
+			.map(([id]) => ({
+				id,
+				name: tk(`statblock.skill.${id}`),
+				value: all.skills[id] !== undefined ? signedValue(all.skills[id]) : none,
+				prof: profOrWritten(sb.skill_proficiencies[id], sb.skills[id] !== undefined),
+			}))
+			.sort((x, y) => collator.compare(x.name, y.name)),
+	}));
+}
+
+/** La competencia de una salvación: pericia, competencia o, sin ellas y con un valor escrito, competencia. */
+const saveProf = (sb: Statblock, a: Ability): Proficiency => (sb.save_expertise.includes(a) ? "expertise" : sb.save_proficiencies.includes(a) || sb.saves[a] !== undefined ? "proficient" : "none");
+
+/** Las seis salvaciones de «Todas las salvaciones» (paso 11c.5), en el orden de la tabla y con el nombre entero; las que tienen valor. */
+function allSaveRows(sb: Statblock, d: Derived): TableRow[] {
+	return ABILITIES.flatMap((a) => (d.saves[a] !== undefined ? [{ label: tk(`sbAttack.ability.${a}`), value: signedValue(d.saves[a]), prof: saveProf(sb, a) }] : []));
+}
+
+/** La competencia de una habilidad: la marcada o, sin ella y con un valor escrito, competencia. */
+const profOrWritten = (p: Proficiency | undefined, written: boolean): Proficiency => (p && p !== "none" ? p : written ? "proficient" : "none");
+
+/** ¿Tiene la plantilla un bloque «Características con habilidades» (paso 11c.5)? */
+const hasAbilitySkills = (blocks: readonly Block[]): boolean => blocks.some((b) => b.type === "abilitySkills" || hasAbilitySkills(innerBlocks(b)));
+
 // ---------------------------------------------------------------- competencias y defensas
 
-function skillNames(d: Derived): { name: string; value: string }[] {
+function skillNames(d: Derived): { id: string; name: string; value: string }[] {
 	const collator = new Intl.Collator(contentLanguage());
 	return Object.entries(d.skills)
-		.map(([id, v]) => ({ name: tk(`statblock.skill.${id}`), value: signedValue(v) }))
+		.map(([id, v]) => ({ id, name: tk(`statblock.skill.${id}`), value: signedValue(v) }))
 		.sort((a, b) => collator.compare(a.name, b.name));
 }
 
@@ -1033,7 +1089,8 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 		habitat: lv("statblock.habitat", sb.habitat.map(listName("sbForm.habitatName", HABITATS)).join(", ")),
 		treasure: lv("statblock.treasure", sb.treasure.map(listName("sbForm.treasureName", TREASURES)).join(", ")),
 		// «Salvaciones Des +3, Con +6» (1.6, paso 2): las que tienen competencia o un valor escrito, en el orden de la tabla.
-		saves: lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.save_expertise.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
+		// Con «Todas las salvaciones» (paso 11c.5), en su tabla (`allSaves`), como las habilidades.
+		saves: blockOf("saves")?.all ? undefined : lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.save_expertise.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
 		// Con «Todas las habilidades» (la opción `all` de la plantilla) van en su tabla (`allSkills`), no en una línea.
 		skills: blockOf("skills")?.all ? undefined : lv("statblock.skills", skillNames(skillsD).map((s) => `${s.name} ${s.value}`).join(", ")),
 		vulnerabilities: lv("statblock.vulnerabilities", damageList(sb.vulnerabilities).join(", ")),
@@ -1943,7 +2000,9 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		values,
 		valueOf: blockValues(values, template.blocks, (b) => fieldValues(sb, d, opts, b, lineD)),
 		abilities: abilityCells(sb, d),
-		allSkills: allSkills ? skillNames(d).map((x) => ({ label: x.name, value: x.value })) : null,
+		allSkills: allSkills ? skillNames(d).map((x) => ({ label: x.name, value: x.value, prof: profOrWritten(sb.skill_proficiencies[x.id], sb.skills[x.id] !== undefined) })) : null,
+		...(propertyBlocks(template.blocks, "saves").some((b) => b.all === true) ? { allSaves: allSaveRows(sb, d) } : {}),
+		...(hasAbilitySkills(template.blocks) ? { abilitySkills: abilityBoxes(sb, abilityCells(sb, d), allSkills ? d : derive(sb, true)) } : {}),
 		sections,
 		blocks: template.blocks,
 		placed: [...placed.entries()].sort(([a], [b]) => a - b).map(([, p]) => p),

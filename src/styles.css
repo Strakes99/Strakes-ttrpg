@@ -2492,7 +2492,9 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-entry,
 .strakes-stat-text,
 .strakes-stat-rest > summary,
-.strakes-statblock .strakes-stat-data-table td {
+.strakes-statblock .strakes-stat-data-table td,
+.strakes-stat-ability-row,
+.strakes-stat-ability-small {
 	font-family: var(--sb-text-font);
 	font-size: var(--sb-text-size);
 	font-weight: var(--sb-text-weight);
@@ -2598,6 +2600,25 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-mark-symbol {
 	font-style: normal;
 	font-weight: var(--font-normal);
+}
+/* Las marcas de competencia (paso 11c.5): ○ ● ◉ no miden lo mismo (y ◉ puede salir de otra fuente, más alta), así que
+   cada una va en una caja cuadrada del mismo tamaño, en em para cualquier tamaño de letra, centrada en ella en las dos
+   direcciones (pedido al probarlo) y con la caja en medio de la línea: el texto de detrás no se mueve. */
+.strakes-stat-mark-symbol.is-prof {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.2em;
+	height: 1.2em;
+	line-height: 1;
+	vertical-align: middle;
+}
+/* En las filas de «Características con habilidades» (alineadas por la línea base), la caja, en medio de la fila. */
+.strakes-stat-ability-row > .strakes-stat-mark-symbol.is-prof {
+	align-self: center;
+}
+.strakes-stat-all-skills .strakes-stat-mark-symbol.is-prof {
+	margin-inline-end: 0.3em;
 }
 .strakes-stat-mark-symbol.is-action {
 	cursor: var(--cursor);
@@ -2924,7 +2945,9 @@ details.strakes-stat-spell-level > summary {
 /* «En recuadro» (`boxed`, paso 4b; grupos de statblocks y conjuros): marco redondeado con el fondo de los cuadros y el
    color de las líneas (paso 11c.3d, E9). */
 .strakes-stat-head.is-boxed,
-.strakes-stat-lines.is-boxed {
+.strakes-stat-lines.is-boxed,
+.strakes-stat-ability-box.is-boxed,
+.strakes-stat-ability-card.is-boxed {
 	border: var(--border-width) solid var(--sb-lines-color, var(--hr-color));
 	border-radius: var(--radius-m);
 	background-color: var(--sb-box-background, var(--background-secondary));
@@ -3279,6 +3302,174 @@ details.strakes-stat-spell-level > summary {
 	display: grid;
 	grid-template-columns: var(--sb-grid-template, repeat(var(--sb-grid-columns, 2), 1fr));
 	column-gap: var(--size-4-4);
+}
+/* «Características con habilidades» (paso 11c.5): los recuadros en 1, 2 o 3 columnas; en dos, una columna con Fue/Des/Con y
+   otra con Int/Sab/Car, cada una con su alto. Con menos de 12 em por columna (y 1 em de hueco), una sola. */
+.strakes-stat-ability-skills {
+	container: strakes-ability-skills / inline-size;
+	break-inside: avoid;
+}
+.strakes-stat-ability-skills-grid {
+	display: grid;
+	grid-template-columns: repeat(var(--sb-ability-cols, 2), minmax(0, 1fr));
+	gap: var(--size-4-2) var(--size-4-4);
+	align-items: start;
+}
+.strakes-stat-ability-skills.is-cols-1 > .strakes-stat-ability-skills-grid {
+	--sb-ability-cols: 1;
+}
+.strakes-stat-ability-skills.is-cols-3 > .strakes-stat-ability-skills-grid {
+	--sb-ability-cols: 3;
+}
+.strakes-stat-ability-skills.is-cols-6 > .strakes-stat-ability-skills-grid {
+	--sb-ability-cols: 6;
+}
+/* Con poco sitio: dos y tres columnas pasan a una; una fila (seis), a 3, 2 y 1. Sin salvación ni habilidades (`is-compact`),
+   cada recuadro necesita menos: 7 em. */
+@container strakes-ability-skills (max-width: 25em) {
+	.strakes-stat-ability-skills.is-cols-2:not(.is-compact) > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 1;
+	}
+}
+@container strakes-ability-skills (max-width: 38em) {
+	.strakes-stat-ability-skills.is-cols-3:not(.is-compact) > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 1;
+	}
+}
+@container strakes-ability-skills (max-width: 77em) {
+	.strakes-stat-ability-skills.is-cols-6:not(.is-compact) > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 3;
+	}
+}
+@container strakes-ability-skills (max-width: 38em) {
+	.strakes-stat-ability-skills.is-cols-6:not(.is-compact) > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 2;
+	}
+}
+@container strakes-ability-skills (max-width: 25em) {
+	.strakes-stat-ability-skills.is-cols-6:not(.is-compact) > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 1;
+	}
+}
+@container strakes-ability-skills (max-width: 15em) {
+	.strakes-stat-ability-skills.is-cols-2.is-compact > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 1;
+	}
+}
+@container strakes-ability-skills (max-width: 23em) {
+	.strakes-stat-ability-skills.is-cols-3.is-compact > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 1;
+	}
+}
+@container strakes-ability-skills (max-width: 47em) {
+	.strakes-stat-ability-skills.is-cols-6.is-compact > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 3;
+	}
+}
+@container strakes-ability-skills (max-width: 23em) {
+	.strakes-stat-ability-skills.is-cols-6.is-compact > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 2;
+	}
+}
+@container strakes-ability-skills (max-width: 15em) {
+	.strakes-stat-ability-skills.is-cols-6.is-compact > .strakes-stat-ability-skills-grid {
+		--sb-ability-cols: 1;
+	}
+}
+.strakes-stat-ability-column {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+.strakes-stat-ability-box {
+	min-width: 0;
+}
+/* Los recuadros, sin el margen de los grupos en recuadro: los separa el hueco de la rejilla. */
+.strakes-stat-ability-box.is-boxed {
+	margin-block: 0;
+}
+.strakes-stat-ability-box > .strakes-stat-boxed-label {
+	padding: 0;
+}
+/* El número grande en su cuadro, con el pequeño al lado. */
+.strakes-stat-ability-numbers {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin-block: var(--size-2-2);
+}
+.strakes-stat-ability-big {
+	min-width: 2.2em;
+	padding: var(--size-2-1) var(--size-4-2);
+	border: var(--border-width) solid var(--sb-lines-color, var(--hr-color));
+	border-radius: var(--radius-s);
+	text-align: center;
+}
+.strakes-stat-ability-row {
+	display: flex;
+	gap: var(--size-4-2);
+	align-items: baseline;
+}
+.strakes-stat-ability-value {
+	min-width: 1.8em;
+	text-align: end;
+}
+.strakes-stat-ability-skill-list.has-line {
+	margin-top: var(--size-2-2);
+	padding-top: var(--size-2-2);
+	border-top: var(--border-width) solid var(--sb-lines-color, var(--hr-color));
+}
+/* «Ficha» de la tabla de características (paso 11c.5): una ficha por característica, en una fila; con poco sitio (menos de
+   7 em por ficha y 1 em de hueco), 3, 2 y 1 por fila. La puntuación, en una pestaña que asoma por el borde de abajo. */
+.strakes-stat-abilities.is-cards {
+	display: block;
+	container: strakes-ability-cards / inline-size;
+}
+.strakes-stat-ability-cards {
+	display: grid;
+	grid-template-columns: repeat(var(--sb-card-cols, 6), minmax(0, 1fr));
+	gap: var(--size-4-2) var(--size-4-3);
+}
+@container strakes-ability-cards (max-width: 47em) {
+	.strakes-stat-abilities.is-cards > .strakes-stat-ability-cards {
+		--sb-card-cols: 3;
+	}
+}
+@container strakes-ability-cards (max-width: 23em) {
+	.strakes-stat-abilities.is-cards > .strakes-stat-ability-cards {
+		--sb-card-cols: 2;
+	}
+}
+@container strakes-ability-cards (max-width: 15em) {
+	.strakes-stat-abilities.is-cards > .strakes-stat-ability-cards {
+		--sb-card-cols: 1;
+	}
+}
+.strakes-stat-ability-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-width: 0;
+}
+.strakes-stat-ability-card.is-boxed {
+	margin-block: 0;
+}
+.strakes-stat-ability-card.has-tab {
+	margin-bottom: 0.9em;
+}
+.strakes-stat-ability-card > .strakes-stat-boxed-label {
+	padding: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+.strakes-stat-ability-card-score {
+	min-width: 2.4em;
+	margin-top: var(--size-2-2);
+	margin-bottom: calc(-1 * var(--size-4-2) - 0.9em);
+	padding: 0 var(--size-4-2);
+	border: var(--border-width) solid var(--sb-lines-color, var(--hr-color));
+	border-radius: var(--radius-s);
+	background-color: var(--sb-box-background, var(--background-secondary));
 }
 /* Una casilla no se ensancha con lo de dentro (paso 11c.4: una sección o una tabla en una casilla). */
 .strakes-stat-top-cell {

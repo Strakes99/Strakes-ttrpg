@@ -314,6 +314,12 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				.onChange((v) => ctx.commit(() => put(b, key, v ? undefined : true))),
 		);
 	/** Las dos líneas, con su explicación (C23), en «Más opciones». */
+	/** «Dato principal» (paso 11c.5): el número grande, el modificador (por defecto) o la puntuación. */
+	const mainData = () =>
+		dropdown(opt("mainData"), "big", [
+			["mod", opt("mainMod")],
+			["score", opt("mainScore")],
+		]);
 	const lines = () => {
 		into("more");
 		toggle(opt("lineBefore"), "lineBefore", false, opt("lineDesc"));
@@ -533,16 +539,21 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			if (b.field === "senses") toggle(opt("passive"), "passive", true);
 			if (b.field === "senses" && b.passive !== false) under(() => toggle(opt("passiveEmpty"), "passiveEmpty", false, opt("passiveEmptyDesc")));
 			if (b.field === "speed") toggle(opt("walkLabel"), "walkLabel", false, opt("walkLabelDesc"));
-			if (b.field === "skills") toggle(opt("allSkills"), "all", false, opt("allSkillsDesc"));
-			if (b.field === "skills" && b.all)
-				under(() =>
-					row(opt("allOneColumn")).addToggle((t) =>
-						t
-							.setValue(b.allColumns === 1)
-							.setDisabled(readOnly)
-							.onChange((v) => ctx.commit(() => put(b, "allColumns", v ? 1 : undefined))),
-					),
-				);
+			// «Todas las habilidades» y, desde el paso 11c.5, «Todas las salvaciones»: en su tabla, con sus marcas si se quiere.
+			if (b.field === "skills" || b.field === "saves") {
+				const skills = b.field === "skills";
+				toggle(opt(skills ? "allSkills" : "allSaves"), "all", false, opt(skills ? "allSkillsDesc" : "allSavesDesc"));
+				if (b.all)
+					under(() => {
+						row(opt(skills ? "allOneColumn" : "allSavesOneColumn")).addToggle((t) =>
+							t
+								.setValue(b.allColumns === 1)
+								.setDisabled(readOnly)
+								.onChange((v) => ctx.commit(() => put(b, "allColumns", v ? 1 : undefined))),
+						);
+						toggle(opt("profMarks"), "marks", false, opt("profMarksDesc"));
+					});
+			}
 			if (b.field === "challenge") {
 				toggle(opt("cr"), "cr", true);
 				toggle(opt("xp"), "xp", true);
@@ -684,9 +695,42 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				["table", opt("abilitiesTable")],
 				["2014", opt("abilities2014")],
 				["2024", opt("abilities2024")],
+				["cards", opt("abilitiesCards")],
 			]);
-			if (b.style !== "2014" && b.style !== "2024") under(() => toggle(opt("rowLabels"), "rowLabels", true));
+			// «Mod» y «Salv.» al final de sus filas, solo en la tabla (también se veía con la Ficha, al probar el 11c.5).
+			if ((b.style ?? "table") === "table") under(() => toggle(opt("rowLabels"), "rowLabels", true));
+			// La Ficha (paso 11c.5), con «Dato principal», como «Características con habilidades»; solo con las puntuaciones.
+			if (b.style === "cards" && b.scores !== false) under(() => mainData());
 			toggle(opt("fullNames"), "fullNames", false, opt("fullNamesDesc"));
+			lines();
+			return;
+		// «Características con habilidades» (paso 11c.5): todo encendido por defecto, en dos columnas y con el modificador grande.
+		case "abilitySkills":
+			toggle(opt("saves"), "saves", true);
+			dropdown(opt("skillsShown"), "skills", [
+				["all", opt("skillsAll")],
+				["proficient", opt("skillsProficient")],
+				["none", opt("skillsNone")],
+			]);
+			toggle(opt("scores"), "scores", true);
+			into("look");
+			dropdown(
+				opt("arrangement"),
+				"layout",
+				[
+					["1", T("settings.oneColumn")],
+					["2", T("settings.twoColumns")],
+					["3", T("settings.threeColumns")],
+					["6", opt("oneRow")],
+				],
+				Number,
+				"2",
+			);
+			// «Dato principal» (el número grande), solo con las puntuaciones: sin ellas, el modificador.
+			if (b.scores !== false) mainData();
+			toggle(opt("fullNames"), "fullNames", true, opt("fullNamesDesc"));
+			toggle(opt("profMarks"), "marks", true, opt("profMarksDesc"));
+			toggle(opt("boxed"), "boxed", true, opt("boxedDesc"));
 			lines();
 			return;
 		case "section": {

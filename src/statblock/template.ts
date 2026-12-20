@@ -58,7 +58,9 @@ export type SectionId = EntrySection | "spellcasting" | "loose";
  *   la derecha; un texto grande se va al final de la fila; en línea, desde el 2026-12-04, a la derecha, suelta o al final
  *   de su fila, y en una rejilla, a la derecha de su casilla);
  * - de Habilidades: `all` (todas las habilidades, en su tabla; del primer bloque del campo; hasta el 2026-12-04 era la
- *   propiedad `all_skills` de la nota) y `allColumns` (`1`: la tabla en una columna, Habilidad | Mod; por defecto, dos).
+ *   propiedad `all_skills` de la nota) y `allColumns` (`1`: la tabla en una columna, Habilidad | Mod; por defecto, dos);
+ *   de Salvaciones, lo mismo desde el paso 11c.5 (pedido el 2026-12-20): las seis en su tabla, Salvación | Mod. En las dos
+ *   tablas, `marks` (paso 11c.5): delante de cada nombre, ○ sin competencia, ● con competencia y ◉ con pericia; por defecto, no.
  * Las opciones de sí o no que no se escriben valen «sí», salvo `lineBefore` y `lineAfter` («no»).
  */
 export interface PropertyBlock {
@@ -81,6 +83,7 @@ export interface PropertyBlock {
 	align?: "start" | "end";
 	all?: boolean;
 	allColumns?: 1 | 2;
+	marks?: boolean;
 	/** Desafío (paso 4c): `2014`, los PX detrás de su número, «10 (5900 PX)», en lugar de «10 (PX 5900)». */
 	xpStyle?: "2024" | "2014";
 	/**
@@ -349,7 +352,9 @@ export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: stri
  *   en lugar de «Fue», «Des»…, por defecto no;
  *   `style`: `table`, la de siempre; `2014`, la abreviatura y debajo «10 (+0)», sin salvaciones, paso 4c; el estilo
  *   `boxes` del paso 4a, con los valores en cuadros, se quitó el 2026-12-04: era casi igual que la tabla; `2024` (1.6, paso 7a),
- *   como los statblocks de 2024: dos bloques de tres filas, Fue/Des/Con e Int/Sab/Car, con puntuación, Mod y Salv. en columnas);
+ *   como los statblocks de 2024: dos bloques de tres filas, Fue/Des/Con e Int/Sab/Car, con puntuación, Mod y Salv. en columnas;
+ *   `cards` (1.10, paso 11c.5, pedido el 2026-12-20), «Ficha»: una ficha por característica, en una fila, con el nombre, el
+ *   modificador grande, la salvación y la puntuación en una pestaña al pie; con `big: "score"`, «Dato principal», al revés);
  * - `section`: una sección de entradas (`SectionBlock`);
  * - `collapsible`: bloques que se pliegan bajo un título (`collapsed`: plegado al abrir la nota; por defecto, no);
  * - `entry`: una sola entrada de una sección (`EntryBlock`, paso 4b);
@@ -375,7 +380,8 @@ export type Block = (
 	| { type: "vline" }
 	| { type: "text"; text: string; style?: TextPart }
 	| { type: "compound"; parts: CompoundPart[]; style?: TextPart }
-	| { type: "abilities"; saves?: boolean; scores?: boolean; rowLabels?: boolean; fullNames?: boolean; style?: "table" | "2014" | "2024" }
+	| { type: "abilities"; saves?: boolean; scores?: boolean; rowLabels?: boolean; fullNames?: boolean; style?: "table" | "2014" | "2024" | "cards"; big?: "score" }
+	| AbilitySkillsBlock
 	| SectionBlock
 	| { type: "collapsible"; title: string; collapsed?: boolean; blocks: Block[] }
 	| EntryBlock
@@ -406,6 +412,7 @@ export const LINE_BLOCKS: readonly Block["type"][] = [
 	"text",
 	"compound",
 	"abilities",
+	"abilitySkills",
 	"section",
 	"entry",
 	"levelLine",
@@ -415,6 +422,25 @@ export const LINE_BLOCKS: readonly Block["type"][] = [
 	"weaponTable",
 	"collapsible",
 ];
+
+/**
+ * «Características con habilidades» (1.10, paso 11c.5; maqueta aprobada el 2026-12-20): un recuadro por característica con
+ * su nombre, el modificador grande y la puntuación pequeña, la salvación y sus habilidades, cada una con ○ ● ◉. Sin
+ * escribir, todo sí: `saves`, `scores`, `fullNames`, `marks` (las marcas de competencia) y `boxed` (en recuadro), con
+ * `false`, no; `skills`: `proficient`, solo las que tienen competencia (o un valor escrito), o `none`; `layout`: 1 o 3
+ * columnas, o 6, una fila (por defecto, 2: Fue/Des/Con | Int/Sab/Car); `big`: `score`, la puntuación grande (como en 2014).
+ */
+export type AbilitySkillsBlock = {
+	type: "abilitySkills";
+	saves?: boolean;
+	scores?: boolean;
+	skills?: "proficient" | "none";
+	layout?: 1 | 3 | 6;
+	big?: "score";
+	fullNames?: boolean;
+	marks?: boolean;
+	boxed?: boolean;
+};
 
 /** El peso de una columna de rejilla (`widths`): una parte del ancho, o `auto`, lo que mida lo suyo. */
 export type GridWidth = number | "auto";
@@ -997,7 +1023,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});
@@ -1031,7 +1057,12 @@ function normalizeBlock(raw: unknown): Block | null {
 			return pick<Block>(raw, { type: "compound", parts }, { enums: { style: TEXT_PARTS } });
 		}
 		case "abilities":
-			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores", "rowLabels", "fullNames"], enums: { style: ["table", "2014", "2024"] } });
+			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores", "rowLabels", "fullNames"], enums: { style: ["table", "2014", "2024", "cards"], big: ["score"] } });
+		case "abilitySkills": {
+			const b = pick<AbilitySkillsBlock>(raw, { type: "abilitySkills" }, { bools: ["saves", "scores", "fullNames", "marks", "boxed"], enums: { skills: ["proficient", "none"], big: ["score"] } });
+			if (raw.layout === 1 || raw.layout === 3 || raw.layout === 6) b.layout = raw.layout;
+			return b;
+		}
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;

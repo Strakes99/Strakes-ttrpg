@@ -30,6 +30,8 @@ export const BLOCK_ICONS: Record<BlockType, string> = {
 	space: "space",
 	property: "tag",
 	abilities: "table-2",
+	// Paso 11c.5 (H4).
+	abilitySkills: "clipboard-list",
 	section: "layout-list",
 	entry: "file-text",
 	spellTable: "wand-sparkles",
@@ -261,6 +263,7 @@ export function newBlock(type: BlockType, blocks: readonly Block[], title = "", 
 		case "entry":
 			return { type, section: "traits", name: "" };
 		case "abilities":
+		case "abilitySkills":
 		case "space":
 		case "line":
 		case "vline":

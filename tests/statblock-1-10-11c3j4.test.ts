@@ -34,6 +34,7 @@ setTranslateContent(true);
 			space: "space",
 			property: "tag",
 			abilities: "table-2",
+			abilitySkills: "clipboard-list",
 			section: "layout-list",
 			entry: "file-text",
 			spellTable: "wand-sparkles",
