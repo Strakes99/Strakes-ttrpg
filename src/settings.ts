@@ -11,7 +11,7 @@ import { importStatblocks } from "./statblock/importUi";
 import { importSpells } from "./spells/importUi";
 import { createSpellBase } from "./spells/base";
 import { createBestiaryBase, createPcBase } from "./statblock/bestiary";
-import { allSpellTemplates, allTemplates, defaultSpellTemplate, defaultTemplate } from "./statblock/template";
+import { allSpellTemplates, allTemplates } from "./statblock/template";
 import { openTemplateEditor } from "./statblock/TemplateEditorView";
 import { armorAcText } from "./statblock/armor";
 import { allArmors, allMasteries, allProperties, allWeapons } from "./statblock/equipment";
@@ -434,10 +434,12 @@ export class StrakesSettingTab extends PluginSettingTab {
 							setting.addButton((b) => b.setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createPcBase(this.plugin)));
 						},
 					},
-					this.templatesPage(),
 				] }],
 			},
 			this.spellsPage(),
+			// «Plantillas» (1.10, paso 11c.3j3; aprobado el 2026-12-17): al nivel de Statblocks y Conjuros (antes, dentro de
+			// Statblocks), con las plantillas por defecto de los dos.
+			this.templatesPage(),
 			this.linksPage(),
 			// Generales (afectan a varias páginas), debajo de las páginas (pedido del desarrollador, 2026-11-28).
 			{
@@ -464,7 +466,6 @@ export class StrakesSettingTab extends PluginSettingTab {
 			type: "page",
 			name: T("settings.spells"),
 			desc: T("settings.spellsPageDesc"),
-			displayValue: () => defaultSpellTemplate(s).name,
 			items: [
 				{
 					type: "group",
@@ -479,17 +480,6 @@ export class StrakesSettingTab extends PluginSettingTab {
 						{ name: T("settings.spellFolder"), desc: T("settings.spellFolderDesc"), control: { type: "text", key: "spellFolder", placeholder: "Spells" } },
 						{ name: T("settings.spellPrefix"), desc: T("settings.spellPrefixDesc"), control: { type: "text", key: "spellPrefix", placeholder: "SP-" } },
 						{ name: T("settings.spellSuffix"), desc: T("settings.spellSuffixDesc"), control: { type: "text", key: "spellSuffix" } },
-						{
-							name: T("settings.spellTemplate"),
-							desc: T("settings.spellTemplateDesc"),
-							control: { type: "dropdown", key: "spellTemplate", options: Object.fromEntries(allSpellTemplates(s).map((t) => [t.id, t.name])) },
-						},
-						// 2026-12-06 (pedido del desarrollador): el editor también desde aquí, con las plantillas de conjuro.
-						{
-							name: T("main.openTemplateEditor"),
-							desc: T("settings.templateEditorDesc"),
-							render: (setting: Setting) => void setting.addButton((b) => b.setButtonText(T("settings.templateEditorButton")).onClick(() => void openTemplateEditor(this.plugin, "spell"))),
-						},
 						{
 							name: T("settings.spellBase"),
 							desc: T("settings.spellBaseDesc"),
@@ -611,8 +601,8 @@ export class StrakesSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * «Plantillas» (1.6, paso 5): la plantilla general y el botón del editor de plantillas, donde se hacen (las de serie
-	 * solo se duplican). Sustituye a la página de los presets de la 1.4.
+	 * «Plantillas» (1.6, paso 5; desde el 11c.3j3, una página como Statblocks y Conjuros): las plantillas por defecto de los
+	 * statblocks y de los conjuros (solo aquí), un solo botón del editor de plantillas y los colores del daño.
 	 */
 	private templatesPage(): SettingDefinitionPage<string> {
 		const s = this.plugin.settings;
@@ -654,7 +644,6 @@ export class StrakesSettingTab extends PluginSettingTab {
 			type: "page",
 			name: T("settings.templates"),
 			desc: T("settings.templatesDesc"),
-			displayValue: () => defaultTemplate(s).name,
 			items: [
 				{
 					type: "group",
@@ -663,6 +652,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 							name: T("settings.defaultTemplate"),
 							desc: T("settings.defaultTemplateDesc"),
 							control: { type: "dropdown", key: "statblockTemplate", options: Object.fromEntries(allTemplates(s).map((t) => [t.id, t.name])) },
+						},
+						{
+							name: T("settings.spellTemplate"),
+							desc: T("settings.spellTemplateDesc"),
+							control: { type: "dropdown", key: "spellTemplate", options: Object.fromEntries(allSpellTemplates(s).map((t) => [t.id, t.name])) },
 						},
 						{
 							name: T("main.openTemplateEditor"),
