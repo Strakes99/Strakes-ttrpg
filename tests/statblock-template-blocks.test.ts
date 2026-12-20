@@ -401,9 +401,9 @@ void test("propiedad sin el texto de detrás (detail: false): solo lo principal,
 void test("rejilla: «Línea después» solo bajo su casilla, y líneas entre columnas (2026-12-04)", async () => {
 	const sb = await draw([{ type: "grid", columns: 2, columnLines: true, blocks: [{ type: "property", field: "ac", lineAfter: true }, { type: "property", field: "hp" }] }]);
 	const top = sb.querySelector(".strakes-stat-top") as Element;
-	assert.deepEqual(kids(top), [".strakes-stat-top-cell.has-line-after", ".strakes-stat-top-cell.has-line-before"]);
+	assert.deepEqual(kids(top), [".strakes-stat-top-cell.is-property.has-line-after", ".strakes-stat-top-cell.has-line-before.is-property"]);
 	const plain = await draw([{ type: "grid", columns: 2, blocks: [{ type: "property", field: "ac" }, { type: "property", field: "hp" }] }]);
-	assert.deepEqual(kids(plain.querySelector(".strakes-stat-top") as Element), [".strakes-stat-top-cell", ".strakes-stat-top-cell"]);
+	assert.deepEqual(kids(plain.querySelector(".strakes-stat-top") as Element), [".strakes-stat-top-cell.is-property", ".strakes-stat-top-cell.is-property"]);
 });
 
 void test("rejilla de tres columnas: con sus columnas, y la raya solo en las que no empiezan fila (2026-12-04)", async () => {
@@ -422,7 +422,7 @@ void test("rejilla de tres columnas: con sus columnas, y la raya solo en las que
 void test("alineada a la derecha: en línea, suelta o en una rejilla (2026-12-04)", async () => {
 	const sb = await draw([{ type: "group", blocks: [{ type: "property", field: "ac", align: "end" }] }, { type: "grid", columns: 2, blocks: [{ type: "property", field: "hp", align: "end" }, { type: "property", field: "challenge" }] }]);
 	assert.equal(sb.querySelectorAll(".strakes-stat-line.is-end").length, 1);
-	assert.deepEqual(kids(sb.querySelector(".strakes-stat-top") as Element), [".strakes-stat-top-cell.is-end", ".strakes-stat-top-cell"]);
+	assert.deepEqual(kids(sb.querySelector(".strakes-stat-top") as Element), [".strakes-stat-top-cell.is-property.is-end", ".strakes-stat-top-cell.is-property"]);
 });
 
 void test("solo valor: sin etiqueta, con lo de detrás (y sin ello con detail: false) (2026-12-04)", async () => {
@@ -529,7 +529,7 @@ void test("«Línea antes» (2026-12-06): delante de una propiedad y de una secc
 
 void test("rejilla: «Línea antes» sobre su casilla (2026-12-06)", async () => {
 	const sb = await draw([{ type: "grid", columns: 2, blocks: [{ type: "property", field: "ac", lineBefore: true }, { type: "property", field: "hp" }] }]);
-	assert.deepEqual(kids(sb.querySelector(".strakes-stat-top") as Element), [".strakes-stat-top-cell.has-rule-before", ".strakes-stat-top-cell"]);
+	assert.deepEqual(kids(sb.querySelector(".strakes-stat-top") as Element), [".strakes-stat-top-cell.is-property.has-rule-before", ".strakes-stat-top-cell.is-property"]);
 });
 
 void test("rejilla: una columna de solo Casillas ocupa lo justo, y las demás el resto (2026-12-06, la Tarjeta)", async () => {

@@ -365,7 +365,7 @@ export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: stri
  */
 export type Block = (
 	| { type: "group"; keepTogether?: boolean; labelColumn?: boolean; boxed?: boolean; blocks: Block[] }
-	| { type: "grid"; columns: number; columnLines?: boolean; widths?: GridWidth[]; blocks: Block[] }
+	| { type: "grid"; columns: number; columnLines?: boolean; widths?: GridWidth[]; stack?: boolean; blocks: Block[] }
 	| { type: "inline"; blocks: Block[] }
 	| { type: "title"; field: "name" }
 	| ({ type: "subtitle"; field: "typeLine" } & TypeLineParts)
@@ -420,11 +420,22 @@ export const LINE_BLOCKS: readonly Block["type"][] = [
 export type GridWidth = number | "auto";
 
 /**
- * Los bloques de dentro de un bloque (grupo, rejilla, fila o plegable) que se dibujan. Una rejilla solo dibuja propiedades y
- * espacios: otro bloque que tenga dentro no cuenta (1.10, paso 11c.3a, C25; una tabla de armas en una rejilla, que no se
- * veía, quitaba los ataques de su sección).
+ * Los bloques de una rejilla que hacen casilla (1.10, paso 11c.4): todos menos «Línea» y «Línea vertical», que no se
+ * dibujan en ella (las «Líneas entre columnas» hacen de vertical). Hasta el 11c.4, solo las propiedades y los espacios.
  */
-export const innerBlocks = (b: Block): readonly Block[] => (b.type === "grid" ? b.blocks.filter((x) => x.type === "property" || x.type === "space") : "blocks" in b ? b.blocks : []);
+export const gridCells = (g: Extract<Block, { type: "grid" }>): readonly Block[] => g.blocks.filter(inGrid);
+
+/** Si un bloque puede ir en una rejilla (paso 11c.4): todos menos las líneas. */
+export const inGrid = (b: Block | Block["type"]): boolean => {
+	const type = typeof b === "string" ? b : b.type;
+	return type !== "line" && type !== "vline";
+};
+
+/**
+ * Los bloques de dentro de un bloque (grupo, rejilla, fila o plegable) que se dibujan: en una rejilla, sus casillas
+ * (`gridCells`; 1.10, paso 11c.3a, C25: lo que una rejilla no dibuja no cuenta).
+ */
+export const innerBlocks = (b: Block): readonly Block[] => (b.type === "grid" ? gridCells(b) : "blocks" in b ? b.blocks : []);
 
 /** La plantilla saca datos de las notas de los conjuros: una Tabla de conjuros, o una Tabla de armas con trucos (1.10, paso 11c.3a, V1). */
 export const usesSpellNotes = (blocks: readonly Block[]): boolean => blocks.some((b) => b.type === "spellTable" || (b.type === "weaponTable" && b.cantrips === true) || usesSpellNotes(innerBlocks(b)));
@@ -970,7 +981,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			return pick<Block>(raw, { type: "group", blocks: normalizeBlocks(raw.blocks) }, { bools: ["keepTogether", "labelColumn", "boxed"] });
 		case "grid": {
 			const columns = typeof raw.columns === "number" && Number.isInteger(raw.columns) && raw.columns >= 1 && raw.columns <= 6 ? raw.columns : 1;
-			const g = pick<Extract<Block, { type: "grid" }>>(raw, { type: "grid", columns, blocks: normalizeBlocks(raw.blocks) }, { bools: ["columnLines"] });
+			const g = pick<Extract<Block, { type: "grid" }>>(raw, { type: "grid", columns, blocks: normalizeBlocks(raw.blocks) }, { bools: ["columnLines", "stack"] });
 			const widths = Array.isArray(raw.widths) ? raw.widths.slice(0, 6).map((w): GridWidth => (w === "auto" ? "auto" : typeof w === "number" && w > 0 && w <= 100 ? w : 1)) : [];
 			if (widths.length) g.widths = widths;
 			return g;

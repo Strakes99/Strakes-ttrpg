@@ -148,7 +148,7 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 	);
 	// Con las líneas en «Más opciones» (T6, 11c.3j2), ya no tienen un solo grupo.
 	const lineRows = [opt("lineBefore"), opt("lineAfter")];
-	t("Rejilla: Aspecto y Más opciones", groups({ type: "grid", columns: 2, blocks: [] }), [[look, [opt("columns"), opt("columnLines"), opt("widths")]], [more, lineRows]]);
+	t("Rejilla: Aspecto y Más opciones", groups({ type: "grid", columns: 2, blocks: [] }), [[look, [opt("columns"), opt("columnLines"), opt("widths"), opt("stack")]], [more, lineRows]]);
 	t("Rejilla: la explicación, arriba", panel.firstElementChild?.textContent, opt("gridHint"));
 	t("Plegable: Aspecto y Más opciones", groups({ type: "collapsible", title: "X", blocks: [] }), [[look, [opt("title"), opt("collapsed")]], [more, lineRows]]);
 	t("Línea de tipo: Contenido y Más opciones", groups({ type: "subtitle", field: "typeLine" }).map((g) => g[0]), [content, more]);

@@ -2503,7 +2503,7 @@ input[type="number"].strakes-fog-size-number {
 /* Los valores de las propiedades y de las tablas (paso 4c, `appearance.value`), no el texto de las entradas. Sin la
    variable, lo del tema. */
 .strakes-stat-line,
-.strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell,
+.strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell.is-property,
 .strakes-stat-boxed > .strakes-stat-boxed-value,
 .strakes-stat-abilities,
 .strakes-stat-all-skills {
@@ -3279,6 +3279,55 @@ details.strakes-stat-spell-level > summary {
 	display: grid;
 	grid-template-columns: var(--sb-grid-template, repeat(var(--sb-grid-columns, 2), 1fr));
 	column-gap: var(--size-4-4);
+}
+/* Una casilla no se ensancha con lo de dentro (paso 11c.4: una sección o una tabla en una casilla). */
+.strakes-stat-top-cell {
+	min-width: 0;
+}
+/* «Apilar con poco sitio» (paso 11c.4): la rejilla mide su ancho y, con menos de 12 em por columna (y el hueco entre
+   ellas, 1 em), pone las casillas una debajo de otra, sin las líneas entre columnas. */
+.strakes-stat-top-stack {
+	container: strakes-grid / inline-size;
+}
+@container strakes-grid (max-width: 25em) {
+	.strakes-stat-top-stack.is-stack-2 > .strakes-stat-top {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.strakes-stat-top-stack.is-stack-2 > .strakes-stat-top > .has-line-before::before {
+		display: none;
+	}
+}
+@container strakes-grid (max-width: 38em) {
+	.strakes-stat-top-stack.is-stack-3 > .strakes-stat-top {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.strakes-stat-top-stack.is-stack-3 > .strakes-stat-top > .has-line-before::before {
+		display: none;
+	}
+}
+@container strakes-grid (max-width: 51em) {
+	.strakes-stat-top-stack.is-stack-4 > .strakes-stat-top {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.strakes-stat-top-stack.is-stack-4 > .strakes-stat-top > .has-line-before::before {
+		display: none;
+	}
+}
+@container strakes-grid (max-width: 64em) {
+	.strakes-stat-top-stack.is-stack-5 > .strakes-stat-top {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.strakes-stat-top-stack.is-stack-5 > .strakes-stat-top > .has-line-before::before {
+		display: none;
+	}
+}
+@container strakes-grid (max-width: 77em) {
+	.strakes-stat-top-stack.is-stack-6 > .strakes-stat-top {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.strakes-stat-top-stack.is-stack-6 > .strakes-stat-top > .has-line-before::before {
+		display: none;
+	}
 }
 .strakes-stat-top-cell.is-wide {
 	grid-column: 1 / -1;

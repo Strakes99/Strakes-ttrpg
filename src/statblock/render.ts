@@ -7,7 +7,7 @@ import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } f
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { Statblock } from "./data";
 import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
-import { BigData, Block, CardLook, CellColumn, cellItems, Columns, innerBlocks, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { BigData, Block, CardLook, CellColumn, cellItems, Columns, gridCells, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 import { addFoldIcons } from "../ui/fold";
@@ -625,24 +625,22 @@ export async function renderStatblock(
 
 	/**
 	 * Una rejilla: sus casillas por filas de `columns`; una fila sin nada no se dibuja, y una casilla vacía de una fila
-	 * con algo se queda (para no mover la otra). Con una columna, la casilla ocupa todo el ancho.
+	 * con algo se queda (para no mover la otra). Con una columna, la casilla ocupa todo el ancho. Desde el paso 11c.4,
+	 * cualquier bloque (menos las líneas) es una casilla; un «Espacio», una vacía.
 	 */
 	const grid = (host: () => HTMLElement, g: Extract<Block, { type: "grid" }>) => {
 		const columns = Math.max(1, g.columns);
-		// Solo las propiedades y los espacios hacen casilla (2026-12-04): lo demás (una línea vertical…) no cuenta, para que
-		// un hueco sea siempre intencionado (un «Espacio»).
-		const cells = innerBlocks(g).map((b) => ({ b, v: propValue(b) }));
-		const rows: (typeof cells)[] = [];
-		for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
-		const shown = rows.filter((r) => r.some((c) => c.v));
-		if (!shown.length) return;
-		const top = tag(host().createDiv("strakes-stat-top"), g);
+		const gridBlocks = gridCells(g);
+		if (!gridBlocks.length) return;
+		// «Apilar con poco sitio» (paso 11c.4): la rejilla, dentro de un contenedor que mide su ancho (`styles.css`).
+		const stack = g.stack === true && columns > 1;
+		const outer = host().createDiv(stack ? `strakes-stat-top-stack is-stack-${columns}` : "strakes-stat-top");
+		const top = stack ? outer.createDiv("strakes-stat-top") : outer;
 		// Con otras columnas que las dos de siempre (2026-12-04: con 3 o más se dibujaba a dos y las casillas se corrían).
 		if (columns > 2) top.setCssProps({ "--sb-grid-columns": String(columns) });
 		// Una columna de solo Casillas (Ritual, Concentración; 2026-12-06, la Tarjeta) ocupa lo que su casilla: el resto
 		// del ancho, para las otras (antes, un tercio cada una, y el Alcance se partía en dos líneas).
 		// Una columna vacía no cuenta (revisión del paso 8: una rejilla de 2 con una sola propiedad la dejaba a todo el ancho).
-		const gridBlocks = innerBlocks(g);
 		const checkColumn = (i: number) => {
 			const col = gridBlocks.filter((_, j) => j % columns === i);
 			return col.length > 0 && col.every(isCheck);
@@ -655,22 +653,47 @@ export async function renderStatblock(
 		};
 		const indexes = Array.from({ length: columns }, (_, i) => i);
 		if (columns > 1 && (g.widths?.length || indexes.some(checkColumn))) top.setCssProps({ "--sb-grid-template": indexes.map(width).join(" ") });
-		for (const row of shown) {
-			row.forEach((c, i) => {
-				const cell = tag(top.createDiv(columns === 1 ? "strakes-stat-top-cell is-wide" : "strakes-stat-top-cell"), c.b);
-				// «Líneas entre columnas» (2026-12-04): una raya delante de cada casilla que no empieza la fila.
-				if (g.columnLines && i > 0) cell.addClass("has-line-before");
-				// «Línea después»: una línea solo bajo su casilla (su columna), al pie de la fila (2026-12-04).
-				if (c.v && c.b.type === "property" && c.b.lineAfter) cell.addClass("has-line-after");
-				// «Línea antes» (2026-12-06): igual, encima de su casilla.
-				if (c.v && c.b.type === "property" && c.b.lineBefore) cell.addClass("has-rule-before");
-				if (c.v && c.b.type === "property" && c.b.align === "end") cell.addClass("is-end");
-				// Con estilo de cuadro o de esquina, el de la propiedad (antes la rejilla lo ignoraba: lo vio el desarrollador
-				// el 2026-12-04 con una copia de «D&D 2024»); en línea, como siempre.
-				if (c.v && c.b.type === "property" && c.b.style && c.b.style !== "line") property(cell, c.b, c.v);
-				else if (c.v) pair(cell, c.v, false, c.b.type === "property" ? c.b : undefined);
-			});
+		// Las casillas se dibujan todas y después se quitan las filas sin nada: un bloque que no es una propiedad solo se
+		// sabe si dibuja algo dibujándolo. Lo de dentro de una casilla no sigue en la capa de grupo de lo de fuera.
+		const before = open;
+		const rows: { cell: HTMLElement; drawn: boolean }[][] = [];
+		gridBlocks.forEach((b, n) => {
+			const i = n % columns;
+			if (!i) rows.push([]);
+			const cell = top.createDiv(columns === 1 ? "strakes-stat-top-cell is-wide" : "strakes-stat-top-cell");
+			// «Líneas entre columnas» (2026-12-04): una raya delante de cada casilla que no empieza la fila.
+			if (g.columnLines && i > 0) cell.addClass("has-line-before");
+			rows[rows.length - 1].push({ cell, drawn: drawCell(cell, b) });
+		});
+		open = before;
+		for (const row of rows) if (!row.some((c) => c.drawn)) for (const c of row) c.cell.remove();
+		if (!rows.some((row) => row.some((c) => c.drawn))) {
+			outer.remove();
+			return;
 		}
+		tag(outer, g);
+	};
+	/** Lo de una casilla de rejilla; devuelve si dibujó algo. */
+	const drawCell = (cell: HTMLElement, b: Block): boolean => {
+		if (b.type === "space") return false;
+		if (b.type !== "property") {
+			block(cell, b);
+			return cell.hasChildNodes();
+		}
+		const v = propValue(b);
+		if (!v) return false;
+		// Con la letra de los valores (`styles.css`): las otras casillas, la suya (paso 11c.4).
+		tag(cell, b).addClass("is-property");
+		// «Línea después»: una línea solo bajo su casilla (su columna), al pie de la fila (2026-12-04).
+		if (b.lineAfter) cell.addClass("has-line-after");
+		// «Línea antes» (2026-12-06): igual, encima de su casilla.
+		if (b.lineBefore) cell.addClass("has-rule-before");
+		if (b.align === "end") cell.addClass("is-end");
+		// Con estilo de cuadro o de esquina, el de la propiedad (antes la rejilla lo ignoraba: lo vio el desarrollador
+		// el 2026-12-04 con una copia de «D&D 2024»); en línea, como siempre.
+		if (b.style && b.style !== "line") property(cell, b, v);
+		else pair(cell, v, false, b);
+		return true;
 	};
 	/**
 	 * La última capa de grupo abierta: un grupo del mismo tipo que va justo detrás, sin nada dibujado entre medias,

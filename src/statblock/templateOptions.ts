@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, innerBlocks, isCheck, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTES } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, gridCells, hasCheckStyle, isCheck, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTES } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
 import { OptionSuggest, SuggestOption } from "./formKit";
@@ -166,7 +166,7 @@ function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: Option
 
 /** El reparto de una rejilla sin «Anchos de columna»: «1 1 auto» (las columnas de solo casillas, a su ancho; `render.ts`). */
 export function gridDefaultWidths(g: Extract<Block, { type: "grid" }>): string {
-	const blocks = innerBlocks(g);
+	const blocks = gridCells(g);
 	const columns = Math.max(1, g.columns);
 	return Array.from({ length: columns }, (_, i) => {
 		const col = blocks.filter((_b, j) => j % columns === i);
@@ -507,6 +507,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			});
 			toggle(opt("columnLines"), "columnLines", false);
 			gridWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
+			// «Apilar con poco sitio» (paso 11c.4): con una columna no hay nada que apilar.
+			if (b.columns > 1) toggle(opt("stack"), "stack", false, opt("stackDesc"));
 			lines();
 			return;
 		case "property": {

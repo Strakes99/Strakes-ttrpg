@@ -26,6 +26,7 @@ import {
 	exportTemplate,
 	freeTemplateName,
 	importTemplate,
+	inGrid,
 	isBuiltinTemplate,
 	isPcField,
 	newTemplate,
@@ -635,12 +636,22 @@ export class TemplateEditorView extends ItemView {
 		});
 	}
 
+	/** El contenedor donde caerá un bloque de «Añadir bloque» (el elegido, si es uno; si no, el del elegido), o null en la raíz. */
+	private addTarget(): Block | null {
+		const root = this.ownTemplate()?.blocks;
+		const path = root && this.block ? findPath(root, this.block) : null;
+		if (!root || !path || !this.block) return null;
+		return isContainer(this.block) ? this.block : blockAt(root, path.slice(0, -1));
+	}
+
 	private addMenu(evt: MouseEvent): void {
 		const menu = new Menu();
+		// En una rejilla, sin las líneas (paso 11c.4, R1: no hacen casilla).
+		const inGridNow = this.addTarget()?.type === "grid";
 		ADD_GROUPS[this.kind()].forEach(([label, types], i) => {
 			if (i) menu.addSeparator();
 			menu.addItem((item) => item.setTitle(T(label)).setIsLabel(true));
-			for (const type of types)
+			for (const type of types.filter((t) => !inGridNow || inGrid(t)))
 				menu.addItem((item) =>
 					item
 						.setTitle(T(`templateEditor.block.${type}` as TranslationKey))
@@ -679,7 +690,10 @@ export class TemplateEditorView extends ItemView {
 				.onClick(() => this.editBlocks((r) => void shiftBlock(r, path, 1))),
 		);
 		menu.addSeparator();
-		for (const type of WRAPS)
+		const b = blockAt(root, path);
+		// Una línea no va en una rejilla (paso 11c.4, R1): ni «Meter en una rejilla» ni sacarla a una.
+		const fits = !b || inGrid(b);
+		for (const type of WRAPS.filter((t) => fits || t !== "grid"))
 			menu.addItem((item) =>
 				item
 					.setTitle(T(`templateEditor.wrap.${type}` as TranslationKey))
@@ -690,10 +704,9 @@ export class TemplateEditorView extends ItemView {
 			item
 				.setTitle(T("templateEditor.unwrap"))
 				.setIcon("corner-left-up")
-				.setDisabled(path.length < 2)
+				.setDisabled(path.length < 2 || (!fits && blockAt(root, path.slice(0, -2))?.type === "grid"))
 				.onClick(() => this.editBlocks((r) => void unwrapBlock(r, path))),
 		);
-		const b = blockAt(root, path);
 		if (b?.type === "section") {
 			// Las entradas que la sección tiene en el statblock de la vista previa (no las ya colocadas sueltas).
 			const names = this.sectionEntryNames(b.field);
@@ -725,9 +738,14 @@ export class TemplateEditorView extends ItemView {
 	/** Dónde caería el bloque arrastrado sobre la fila `row` (del bloque `b` en `path`), o null si ahí no puede ir. */
 	private dropZone(evt: DragEvent, row: HTMLElement, b: Block, path: Path): DropZone | null {
 		if (!this.dragging || isPrefix(this.dragging, path)) return null;
+		const root = this.ownTemplate()?.blocks ?? [];
+		const moving = blockAt(root, this.dragging);
+		// Una línea no cae en una rejilla (paso 11c.4, R1); dentro de un grupo de una rejilla, sí.
+		const fits = (parent: Block | null) => !moving || inGrid(moving) || parent?.type !== "grid";
 		const rect = row.getBoundingClientRect();
 		const y = rect.height ? (evt.clientY - rect.top) / rect.height : 0.5;
-		if (isContainer(b)) return y < 0.25 ? "before" : y > 0.75 ? "after" : "inside";
+		if (isContainer(b) && y >= 0.25 && y <= 0.75 && fits(b)) return "inside";
+		if (!fits(blockAt(root, path.slice(0, -1)))) return null;
 		return y < 0.5 ? "before" : "after";
 	}
 
