@@ -63,9 +63,10 @@ export interface StatblockOptions {
 	catalog: ConditionCatalog & Partial<EquipmentCatalog> & { attunementLimit?: number };
 	/**
 	 * La «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): los datos de la fila de un conjuro, desde su nota (por el nombre y
-	 * el libro de su enlace; `spellRowFor` de `spells/layout.ts`). Sin él, o sin nota, la fila sale con el nombre y «—».
+	 * el libro de su enlace; `spellRowFor` de `spells/layout.ts`). Sin él, o sin nota, la fila sale con el nombre y «—». Con
+	 * `level`, el nivel del personaje: lo que sube con él, subido (paso 11c.3i4).
 	 */
-	spellRow?: (name: string, source: string | undefined, template: StatblockTemplate) => SpellRowData | undefined;
+	spellRow?: (name: string, source: string | undefined, template: StatblockTemplate, level?: number) => SpellRowData | undefined;
 }
 
 /** Textos de contenido: en el idioma del contenido (ajuste «Traducir el contenido»). */
@@ -586,7 +587,10 @@ export interface SpellRowData {
 	/** Las condiciones («{@condition blinded|Cegado}, …») y el efecto breve, para la columna «Efecto» (1.10, paso 11c.3i3d). */
 	conditions: string;
 	short: string;
-	/** Con tirada de ataque (la tabla de armas, 1.10, paso 11b): sus opciones de daño, como en la nota. */
+	/**
+	 * Con tirada de ataque (la tabla de armas, 1.10, paso 11b): sus opciones de daño, como en la nota, con lo que sube con el
+	 * nivel del personaje ya subido (paso 11c.3i4).
+	 */
 	attack?: { damage: SpellDamagePart[][] };
 }
 
@@ -1456,7 +1460,8 @@ const hasSpellTable = (blocks: readonly Block[]): boolean => blocks.some((b) => 
  * lanzamiento, juntos por su número y en orden; cada uno con lo preparado (en un PJ) y los datos de su nota. Las listas al
  * día no van (la tabla es de los niveles).
  */
-function spellTableLevels(sb: Statblock, template: StatblockTemplate, row: StatblockOptions["spellRow"]): SpellTableLevel[] {
+function spellTableLevels(sb: Statblock, d: Derived, template: StatblockTemplate, row: StatblockOptions["spellRow"]): SpellTableLevel[] {
+	const level = typeof d.level === "number" ? d.level : undefined;
 	const levels = new Map<number, SpellTableLevel>();
 	for (const b of sb.spellcasting)
 		for (const l of b.levels) {
@@ -1470,7 +1475,7 @@ function spellTableLevels(sb: Statblock, template: StatblockTemplate, row: Statb
 				const e = spellEntry(s);
 				// Por el nombre y el libro de su enlace o, sin enlace, por el nombre escrito.
 				const tag = e.link ? /^\{@spell\s+([^{}]*)\}/i.exec(e.link)?.[1].split("|").map((x) => x.trim()) : undefined;
-				const data = row?.(tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined, template);
+				const data = row?.(tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined, template, level);
 				rows.push({ ...e, ...(sb.pc ? spellMark(b, l, k) : {}), ...(data ? { data } : {}) });
 			});
 		}
@@ -1537,20 +1542,10 @@ function checkLabel(c: string): string {
 	return c in SKILLS ? tk(`statblock.skill.${c}`) : c;
 }
 
-/** El escalón de un truco por el nivel del personaje (5, 11 y 17): cuántas veces sube su daño. */
 /** Los nombres del ataque sin armas (en los dos idiomas, sin mayúsculas): va siempre en la «Tabla de armas». */
 const UNARMED_NAMES = new Set(["golpe sin armas", "ataque sin armas", "unarmed strike"]);
 /** ¿Es la entrada el ataque sin armas: de Acciones, con ataque y con uno de sus nombres? */
 const isUnarmed = (e: Pick<StatEntry, "name" | "kind" | "attack">): boolean => !!e.attack && e.kind === "actions" && UNARMED_NAMES.has(plainTags(e.name).trim().toLowerCase());
-
-const cantripTier = (level: number | undefined) => (level === undefined ? 0 : level >= 17 ? 3 : level >= 11 ? 2 : level >= 5 ? 1 : 0);
-
-/** Los dados de un truco subidos de escalón: «1d10» con «+1d10» por escalón, en el 5 → «2d10». Si no son del mismo dado, los de base. */
-function cantripDice(dice: string, perLevel: string | undefined, tier: number): string {
-	const base = /^(\d+)d(\d+)$/.exec(dice);
-	const up = perLevel ? /^\+?(\d+)d(\d+)$/.exec(perLevel.trim()) : null;
-	return base && up && base[2] === up[2] && tier ? `${Number(base[1]) + Number(up[1]) * tier}d${base[2]}` : dice;
-}
 
 /**
  * Las filas de la «Tabla de armas» (1.10, paso 11b; maqueta 15.3), de lo escrito (`sb`, con los nombres ya puestos y sin las
@@ -1590,7 +1585,6 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 		});
 	}
 	if (!spellRow) return rows;
-	const tier = cantripTier(typeof d.level === "number" ? d.level : undefined);
 	// Un bloque sin característica (p. ej. la lista de conjuros de un PJ) usa la del primero que la tenga, con su ataque.
 	const main = sb.spellcasting.find((x) => x.ability);
 	const seen = new Set<string>();
@@ -1603,13 +1597,13 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 				if (sb.pc && spellMark(b, l, k).state === "unprepared") return;
 				const e = spellEntry(s);
 				const tag = e.link ? /^\{@spell\s+([^{}]*)\}/i.exec(e.link)?.[1].split("|").map((x) => x.trim()) : undefined;
-				const data = spellRow(tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined, template);
+				const data = spellRow(tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined, template, typeof d.level === "number" ? d.level : undefined);
 				if (!data?.attack) return;
 				const damage = rowDamage(
 					data.attack.damage.map((parts) =>
 						parts.map((p) => {
 							const extra = (p.mod ? (abilityMod ?? 0) : 0) + (p.bonus ?? 0);
-							const dice = p.dice ? cantripDice(p.dice, p.per_level, tier) : "";
+							const dice = p.dice ?? "";
 							const roll = [dice, extra ? `${extra < 0 ? "−" : "+"} ${Math.abs(extra)}` : ""].filter(Boolean).join(" ") || String(extra);
 							return { dice: p.count ? `${p.count} × ${extra && dice ? `(${roll})` : roll}` : roll, type: p.type };
 						}),
@@ -1940,7 +1934,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	section("statblock.section.legendary_actions", entries("legendary_actions"));
 	section("statblock.section.lair_actions", entries("lair_actions"));
 	section("statblock.section.loose", entries("loose"));
-	const spellTable = hasSpellTable(template.blocks) ? spellTableLevels(sb, template, opts.spellRow) : [];
+	const spellTable = hasSpellTable(template.blocks) ? spellTableLevels(sb, d, template, opts.spellRow) : [];
 	const values = fieldValues(sb, d, opts, undefined, lineD);
 	return {
 		name: sb.name,

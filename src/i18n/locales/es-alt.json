@@ -115,6 +115,8 @@
 	"spellImport.duplicatesDesc_one": "{{count}} hechizo seleccionado ya tiene una nota con su nombre y de su mismo libro. Márcalo para importarlo igualmente (se añade su libro al nombre de la nota nueva); sin marcar, no se importa.",
 	"spellImport.duplicatesDesc_other": "{{count}} hechizos seleccionados ya tienen una nota con su nombre y de su mismo libro. Marca los que quieras importar igualmente (se añade su libro al nombre de la nota nueva); los demás no se importan.",
 	"spell.higherLevelTitle": "Usar un espacio de hechizo de nivel superior",
+	"spell.higher.slot": "{{what}} aumenta en {{dice}} por cada nivel de espacio de hechizo por encima de {{level}}.",
+	"spell.higher.every": "{{what}} aumenta en {{dice}} por cada {{n}} niveles de espacio de hechizo por encima de {{level}}.",
 	"spell.cardHigherLevel": "Hechizo de Nivel Superior",
 	"spell.noData": "Esta nota no tiene propiedades de hechizo. Añádelas o, mejor, usa el comando «Crear hechizo».",
 	"spell.unsupportedSystem": "Este sistema de hechizos aún no se admite: {{system}}.",

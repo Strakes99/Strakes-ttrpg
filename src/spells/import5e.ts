@@ -161,6 +161,26 @@ function healingField(text: string, higher: string): Obj | undefined {
 	return { dice: /^\d+$/.test(dice) ? Number(dice) : dice, ...(mod ? { mod: true } : {}), per_level: /^\d+$/.test(step) ? Number(step) : step };
 }
 
+/**
+ * Cuándo sube (1.10, paso 11c.3i4), solo si no es lo de por defecto: un truco con `scalingLevelDice` en otros niveles
+ * que 5, 11 y 17 (`character` con ellos); un conjuro con nivel cuyo `{@scaledamage}` o `{@scaledice}` sube a saltos
+ * iguales de más de uno («2,4,6,8», *Hoja de Fuego*, *Arma Espiritual*: `every`).
+ */
+function scalingField(s: Obj, higher: string): Obj | undefined {
+	if (s.level === 0) {
+		const list = (Array.isArray(s.scalingLevelDice) ? s.scalingLevelDice : [s.scalingLevelDice]).filter(isObj);
+		const levels = [...new Set(list.flatMap((x) => (isObj(x.scaling) ? Object.keys(x.scaling) : [])).map(Number))].filter((n) => n > 1).sort((a, b) => a - b);
+		return levels.length && levels.join(",") !== "5,11,17" ? { when: "character", levels } : undefined;
+	}
+	for (const m of higher.matchAll(/\{@scale(?:damage|dice) [^|}]*\|([^|}]*)\|/g)) {
+		const levels = m[1].split(",").map((x) => Number(x.trim()));
+		if (levels.length < 2 || levels.some((n) => !Number.isInteger(n))) continue;
+		const step = levels[1] - levels[0];
+		if (step > 1 && levels.every((n, i) => !i || n - levels[i - 1] === step)) return { when: "every", every: step };
+	}
+	return undefined;
+}
+
 /** Tiempos de lanzamiento (`bonus` → `bonus_action`); uno solo, como objeto. */
 function castingTime(time: unknown): unknown {
 	const list = arr(time).flatMap((t) => {
@@ -266,6 +286,7 @@ export function convertSpell(s: Obj): ImportedSpell {
 			.sort((a, b) => ABILITIES.indexOf(a) - ABILITIES.indexOf(b)),
 		damage: damageField(s, text, higher),
 		healing: healingField(text, higher),
+		scaling: scalingField(s, higher),
 		conditions: arr(s.conditionInflict).map((c) => str(c).toLowerCase()).filter(Boolean),
 		source: source || undefined,
 		page: num(s.page),

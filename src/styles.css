@@ -4724,6 +4724,10 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-f-cell.is-center {
 	justify-content: center;
 }
+/* Un número corto en una columna más ancha que él (las repeticiones del daño y la curación): el ancho de los demás números. */
+.strakes-f-cell > .strakes-sb-input.is-num {
+	width: 3.5em;
+}
 .strakes-f-cell > .strakes-sb-card-buttons {
 	margin-left: 0;
 }

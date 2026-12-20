@@ -9,7 +9,8 @@ import { Draft } from "../statblock/notes";
 import { allSpellTemplates, defaultSpellTemplate, spellTemplateFor } from "../statblock/template";
 import { openTemplateEditor } from "../statblock/TemplateEditorView";
 import { coinsText, readCoins, storedCoins } from "./coins";
-import { CAST_UNITS, checkId, COMPONENTS, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, normalizeSpellDraft, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
+import { autoHigherLevel } from "./layout";
+import { CAST_UNITS, checkId, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, normalizeSpellDraft, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
 
 /**
  * Formulario de un conjuro (1.8, paso 5; rehecho en la 1.10, paso 11c.3f, con la maqueta de formularios V2). Usa las
@@ -40,6 +41,9 @@ export interface SpellFormContext {
 const opts = <K extends string>(ids: readonly K[], key: (id: K) => string): [string, string][] => ids.map((id): [string, string] => [id, T(key(id) as TranslationKey)]);
 
 /** Dibuja el formulario en `container`. */
+/** Una columna de la tabla del daño o de la fila de la curación. */
+type AmountColumn = { label: string; width: string; center?: boolean; build: (cell: HTMLElement, part: Obj) => void };
+
 export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): void {
 	const { draft, plugin } = ctx;
 	normalizeSpellDraft(draft);
@@ -56,7 +60,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		links: { plugin, file: () => ctx.file, draft: () => draft },
 	});
 	container.addClass("is-v2");
-	const { rerender, input, textarea, check, boolCheck, select, keySelect, intField, tags, suggestField, addButton, iconButton, iconRemove, field, group, row, growText, distanceField, damageTable, mark } = kit;
+	const { changed, rerender, input, textarea, check, boolCheck, select, keySelect, intField, tags, suggestField, addButton, iconButton, iconRemove, field, group, row, growText, distanceField, damageTable, mark } = kit;
 
 	const usage = spellTemplateUsage(spellTemplateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined));
 	const showAll = settings.statblockFormShowAll;
@@ -73,6 +77,20 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		el.addEventListener("input", checkDice);
 		checkDice();
 		return el;
+	};
+	/**
+	 * Las columnas del daño y de la curación (paso 11c.3i4: las mismas, del mismo tamaño): dados, «+ Característica», extra,
+	 * `type` (el tipo, solo en el daño), repeticiones y lo que sube (`perLevelBonus`: con bono, «1d4+1»).
+	 */
+	const amountColumns = (perLevelBonus: boolean, type?: AmountColumn): AmountColumn[] => {
+		return [
+			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceField(c, p, "dice", true) },
+			{ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c, p) => void boolCheck(c, "", p, "mod") },
+			{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
+			...(type ? [type] : []),
+			{ label: T("spellForm.count"), width: "auto", center: true, build: (c, p) => void input(c, p, "count", { kind: "int", cls: "is-num" }) },
+			{ label: T("spellForm.perLevel"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceField(c, p, "per_level", perLevelBonus) },
+		];
 	};
 	/** Lo que ya se usa en las demás notas de conjuro (orígenes, fuentes), para sugerirlo; se lee al usarlo. */
 	const usedElsewhere = (read: (sp: Spell) => (string | undefined)[]) => {
@@ -145,7 +163,8 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 				target: "level",
 				build: (el) => {
 					const levels: [string, string][] = [["", "—"], ["0", T("spellForm.cantrip")], ...Array.from({ length: 9 }, (_, i): [string, string] => [String(i + 1), String(i + 1)])];
-					select(field(el, T("spellForm.level")), levels, () => display(draft.level), (v) => (v === "" ? delete draft.level : (draft.level = Number(v))));
+					// Con el nivel cambia lo de por defecto de «Cuándo» (paso 11c.3i4): se vuelve a dibujar.
+					select(field(el, T("spellForm.level")), levels, () => display(draft.level), (v) => (v === "" ? delete draft.level : (draft.level = Number(v)))).addEventListener("change", rerender);
 				},
 			},
 			{
@@ -392,7 +411,8 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 
 	const description = (h: Host<SpellFormVis>) => {
 		one(h, "description", "description", (el) => void textarea(field(el, T("spellForm.text"), "is-grow"), draft, "description"));
-		one(h, "higherLevel", "higherLevel", (el) => void textarea(field(el, T("spellForm.higherLevel"), "is-grow"), draft, "higher_level"));
+		// Vacío, en gris, el que se escribe solo con lo que sube (paso 11c.3i4).
+		one(h, "higherLevel", "higherLevel", (el) => void textarea(field(el, T("spellForm.higherLevel"), "is-grow"), draft, "higher_level", (sp) => autoHigherLevel(sp)));
 	};
 
 	// ------------------------------------------------------------ Efectos
@@ -418,28 +438,84 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		// salirse del formulario.
 		one(h, "damage", "damage", (el) => {
 			const damageTypes = DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) }));
-			damageTable(group(el, T("sbForm.damage"), "is-grow"), draft, "damage", [
-				{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceField(c, p, "dice", true) },
-				{ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c, p) => void check(c, "", () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod)) },
-				{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
-				{ label: T("spellForm.damageType"), width: "minmax(4.5em, 9em)", build: (c, p) => void suggestField(c, p, "type", damageTypes, "is-grow") },
-				{ label: T("spellForm.count"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void input(c, p, "count", { kind: "int", cls: "is-grow" }) },
-				{ label: T("spellForm.perLevel"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceField(c, p, "per_level", true) },
-			]);
+			const type: AmountColumn = { label: T("spellForm.damageType"), width: "minmax(4.5em, 9em)", build: (c, p) => void suggestField(c, p, "type", damageTypes, "is-grow") };
+			damageTable(group(el, T("sbForm.damage"), "is-grow"), draft, "damage", amountColumns(true, type));
 		});
+		// La curación: una fila con las mismas columnas que el daño (sin el tipo), del mismo tamaño (paso 11c.3i4).
 		one(h, "healing", "healing", (el) => {
 			const heal = objAt(draft, "healing");
-			const r = row(group(el, T("spellForm.healing")));
-			diceField(field(r, T("spellForm.dice")), heal, "dice", false);
-			boolCheck(field(r, T("spellForm.plusAbility"), "is-center"), "", heal, "mod");
-			diceField(field(r, T("spellForm.perLevel")), heal, "per_level", false);
+			const columns = amountColumns(false);
+			const grid = group(el, T("spellForm.healing")).createDiv("strakes-f-table strakes-f-damage");
+			grid.setCssProps({ "--strakes-f-columns": columns.map((c) => c.width).join(" ") });
+			for (const c of columns) grid.createDiv({ cls: `strakes-f-label${c.center ? " is-center" : ""}`, text: c.label });
+			for (const c of columns) c.build(grid.createDiv(`strakes-f-cell${c.center ? " is-center" : ""}`), heal);
 		});
+		scalingLine(h);
 		one(h, "conditions", "conditions", (el) => {
 			const all = allConditions(settings).map((c) => ({ value: c.custom ? c.name : c.id, label: c.name }));
 			const names = new Map(all.map((o) => [o.value.toLowerCase(), o.label]));
 			tags(field(el, T("spellForm.conditions"), "is-grow"), draft, "conditions", { suggest: () => all, label: (x) => names.get(x.toLowerCase()) ?? x });
 		});
 		one(h, "shortEffect", "shortEffect", (el) => void growText(field(el, T("spellForm.shortEffect"), "is-grow"), draft, "short_effect"));
+	};
+
+	/**
+	 * Cuándo sube lo que sube del daño y de la curación (1.10, paso 11c.3i4): una vez por conjuro, debajo de los dos. Lo de
+	 * por defecto (por nivel de espacio; en un truco, en los niveles del personaje) no se escribe en la nota; al cambiar,
+	 * se quita lo de la opción anterior. Detrás, lo que pide cada una: cada cuántos niveles, en qué niveles o la condición.
+	 */
+	const scalingLine = (h: Host<SpellFormVis>) => {
+		const sc = objAt(draft, "scaling");
+		const def = defaultScalingWhen(draft.level);
+		const when: ScalingWhen = (SCALING_WHEN as readonly string[]).includes(String(sc.when)) ? (sc.when as ScalingWhen) : def;
+		const pick = (v: string) => {
+			for (const k of ["when", "every", "levels", "text"]) delete sc[k];
+			if (v !== def) sc.when = v;
+		};
+		h.line([
+			{
+				vis: "scaling",
+				target: "damage",
+				build: (el) => {
+					const options = SCALING_WHEN.map((w): [string, string] => [w, T(`spellForm.scaling.${w}` as TranslationKey)]);
+					select(field(el, T("spellForm.scalingWhen")), options, () => when, pick).addEventListener("change", rerender);
+				},
+			},
+			...(when === "every"
+				? [
+						{
+							vis: "scaling" as const,
+							target: "damage",
+							build: (el: HTMLElement) => {
+								const c = field(el, T("spellForm.scalingEvery"));
+								intField(c, sc, "every", "2");
+								c.createSpan({ cls: "strakes-f-unit", text: T("spellForm.scalingEveryUnit") });
+							},
+						},
+					]
+				: []),
+			...(when === "character"
+				? [
+						{
+							vis: "scaling" as const,
+							target: "damage",
+							build: (el: HTMLElement) => {
+								const box = field(el, T("spellForm.scalingLevels")).createEl("input", { type: "text", cls: "strakes-sb-input is-short", attr: { placeholder: "5, 11, 17" } });
+								box.value = parseLevels(sc.levels).join(", ");
+								box.addEventListener("input", () => {
+									const list = parseLevels(box.value);
+									if (list.length) sc.levels = list;
+									else delete sc.levels;
+									changed();
+								});
+							},
+						},
+					]
+				: []),
+			...(when === "other"
+				? [{ vis: "scaling" as const, target: "damage", cls: "is-grow", build: (el: HTMLElement) => void growText(field(el, T("spellForm.scalingText"), "is-grow"), sc, "text") }]
+				: []),
+		]);
 	};
 
 	// ------------------------------------------------------------ Fuente

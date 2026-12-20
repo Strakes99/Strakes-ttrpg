@@ -111,16 +111,70 @@ export interface SpellDamagePart {
 	count?: number;
 	per_level?: string;
 }
+/**
+ * Cuándo sube lo que sube (`per_level` del daño y de la curación; 1.10, paso 11c.3i4): `slot`, por cada nivel de espacio
+ * por encima del suyo; `every`, cada `every` niveles de espacio; `character`, en los niveles del personaje `levels` (la
+ * hoja de un PJ lo calcula con su nivel); `other`, otra condición (`text`, que se muestra y no se calcula). Sin
+ * `scaling` en la nota, como antes: un truco, en los niveles 5, 11 y 17 del personaje; los demás, por nivel de espacio.
+ */
+export const SCALING_WHEN = ["slot", "every", "character", "other"] as const;
+export type ScalingWhen = (typeof SCALING_WHEN)[number];
+/** Los niveles del personaje en los que sube un truco, si la nota no dice otros. */
+export const CANTRIP_LEVELS: readonly number[] = [5, 11, 17];
+export interface SpellScaling {
+	when: ScalingWhen;
+	every?: number;
+	levels?: number[];
+	text?: string;
+}
+/** Cuándo sube, con lo de por defecto puesto: `every` (2 si no se dice), `levels` (los de un truco si no se dicen) y `text`. */
+export interface Scaling {
+	when: ScalingWhen;
+	every: number;
+	levels: readonly number[];
+	text: string;
+}
+/** Lo que se elige por defecto con este nivel de conjuro (sin `scaling`). */
+export const defaultScalingWhen = (level: unknown): ScalingWhen => (level === 0 ? "character" : "slot");
+export function scalingOf(level: number | undefined, s: SpellScaling | undefined): Scaling {
+	const when = s?.when ?? defaultScalingWhen(level);
+	return { when, every: s?.every ?? 2, levels: s?.levels?.length ? s.levels : CANTRIP_LEVELS, text: s?.text ?? "" };
+}
+/** Los niveles escritos («5, 11, 17», o una lista): números del 1 al 20, sin repetir y en orden. */
+export function parseLevels(v: unknown): number[] {
+	const raw = Array.isArray(v) ? v.map(String).join(" ") : typeof v === "string" || typeof v === "number" ? String(v) : "";
+	const list = (raw.match(/\d+/g) ?? []).map(Number).filter((n) => n >= 1 && n <= 20);
+	return [...new Set(list)].sort((a, b) => a - b);
+}
+
 /** Una opción del daño: sus partes, unidas por «más». Las opciones, unidas por «o». */
 export interface SpellDamageOption {
 	parts: SpellDamagePart[];
 }
 
-/** La curación: como una parte de daño sin tipo. `dice` admite un número fijo (*Sanar*: 70). */
+/**
+ * La curación: como una parte de daño sin tipo. `dice` admite un número fijo (*Sanar*: 70); `bonus`, lo que se suma, y
+ * `count`, cuántas veces (1.10, paso 11c.3i4, como el «Extra» y las «Veces» del daño).
+ */
 export interface Healing {
 	dice?: string;
+	bonus?: number;
 	mod?: boolean;
+	count?: number;
 	per_level?: string;
+}
+
+/** Cuántas veces ha subido con el nivel del personaje (`level`): los niveles de `levels` que ya tiene. */
+export const characterTier = (level: number | undefined, levels: readonly number[]): number => (level === undefined ? 0 : levels.filter((l) => level >= l).length);
+
+/**
+ * Los dados subidos `tier` veces: «1d10» con «+1d10» por vez, dos veces → «3d10». Si lo que sube no es del mismo dado (o
+ * lleva bono), los de base.
+ */
+export function scaledDice(dice: string, perLevel: string | undefined, tier: number): string {
+	const base = /^(\d+)d(\d+)$/.exec(dice);
+	const up = perLevel ? /^\+?(\d+)d(\d+)$/.exec(perLevel.trim()) : null;
+	return base && up && base[2] === up[2] && tier ? `${Number(base[1]) + Number(up[1]) * tier}d${base[2]}` : dice;
 }
 
 export interface Spell {
@@ -156,6 +210,8 @@ export interface Spell {
 	save: string[];
 	damage: SpellDamageOption[];
 	healing?: Healing;
+	/** Cuándo sube (paso 11c.3i4): lo escrito en la nota; `scalingOf` pone lo de por defecto. */
+	scaling?: SpellScaling;
 	conditions: string[];
 	/** Un efecto corto para la tabla de conjuros, para los que no tienen daño, curación ni condiciones (paso 11c.3f). */
 	short_effect?: string;
@@ -189,6 +245,7 @@ export const SPELL_KEYS = [
 	"save",
 	"damage",
 	"healing",
+	"scaling",
 	"conditions",
 	"short_effect",
 	"origin",
@@ -338,8 +395,33 @@ function readDamage(v: unknown): SpellDamageOption[] {
 
 function readHealing(v: unknown): Healing | undefined {
 	if (!isObj(v)) return undefined;
-	const h = clean({ dice: dice(v.dice), mod: bool(v.mod) || undefined, per_level: dice(v.per_level) });
+	// Lo que se suma, como en el daño: `bonus` o detrás de los dados («2d8+4»).
+	const d = parseDice(v.dice);
+	const extra = num(v.bonus);
+	const bonus = d ? (extra !== undefined ? Math.round(extra) : 0) + d.bonus : 0;
+	const count = num(v.count);
+	const h = clean({
+		dice: d?.dice,
+		bonus: bonus || undefined,
+		mod: bool(v.mod) || undefined,
+		count: d && count !== undefined && Number.isInteger(count) && count > 1 ? count : undefined,
+		per_level: dice(v.per_level),
+	});
 	return Object.keys(h).length ? h : undefined;
+}
+
+function readScaling(v: unknown): SpellScaling | undefined {
+	if (!isObj(v)) return undefined;
+	const when = pick(v.when, SCALING_WHEN);
+	if (!when) return undefined;
+	const every = num(v.every);
+	const levels = parseLevels(v.levels);
+	return clean({
+		when,
+		every: when === "every" && every !== undefined && Number.isInteger(every) && every >= 2 ? every : undefined,
+		levels: when === "character" && levels.length ? levels : undefined,
+		text: when === "other" ? opt(v.text) : undefined,
+	});
 }
 
 export { checkId };
@@ -378,6 +460,7 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
 		save: readChecks(fm.save),
 		damage: readDamage(fm.damage),
 		healing: readHealing(fm.healing),
+		scaling: readScaling(fm.scaling),
 		conditions: list(fm.conditions),
 		short_effect: opt(fm.short_effect),
 		origin: list(fm.origin),

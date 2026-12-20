@@ -6,7 +6,7 @@ import { damageOfType } from "../statblock/damageColors";
 import { areaSizeText, blockValues, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
 import { DistanceUnit, PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE, Units, unitsOf } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
-import { COMPONENTS, CastingTime, Duration, Healing, Material, Spell, SpellArea, SpellDamagePart } from "./data";
+import { characterTier, COMPONENTS, CastingTime, Duration, Healing, Material, Scaling, scaledDice, scalingOf, Spell, SpellArea, SpellDamagePart } from "./data";
 
 /**
  * La maqueta de un conjuro (1.8, paso 2; maqueta final de conjuros, secciones 2 y 5): el valor de cada campo de las
@@ -220,28 +220,84 @@ const damageType = (t: string) => ((DAMAGE_TYPES as readonly string[]).includes(
  */
 const effectPart = (p: SpellDamagePart | Healing) => {
 	// El bono con espacios a los lados del signo («+ 40», «− 2»), como el «+ mod.».
-	const bonus = "bonus" in p && p.bonus ? signed(p.bonus).replace(/^(.)/, "$1 ") : "";
+	const bonus = p.bonus ? signed(p.bonus).replace(/^(.)/, "$1 ") : "";
 	let roll = [p.dice ?? "", bonus, p.mod ? tk("spell.plusMod") : ""].filter(Boolean).join(" ");
 	if ("count" in p && p.count && roll) roll = `${p.count} × ${bonus || p.mod ? `(${roll})` : roll}`;
 	return [roll, "type" in p && p.type ? damageType(p.type) : ""].filter(Boolean).join(" ");
 };
 
+type ListFormatCtor = new (lang: string, o: { type: "conjunction" }) => { format(items: string[]): string };
+const ListFormat = (Intl as unknown as { ListFormat?: ListFormatCtor }).ListFormat;
+/** «5, 11 y 17», «5, 11, and 17». */
+const listAnd = (items: string[]) => (ListFormat ? new ListFormat(contentLanguage(), { type: "conjunction" }).format(items) : items.join(", "));
+
 /**
- * Lo que sube, para `withPerLevel` (paso 4b): «+1d6 por nivel» o, en un truco, «+1d10 en los niveles 5, 11 y 17». Los
- * dados con bono, con espacios: «+1d4 + 1 por nivel».
+ * Lo que sube, para `withPerLevel` (paso 4b), según cuándo sube (paso 11c.3i4): «+1d6 por nivel», «+1d8 cada 2 niveles»,
+ * «+1d10 en los niveles 5, 11 y 17» o, con otra condición, lo escrito detrás («+1d6 por cada objetivo más»). Los dados con
+ * bono, con espacios: «+1d4 + 1 por nivel».
  */
-function perLevelText(dice: string | undefined, cantrip: boolean): string {
+/** Lo que sube, con espacios en el bono: «1d4+1» → «1d4 + 1». */
+const spacedDice = (dice: string) => dice.replace(/([+-])(\d+)$/, (_m, sign: string, n: string) => ` ${sign === "-" ? "\u2212" : "+"} ${n}`);
+
+function perLevelText(dice: string | undefined, sc: Scaling): string {
 	if (!dice) return "";
-	const text = dice.replace(/([+-])(\d+)$/, (_m, sign: string, n: string) => ` ${sign === "-" ? "\u2212" : "+"} ${n}`);
-	return tk(cantrip ? "spell.perCantripLevel" : "spell.perLevel", { dice: text });
+	const text = spacedDice(dice);
+	switch (sc.when) {
+		case "slot":
+			return tk("spell.perLevel", { dice: text });
+		case "every":
+			return tk("spell.perEvery", { dice: text, n: sc.every });
+		case "character":
+			return tk("spell.perCharacterLevel", { dice: text, count: sc.levels.length, levels: listAnd(sc.levels.map(String)) });
+		case "other":
+			return sc.text ? tk("spell.perOther", { dice: text, text: keepLinks(sc.text) }) : `+${text}`;
+	}
 }
 
 /** Una parte de daño o la curación con lo que sube detrás, entre paréntesis, si se pide. */
-const effectWithLevel = (p: SpellDamagePart | Healing, withLevel: boolean, cantrip: boolean) => {
+const effectWithLevel = (p: SpellDamagePart | Healing, withLevel: boolean, sc: Scaling) => {
 	const text = effectPart(p);
-	const up = withLevel ? perLevelText(p.per_level, cantrip) : "";
+	const up = withLevel ? perLevelText(p.per_level, sc) : "";
 	return up && text ? `${text} (${up})` : text;
 };
+
+/**
+ * «Usar un espacio de conjuro de nivel superior» escrito solo (1.10, paso 11c.3i4; pedido del desarrollador el
+ * 2026-12-19), para cuando la nota no lo trae: lo que sube del daño y de la curación, según cuándo sube, como en el
+ * manual: «El daño aumenta en 1d6 por cada nivel de espacio de conjuro por encima de 3.», «El daño aumenta en 1d10 cuando
+ * alcanzas el nivel 5 (2d10), 11 (3d10) y 17 (4d10).». Sin nada que suba, nada; tampoco por nivel de espacio en un truco,
+ * en uno de nivel 9 o sin nivel.
+ */
+export function autoHigherLevel(sp: Spell): string {
+	const sc = scalingOf(sp.level, sp.scaling);
+	if ((sc.when === "slot" || sc.when === "every") && (sp.level === undefined || sp.level < 1 || sp.level >= 9)) return "";
+	const sentence = (what: string, parts: (SpellDamagePart | Healing)[]) => {
+		const ups = parts.filter((p) => p.per_level);
+		if (!ups.length) return "";
+		// Con varias partes que suben, cada una con su tipo: «1d6 de fuego y 1d6 radiante».
+		const typed = ups.length > 1;
+		const dice = listAnd([...new Set(ups.map((p) => [spacedDice(p.per_level ?? ""), typed && "type" in p && p.type ? damageType(p.type) : ""].filter(Boolean).join(" ")))]);
+		const args = { what: tk(what), dice };
+		switch (sc.when) {
+			case "slot":
+				return tk("spell.higher.slot", { ...args, level: sp.level ?? 0 });
+			case "every":
+				return tk("spell.higher.every", { ...args, n: sc.every, level: sp.level ?? 0 });
+			case "character": {
+				// Con una parte de dados que suben del mismo dado, lo que queda en cada nivel: «5 (2d10)».
+				const one = ups.length === 1 && ups[0].dice ? ups[0] : undefined;
+				const levels = sc.levels.map((l, i) => {
+					const total = one?.dice ? scaledDice(one.dice, one.per_level, i + 1) : "";
+					return total && total !== one?.dice ? `${l} (${total})` : String(l);
+				});
+				return tk("spell.higher.character", { ...args, count: levels.length, levels: listAnd(levels) });
+			}
+			case "other":
+				return sc.text ? tk("spell.higher.other", { ...args, text: keepLinks(sc.text) }) : tk("spell.higher.plain", args);
+		}
+	};
+	return [sentence("spell.higher.damage", sp.damage.flatMap((o) => o.parts)), sentence("spell.higher.healing", sp.healing ? [sp.healing] : [])].filter(Boolean).join(" ");
+}
 
 /** Un valor con sus trozos (`pieces`; los del daño, con su color); sin valor, nada. */
 const withPieces = (v: LabelValue | undefined, pieces: (v: LabelValue) => NonNullable<LabelValue["pieces"]>): LabelValue | undefined => (v ? { ...v, pieces: pieces(v) } : v);
@@ -258,7 +314,7 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 	const label = (field: SpellFieldId) => tk(longLabels && field === "castingTime" ? "spell.labelLong.castingTime" : `spell.label.${field}`);
 	const lv = (field: SpellFieldId, value: string): LabelValue | undefined => (value ? { label: label(field), value, field } : undefined);
 	const yes = (on: boolean) => (on ? tk("spell.yes") : "");
-	const cantrip = sp.level === 0;
+	const scaling = scalingOf(sp.level, sp.scaling);
 	// Con círculos (paso 4b), en partes: las letras se dibujan con sus círculos y los materiales van detrás (o, en un
 	// cuadro, debajo).
 	const componentsLv = (): LabelValue | undefined => {
@@ -275,11 +331,11 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 	const damageLv = (): LabelValue | undefined => {
 		const plus = tk("sbAttack.plus");
 		const or = ` ${tk("spell.or")} `;
-		const v = lv("damage", sp.damage.map((o) => o.parts.map((p) => effectWithLevel(p, damageLevel, cantrip)).join(plus)).join(or));
+		const v = lv("damage", sp.damage.map((o) => o.parts.map((p) => effectWithLevel(p, damageLevel, scaling)).join(plus)).join(or));
 		return withPieces(v, () =>
 			sp.damage.flatMap((o, i) => [
 				...(i ? [{ text: or }] : []),
-				...o.parts.flatMap((p, j) => [...(j ? [{ text: plus }] : []), { text: effectWithLevel(p, damageLevel, cantrip), damage: damageOfType(p.type) }]),
+				...o.parts.flatMap((p, j) => [...(j ? [{ text: plus }] : []), { text: effectWithLevel(p, damageLevel, scaling), damage: damageOfType(p.type) }]),
 			]),
 		);
 	};
@@ -301,7 +357,7 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 		save: lv("save", sp.save.length ? listOr(sp.save.map((x) => checkName(x))) : ""),
 		damage: damageLv(),
 		healing: withPieces(
-			lv("healing", sp.healing ? effectWithLevel(sp.healing, block("healing")?.withPerLevel === true, cantrip) : ""),
+			lv("healing", sp.healing ? effectWithLevel(sp.healing, block("healing")?.withPerLevel === true, scaling) : ""),
 			(v) => [{ text: v.value, damage: "healing" }],
 		),
 		conditions: lv("conditions", sp.conditions.map((c) => conditionName(c, opts.catalog)).join(", ")),
@@ -337,18 +393,24 @@ function shortCast(c: CastingTime): string {
  * con el icono del primero, concentración, el alcance con el área (como «Sin “Personal”» y «Área abreviada»: «Emanación 30
  * pies»), las salvaciones abreviadas y el daño y la curación con su color. Con los metros y los pies de la plantilla.
  */
-export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: ConditionCatalog): SpellRowData {
+export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: ConditionCatalog, level?: number): SpellRowData {
+	// En la hoja de un PJ (`level`, su nivel; paso 11c.3i4), lo que sube con el nivel del personaje, ya subido.
+	const sc = scalingOf(sp.level, sp.scaling);
+	const tier = sc.when === "character" ? characterTier(level, sc.levels) : 0;
+	const up = <P extends SpellDamagePart | Healing>(p: P): P => (tier && p.dice ? { ...p, dice: scaledDice(p.dice, p.per_level, tier) } : p);
+	const parts = sp.damage.map((o) => o.parts.map(up));
+	const heal = sp.healing ? up(sp.healing) : undefined;
 	const first = sp.casting_time[0];
 	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
 	const range = rangeParts(sp, unitsOf(template));
 	const plus = tk("sbAttack.plus");
 	const or = ` ${tk("spell.or")} `;
-	const damage: SpellRowData["damage"] = sp.damage.flatMap((o, i) => [
+	const damage: SpellRowData["damage"] = parts.flatMap((o, i) => [
 		...(i ? [{ text: or }] : []),
-		...o.parts.flatMap((p, j) => [...(j ? [{ text: plus }] : []), { text: effectPart(p), damage: damageOfType(p.type) }]),
+		...o.flatMap((p, j) => [...(j ? [{ text: plus }] : []), { text: effectPart(p), damage: damageOfType(p.type) }]),
 	]);
 	// La curación con su palabra detrás, también en su color (1.10, paso 11c.3d, H3): «2d8 + mod. curación».
-	const healing: SpellRowData["healing"] = sp.healing ? [{ text: `${effectPart(sp.healing)} ${tk("statblock.spellTable.healingWord")}`, damage: "healing" }] : [];
+	const healing: SpellRowData["healing"] = heal ? [{ text: `${effectPart(heal)} ${tk("statblock.spellTable.healingWord")}`, damage: "healing" }] : [];
 	return {
 		ritual: sp.ritual,
 		concentration: sp.duration?.concentration === true,
@@ -363,7 +425,8 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 		conditions: sp.conditions.map((c) => (catalog ? conditionName(c, catalog) : keepLinks(c))).join(", "),
 		short: sp.short_effect ? keepLinks(distancesIn(sp.short_effect, unitsOf(template))) : "",
 		// Para la tabla de armas (1.10, paso 11b): los trucos con tirada de ataque.
-		...(sp.attack ? { attack: { damage: sp.damage.map((o) => o.parts) } } : {}),
+		// Con lo que sube con el nivel del personaje ya subido (paso 11c.3i4).
+		...(sp.attack ? { attack: { damage: parts } } : {}),
 	};
 }
 
@@ -373,9 +436,9 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
  */
 export const spellRowFor =
 	(notes: { read(name: string, source?: string): Spell | undefined }, catalog?: ConditionCatalog) =>
-	(name: string, source: string | undefined, template: StatblockTemplate): SpellRowData | undefined => {
+	(name: string, source: string | undefined, template: StatblockTemplate, level?: number): SpellRowData | undefined => {
 		const sp = notes.read(name, source);
-		return sp && /^dnd5e(-|$)/i.test(sp.system) ? spellRowData(sp, template, catalog) : undefined;
+		return sp && /^dnd5e(-|$)/i.test(sp.system) ? spellRowData(sp, template, catalog, level) : undefined;
 	};
 
 /** La maqueta completa de un conjuro, para `renderStatblock`. */
@@ -401,7 +464,8 @@ export function spellLayout(sp: Spell, opts: SpellOptions): StatblockLayout {
 		spell: {
 			levelLine: (o) => levelLine(sp, o),
 			description: sp.description,
-			higherLevel: sp.higher_level,
+			// Sin texto, el que se escribe solo (paso 11c.3i4).
+			higherLevel: sp.higher_level || autoHigherLevel(sp),
 			cantrip: sp.level === 0,
 			// Paso 4b: las Casillas, los círculos de los componentes y el icono del tiempo de lanzamiento.
 			flags: {
