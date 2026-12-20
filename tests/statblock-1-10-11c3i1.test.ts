@@ -117,7 +117,7 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 {
 	// C4: la etiqueta, oculta con Solo valor y Texto grande, y justo detrás del estilo.
 	const names = optionsOf(prop("ac")).names();
-	t("C4: la etiqueta, detrás del estilo", names.slice(names.indexOf("Estilo"), names.indexOf("Estilo") + 2), ["Estilo", "Etiqueta"]);
+	t("C4: la etiqueta, detrás de la forma", names.slice(names.indexOf("Forma"), names.indexOf("Forma") + 2), ["Forma", "Etiqueta"]);
 	t("C4: sin etiqueta con Solo valor y Texto grande", [optionsOf(prop("ac", { style: "value" })).names().includes("Etiqueta"), optionsOf(prop("ac", { style: "large" })).names().includes("Etiqueta")], [false, false]);
 	t("texto de detrás, con el nombre de su dato", [optionsOf(prop("ac")).names().includes("Nota"), optionsOf(prop("hp")).names().includes("Fórmula"), optionsOf(prop("initiative")).names().includes("Iniciativa pasiva")], [true, true, true]);
 	// C3: el Desafío, sin texto de detrás; sin PX, ni los de la guarida ni cómo se escriben.

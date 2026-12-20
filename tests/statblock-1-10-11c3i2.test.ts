@@ -207,7 +207,7 @@ const tpl = (blocks: Block[], extra: Partial<StatblockTemplate> = {}) => normali
 {
 	rows = [];
 	blockOptions(prop("ritual", { style: "check" }), "spell");
-	t("C29: «Casilla» dice de dónde sale su forma", rowOf("Estilo").desc, "Casilla o círculo, según «Forma de las casillas» de la pestaña General.");
+	t("C29: «Casilla» dice de dónde sale su forma", rowOf("Forma").desc, "Casilla o círculo, según «Forma de las casillas» de la pestaña General.");
 	blockOptions(prop("components"), "spell");
 	t("C29: también «Casilla en cada letra»", /Forma de las casillas/.test(rowOf("Casilla en cada letra").desc ?? ""), true);
 }
@@ -274,7 +274,7 @@ void (async () => {
 		"Usos",
 		"Usos y recuperación",
 		"Usos",
-		"Contador",
+		"Contador de usos",
 		"Forma de las casillas",
 		"Opciones",
 		"Forma de las opciones",

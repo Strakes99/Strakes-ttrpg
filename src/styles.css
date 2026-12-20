@@ -3703,6 +3703,12 @@ details.strakes-stat-spell-level > summary {
 .strakes-tpl-preview-label {
 	color: var(--text-muted);
 }
+/* El nombre a la vista de un control dentro de una fila con otros (el interruptor «Etiqueta» de las partes de un texto
+   compuesto; T16, 11c.3j1). */
+.strakes-tpl-control-label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
 .strakes-tpl-hint {
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);

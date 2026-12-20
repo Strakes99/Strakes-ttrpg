@@ -118,7 +118,7 @@ const sb = (fm: Record<string, unknown>) => readStatblock({ statblock: "dnd5e-20
 		renderGeneral(dom.window.document.createElement("div"), tpl, { app: {} as never, readOnly: false, commit: (apply) => (apply(), draw()), live: (apply) => apply(), done: () => {}, open: new Set() } as LookContext);
 	};
 	const row = (name: string) => rows.find((r) => r.name === name);
-	const units = () => rows.filter((r) => r.name === look("distanceUnit") || r.name.startsWith("En ")).map((r) => r.name);
+	const units = () => rows.filter((r) => r.name === look("distanceUnit") || r.name.startsWith("Unidad alternativa")).map((r) => r.name);
 	draw();
 	t("pies: la unidad y, debajo, metros y casillas", units(), [look("distanceUnit"), look("alsoUnit.meters"), look("alsoUnit.squares")]);
 	t(
@@ -127,9 +127,9 @@ const sb = (fm: Record<string, unknown>) => readStatblock({ statblock: "dnd5e-20
 		[true, "1", false],
 	);
 	row(look("alsoUnit.meters"))?.toggle?.(true);
-	t("«En metros» marcado", [tpl.alsoUnits, row(look("alsoUnit.meters"))?.on], [["meters"], true]);
+	t("«Unidad alternativa: metros» marcado", [tpl.alsoUnits, row(look("alsoUnit.meters"))?.on], [["meters"], true]);
 	row(look("distanceUnit"))?.dropdown?.("squares");
-	t("a casillas: se queda metros y aparece «En pies»", [tpl.distanceUnit, tpl.alsoUnits, units()], ["squares", ["meters"], [look("distanceUnit"), look("alsoUnit.feet"), look("alsoUnit.meters")]]);
+	t("a casillas: se queda metros y aparece «Unidad alternativa: pies»", [tpl.distanceUnit, tpl.alsoUnits, units()], ["squares", ["meters"], [look("distanceUnit"), look("alsoUnit.feet"), look("alsoUnit.meters")]]);
 	row(look("distanceUnit"))?.dropdown?.("meters");
 	t("a metros: metros deja de estar detrás", [tpl.distanceUnit, tpl.alsoUnits], ["meters", undefined]);
 	row(look("alsoUnit.squares"))?.toggle?.(true);
@@ -141,7 +141,7 @@ const sb = (fm: Record<string, unknown>) => readStatblock({ statblock: "dnd5e-20
 	// «Cómo se escribe»: el de la principal, en el primer escalón; el de cada una de detrás, si está, en el segundo.
 	const tree = () =>
 		rows
-			.filter((r) => [look("distanceUnit"), look("unitStyle")].includes(r.name) || r.name.startsWith("En "))
+			.filter((r) => [look("distanceUnit"), look("unitStyle")].includes(r.name) || r.name.startsWith("Unidad alternativa"))
 			.map((r) => `${r.name} ${r.el.style.getPropertyValue("--strakes-tpl-depth") || 0}`);
 	t("con pies y casillas detrás: el formato de cada una bajo la suya", tree(), [`${look("distanceUnit")} 0`, `${look("unitStyle")} 1`, `${look("alsoUnit.meters")} 1`, `${look("alsoUnit.squares")} 1`, `${look("unitStyle")} 2`]);
 	const styles = () => rows.filter((r) => r.name === look("unitStyle"));

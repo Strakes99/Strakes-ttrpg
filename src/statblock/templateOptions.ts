@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTES } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, innerBlocks, isCheck, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTES } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
 import { OptionSuggest, SuggestOption } from "./formKit";
@@ -134,13 +134,14 @@ const opt = (key: string) => T(`templateEditor.opt.${key}` as TranslationKey);
 
 /**
  * «Anchos de columna» de una rejilla (2026-12-06): los pesos separados por espacios («3 2 auto»); lo que no es un
- * número ni «auto», 1. Vacío, se borra (todas las columnas como siempre).
+ * número ni «auto», 1. Vacío, se borra (todas las columnas como siempre). En gris, el reparto que saldrá vacío (T16,
+ * 11c.3j1): un 1 por columna y «auto» en las de solo casillas, como al dibujarla.
  */
 function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: OptionsContext): void {
 	let arrow = (_: boolean) => {};
 	s.addText((c) => {
 		c.setValue((g.widths ?? []).map((w) => (w === "auto" ? "auto" : String(w))).join(" "))
-			.setPlaceholder("1 1 auto")
+			.setPlaceholder(gridDefaultWidths(g))
 			.setDisabled(ctx.readOnly);
 		c.onChange((v) =>
 			ctx.live(() => {
@@ -161,6 +162,16 @@ function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: Option
 		c.inputEl.addEventListener("change", () => ctx.done());
 	});
 	arrow = resetArrow(s, !g.widths, ctx.readOnly, () => ctx.commit(() => delete g.widths));
+}
+
+/** El reparto de una rejilla sin «Anchos de columna»: «1 1 auto» (las columnas de solo casillas, a su ancho; `render.ts`). */
+export function gridDefaultWidths(g: Extract<Block, { type: "grid" }>): string {
+	const blocks = innerBlocks(g);
+	const columns = Math.max(1, g.columns);
+	return Array.from({ length: columns }, (_, i) => {
+		const col = blocks.filter((_b, j) => j % columns === i);
+		return columns > 1 && col.length > 0 && col.every(isCheck) ? "auto" : "1";
+	}).join(" ");
 }
 
 /**
@@ -357,7 +368,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		const r = b as unknown as Record<string, unknown>;
 		const switchable = placeholder !== "";
 		const shown = !switchable || r.showTitle !== false;
-		const s = row(opt("title"), switchable ? opt("titleDesc") : undefined);
+		const s = row(opt("title"));
 		const written = typeof r[key] === "string" && !!(r[key] as string).trim();
 		let arrow = (_: boolean) => {};
 		s.addText((c) => {
@@ -612,7 +623,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			// De dónde sale su aspecto (C29): «Forma de las casillas», en General (Ritual y Concentración son de conjuro).
 			if (b.style === "check") style.setDesc(opt("styleCheckDesc"));
 			// La etiqueta, sin efecto con Solo valor y Texto grande (C4): oculta, justo detrás del estilo.
-			if (b.style !== "value" && b.style !== "large") under(() => text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]), opt("labelDesc")));
+			if (b.style !== "value" && b.style !== "large") under(() => text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field])));
 			dropdown(opt("align"), "align", [
 				["start", opt("alignStart")],
 				["end", opt("alignEnd")],
@@ -768,8 +779,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			return;
 		case "higherLevel":
 			into("look");
-			text(opt("higherTitle"), "title", TC("spell.higherLevelTitle"), opt("higherTitleDesc"));
-			text(opt("higherCantripTitle"), "cantripTitle", TC("spell.cantripUpgrade"), opt("higherTitleDesc"));
+			text(opt("higherTitle"), "title", TC("spell.higherLevelTitle"));
+			text(opt("higherCantripTitle"), "cantripTitle", TC("spell.cantripUpgrade"));
 			lines();
 			return;
 		case "spellTable": {
@@ -1045,7 +1056,7 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 		const s = new Setting(el);
 		if ("text" in p) {
 			s.setName(opt("partText")).addText((c) => {
-				c.setValue(p.text).setPlaceholder(opt("partTextPlaceholder")).setDisabled(readOnly);
+				c.setValue(p.text).setDisabled(readOnly);
 				// Los espacios cuentan («, »): el texto se guarda tal cual.
 				c.onChange((v) => ctx.live(() => (p.text = v)));
 				c.inputEl.addEventListener("change", () => ctx.done());
@@ -1058,13 +1069,14 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 						.setDisabled(readOnly)
 						.onChange((v) => ctx.commit(() => (p.field = v as AnyFieldId)));
 				})
-				.addToggle((t) =>
-					t
-						.setTooltip(opt("partLabel"))
+				.addToggle((t) => {
+					t.setTooltip(opt("partLabel"))
 						.setValue(!!p.label)
 						.setDisabled(readOnly)
-						.onChange((v) => ctx.commit(() => put(p, "label", v ? true : undefined))),
-				);
+						.onChange((v) => ctx.commit(() => put(p, "label", v ? true : undefined)));
+					// Con su nombre a la vista, delante (T16, 11c.3j1).
+					t.toggleEl.before(createSpan({ cls: "strakes-tpl-control-label", text: opt("partLabelName") }));
+				});
 		}
 		const move = (to: number) => ctx.commit(() => b.parts.splice(to, 0, ...b.parts.splice(i, 1)));
 		s.addExtraButton((x) => x.setIcon("arrow-up").setTooltip(T("sbForm.moveUp")).setDisabled(readOnly || i === 0).onClick(() => move(i - 1)));

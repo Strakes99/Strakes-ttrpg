@@ -763,8 +763,9 @@ export class TemplateEditorView extends ItemView {
 		icon("copy", T("templateEditor.duplicate"), () => this.duplicate());
 		icon("pencil", T("templateEditor.rename"), () => this.rename(), builtin);
 		icon("trash-2", T("templateEditor.delete"), () => this.remove(), builtin);
-		new ButtonComponent(bar).setButtonText(T("templateEditor.import")).onClick(() => this.openImport());
-		new ButtonComponent(bar).setButtonText(T("templateEditor.export")).onClick(() => this.openExport());
+		// Abren un diálogo: con «…» (T18, 11c.3j1).
+		new ButtonComponent(bar).setButtonText(T("templateEditor.importOpen")).onClick(() => this.openImport());
+		new ButtonComponent(bar).setButtonText(T("templateEditor.exportOpen")).onClick(() => this.openExport());
 		bar.createDiv("strakes-tpl-spacer");
 		icon("undo-2", T("sbForm.undo"), () => this.goTo(this.historyIndex - 1), this.historyIndex <= 0);
 		icon("redo-2", T("sbForm.redo"), () => this.goTo(this.historyIndex + 1), this.historyIndex >= this.history.length - 1);
@@ -1125,7 +1126,7 @@ class ImportModal extends Modal {
 	onOpen(): void {
 		this.titleEl.setText(T("templateEditor.importTitle"));
 		this.contentEl.createEl("p", { cls: "setting-item-description", text: T("templateEditor.importDesc") });
-		const area = this.contentEl.createEl("textarea", { cls: "strakes-tpl-import", attr: { placeholder: T("templateEditor.importPlaceholder"), spellcheck: "false" } });
+		const area = this.contentEl.createEl("textarea", { cls: "strakes-tpl-import", attr: { spellcheck: "false" } });
 		const error = this.contentEl.createDiv({ cls: "strakes-tpl-import-error" });
 		modalFooter(this)
 			.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => this.close()))

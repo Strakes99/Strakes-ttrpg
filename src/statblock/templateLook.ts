@@ -62,7 +62,7 @@ function systemFonts(): Promise<string[]> {
 const L = (key: string, vars?: Record<string, string | number>) => T(`templateEditor.look.${key}` as TranslationKey, vars);
 const num = (n: number) => n.toLocaleString(numberLocale(), { maximumFractionDigits: 2 });
 const round = (n: number) => Math.round(n * 10) / 10;
-/** «16 px (por defecto)»; sin valor medido, «Por defecto». */
+/** El valor que se ve si no se elige otro («16 px»; T16, 11c.3j1: sin «(por defecto)»); sin valor medido, «Por defecto». */
 const byDefault = (value: string | undefined) => (value === undefined ? L("theme") : L("defaultValue", { value }));
 /** En veces la letra de la nota, con sus px si se sabe la letra. */
 const timesText = (v: number, base: number | undefined) => (base ? L("timesPx", { n: num(v), px: num(round(v * base)) }) : L("times", { n: num(v) }));
@@ -468,18 +468,20 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 		}
 	};
 	/**
-	 * Una lista con «Por defecto» primero (borra la opción; con el valor que se ve, `measured`) y los de `options`.
-	 * `off`: bloqueada («Igual a Texto»).
+	 * Una lista con «Por defecto» primero (borra la opción; con el valor que se ve, `measured`) y los de `options`. Si lo
+	 * que se ve ya es una de ellas (T16, 11c.3j1: «Sí» y «Sí»), sin la primera: sale esa, y la flecha dice si es la de por
+	 * defecto. `off`: bloqueada («Igual a Texto»).
 	 */
 	const choice = (parent: HTMLElement, name: string, path: string[], options: [unknown, string][], measured?: string, off = false) => {
 		const now = get(path);
 		const i = options.findIndex(([v]) => v === now);
+		const same = measured === undefined ? -1 : options.findIndex(([, label]) => label === measured);
 		const s = new Setting(parent).setName(name).addDropdown((d) => {
-			d.addOption("", byDefault(measured));
+			if (same < 0) d.addOption("", byDefault(measured));
 			options.forEach(([, label], n) => {
 				d.addOption(String(n), label);
 			});
-			d.setValue(i < 0 ? "" : String(i))
+			d.setValue(i >= 0 ? String(i) : same >= 0 ? String(same) : "")
 				.setDisabled(readOnly || off)
 				.onChange((v) => ctx.commit(() => put(path, v === "" ? undefined : options[Number(v)][0])));
 		});
