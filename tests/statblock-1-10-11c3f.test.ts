@@ -47,7 +47,7 @@ const value = (fm: Record<string, unknown>, field: string) => (spellValues(sp(fm
 {
 	const fm = { save: ["dex", "history", "Una prueba de Carisma"] };
 	t("Salvación o prueba: en la hoja, con «o»", value(fm, "save"), "Destreza, Historia o Una prueba de Carisma");
-	t("Salvación o prueba: en la tabla, las características abreviadas", spellRowData(sp(fm), T2024).save, "DES/Historia/Una prueba de Carisma");
+	t("Salvación o prueba: en la tabla, las características abreviadas", spellRowData(sp(fm), T2024).save, "Destreza/Historia/Una prueba de Carisma");
 }
 
 // ---------- Efecto breve y tiempos sin máximo ----------

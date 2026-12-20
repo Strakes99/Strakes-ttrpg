@@ -188,7 +188,7 @@ const tpl = (blocks: Block[], extra: Partial<StatblockTemplate> = {}) => normali
 	const [c1, c2] = t2.blocks as PropertyBlock[];
 	t("C1: componentes, cada uno con lo suyo", [sl.valueOf?.(c1)?.value, sl.valueOf?.(c2)?.value], ["V, S, M", "V, S, M (un diamante)"]);
 	// El formulario enseña lo que use cualquiera de los bloques.
-	t("C1: el formulario mira todos los bloques del campo", spellTemplateUsage(tpl([prop("range", { withArea: false }), prop("range")], { kind: "spell" })).rangeArea, true);
+	t("C1: el formulario mira todos los bloques del campo", spellTemplateUsage(tpl([prop("range", { rangeArea: "none" }), prop("range")], { kind: "spell" })).rangeArea, true);
 	t("C1: sin el aviso del primer bloque", blockOptions(prop("ac")).some((n) => /primer bloque/.test(n)), false);
 }
 

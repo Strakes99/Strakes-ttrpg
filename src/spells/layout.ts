@@ -3,8 +3,8 @@ import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
 import { ABILITIES, DAMAGE_TYPES, SKILLS } from "../statblock/data";
 import { damageOfType } from "../statblock/damageColors";
-import { blockValues, conditionName, distance, distancesIn, feetText, keepLinks, LabelValue, listOr, SpellRowData, StatblockLayout } from "../statblock/layout";
-import { FeetStyle, PropertyBlock, propertyBlock, SpellFieldId, StatblockTemplate } from "../statblock/template";
+import { blockValues, conditionName, distance, distancesIn, feetText, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
+import { FeetStyle, PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
 import { COMPONENTS, CastingTime, Duration, Healing, Material, Spell, SpellArea, SpellDamagePart } from "./data";
 
@@ -39,11 +39,11 @@ export function levelLine(sp: Spell, o: { ordinal?: boolean; withRitual?: boolea
 }
 
 /**
- * Una salvación o prueba (paso 11c.3f): una característica con su nombre («Destreza»; `short`, su abreviatura en
- * mayúsculas, «DES»), una habilidad con el suyo («Historia») y otro texto, tal cual.
+ * Una salvación o prueba (paso 11c.3f): una característica con su nombre («Destreza»; en la tabla de conjuros, abreviada,
+ * «DES», hasta el paso 11c.3i3d), una habilidad con el suyo («Historia») y otro texto, tal cual.
  */
-function checkName(x: string, short: boolean, lang = contentLanguage()): string {
-	if ((ABILITIES as readonly string[]).includes(x)) return short ? tk(`statblock.ability.${x}`).toLocaleUpperCase(lang) : tk(`sbAttack.ability.${x}`);
+function checkName(x: string): string {
+	if ((ABILITIES as readonly string[]).includes(x)) return tk(`sbAttack.ability.${x}`);
 	return x in SKILLS ? tk(`statblock.skill.${x}`) : x;
 }
 
@@ -121,18 +121,33 @@ function specialArea(a: SpellArea, metric: boolean, feet: FeetStyle): string {
 
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage()) + s.slice(1);
 
-/** El alcance: «Personal», «Toque», «150 pies»; con el área (`withArea`) y alcance Personal, «Personal (cono de 60 pies)». */
-function rangeValue(sp: Spell, b: PropertyBlock | undefined, metric: boolean, feet: FeetStyle): string {
-	const r = sp.range;
-	if (!r) return "";
+/** El alcance sin el área: «Personal», «Toque», «150 pies»; «Especial» con su texto, lo escrito. */
+function rangeOnly(r: NonNullable<Spell["range"]>, metric: boolean, feet: FeetStyle): string {
 	if (r.type === "distance") return r.amount !== undefined ? lengthText(r.amount, r.unit === "miles", metric, feet) : "";
 	// «Especial» con su texto (paso 11c.3f): lo escrito, con las distancias según la plantilla.
 	if (r.type === "special" && r.text) return keepLinks(distancesIn(r.text, metric, feet));
-	const text = tk(`spell.range.${r.type}`);
-	if (r.type !== "self" || !sp.area || b?.withArea === false) return text;
-	const area = b?.shortArea ? shortAreaText(sp.area, metric, feet) : areaText(sp.area, metric, feet);
-	// «Sin “Personal”» (`withoutSelf`, 2026-12-06): solo el área, «Línea 120'×5'».
-	return b?.withoutSelf ? capitalize(area) : `${text} (${area})`;
+	return tk(`spell.range.${r.type}`);
+}
+
+/**
+ * El alcance con el área, según el bloque (1.10, paso 11c.3i3d; maqueta de formularios V2, «Fuera del formulario»): «Área»
+ * (`rangeArea`; por defecto, solo con alcance Personal, «Personal (cono de 60 pies)»; `always`, con cualquiera; `none`,
+ * nunca) y «Separación» (`areaJoin`; por defecto, entre paréntesis; `comma`, «150 pies, esfera de 20 pies de radio»;
+ * `space`, «150' Esfera 20'»). Sin alcance escrito, o con «Sin “Personal”» (`withoutSelf`) y alcance Personal, solo el
+ * área: «Línea 120'×5'».
+ */
+function rangeValue(sp: Spell, b: PropertyBlock | undefined, metric: boolean, feet: FeetStyle): string {
+	return rangeWithArea(rangeParts(sp, metric, feet), propertyRange(b));
+}
+
+/** El alcance y el área por separado (`RangeParts`), para unirlos según la plantilla o la tabla. */
+function rangeParts(sp: Spell, metric: boolean, feet: FeetStyle): RangeParts {
+	const r = sp.range;
+	return {
+		text: r ? rangeOnly(r, metric, feet) : "",
+		self: r?.type === "self",
+		...(sp.area ? { area: areaText(sp.area, metric, feet), short: shortAreaText(sp.area, metric, feet) } : {}),
+	};
 }
 
 /**
@@ -275,13 +290,15 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 		duration: lv("duration", durationValue(sp.duration, block("duration"))),
 		concentration: lv("concentration", yes(sp.duration?.concentration === true)),
 		attack: lv("attack", sp.attack ? tk(`sbForm.kind.${sp.attack}`) : ""),
-		save: lv("save", sp.save.length ? listOr(sp.save.map((x) => checkName(x, false))) : ""),
+		save: lv("save", sp.save.length ? listOr(sp.save.map((x) => checkName(x))) : ""),
 		damage: damageLv(),
 		healing: withPieces(
 			lv("healing", sp.healing ? effectWithLevel(sp.healing, block("healing")?.withPerLevel === true, cantrip) : ""),
 			(v) => [{ text: v.value, damage: "healing" }],
 		),
 		conditions: lv("conditions", sp.conditions.map((c) => conditionName(c, opts.catalog)).join(", ")),
+		// «Efecto breve» (1.10, paso 11c.3i3d): lo escrito, con las distancias según la plantilla.
+		shortEffect: lv("shortEffect", sp.short_effect ? keepLinks(distancesIn(sp.short_effect, metric, feet)) : ""),
 		origin: lv("origin", sp.origin.join(", ")),
 		book: lv("book", book),
 	};
@@ -312,27 +329,31 @@ function shortCast(c: CastingTime): string {
  * con el icono del primero, concentración, el alcance con el área (como «Sin “Personal”» y «Área abreviada»: «Emanación 30
  * pies»), las salvaciones abreviadas y el daño y la curación con su color. Con los metros y los pies de la plantilla.
  */
-export function spellRowData(sp: Spell, template: StatblockTemplate): SpellRowData {
+export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: ConditionCatalog): SpellRowData {
 	const first = sp.casting_time[0];
 	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
-	const range: PropertyBlock = { type: "property", field: "range", shortArea: true, withoutSelf: true };
+	const range = rangeParts(sp, template.metric, template.feet ?? "word");
 	const plus = tk("sbAttack.plus");
 	const or = ` ${tk("spell.or")} `;
-	const damage: SpellRowData["effect"] = sp.damage.flatMap((o, i) => [
+	const damage: SpellRowData["damage"] = sp.damage.flatMap((o, i) => [
 		...(i ? [{ text: or }] : []),
 		...o.parts.flatMap((p, j) => [...(j ? [{ text: plus }] : []), { text: effectPart(p), damage: damageOfType(p.type) }]),
 	]);
 	// La curación con su palabra detrás, también en su color (1.10, paso 11c.3d, H3): «2d8 + mod. curación».
-	const healing: SpellRowData["effect"] = sp.healing ? [{ text: `${effectPart(sp.healing)} ${tk("statblock.spellTable.healingWord")}`, damage: "healing" }] : [];
-	const lang = contentLanguage();
+	const healing: SpellRowData["healing"] = sp.healing ? [{ text: `${effectPart(sp.healing)} ${tk("statblock.spellTable.healingWord")}`, damage: "healing" }] : [];
 	return {
 		ritual: sp.ritual,
 		concentration: sp.duration?.concentration === true,
 		time: sp.casting_time.map(shortCast).join(", "),
 		...(iconKey ? { icon: { key: iconKey, label: tk(`spell.cast.${first.unit}`) } } : {}),
-		range: rangeValue(sp, range, template.metric, template.feet ?? "word"),
-		save: sp.save.map((x) => checkName(x, true, lang)).join("/"),
-		effect: damage.length && healing.length ? [...damage, { text: ", " }, ...healing] : [...damage, ...healing],
+		range: rangeWithArea(range, TABLE_RANGE),
+		rangeParts: range,
+		save: sp.save.map((x) => checkName(x)).join("/"),
+		damage,
+		healing,
+		// Para «Efecto» (paso 11c.3i3d): sin daño ni curación, las condiciones y el efecto breve.
+		conditions: sp.conditions.map((c) => (catalog ? conditionName(c, catalog) : keepLinks(c))).join(", "),
+		short: sp.short_effect ? keepLinks(distancesIn(sp.short_effect, template.metric, template.feet ?? "word")) : "",
 		// Para la tabla de armas (1.10, paso 11b): los trucos con tirada de ataque.
 		...(sp.attack ? { attack: { damage: sp.damage.map((o) => o.parts) } } : {}),
 	};
@@ -343,10 +364,10 @@ export function spellRowData(sp: Spell, template: StatblockTemplate): SpellRowDa
  * de un nombre y un libro (`SpellIndex`), o nada si no tiene nota o no es de D&D 5e.
  */
 export const spellRowFor =
-	(notes: { read(name: string, source?: string): Spell | undefined }) =>
+	(notes: { read(name: string, source?: string): Spell | undefined }, catalog?: ConditionCatalog) =>
 	(name: string, source: string | undefined, template: StatblockTemplate): SpellRowData | undefined => {
 		const sp = notes.read(name, source);
-		return sp && /^dnd5e(-|$)/i.test(sp.system) ? spellRowData(sp, template) : undefined;
+		return sp && /^dnd5e(-|$)/i.test(sp.system) ? spellRowData(sp, template, catalog) : undefined;
 	};
 
 /** La maqueta completa de un conjuro, para `renderStatblock`. */

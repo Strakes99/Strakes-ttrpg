@@ -196,7 +196,7 @@ export const FIELD_GROUPS: Record<TemplateKind, readonly FieldGroup[]> = {
 		{ title: "spellForm.section.rangeArea", fields: ["range", "area"] },
 		{ title: "spellForm.section.components", fields: ["components", "materials"] },
 		{ title: "spellForm.section.duration", fields: ["duration", "concentration"] },
-		{ title: "spellForm.section.effects", fields: ["attack", "save", "damage", "healing", "conditions"] },
+		{ title: "spellForm.section.effects", fields: ["attack", "save", "damage", "healing", "conditions", "shortEffect"] },
 		{ title: "spellForm.section.book", fields: ["book"] },
 	],
 };

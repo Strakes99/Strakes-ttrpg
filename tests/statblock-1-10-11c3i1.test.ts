@@ -148,7 +148,7 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	const range = prop("range");
 	const names = optionsOf(range, { kind: "spell" }).names();
 	t("C8: Área, abreviada y «Personal» delante", names.filter((n) => /Área|Personal/.test(n)), ["Área", "Área abreviada", "«Personal» delante del área"]);
-	t("C8: sin el área, ninguna de las dos", optionsOf(prop("range", { withArea: false }), { kind: "spell" }).names().filter((n) => /Área|Personal/.test(n)), ["Área"]);
+	t("C8: sin el área, ninguna de las dos", optionsOf(prop("range", { rangeArea: "none" }), { kind: "spell" }).names().filter((n) => /Área|Personal/.test(n)), ["Área"]);
 	const self = optionsOf(range, { kind: "spell" }).row("«Personal» delante del área");
 	t("«Personal» delante, encendido por defecto", self.toggle?.value, true);
 	self.toggle?.change(false);

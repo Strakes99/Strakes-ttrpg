@@ -69,11 +69,11 @@ void (async () => {
 
 	// Datos de una fila.
 	const row = (name: string) => spellRowData(reader.read(name) as Spell, BUILTIN_TEMPLATE);
-	t("fila: acción, alcance, concentración", row("Bendición"), { ritual: false, concentration: true, time: "A", icon: { key: "actions", label: "Acción" }, range: "30 pies", save: "", effect: [] });
-	t("fila: acción adicional y curación", [row("Palabra Sanadora").time, row("Palabra Sanadora").icon?.key, row("Palabra Sanadora").effect], ["AA", "bonus_actions", [{ text: "2d4 + mod. curación", damage: "healing" }]]);
-	t("fila: salvación abreviada", row("Enredar").save, "FUE");
+	t("fila: acción, alcance, concentración", row("Bendición"), { ritual: false, concentration: true, time: "A", icon: { key: "actions", label: "Acción" }, range: "30 pies", rangeParts: { text: "30 pies", self: false }, save: "", damage: [], healing: [], conditions: "", short: "" });
+	t("fila: acción adicional y curación", [row("Palabra Sanadora").time, row("Palabra Sanadora").icon?.key, row("Palabra Sanadora").healing], ["AA", "bonus_actions", [{ text: "2d4 + mod. curación", damage: "healing" }]]);
+	t("fila: salvación, con su nombre completo", row("Enredar").save, "Fuerza");
 	t("fila: personal con área, sin «Personal»", [row("Espíritus Guardianes").range, row("Detectar Magia").range], ["Emanación 15 pies", "Emanación 30 pies"]);
-	t("fila: daño de dos opciones, con su color", row("Espíritus Guardianes").effect, [
+	t("fila: daño de dos opciones, con su color", row("Espíritus Guardianes").damage, [
 		{ text: "3d8 radiante", damage: "radiant" },
 		{ text: " o " },
 		{ text: "3d8 necrótico", damage: "necrotic" },
@@ -110,11 +110,11 @@ void (async () => {
 	const cardName = cards.querySelector(".strakes-stat-card-title > .strakes-stat-entry-name");
 	t("tarjeta: el nombre con «Nombres de entrada»", text(cardName), "Furia");
 	t("tarjeta: el clic abre «Nombres de entrada»", lookGroupAt(cardName, cards, true), "entryName");
-	t("dibujo: cabecera", Array.from(sheet.querySelectorAll(".strakes-stat-spell-table")[1].querySelectorAll("th")).map(text), ["P", "Conjuro", "R", "Tiempo", "C", "Alcance", "Salvación", "Daño / Curación"]);
+	t("dibujo: cabecera", Array.from(sheet.querySelectorAll(".strakes-stat-spell-table")[1].querySelectorAll("th")).map(text), ["P", "Conjuro", "R", "Tiempo", "C", "Alcance", "Salvación", "Efecto"]);
 	t("dibujo: filas del nivel 1", rows(sheet.querySelectorAll(".strakes-stat-spell-table")[1]), [
 		["●", "Bendición", "", "A", "●", "30 pies", "—", "—"],
 		["★", "Palabra Sanadora", "", "AA", "", "60 pies", "—", "2d4 + mod. curación"],
-		["○", "Enredar", "", "A", "●", "90 pies", "FUE", "—"],
+		["○", "Enredar", "", "A", "●", "90 pies", "Fuerza", "—"],
 		["○", "Sin Nota", "—", "—", "—", "—", "—", "—"],
 		["●", "Detectar Magia", "●", "A", "", "Emanación 30 pies", "—", "—"],
 	]);

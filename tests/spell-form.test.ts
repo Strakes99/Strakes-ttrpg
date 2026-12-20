@@ -47,7 +47,7 @@ t(
 	hidden({
 		blocks: [
 			{ type: "property", field: "castingTime", withTrigger: false },
-			{ type: "property", field: "range", withArea: false },
+			{ type: "property", field: "range", rangeArea: "none" },
 			{ type: "property", field: "components", withMaterials: false },
 		],
 	}).filter((v) => ["castingTime", "trigger", "range", "area", "components", "materials", "ritual"].includes(v)),

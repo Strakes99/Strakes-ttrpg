@@ -3821,6 +3821,13 @@ details.strakes-stat-spell-level > summary {
 .strakes-tpl-side .setting-item-heading.setting-item-heading:hover {
 	background-color: transparent;
 }
+/* Lo que depende de otra opción (S24, paso 11c.3i3d): con sangría y una línea a la izquierda, un escalón por nivel
+   (`--strakes-tpl-depth`, desde `under` en templateOptions.ts). */
+.strakes-tpl-side .setting-item.strakes-tpl-sub {
+	margin-inline-start: calc((var(--strakes-tpl-depth, 1) - 1) * var(--size-4-4) + var(--size-4-1));
+	padding-inline-start: var(--size-4-3);
+	border-inline-start: var(--border-width) solid var(--background-modifier-border-hover);
+}
 /* Los botones de icono de las filas (`ExtraButtonComponent`) desactivados, con la clase `strakes-extra` (paso 11c.3i3b, T17; al
    probarlo no se distinguían): como Obsidian deja sus iconos desactivados (`.clickable-icon[aria-disabled=true]`), que
    `ExtraButtonComponent` no usa (pone `is-disabled`). Solo los del plugin (O11): las flechas de restablecer del editor de
@@ -4698,6 +4705,10 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	grid-template-columns: var(--strakes-f-columns);
 	align-items: center;
 	gap: var(--size-4-1) var(--size-4-3);
+}
+/* El daño, pegado a la izquierda: sin columna elástica (la de los conjuros), lo que sobra iba a las columnas «auto». */
+.strakes-f-table.strakes-f-damage {
+	justify-content: start;
 }
 .strakes-f-table > .strakes-sb-input,
 .strakes-f-table > .strakes-sb-select,

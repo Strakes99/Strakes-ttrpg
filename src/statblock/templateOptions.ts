@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, isPcField, SectionId, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TemplateKind, WEAPON_NOTES } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, hasCheckStyle, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTES } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
 import { OptionSuggest, SuggestOption } from "./formKit";
@@ -63,6 +63,16 @@ export const partName = (p: TextPart, kind: TemplateKind): string =>
 
 /** Los textos de «Apariencia» de un tipo de plantilla: los conjuros no tienen títulos de sección (maqueta final, 5.5). */
 export const partsOfKind = (kind: TemplateKind): readonly TextPart[] => (kind === "spell" ? TEXT_PARTS.filter((p) => p !== "heading") : TEXT_PARTS);
+
+/** Los datos de las columnas «Salvación» y «Efecto» de la tabla de conjuros (paso 11c.3i3d), con el nombre de su campo. */
+const CELL_LABELS: Record<string, TranslationKey> = {
+	save: "spell.field.save",
+	attack: "spell.field.attack",
+	damage: "spell.field.damage",
+	healing: "spell.field.healing",
+	conditions: "spell.field.conditions",
+	short: "spell.field.shortEffect",
+};
 
 /** Los campos con su nombre en el editor: el largo si lo tiene («Clase de Armadura»), si no, el corto. */
 export const FIELD_LABELS: Record<AnyFieldId, TranslationKey> = {
@@ -249,9 +259,26 @@ export function renderBlockOptions(el: HTMLElement, b: Block, ctx: OptionsContex
 function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): void {
 	const { readOnly } = ctx;
 	const { into } = place;
+	/**
+	 * Lo que depende de otra opción (S6), con sangría y una línea a la izquierda, un escalón por cada nivel (S24, 1.10,
+	 * paso 11c.3i3d): las filas que se crean dentro de `under`.
+	 */
+	let depth = 0;
+	const under = <R>(build: () => R): R => {
+		depth++;
+		try {
+			return build();
+		} finally {
+			depth--;
+		}
+	};
 	const row = (name: string, desc?: string) => {
 		const s = new Setting(place.at()).setName(name);
 		if (desc) s.setDesc(desc);
+		if (depth) {
+			s.settingEl.addClass("strakes-tpl-sub");
+			s.settingEl.setCssProps({ "--strakes-tpl-depth": String(depth) });
+		}
 		return s;
 	};
 	/** Con la etiqueta «PJ» (D6). */
@@ -282,15 +309,16 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		toggle(opt("lineAfter"), "lineAfter", false, opt("lineDesc"));
 	};
 	/** Una lista; la primera opción es la de por defecto (no se escribe). */
-	const dropdown = (name: string, key: string, options: [string, string][], parse: (v: string) => unknown = (v) => v) => {
+	/** Un desplegable; `def`, el valor por defecto (sin la clave): el primero, salvo que se diga otro. */
+	const dropdown = (name: string, key: string, options: [string, string][], parse: (v: string) => unknown = (v) => v, def = options[0][0]) => {
 		const now = (b as unknown as Record<string, unknown>)[key] as string | number | undefined;
 		const s = row(name).addDropdown((d) => {
 			for (const [value, label] of options) d.addOption(value, label);
-			d.setValue(now === undefined ? options[0][0] : String(now))
+			d.setValue(now === undefined ? def : String(now))
 				.setDisabled(readOnly)
-				.onChange((v) => ctx.commit(() => put(b, key, v === options[0][0] ? undefined : parse(v))));
+				.onChange((v) => ctx.commit(() => put(b, key, v === def ? undefined : parse(v))));
 		});
-		resetArrow(s, now === undefined || String(now) === options[0][0], readOnly, () => ctx.commit(() => put(b, key, undefined)));
+		resetArrow(s, now === undefined || String(now) === def, readOnly, () => ctx.commit(() => put(b, key, undefined)));
 		return s;
 	};
 	/**
@@ -386,57 +414,62 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				),
 		);
 		if (now === undefined) return false;
-		const large = now === true || now === "above" || now === "large";
-		/** `def`: el valor por defecto (el de al encender la fila: Texto grande con la etiqueta debajo). */
-		const pick = (name: string, options: [string, string][], value: string, set: (v: string) => true | string, def: string) => {
-			const s = row(name).addDropdown((d) => {
-				for (const [v, label] of options) d.addOption(v, label);
-				d.setValue(value)
-					.setDisabled(readOnly)
-					.onChange((v) => ctx.commit(() => (card.bigData = set(v))));
-			});
-			resetArrow(s, value === def, readOnly, () => ctx.commit(() => (card.bigData = set(def))));
-		};
-		pick(
-			opt("cellShape"),
-			[
-				["line", opt("bigDataLine")],
-				["box", opt("bigDataBox")],
-				["value", opt("bigDataValue")],
-				["large", opt("bigDataLarge")],
-			],
-			large ? "large" : String(now),
-			(v) => (v === "large" ? true : v),
-			"large",
-		);
-		if (large)
+		// Lo que depende de la fila de datos, debajo de ella (S24).
+		return under(() => {
+			const large = now === true || now === "above" || now === "large";
+			/** `def`: el valor por defecto (el de al encender la fila: Texto grande con la etiqueta debajo). */
+			const pick = (name: string, options: [string, string][], value: string, set: (v: string) => true | string, def: string) => {
+				const s = row(name).addDropdown((d) => {
+					for (const [v, label] of options) d.addOption(v, label);
+					d.setValue(value)
+						.setDisabled(readOnly)
+						.onChange((v) => ctx.commit(() => (card.bigData = set(v))));
+				});
+				resetArrow(s, value === def, readOnly, () => ctx.commit(() => (card.bigData = set(def))));
+			};
 			pick(
-				opt("label"),
+				opt("cellShape"),
 				[
-					["below", opt("bigDataBelow")],
-					["above", opt("bigDataAbove")],
-					["none", opt("bigDataNoLabel")],
+					["line", opt("bigDataLine")],
+					["box", opt("bigDataBox")],
+					["value", opt("bigDataValue")],
+					["large", opt("bigDataLarge")],
 				],
-				now === true ? "below" : now === "above" ? "above" : "none",
-				(v) => (v === "below" ? true : v === "above" ? "above" : "large"),
-				"below",
+				large ? "large" : String(now),
+				(v) => (v === "large" ? true : v),
+				"large",
 			);
-		// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): con la fila de datos. Igual en la sección y en una
-		// entrada suelta (paso 11c.3i2, C28).
-		const section = b.type === "section" ? b.field : b.type === "entry" ? b.section : undefined;
-		if (section !== "spellcasting") return false;
-		dropdown(
-			opt("slotsLayout"),
-			"slotsLayout",
-			[
-				["", opt("slotsLayoutLines")],
-				["columns", opt("slotsLayoutColumns")],
-				["rows", opt("slotsLayoutRows")],
-			],
-		).setDesc(opt("slotsLayoutDesc"));
-		afterSlots?.();
-		toggle(opt("abilityLine"), "abilityLine", true, opt("abilityLineDesc"));
-		return true;
+			if (large)
+				under(() =>
+					pick(
+						opt("label"),
+						[
+							["below", opt("bigDataBelow")],
+							["above", opt("bigDataAbove")],
+							["none", opt("bigDataNoLabel")],
+						],
+						now === true ? "below" : now === "above" ? "above" : "none",
+						(v) => (v === "below" ? true : v === "above" ? "above" : "large"),
+						"below",
+					),
+				);
+			// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): con la fila de datos. Igual en la sección y en una
+			// entrada suelta (paso 11c.3i2, C28).
+			const section = b.type === "section" ? b.field : b.type === "entry" ? b.section : undefined;
+			if (section !== "spellcasting") return false;
+			dropdown(
+				opt("slotsLayout"),
+				"slotsLayout",
+				[
+					["", opt("slotsLayoutLines")],
+					["columns", opt("slotsLayoutColumns")],
+					["rows", opt("slotsLayoutRows")],
+				],
+			).setDesc(opt("slotsLayoutDesc"));
+			afterSlots?.();
+			toggle(opt("abilityLine"), "abilityLine", true, opt("abilityLineDesc"));
+			return true;
+		});
 	};
 
 	switch (b.type) {
@@ -479,27 +512,30 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			if (b.field === "hp") toggle(opt("detailHp"), "detail", true);
 			if (b.field === "initiative") toggle(opt("detailInitiative"), "detail", true);
 			if (b.field === "senses") toggle(opt("passive"), "passive", true);
-			if (b.field === "senses" && b.passive !== false) toggle(opt("passiveEmpty"), "passiveEmpty", false, opt("passiveEmptyDesc"));
+			if (b.field === "senses" && b.passive !== false) under(() => toggle(opt("passiveEmpty"), "passiveEmpty", false, opt("passiveEmptyDesc")));
 			if (b.field === "speed") toggle(opt("walkLabel"), "walkLabel", false, opt("walkLabelDesc"));
 			if (b.field === "skills") toggle(opt("allSkills"), "all", false, opt("allSkillsDesc"));
 			if (b.field === "skills" && b.all)
-				row(opt("allOneColumn")).addToggle((t) =>
-					t
-						.setValue(b.allColumns === 1)
-						.setDisabled(readOnly)
-						.onChange((v) => ctx.commit(() => put(b, "allColumns", v ? 1 : undefined))),
+				under(() =>
+					row(opt("allOneColumn")).addToggle((t) =>
+						t
+							.setValue(b.allColumns === 1)
+							.setDisabled(readOnly)
+							.onChange((v) => ctx.commit(() => put(b, "allColumns", v ? 1 : undefined))),
+					),
 				);
 			if (b.field === "challenge") {
 				toggle(opt("cr"), "cr", true);
 				toggle(opt("xp"), "xp", true);
 				// Sin los PX, ni los de la guarida ni cómo se escriben (C3).
-				if (b.xp !== false) {
-					toggle(opt("xpLair"), "xpLair", true);
-					dropdown(opt("xpStyle"), "xpStyle", [
-						["2024", opt("xpStyle2024")],
-						["2014", opt("xpStyle2014")],
-					]);
-				}
+				if (b.xp !== false)
+					under(() => {
+						toggle(opt("xpLair"), "xpLair", true);
+						dropdown(opt("xpStyle"), "xpStyle", [
+							["2024", opt("xpStyle2024")],
+							["2014", opt("xpStyle2014")],
+						]);
+					});
 			}
 			// Los de conjuro (1.8, paso 2; en el editor desde el paso 4; maqueta final, 5.4).
 			if (b.field === "castingTime") {
@@ -511,26 +547,44 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			if (b.field === "components") {
 				toggle(opt("withMaterials"), "withMaterials", true, opt("withMaterialsDesc"));
 				// Las de los materiales, también aquí (C24), apagadas por defecto: justo debajo de lo que las enciende.
-				if (b.withMaterials !== false) {
-					toggle(opt("withCost"), "withCost", false, opt("withCostDesc"));
-					if (b.withCost) toggle(opt("convertCost"), "convertCost", false, opt("convertCostDesc"));
-					toggle(opt("withConsumed"), "withConsumed", false, opt("withConsumedDesc"));
-				}
+				if (b.withMaterials !== false)
+					under(() => {
+						toggle(opt("withCost"), "withCost", false, opt("withCostDesc"));
+						if (b.withCost) under(() => toggle(opt("convertCost"), "convertCost", false, opt("convertCostDesc")));
+						toggle(opt("withConsumed"), "withConsumed", false, opt("withConsumedDesc"));
+					});
 			}
 			if (b.field === "materials") {
 				toggle(opt("withCost"), "withCost", false, opt("withCostDesc"));
 				// Sin el coste, nada que convertir (C9).
-				if (b.withCost) toggle(opt("convertCost"), "convertCost", false, opt("convertCostDesc"));
+				if (b.withCost) under(() => toggle(opt("convertCost"), "convertCost", false, opt("convertCostDesc")));
 				toggle(opt("withConsumed"), "withConsumed", false, opt("withConsumedDesc"));
 			}
 			if (b.field === "damage" || b.field === "healing") toggle(opt("withPerLevel"), "withPerLevel", false, opt("withPerLevelDesc"));
 			if (b.field === "range") {
-				toggle(opt("withArea"), "withArea", true, opt("withAreaDesc"));
-				// Sin el área, ni abreviada ni «Personal» delante (C8).
-				if (b.withArea !== false) {
-					toggle(opt("shortArea"), "shortArea", false, opt("shortAreaDesc"));
-					toggleOn(opt("selfBeforeArea"), "withoutSelf", opt("selfBeforeAreaDesc"));
-				}
+				// «Área» y «Separación» (paso 11c.3i3d; maqueta de formularios V2, «Fuera del formulario»).
+				dropdown(
+					opt("rangeArea"),
+					"rangeArea",
+					[
+						["none", opt("rangeAreaNone")],
+						["", opt("rangeAreaSelf")],
+						["always", opt("rangeAreaAlways")],
+					],
+					undefined,
+					"",
+				).setDesc(opt("rangeAreaDesc"));
+				// Sin el área, ni abreviada, ni separación, ni «Personal» delante (C8).
+				if (b.rangeArea !== "none")
+					under(() => {
+						toggle(opt("shortArea"), "shortArea", false, opt("shortAreaDesc"));
+						dropdown(opt("areaJoin"), "areaJoin", [
+							["", opt("areaJoinParens")],
+							["comma", opt("areaJoinComma")],
+							["space", opt("areaJoinSpace")],
+						]).setDesc(opt("areaJoinDesc"));
+						toggleOn(opt("selfBeforeArea"), "withoutSelf", opt("selfBeforeAreaDesc"));
+					});
 			}
 			if (b.field === "duration") toggleOn(opt("concentrationWord"), "withoutConcentration", opt("concentrationWordDesc"));
 			// Sintonización de un PJ (1.10, paso 4; maqueta 4.3).
@@ -544,7 +598,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						.setDisabled(readOnly)
 						.onChange((on) => ctx.commit(() => put(b, "hideEmpty", on ? false : b.ifMissing ? true : undefined))),
 				);
-				if (b.hideEmpty === false) text(opt("emptyText"), "ifMissing", "—");
+				if (b.hideEmpty === false) under(() => text(opt("emptyText"), "ifMissing", "—"));
 			}
 			into("look");
 			const style = dropdown(opt("style"), "style", [
@@ -558,7 +612,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			// De dónde sale su aspecto (C29): «Forma de las casillas», en General (Ritual y Concentración son de conjuro).
 			if (b.style === "check") style.setDesc(opt("styleCheckDesc"));
 			// La etiqueta, sin efecto con Solo valor y Texto grande (C4): oculta, justo detrás del estilo.
-			if (b.style !== "value" && b.style !== "large") text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]), opt("labelDesc"));
+			if (b.style !== "value" && b.style !== "large") under(() => text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]), opt("labelDesc")));
 			dropdown(opt("align"), "align", [
 				["start", opt("alignStart")],
 				["end", opt("alignEnd")],
@@ -609,7 +663,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				["2014", opt("abilities2014")],
 				["2024", opt("abilities2024")],
 			]);
-			if (b.style !== "2014" && b.style !== "2024") toggle(opt("rowLabels"), "rowLabels", true);
+			if (b.style !== "2014" && b.style !== "2024") under(() => toggle(opt("rowLabels"), "rowLabels", true));
 			toggle(opt("fullNames"), "fullNames", false, opt("fullNamesDesc"));
 			return;
 		case "section": {
@@ -637,12 +691,14 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						),
 				);
 				if (lists !== "none")
-					pc(
-						dropdown(opt("unprepared"), "spellLists", [
-							["", opt("unpreparedWith")],
-							["folded", opt("unpreparedApart")],
-							["prepared", opt("unpreparedHidden")],
-						]),
+					under(() =>
+						pc(
+							dropdown(opt("unprepared"), "spellLists", [
+								["", opt("unpreparedWith")],
+								["folded", opt("unpreparedApart")],
+								["prepared", opt("unpreparedHidden")],
+							]),
+						),
 					);
 				pc(
 					dropdown(
@@ -664,7 +720,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				if (spells && !(b.cards && b.bigData && b.slotsLayout)) toggleOn(opt("slotCount"), "noSlotCount", opt("slotCountDesc"));
 			};
 			// Con tarjetas (1.10, paso 7c; maqueta 17.2): el nombre centrado y la fila de datos en grande.
-			if (!(b.cards && cardLook(slotCount))) slotCount();
+			if (!(b.cards && under(() => cardLook(slotCount)))) slotCount();
 			lines();
 			// Dentro de un plegable, una fila o una rejilla no puede bajar al pie (C30).
 			if (!ctx.parents?.some((p) => p === "collapsible" || p === "inline" || p === "grid")) toggle(opt("atBottom"), "atBottom", false, opt("atBottomDesc"));
@@ -686,7 +742,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			into("look");
 			toggle(opt("indent"), "indent", false, opt("indentDesc"));
 			// Un número libre (pedido del desarrollador el 2026-12-06), en veces la letra; vacío o fuera de 0–5, el de por defecto (1).
-			if (b.indent) {
+			if (b.indent) under(() => {
 				let arrow = (_: boolean) => {};
 				const size = row(opt("indentSize"), opt("indentSizeDesc")).addText((c) => {
 					c.inputEl.type = "number";
@@ -707,7 +763,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					c.inputEl.addEventListener("change", () => ctx.done());
 				});
 				arrow = resetArrow(size, b.indentSize === undefined, readOnly, () => ctx.commit(() => delete b.indentSize));
-			}
+			});
 			lines();
 			return;
 		case "higherLevel":
@@ -717,6 +773,104 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			lines();
 			return;
 		case "spellTable": {
+			/**
+			 * La columna «Alcance» (paso 11c.3i3d, pedido al probarlo): «Área», «Área abreviada», «Separación» y «“Personal”
+			 * delante del área», como en la propiedad Alcance, con los valores de la tabla por defecto (`TABLE_RANGE`); se guarda
+			 * solo lo que cambia.
+			 */
+			const tableRange = () => {
+				const look = { ...TABLE_RANGE, ...b.range };
+				const set = <K extends keyof RangeLook>(k: K, v: RangeLook[K]) =>
+					ctx.commit(() => {
+						const r: Partial<RangeLook> = { ...b.range };
+						if (v === TABLE_RANGE[k]) delete r[k];
+						else r[k] = v;
+						if (Object.keys(r).length) b.range = r;
+						else delete b.range;
+					});
+				const choose = <K extends "area" | "join">(name: string, k: K, options: [RangeLook[K], string][], desc: string) => {
+					const s = row(name, desc).addDropdown((d) => {
+						for (const [value, label] of options) d.addOption(value, label);
+						d.setValue(look[k])
+							.setDisabled(readOnly)
+							.onChange((v) => set(k, v as RangeLook[K]));
+					});
+					resetArrow(s, look[k] === TABLE_RANGE[k], readOnly, () => set(k, TABLE_RANGE[k]));
+				};
+				const flag = (name: string, k: "short" | "self", desc: string) =>
+					row(name, desc).addToggle((t) =>
+						t
+							.setValue(look[k])
+							.setDisabled(readOnly)
+							.onChange((on) => set(k, on)),
+					);
+				choose(
+					opt("rangeArea"),
+					"area",
+					[
+						["none", opt("rangeAreaNone")],
+						["self", opt("rangeAreaSelf")],
+						["always", opt("rangeAreaAlways")],
+					],
+					opt("rangeAreaDesc"),
+				);
+				// Sin el área, ni abreviada, ni separación, ni «Personal» delante (C8).
+				if (look.area === "none") return;
+				under(() => {
+					flag(opt("shortArea"), "short", opt("shortAreaDesc"));
+					choose(
+						opt("areaJoin"),
+						"join",
+						[
+							["parens", opt("areaJoinParens")],
+							["comma", opt("areaJoinComma")],
+							["space", opt("areaJoinSpace")],
+						],
+						opt("areaJoinDesc"),
+					);
+					flag(opt("selfBeforeArea"), "self", opt("selfBeforeAreaDesc"));
+				});
+			};
+			/**
+			 * Los datos de «Salvación» y «Efecto» (paso 11c.3i3d, pedido al probarlo): una fila por dato, con «Siempre», «Si no hay
+			 * nada antes» o «No», su flecha de restablecer y las de subir y bajar (como las partes de un texto compuesto). Se guarda
+			 * la lista entera si no es la de por defecto.
+			 */
+			const tableCells = (c: CellColumn) => {
+				const items = cellItems(b, c);
+				const save = (list: CellItem[]) =>
+					ctx.commit(() => {
+						const cells = { ...b.cells };
+						if (JSON.stringify(list) === JSON.stringify(TABLE_CELLS[c])) delete cells[c];
+						else cells[c] = list;
+						if (Object.keys(cells).length) b.cells = cells;
+						else delete b.cells;
+					});
+				items.forEach((x, i) => {
+					const def = TABLE_CELLS[c].find((k) => k.key === x.key)?.show ?? "always";
+					const setShow = (show: CellShow) => save(items.map((y) => (y.key === x.key ? { key: y.key, show } : { ...y })));
+					const s = row(T(CELL_LABELS[x.key])).addDropdown((d) => {
+						for (const v of CELL_SHOWS) d.addOption(v, opt(`cellShow.${v}`));
+						d.setValue(x.show)
+							.setDisabled(readOnly)
+							.onChange((v) => setShow(v as CellShow));
+					});
+					resetArrow(s, x.show === def, readOnly, () => setShow(def));
+					const move = (to: number) => {
+						const list = items.map((y) => ({ ...y }));
+						list.splice(to, 0, ...list.splice(i, 1));
+						save(list);
+					};
+					s.addExtraButton((y) => {
+						y.extraSettingsEl.addClass("strakes-extra");
+						y.setIcon("arrow-up").setTooltip(T("sbForm.moveUp")).setDisabled(readOnly || i === 0).onClick(() => move(i - 1));
+					});
+					s.addExtraButton((y) => {
+						y.extraSettingsEl.addClass("strakes-extra");
+						y.setIcon("arrow-down").setTooltip(T("sbForm.moveDown")).setDisabled(readOnly || i === items.length - 1).onClick(() => move(i + 1));
+					});
+				});
+			};
 			// «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): solo los preparados, plegable por nivel y qué columnas.
 			explain("spellTableDesc");
 			// «No preparados» (C22), con `preparedOnly`; sin «Aparte, plegados».
@@ -731,10 +885,13 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			resetArrow(unprepared, !b.preparedOnly, readOnly, () => ctx.commit(() => put(b, "preparedOnly", undefined)));
 			pc(unprepared);
 			hint("spellTableColumns");
-			for (const c of SPELL_TABLE_COLUMNS)
-				row(T(`statblock.spellTable.colFull.${c}` as TranslationKey)).addToggle((t) =>
+			for (const c of SPELL_TABLE_COLUMNS) {
+				const shown = !b.hide?.includes(c);
+				const col = row(T(`statblock.spellTable.colFull.${c}` as TranslationKey));
+				if (c === "save" || c === "effect") col.setDesc(opt("spellTableCellsDesc"));
+				col.addToggle((t) =>
 					t
-						.setValue(!b.hide?.includes(c))
+						.setValue(shown)
 						.setDisabled(readOnly)
 						.onChange((on) =>
 							ctx.commit(() => {
@@ -744,6 +901,9 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 							}),
 						),
 				);
+				if (c === "range" && shown) under(tableRange);
+				if ((c === "save" || c === "effect") && shown) under(() => tableCells(c));
+			}
 			into("look");
 			titleRow("title", TC("statblock.spellTable.title"));
 			// «Plegable por nivel» y, con él, «Plegado al abrir la nota» (C18), con `fold`: `open` o `closed`.
@@ -760,11 +920,13 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					),
 			);
 			if (fold)
-				row(opt("collapsed")).addToggle((t) =>
-					t
-						.setValue(fold === "closed")
-						.setDisabled(readOnly)
-						.onChange((v) => ctx.commit(() => (b.fold = v ? "closed" : "open"))),
+				under(() =>
+					row(opt("collapsed")).addToggle((t) =>
+						t
+							.setValue(fold === "closed")
+							.setDisabled(readOnly)
+							.onChange((v) => ctx.commit(() => (b.fold = v ? "closed" : "open"))),
+					),
 				);
 			return;
 		}
@@ -815,7 +977,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			});
 			into("look");
 			toggle(opt("card"), "card", false);
-			if (b.card) cardLook();
+			if (b.card) under(() => cardLook());
 			return;
 		}
 	}

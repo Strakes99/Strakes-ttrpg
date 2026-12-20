@@ -457,7 +457,7 @@ class LinkPopover {
 				applyUsed(sb, used);
 				const template = templateFor(settings, sb.layout);
 				readsSpells = usesSpellNotes(template.blocks);
-				const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells) });
+				const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings) });
 				const { columns } = popoverFit(this.plugin, file, this.el);
 				await block.update(JSON.stringify({ layout, columns }), async (host, component) => {
 					await renderStatblock(app, host, layout, file.path, component, columns, undefined, false, (el) => linkifyElement(this.plugin, el));

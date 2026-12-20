@@ -6,8 +6,8 @@ import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } f
 /** Los campos con tipos de daño (1.10, paso 10a): en las inmunidades, las dos juntas (2024) o solo las de daño (2014). */
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { Statblock } from "./data";
-import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, SpellLine, StatblockLayout } from "./layout";
-import { BigData, Block, CardLook, Columns, innerBlocks, isCheck, PropertyBlock, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, WeaponTableBlock } from "./template";
+import { Boxes, LabelValue, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
+import { BigData, Block, CardLook, CellColumn, cellItems, Columns, innerBlocks, isCheck, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 
@@ -356,6 +356,30 @@ export async function renderStatblock(
 			}
 		}
 	};
+	type Pieces = { text: string; damage?: DamageColorKey }[];
+	/**
+	 * Lo que sale en una columna con datos que se eligen (paso 11c.3i3d): cada dato, en el orden de la tabla, siempre, solo si
+	 * no ha salido nada antes o nunca; los vacíos no cuentan.
+	 */
+	const cell = (b: SpellTableBlock, c: CellColumn, d: SpellRowData): Pieces[] => {
+		const text = (t: string): Pieces => (t ? [{ text: t }] : []);
+		const of: Record<string, () => Pieces> = {
+			// Completos, «Fuerza», «Ataque» (paso 11c.3i3d, pedido al probarlo).
+			save: () => text(d.save),
+			attack: () => text(d.attack ? TC("statblock.spellTable.attack") : ""),
+			damage: () => d.damage,
+			healing: () => d.healing,
+			conditions: () => text(d.conditions),
+			short: () => text(d.short),
+		};
+		const out: Pieces[] = [];
+		for (const x of cellItems(b, c)) {
+			if (x.show === "never" || (x.show === "fallback" && out.length)) continue;
+			const p = of[x.key]?.() ?? [];
+			if (p.length) out.push(p);
+		}
+		return out;
+	};
 	const spellTable = (parentEl: HTMLElement, b: SpellTableBlock) => {
 		const n = spellTables++;
 		const levels = (layout.spellTable ?? []).map((t) => (b.preparedOnly ? { ...t, rows: t.rows.filter((r) => r.state !== "unprepared") } : t)).filter((t) => t.rows.length);
@@ -365,6 +389,7 @@ export async function renderStatblock(
 		const columns = SPELL_TABLE_COLUMNS.filter((c) => !hide.has(c) && (c !== "prepared" || withP));
 		const order = [...columns.filter((c) => c === "prepared"), "name" as const, ...columns.filter((c) => c !== "prepared")];
 		const none = "—";
+		const range: RangeLook = { ...TABLE_RANGE, ...b.range };
 		const dot = (on: boolean) => (on ? "●" : "");
 		// «Título» (pedido al probarlo): como el de una sección; los niveles van por debajo.
 		const wrap = tableWrap(parentEl, "strakes-stat-spell-tables", b, TC("statblock.spellTable.title"));
@@ -418,21 +443,27 @@ export async function renderStatblock(
 							td.appendText(d?.time || none);
 							break;
 						case "range":
-							td.setText(d?.range || none);
+							// Con las opciones de su tabla (paso 11c.3i3d, pedido al probarlo).
+							td.setText((d && rangeWithArea(d.rangeParts, range)) || none);
 							break;
 						case "save": {
-							// Puede partir después de cada «/» («FUE/DES/CON»), para que la tabla quepa (tras probar el paso 11c.3d).
-							const parts = (d?.save || none).split("/");
+							// La salvación y, si no hay, «Ataque» si es de ataque (con los datos de la tabla; paso 11c.3i3d), con «/».
+							const text = (d ? cell(b, "save", d).map((p) => p.map((x) => x.text).join("")).join("/") : "") || none;
+							// Puede partir después de cada «/» («Fuerza/Destreza»), para que la tabla quepa (tras probar el paso 11c.3d).
+							const parts = text.split("/");
 							parts.forEach((p, i) => {
 								td.appendText(i < parts.length - 1 ? `${p}/` : p);
 								if (i < parts.length - 1) td.createEl("wbr");
 							});
 							break;
 						}
-						case "effect":
-							if (!d?.effect.length) td.setText(none);
-							else damagePieces(td, d.effect);
+						case "effect": {
+							// Los datos de la tabla, en su orden, con comas (paso 11c.3i3d).
+							const shown = d ? cell(b, "effect", d) : [];
+							if (!shown.length) td.setText(none);
+							else damagePieces(td, shown.flatMap((p, i) => (i ? [{ text: ", " }, ...p] : p)));
 							break;
+						}
 					}
 				}
 			}

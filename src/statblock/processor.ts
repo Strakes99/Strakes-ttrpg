@@ -128,7 +128,7 @@ class StatblockRender extends BlockRender {
 		this.conditions = conditionsKey(settings);
 		const template = templateFor(settings, sb?.layout);
 		this.readsSpells = usesSpellNotes(template.blocks);
-		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells) }) : null;
+		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings) }) : null;
 		const columns = sb ? statblockColumns(sb, template.columns) : 1;
 		// Se marca en la nota y en las notas que la incrustan; en la vista previa flotante de Obsidian, no (1.10, paso 11c.3c, D2).
 		const readOnly = !!this.containerEl.closest(".hover-popover");

@@ -182,7 +182,7 @@ export function spellTemplateUsage(template: Pick<StatblockTemplate, "blocks">):
 	const any = (f: AnyFieldId, test: (b: PropertyBlock) => boolean) => propertyBlocks(template.blocks, f).some(test);
 	u.castRitual = any("castingTime", (b) => b.withRitual === true);
 	u.castTrigger = any("castingTime", (b) => b.withTrigger !== false);
-	u.rangeArea = any("range", (b) => b.withArea !== false);
+	u.rangeArea = any("range", (b) => b.rangeArea !== "none");
 	u.componentsMaterials = any("components", (b) => b.withMaterials !== false);
 	return u;
 }
@@ -210,9 +210,9 @@ export function spellShownBy(u: SpellUsage, vis: SpellFormVis): boolean {
 			return u.description;
 		case "higherLevel":
 			return u.higherLevel;
-		// El efecto breve (paso 11c.3f): aún no hay campo de plantilla que lo dibuje (llega en el 11c.3i).
+		// El efecto breve (paso 11c.3f): su campo de plantilla llegó en el 11c.3i3d.
 		case "shortEffect":
-			return false;
+			return f("shortEffect");
 		// La línea de Efectos, con sus campos: donde esté alguno.
 		case "effectsHint":
 			return (["attack", "save", "damage", "healing", "conditions"] as const).some((x) => f(x));

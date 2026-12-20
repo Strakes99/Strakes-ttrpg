@@ -118,7 +118,7 @@ export class StatblockEditorView extends NoteFormView {
 		const used = this.file ? await readUsed(this.app, this.file) : new Map<string, number>();
 		applyUsed(sb, this.pendingKeys.size ? renameKeys(used, this.pendingKeys) : used);
 		const template = templateFor(s, sb.layout);
-		const layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells) });
+		const layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells, s) });
 		const columns = statblockColumns(sb, template.columns);
 		return async (el, component) => {
 			this.fit = { columns, ...(template.appearance?.columnWidth !== undefined ? { columnWidth: template.appearance.columnWidth } : {}) };

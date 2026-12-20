@@ -198,13 +198,13 @@ t("las de serie de conjuro no se pueden guardar como del usuario", [isBuiltinTem
 		val({ range: { type: "self" }, area: { shape: "line", size: 120, width: 5 } }, "range", own([prop("range", { shortArea: true })])),
 		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { shortArea: true })], { feet: "symbol", metric: true })),
 		val({ range: { type: "self" }, area: { shape: "sphere" } }, "range", own([prop("range", { shortArea: true })])),
-		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { shortArea: true, withArea: false })])),
+		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { shortArea: true, rangeArea: "none" })])),
 	], ["Alcance: Personal (línea 120'×5')", "Alcance: Personal (línea 120 pies × 5 pies)", "Alcance: Personal (cono 60' (18 m))", "Alcance: Personal (esfera)", "Alcance: Personal"]);
 	t("alcance sin «Personal» (2026-12-06): solo el área, con mayúscula; sin área o con otro alcance, como siempre", [
 		val({ range: { type: "self" }, area: { shape: "line", size: 120, width: 5 } }, "range", own([prop("range", { shortArea: true, withoutSelf: true })], { feet: "symbol" })),
 		val({ range: { type: "self" }, area: { shape: "sphere", size: 30 } }, "range", own([prop("range", { withoutSelf: true })])),
 		val({ range: { type: "self" } }, "range", own([prop("range", { withoutSelf: true })])),
-		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { withoutSelf: true, withArea: false })])),
+		val({ range: { type: "self" }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { withoutSelf: true, rangeArea: "none" })])),
 		val({ range: { type: "distance", amount: 60 }, area: { shape: "cone", size: 60 } }, "range", own([prop("range", { withoutSelf: true })])),
 	], ["Alcance: Línea 120'×5'", "Alcance: Esfera de 30 pies de radio", "Alcance: Personal", "Alcance: Personal", "Alcance: 60 pies"]);
 	t("duración sin «Concentración» (2026-12-06): solo el tiempo, sin «hasta»; sin tiempo, la palabra; sin concentración, como siempre", [

@@ -9,7 +9,7 @@ import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import type { SpellDamagePart } from "../spells/data";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, SectionId, sectionBlock, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
+import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, RangeLook, SectionId, sectionBlock, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { WEAPON_IDS } from "./weapons";
@@ -512,6 +512,31 @@ export interface SpellLine {
 	num?: number;
 }
 
+/** El alcance de un conjuro y su área, por separado, para unirlos según la plantilla (`rangeWithArea`; 1.10, paso 11c.3i3d). */
+export interface RangeParts {
+	/** «Personal», «Toque», «150 pies»; sin alcance, vacío. */
+	text: string;
+	/** El alcance es Personal. */
+	self: boolean;
+	/** El área, normal y abreviada: «esfera de 20 pies de radio», «esfera 20 pies»; sin área, no están. */
+	area?: string;
+	short?: string;
+}
+
+/**
+ * El alcance con su área (1.10, paso 11c.3i3d): «Personal (cono de 60 pies)», «150 pies, esfera…», «150' Esfera 20'». Sin
+ * alcance, o con alcance Personal sin «“Personal” delante», solo el área, con mayúscula.
+ */
+export function rangeWithArea(r: RangeParts, look: RangeLook): string {
+	const area = look.short ? r.short : r.area;
+	if (!area || look.area === "none" || (look.area === "self" && !r.self)) return r.text;
+	const cap = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage()) + s.slice(1);
+	if (!r.text || (r.self && !look.self)) return cap(area);
+	if (look.join === "comma") return `${r.text}, ${area}`;
+	if (look.join === "space") return `${r.text} ${cap(area)}`;
+	return `${r.text} (${area})`;
+}
+
 /** Lo de la nota de un conjuro que sale en su fila de la «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4). */
 export interface SpellRowData {
 	ritual: boolean;
@@ -519,12 +544,18 @@ export interface SpellRowData {
 	/** El tiempo abreviado: «A», «AA», «R», «1 min», «1 hora»; `icon`, el de su acción (el del primero). */
 	time: string;
 	icon?: { key: "actions" | "bonus_actions" | "reactions"; label: string };
-	/** El alcance con el área: «60 pies», «Toque», «Emanación 30 pies». */
+	/** El alcance con el área, como en la tabla por defecto (`TABLE_RANGE`): «60 pies», «Toque», «Emanación 30 pies». */
 	range: string;
-	/** Las salvaciones abreviadas: «FUE», «DES/SAB». */
+	/** El alcance y el área por separado, para la columna «Alcance» de cada tabla (paso 11c.3i3d). */
+	rangeParts: RangeParts;
+	/** Las salvaciones: «Fuerza», «Destreza/Sabiduría» (completas desde el paso 11c.3i3d, pedido al probarlo). */
 	save: string;
-	/** El daño y la curación, en trozos con su color. */
-	effect: { text: string; damage?: DamageColorKey }[];
+	/** El daño y la curación (por separado desde el paso 11c.3i3d), en trozos con su color. */
+	damage: { text: string; damage?: DamageColorKey }[];
+	healing: { text: string; damage?: DamageColorKey }[];
+	/** Las condiciones («{@condition blinded|Cegado}, …») y el efecto breve, para la columna «Efecto» (1.10, paso 11c.3i3d). */
+	conditions: string;
+	short: string;
 	/** Con tirada de ataque (la tabla de armas, 1.10, paso 11b): sus opciones de daño, como en la nota. */
 	attack?: { damage: SpellDamagePart[][] };
 }

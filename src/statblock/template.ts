@@ -28,7 +28,7 @@ export type FieldId = (typeof FIELD_IDS)[number];
  * Los campos de las plantillas de conjuro (1.8, paso 2; maqueta final de conjuros, 5.3): los valores los calcula
  * `spells/layout.ts`. «Libro» (`book`) es el libro y la página juntos: «XPHB, p. 274».
  */
-export const SPELL_FIELD_IDS = ["level", "school", "castingTime", "trigger", "ritual", "range", "area", "components", "materials", "duration", "concentration", "attack", "save", "damage", "healing", "conditions", "origin", "book"] as const;
+export const SPELL_FIELD_IDS = ["level", "school", "castingTime", "trigger", "ritual", "range", "area", "components", "materials", "duration", "concentration", "attack", "save", "damage", "healing", "conditions", "shortEffect", "origin", "book"] as const;
 export type SpellFieldId = (typeof SPELL_FIELD_IDS)[number];
 /** Un campo de una plantilla de statblock o de conjuro. */
 export type AnyFieldId = FieldId | SpellFieldId;
@@ -96,7 +96,9 @@ export interface PropertyBlock {
 	 * Opciones de los campos de conjuro (1.8, paso 2; maqueta final, 5.4), del primer bloque del campo. Tiempo de
 	 * lanzamiento: `withNumber` («1 acción» en lugar de «Acción»; por defecto, no), `withRitual` («Acción o Ritual»;
 	 * no) y `withTrigger` («Reacción, que realizas cuando…»; sí). Componentes: `withMaterials` («V, S, M (…)»; sí).
-	 * Alcance: `withArea` («Personal (cono de 60 pies)», solo con alcance Personal; sí) y `shortArea` (2026-12-06,
+	 * Alcance: `rangeArea` (1.10, paso 11c.3i3d; «Área»: `none`, sin ella; sin la clave, solo con alcance Personal,
+	 * «Personal (cono de 60 pies)»; `always`, con cualquier alcance, «150 pies (esfera de 20 pies de radio)»), `areaJoin`
+	 * («Separación»: sin la clave, entre paréntesis; `comma`, «150 pies, esfera…»; `space`, «150' Esfera 20'») y `shortArea` (2026-12-06,
 	 * «Área abreviada»: «Personal (línea 120'×5')», con los pies de la plantilla; no; la Tarjeta, sí) y `withoutSelf`
 	 * (2026-12-06, «Sin “Personal”»: con área, solo ella, «Línea 120'×5'»; no; la Tarjeta, sí).
 	 */
@@ -104,7 +106,8 @@ export interface PropertyBlock {
 	withRitual?: boolean;
 	withTrigger?: boolean;
 	withMaterials?: boolean;
-	withArea?: boolean;
+	rangeArea?: "none" | "always";
+	areaJoin?: "comma" | "space";
 	shortArea?: boolean;
 	withoutSelf?: boolean;
 	/** Duración (2026-12-06, «Sin “Concentración”»): solo el tiempo, «1 minuto», sin «Concentración, hasta» (la Casilla de al lado ya lo dice); sin tiempo, «Concentración». No; la Tarjeta, sí. */
@@ -180,6 +183,50 @@ export interface SectionBlock {
 export type BigData = boolean | "line" | "box" | "value" | "large" | "above";
 export const BIG_DATA_STYLES = ["line", "box", "value", "large", "above"] as const;
 
+/**
+ * Cómo se escribe el alcance de un conjuro con su área (1.10, paso 11c.3i3d), con todo explícito: «Área» (`area`: nunca,
+ * solo con alcance Personal o siempre), «Separación» (`join`), «Área abreviada» (`short`) y «“Personal” delante del
+ * área» (`self`). La propiedad Alcance lo guarda en sus claves (`rangeArea`, `areaJoin`, `shortArea`, `withoutSelf`);
+ * la tabla de conjuros, en `range`, sin lo que es como `TABLE_RANGE`.
+ */
+export interface RangeLook {
+	area: "none" | "self" | "always";
+	join: "parens" | "comma" | "space";
+	short: boolean;
+	self: boolean;
+}
+/** El de la columna «Alcance» de la tabla de conjuros, por defecto (maqueta de formularios V2): «150' Esfera 20'», «Cono 30'». */
+export const TABLE_RANGE: RangeLook = { area: "always", join: "space", short: true, self: false };
+/** El de una propiedad Alcance (sin bloque, el de por defecto: «Personal (cono de 60 pies)»). */
+export const propertyRange = (b?: PropertyBlock): RangeLook => ({ area: b?.rangeArea ?? "self", join: b?.areaJoin === "comma" ? "comma" : b?.areaJoin === "space" ? "space" : "parens", short: b?.shortArea === true, self: b?.withoutSelf !== true });
+
+/** Las columnas de la tabla de conjuros con datos que se eligen (paso 11c.3i3d): cada dato, siempre, si no hay nada antes o nunca. */
+export type CellColumn = "save" | "effect";
+export type CellShow = "always" | "fallback" | "never";
+export const CELL_SHOWS: readonly CellShow[] = ["always", "fallback", "never"];
+export interface CellItem {
+	key: string;
+	show: CellShow;
+}
+/**
+ * Por defecto (maqueta de formularios V2 y pedido al probarla): «Salvación», la salvación y, si no hay, «ATQ» si es de
+ * ataque; «Efecto», el daño y la curación y, si no hay, las condiciones o, si tampoco, el efecto breve.
+ */
+export const TABLE_CELLS: Record<CellColumn, readonly CellItem[]> = {
+	save: [
+		{ key: "save", show: "always" },
+		{ key: "attack", show: "fallback" },
+	],
+	effect: [
+		{ key: "damage", show: "always" },
+		{ key: "healing", show: "always" },
+		{ key: "conditions", show: "fallback" },
+		{ key: "short", show: "fallback" },
+	],
+};
+/** Los datos de una columna, en su orden (los de la tabla o los de por defecto). */
+export const cellItems = (b: Pick<SpellTableBlock, "cells">, c: CellColumn): readonly CellItem[] => b.cells?.[c] ?? TABLE_CELLS[c];
+
 /** Las columnas de la tabla de conjuros (1.10, paso 11a; maqueta 6.4), en su orden. El nombre del conjuro siempre se ve. */
 export const SPELL_TABLE_COLUMNS = ["prepared", "ritual", "time", "concentration", "range", "save", "effect"] as const;
 export type SpellTableColumn = (typeof SPELL_TABLE_COLUMNS)[number];
@@ -199,6 +246,13 @@ export interface SpellTableBlock {
 	preparedOnly?: boolean;
 	hide?: SpellTableColumn[];
 	fold?: "open" | "closed";
+	/**
+	 * Lo que sale en las columnas «Salvación» y «Efecto» y en qué orden (1.10, paso 11c.3i3d; pedido al probarlo): cada dato
+	 * siempre, solo si no ha salido nada antes o nunca. Sin la clave de una columna, como en `TABLE_CELLS`.
+	 */
+	cells?: Partial<Record<CellColumn, CellItem[]>>;
+	/** La columna «Alcance» (paso 11c.3i3d, pedido al probarlo): lo que no es como `TABLE_RANGE`. */
+	range?: Partial<RangeLook>;
 }
 
 /**
@@ -652,7 +706,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 							widths: [2, 3, "auto"],
 							blocks: [
 								// 2026-12-06: la cabecera, siempre igual (sin «Ocultar si está vacío»; lo vacío, «—»).
-								prop("range", { style: "box", shortArea: true, withoutSelf: true, hideEmpty: false }),
+								prop("range", { style: "box", rangeArea: "always", areaJoin: "space", shortArea: true, withoutSelf: true, hideEmpty: false }),
 								prop("castingTime", { style: "box", withTrigger: false, withIcon: true, hideEmpty: false }),
 								prop("ritual", { style: "check", hideEmpty: false }),
 								prop("components", { style: "box", withMaterials: false, withCircles: true, hideEmpty: false }),
@@ -873,9 +927,9 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "withArea", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots"],
 				strings: ["ifMissing", "label"],
-				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"] },
+				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});
 			if (raw.allColumns === 1 || raw.allColumns === 2) b.allColumns = raw.allColumns;
 			// Paso 11c.3i1 (C3): sin «texto de detrás» en el Desafío; apagado, era lo mismo que sin los PX.
@@ -934,6 +988,30 @@ function normalizeBlock(raw: unknown): Block | null {
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
 			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
 			if (hide.length) t.hide = hide;
+			// La columna «Alcance»: solo lo que no es como en la tabla por defecto.
+			const r = raw.range && typeof raw.range === "object" ? (raw.range as Record<string, unknown>) : {};
+			const range: Partial<RangeLook> = {};
+			if (r.area === "none" || r.area === "self") range.area = r.area;
+			if (r.join === "parens" || r.join === "comma") range.join = r.join;
+			if (r.short === false) range.short = false;
+			if (r.self === true) range.self = true;
+			if (Object.keys(range).length) t.range = range;
+			// «Salvación» y «Efecto»: sus datos válidos, una vez cada uno; los que falten, detrás, como por defecto.
+			const rawCells = raw.cells && typeof raw.cells === "object" ? (raw.cells as Record<string, unknown>) : {};
+			const cells: Partial<Record<CellColumn, CellItem[]>> = {};
+			for (const c of ["save", "effect"] as const) {
+				if (!Array.isArray(rawCells[c])) continue;
+				const known = TABLE_CELLS[c];
+				const list: CellItem[] = [];
+				for (const x of rawCells[c] as unknown[]) {
+					const o = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+					if (typeof o.key === "string" && known.some((k) => k.key === o.key) && !list.some((k) => k.key === o.key) && CELL_SHOWS.includes(o.show as CellShow))
+						list.push({ key: o.key, show: o.show as CellShow });
+				}
+				for (const k of known) if (!list.some((x) => x.key === k.key)) list.push({ ...k });
+				if (JSON.stringify(list) !== JSON.stringify(known)) cells[c] = list;
+			}
+			if (Object.keys(cells).length) t.cells = cells;
 			return t;
 		}
 		case "weaponTable": {

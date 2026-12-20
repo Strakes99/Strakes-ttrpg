@@ -42,7 +42,7 @@ export function readCombatantStatblock(plugin: StrakesTTRPG, c: Combatant, src: 
 	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
 	applyUsed(sb, new Map(Object.entries(c.used ?? {})));
 	const template = templateFor(settings, sb.layout);
-	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells) });
+	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells, settings) });
 	return { file: src.file, sb, layout, columns: statblockColumns(sb, template.columns), readsSpells: usesSpellNotes(template.blocks) };
 }
 

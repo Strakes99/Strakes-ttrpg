@@ -1026,7 +1026,7 @@ export class TemplateEditorView extends ItemView {
 			if (!/^dnd5e(-|$)/i.test(sb.system)) return hint(T("statblock.unsupportedSystem", { system: sb.system }));
 			applyUsed(sb, await readUsed(this.app, file));
 			if (run !== this.previewRun) return;
-			layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells) });
+			layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells, s) });
 			name = sb.name;
 		}
 		const component = new Component();
