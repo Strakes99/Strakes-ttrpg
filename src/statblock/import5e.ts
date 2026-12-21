@@ -395,6 +395,11 @@ const signedNumber = (v: unknown): number | undefined => {
 	return m ? Number(m[1]) : undefined;
 };
 
+/**
+ * Salvaciones y habilidades de la criatura: las que dan su característica más el BC (o el doble, pericia) quedan como
+ * competencia; las demás, como valor escrito y, desde el 11c.6, también con la competencia marcada (estar en la lista ya
+ * dice que la tiene: la marca de la hoja solo lee las casillas).
+ */
 function savesAndSkills(m: Obj, pb: number | undefined): Obj {
 	const out: Obj = {};
 	const mod = (a: string) => (typeof m[a] === "number" ? abilityMod(m[a]) : undefined);
@@ -406,8 +411,8 @@ function savesAndSkills(m: Obj, pb: number | undefined): Obj {
 			if (!(ABILITIES as readonly string[]).includes(ab)) continue;
 			const n = signedNumber(v);
 			const md = mod(ab);
-			if (n !== undefined && md !== undefined && pb !== undefined && n === md + pb) profs.push(ab);
-			else saves[ab] = n ?? plainText(str(v));
+			profs.push(ab);
+			if (n === undefined || md === undefined || pb === undefined || n !== md + pb) saves[ab] = n ?? plainText(str(v));
 		}
 		if (profs.length) out.save_proficiencies = ABILITIES.filter((a) => profs.includes(a));
 		if (Object.keys(saves).length) out.saves = saves;
@@ -421,9 +426,11 @@ function savesAndSkills(m: Obj, pb: number | undefined): Obj {
 			if (!ability) continue;
 			const n = signedNumber(v);
 			const md = mod(ability);
-			if (n !== undefined && md !== undefined && pb !== undefined && n === md + pb) profs[id] = "proficient";
-			else if (n !== undefined && md !== undefined && pb !== undefined && n === md + 2 * pb) profs[id] = "expertise";
-			else values[id] = n ?? plainText(str(v));
+			if (n !== undefined && md !== undefined && pb !== undefined && n !== md + pb && n === md + 2 * pb) profs[id] = "expertise";
+			else {
+				profs[id] = "proficient";
+				if (n === undefined || md === undefined || pb === undefined || n !== md + pb) values[id] = n ?? plainText(str(v));
+			}
 		}
 		if (Object.keys(profs).length) out.skill_proficiencies = profs;
 		if (Object.keys(values).length) out.skills = values;

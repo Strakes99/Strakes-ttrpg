@@ -100,6 +100,8 @@ export interface Stash {
 	/** La fila de la tabla de clases o de herramientas que acaba de salir de la fila vacía: el cursor sigue en ella. */
 	focusClassLevel?: number;
 	focusTool?: number;
+	/** En una entrada, su «Origen» acaba de pasar a dote: el cursor va a su nombre (11c.6). */
+	focusOriginFeat?: boolean;
 }
 
 export interface FormContext {
@@ -463,6 +465,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const keep = ({ class: "class", subclass: "subclass", feat: "name" } as Record<string, string>)[v];
 			const value = keep ? origin?.[keep] : undefined;
 			e.origin = { type: v, ...(keep && typeof value === "string" ? { [keep]: value } : {}) };
+			if (v === "feat") stash(e).focusOriginFeat = true;
 		}).addEventListener("change", rerender);
 		if (!origin) return;
 		if (type === "class" || type === "subclass") {
@@ -486,7 +489,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			tip();
 			el.addEventListener("change", tip);
 		}
-		if (type === "feat") input(field(r, T("sbForm.origin.feat"), "is-grow"), origin, "name", { cls: "is-wide" });
+		if (type === "feat") {
+			const name = input(field(r, T("sbForm.origin.feat"), "is-grow"), origin, "name", { cls: "is-wide" });
+			const st = stash(e);
+			if (st.focusOriginFeat) {
+				delete st.focusOriginFeat;
+				window.setTimeout(() => name.focus({ preventScroll: true }));
+			}
+		}
 	};
 
 	// ------------------------------------------------------------ General
@@ -1556,8 +1566,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				},
 				buttons: (el) => void cardButtons(el, blocks, i, "spellcasting"),
 			});
-			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7).
-			usesRow(card, b, { lair: draft.lair === true, display: true, fold: true });
+			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7); un PJ no la tiene aunque la nota la conserve (11c.6).
+			usesRow(card, b, { lair: draft.lair === true && !pc, display: true, fold: true });
 			textarea(field(card, T("sbForm.description"), "is-grow"), b, "text");
 			const st = mark(row(card), `spell:${i}:stats`);
 			keySelect(field(st, T("sbForm.ability")), b, "ability", [["", "—"], ...ABILITIES.map((a): [string, string] => [a, tk(`sbAttack.ability.${a}`)])]);
@@ -1854,7 +1864,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			buttons: (el) => void cardButtons(el, list, i, "entries"),
 		});
 		// La fila de usos: «En guarida», solo con «Guarida» (en Desafío); «Plegable», salvo en una introducción.
-		usesRow(card, e, { lair: draft.lair === true, display: true, fold: !intro });
+		usesRow(card, e, { lair: draft.lair === true && !pc, display: true, fold: !intro });
 		if (intro && draft.lair !== true && !pc) hint(card, T("sbForm.introLairHint"));
 		// Sección y, en un PJ, el origen. Una introducción no puede ser suelta ni ir a una sección que ya tenga la suya.
 		const where = row(card, "strakes-f-where");

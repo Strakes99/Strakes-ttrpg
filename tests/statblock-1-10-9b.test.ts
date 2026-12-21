@@ -46,7 +46,8 @@ async function draw(section: Record<string, unknown> = {}, pact?: Record<string,
 	await renderStatblock({} as never, parent, layoutOf(section, pact, template), "x.md", {} as never, 1);
 	return parent.querySelector(".strakes-statblock") as HTMLElement;
 }
-const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+// El símbolo de una marca va unido a su nombre con U+2060 (sin anchura; 11c.6): aquí, como el espacio que se ve.
+const text = (el: Element | null | undefined) => el?.textContent?.replace(/[\s\u2060]+/g, " ").trim() ?? null;
 const lines = (el: Element) => Array.from(el.querySelectorAll(".strakes-stat-spell-line")).map(text);
 const cells = (row: Element | null | undefined) => Array.from(row?.querySelectorAll(".strakes-stat-bignum") ?? []).map((c) => Array.from(c.children).map(text).filter(Boolean).join(" "));
 const card = { cards: true, bigData: true };

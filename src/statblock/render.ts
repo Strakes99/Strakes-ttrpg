@@ -428,7 +428,7 @@ export async function renderStatblock(
 							if (!r.state) break;
 							// Pulsar el símbolo (maqueta 6.4; desde el 11c.3c, un botón que se alcanza con el teclado) lo prepara o lo quita.
 							const prep = r.prep;
-							spellSymbol(td, r.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, r.state !== "prepared") } : undefined);
+							spellSymbol(td, r.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, r.state !== "prepared") } : undefined, true);
 							break;
 						}
 						case "name":
@@ -443,7 +443,8 @@ export async function renderStatblock(
 							td.setText(d ? dot(d.concentration) : none);
 							break;
 						case "time":
-							if (d?.icon) setIcon(td.createSpan({ cls: `strakes-stat-icon is-${d.icon.key.replace(/_/g, "-")}`, attr: { "aria-label": d.icon.label } }), ACTION_ICONS[d.icon.key]);
+							// Solo con los iconos de acción de la plantilla (11c.6, punto 1 de la lista del 11d).
+							if (d?.icon && layout.appearance?.icons) setIcon(td.createSpan({ cls: `strakes-stat-icon is-${d.icon.key.replace(/_/g, "-")}`, attr: { "aria-label": d.icon.label } }), ACTION_ICONS[d.icon.key]);
 							td.appendText(d?.time || none);
 							break;
 						case "range":
@@ -1064,7 +1065,7 @@ function renderAbilitySkills(parent: HTMLElement, boxes: AbilityBox[], b: Abilit
 		numbers.createSpan({ cls: "strakes-stat-large strakes-stat-ability-big", text: bigScore ? a.score : a.mod });
 		if (scores) numbers.createSpan({ cls: "strakes-stat-ability-small", text: bigScore ? a.mod : a.score });
 		if (b.saves !== false) row(el, a.saveProf, a.save, TC("statblock.saveFull"), "saves");
-		const skills = b.skills === "none" ? [] : b.skills === "proficient" ? a.skills.filter((s) => s.prof !== "none") : a.skills;
+		const skills = b.skills === "none" ? [] : b.skills === "proficient" ? a.skills.filter((s) => s.prof !== "none" || s.written) : a.skills;
 		if (!skills.length) return;
 		const list = el.createDiv(b.saves !== false ? "strakes-stat-ability-skill-list has-line" : "strakes-stat-ability-skill-list");
 		for (const s of skills) row(list, s.prof, s.value, s.name, "skills");
@@ -1315,16 +1316,18 @@ type MarkState = "off" | "on" | "always";
  * El símbolo de lo que se marca en la hoja (1.10, paso 11c.3c; D1, V9 y V11), delante de su nombre: ○ sin marcar, ● marcado
  * y ★ siempre preparado. Con `run` (la hoja de la nota), un botón que se alcanza con el teclado y dice lo que hará al
  * pulsarlo (`label`); sin él (fichas flotantes, vistas previas, tracker), solo el símbolo, que dice cómo está. `before`:
- * dentro de `el`, al principio (en un nombre ya escrito). Va unido al nombre con un espacio de no separación, y el botón
- * es un `span` con `role="button"`: tras un `button` el navegador siempre puede partir la línea, y el símbolo se
- * quedaba al final de una y el nombre en la siguiente (al probarlo).
+ * dentro de `el`, al principio (en un nombre ya escrito). Va unido al nombre con un carácter de unión sin anchura (antes,
+ * un espacio de no separación), y el botón es un `span` con `role="button"`: tras un `button` el navegador siempre puede
+ * partir la línea, y el símbolo se quedaba al final de una y el nombre en la siguiente (al probarlo). Desde el 11c.6
+ * (punto 3 de la lista del 11d), en una caja fija (`styles.css`), como las marcas de competencia: la ★ no ensancha la fila
+ * y la separación del nombre es la de la caja. `alone`: sin nada detrás (la columna P de la tabla de conjuros).
  */
-function markSymbol(el: HTMLElement, state: MarkState, label: string, run?: () => void, before = false): HTMLElement {
+function markSymbol(el: HTMLElement, state: MarkState, label: string, run?: () => void, before = false, alone = false): HTMLElement {
 	const text = state === "always" ? "★" : state === "on" ? "●" : "○";
 	const cls = `strakes-stat-mark-symbol is-${state}`;
 	const sym = el.createSpan({ cls: run ? `${cls} is-action` : cls, text, attr: run ? { role: "button", tabindex: "0", "aria-label": label } : { "aria-label": label } });
-	if (before) el.prepend(sym, "\u00a0");
-	else sym.after("\u00a0");
+	if (before) el.prepend(sym, MARK_JOINER);
+	else if (!alone) sym.after(MARK_JOINER);
 	if (run) {
 		// En Live Preview, que el clic y las teclas no entren a editar el bloque (como las casillas).
 		sym.addEventListener("mousedown", (ev) => ev.stopPropagation());
@@ -1345,7 +1348,7 @@ function markSymbol(el: HTMLElement, state: MarkState, label: string, run?: () =
 
 /**
  * El ● / ○ de la maestría al final de una entrada (paso 11c.3h2): tras la última «*Maestría:*» del texto, unido a la primera
- * maestría con un espacio de no separación. Se pulsa como en la tabla de armas.
+ * maestría sin que la línea se parta entre ellos (`MARK_JOINER`). Se pulsa como en la tabla de armas.
  */
 function masterySymbol(el: HTMLElement, m: { on: boolean; ref: MarkRef }, onMark?: OnMark): void {
 	const label = TC("sbAttack.mastery").replace(/\*/g, "").trim();
@@ -1354,22 +1357,31 @@ function masterySymbol(el: HTMLElement, m: { on: boolean; ref: MarkRef }, onMark
 	const holder = createSpan();
 	const sym = markSymbol(holder, m.on ? "on" : "off", onMark ? T(m.on ? "statblock.masteryUnmark" : "statblock.masteryMark") : T(m.on ? "statblock.state.mastery" : "statblock.state.noMastery"), onMark && (() => onMark(m.ref, !m.on)));
 	const next = em.nextSibling;
-	if (next?.nodeType === 3) next.textContent = (next.textContent ?? "").replace(/^ +/, "\u00a0");
+	if (next?.nodeType === 3) next.textContent = (next.textContent ?? "").replace(/^ +/, MARK_JOINER);
 	em.after(" ", sym);
 }
 
-/** El símbolo de un conjuro preparado o no (o un truco conocido o no); `act`, si se puede cambiar desde aquí. ★ no se cambia en la hoja. */
-function spellSymbol(el: HTMLElement, state: "prepared" | "unprepared" | "always", act?: { cantrip: boolean; run: () => void }): void {
+/**
+ * Lo que une un símbolo de marca con su nombre: no ocupa sitio (la separación la da la caja del símbolo) y no deja partir
+ * la línea entre ellos (11c.6).
+ */
+const MARK_JOINER = "\u2060";
+
+/**
+ * El símbolo de un conjuro preparado o no (o un truco conocido o no); `act`, si se puede cambiar desde aquí. ★ no se cambia
+ * en la hoja. `alone`: sin nombre detrás (la columna P).
+ */
+function spellSymbol(el: HTMLElement, state: "prepared" | "unprepared" | "always", act?: { cantrip: boolean; run: () => void }, alone = false): void {
 	const on = state === "prepared";
 	if (state === "always") {
-		markSymbol(el, "always", TC("statblock.alwaysPrepared"));
+		markSymbol(el, "always", TC("statblock.alwaysPrepared"), undefined, false, alone);
 		return;
 	}
 	const cantrip = act?.cantrip === true;
 	const label = act
 		? T(cantrip ? (on ? "statblock.menuUnknow" : "statblock.menuKnow") : on ? "statblock.menuUnprepare" : "statblock.menuPrepare")
 		: TC(on ? "statblock.spellTable.colFull.prepared" : "statblock.spellTable.unprepared");
-	markSymbol(el, on ? "on" : "off", label, act?.run);
+	markSymbol(el, on ? "on" : "off", label, act?.run, false, alone);
 }
 
 /** Markdown de una sola línea (un nombre), sin el párrafo que pone `MarkdownRenderer`. */

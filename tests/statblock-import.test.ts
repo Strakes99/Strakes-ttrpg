@@ -83,8 +83,9 @@ t("etiquetas de los libros", ["MM", "XMM", "XPHB", "XDMG", "VGM"].map(bookLabel)
 {
 	// VD 5 → BC +3. Des 14 (+2), Sab 12 (+1).
 	const d = conv({ cr: "5", dex: 14, wis: 12, save: { dex: "+5", wis: "+9" }, skill: { stealth: "+8", perception: "+4", "sleight of hand": "+2 (+4 at night)" }, passive: 14 }).data;
-	t("salvaciones: competencia si coincide; si no, a mano", [d.save_proficiencies, d.saves], [["dex"], { wis: 9 }]);
-	t("habilidades: pericia, competencia y texto", [d.skill_proficiencies, d.skills], [{ stealth: "expertise", perception: "proficient" }, { sleight_of_hand: "+2 (+4 at night)" }]);
+	// 11c.6: las que no coinciden, también con la competencia marcada (la marca de la hoja solo lee las casillas).
+	t("salvaciones: competencia siempre; si no coincide, además a mano", [d.save_proficiencies, d.saves], [["dex", "wis"], { wis: 9 }]);
+	t("habilidades: pericia, competencia y texto (con competencia)", [d.skill_proficiencies, d.skills], [{ stealth: "expertise", perception: "proficient", sleight_of_hand: "proficient" }, { sleight_of_hand: "+2 (+4 at night)" }]);
 	t("pasiva que coincide, fuera", d.passive_perception, undefined);
 	t("pasiva que no coincide, a mano", conv({ cr: "1", wis: 10, passive: 13 }).data.passive_perception, 13);
 }

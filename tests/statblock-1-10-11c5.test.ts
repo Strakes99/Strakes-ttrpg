@@ -75,13 +75,15 @@ const rowsOf = (box: Element) => [...box.querySelectorAll(".strakes-stat-ability
 		["Naturaleza", "+3", "proficient"],
 		["Religión", "+5", "expertise"],
 	]);
-	t("un valor escrito cuenta como competencia", box("dex")?.skills.map((s) => [s.name, s.value, s.prof]), [
-		["Acrobacias", "+2", "none"],
-		["Juego de Manos", "+2", "none"],
-		["Sigilo", "+7", "proficient"],
+	// 11c.6 (punto 10 de la lista del 11d): la marca lee solo las casillas; un valor escrito ya no cuenta como competencia.
+	t("un valor escrito no cuenta como competencia", box("dex")?.skills.map((s) => [s.name, s.value, s.prof, s.written]), [
+		["Acrobacias", "+2", "none", false],
+		["Juego de Manos", "+2", "none", false],
+		["Sigilo", "+7", "none", true],
 	]);
 	t("Constitución no tiene habilidades", box("con")?.skills, []);
-	t("una salvación escrita, también", layoutOf({}, { ...note, saves: { cha: 4 } }).abilitySkills?.find((x) => x.ability === "cha")?.saveProf, "proficient");
+	t("una salvación escrita, tampoco", layoutOf({}, { ...note, saves: { cha: 4 } }).abilitySkills?.find((x) => x.ability === "cha")?.saveProf, "none");
+	t("una salvación escrita y marcada, con competencia", layoutOf({}, { ...note, saves: { cha: 4 }, save_proficiencies: ["cha"] }).abilitySkills?.find((x) => x.ability === "cha")?.saveProf, "proficient");
 	t("pericia en una salvación", layoutOf({}, { ...note, save_expertise: ["wis"] }).abilitySkills?.find((x) => x.ability === "wis")?.saveProf, "expertise");
 	t("sin el bloque, sin calcularlo", statblockLayout(readStatblock(note, "Druida"), { template: BUILTIN_TEMPLATE, catalog }).abilitySkills, undefined);
 	t("sin características, nada", layoutOf({}, { statblock: "dnd5e-2024", name: "X" }).abilitySkills, null);
@@ -133,11 +135,11 @@ void test("H2: en una y en tres columnas, los recuadros por filas", async () => 
 	}
 });
 
-void test("Habilidades: solo con competencia, o ninguna", async () => {
+void test("Habilidades: solo con competencia (o con valor escrito, sin marca desde el 11c.6), o ninguna", async () => {
 	const [, dex, , int] = boxes(await draw({ skills: "proficient" }));
 	assert.deepEqual(rowsOf(dex), [
 		["○", "+2", "Salvación"],
-		["●", "+7", "Sigilo"],
+		["○", "+7", "Sigilo"],
 	]);
 	assert.deepEqual(rowsOf(int).slice(1), [
 		["●", "+3", "Naturaleza"],
@@ -313,9 +315,10 @@ void test("la Ficha con «Dato principal: Puntuación»: la puntuación grande y
 	t("«Dato principal», sin el año", [es["templateEditor.opt.mainData"], es["templateEditor.opt.mainMod"], es["templateEditor.opt.mainScore"]], ["Dato principal", "Modificador", "Puntuación"]);
 	const render = readFileSync("src/statblock/render.ts", "utf8");
 	const css = readFileSync("src/styles.css", "utf8");
+	// Desde el 11c.6 (punto 3 de la lista del 11d), la caja es la de todas las marcas.
 	t("las marcas de competencia, en una caja del mismo ancho y alto (en em): el texto no se mueve", [
 		(render.match(/strakes-stat-mark-symbol is-prof/g) ?? []).length,
-		css.includes(".strakes-stat-mark-symbol.is-prof {\n\tdisplay: inline-flex;\n\talign-items: center;\n\tjustify-content: center;\n\twidth: 1.2em;\n\theight: 1.2em;\n\tline-height: 1;\n\tvertical-align: middle;"),
+		css.includes(".strakes-stat-mark-symbol {\n\tfont-style: normal;\n\tfont-weight: var(--font-normal);\n\tdisplay: inline-flex;\n\talign-items: center;\n\tjustify-content: center;\n\twidth: 1.2em;\n\theight: 1.2em;\n\tline-height: 1;\n\tvertical-align: middle;"),
 		css.includes(".strakes-stat-ability-row > .strakes-stat-mark-symbol.is-prof {\n\talign-self: center;"),
 		css.includes(".strakes-stat-all-skills .strakes-stat-mark-symbol.is-prof {\n\tmargin-inline-end: 0.3em;"),
 	], [2, true, true, true]);

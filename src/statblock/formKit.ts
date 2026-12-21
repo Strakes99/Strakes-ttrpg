@@ -8,6 +8,7 @@ import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSugge
 import { toggleHighlight } from "./highlight";
 import { IndexMove, removeMove, swapMove } from "./uses";
 import { addFoldIcon } from "../ui/fold";
+import { keepScroll } from "../ui/keepScroll";
 
 /**
  * Las piezas de los formularios de notas (1.8, paso 5): las del formulario de statblocks (1.4; rehecho en el paso 7 de la
@@ -183,13 +184,17 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
 		}
 		menu.showAtMouseEvent(evt);
 	});
+	textMenu(el, withName);
+}
 
-	/**
-	 * Clic derecho en el cuadro de texto (2026-11-26): Resaltar (1.10, paso 11c.3h1, pedido al probarlo), «Enlazar como»
-	 * con su submenú (`linkMenu.ts`) y Nombre de la criatura. El menú propio sustituye al del sistema, que no se puede
-	 * ampliar. Sin Cortar, Copiar ni Pegar: usaban el portapapeles y la revisión de la tienda de la 1.4.3 lo señalaba
-	 * («Clipboard Access»); se quitaron a petición del desarrollador (siguen Ctrl+X, Ctrl+C y Ctrl+V).
-	 */
+/**
+ * Clic derecho en un cuadro de texto con enlaces (2026-11-26): Resaltar (1.10, paso 11c.3h1, pedido al probarlo),
+ * «Enlazar como» con su submenú (`linkMenu.ts`) y Nombre de la criatura. El menú propio sustituye al del sistema, que no
+ * se puede ampliar. Sin Cortar, Copiar ni Pegar: usaban el portapapeles y la revisión de la tienda de la 1.4.3 lo señalaba
+ * («Clipboard Access»); se quitaron a petición del desarrollador (siguen Ctrl+X, Ctrl+C y Ctrl+V). Desde el 11c.6 (punto 17
+ * de la lista del 11d), también en los campos de una línea que crecen con enlaces (el texto de una opción), sin botones.
+ */
+function textMenu(el: HTMLTextAreaElement, withName: boolean): void {
 	el.addEventListener("contextmenu", (evt) => {
 		evt.preventDefault();
 		const s = textSelection(el);
@@ -282,6 +287,33 @@ export interface FormSection<V extends string = string> {
 	empty?: boolean;
 	build: (h: Host<V>) => void;
 }
+
+/** El ancho con el que se midió por última vez cada campo que crece (`growText`): solo se vuelve a medir si cambia. */
+const fittedWidth = new WeakMap<HTMLTextAreaElement, number>();
+
+/**
+ * Los campos que crecen (`growText`) de `root`, a su alto, todos de una vez (11c.6, puntos 2, 14 y 19 de la lista del 11d).
+ * Se llama al dibujar el formulario, antes de devolverle su desplazamiento: si se medían después (al observar su tamaño),
+ * el formulario crecía tras haberse colocado y lo que se veía saltaba (con más de seis opciones, al añadir otra; al elegir
+ * una dote en «Origen»; al añadir una recuperación). Primero todos a «auto» y luego cada uno a su alto, para que el
+ * navegador calcule la página una sola vez. Los que no se ven (en una sección plegada) se miden al abrirla.
+ */
+export function fitGrowTexts(root: HTMLElement): void {
+	const els = Array.from(root.querySelectorAll<HTMLTextAreaElement>("textarea.strakes-f-growtext"));
+	for (const el of els) el.setCssStyles({ height: "auto" });
+	const heights = els.map((el) => (el.scrollHeight > 0 ? el.scrollHeight + el.offsetHeight - el.clientHeight : 0));
+	els.forEach((el, i) => {
+		if (!heights[i]) return;
+		el.setCssStyles({ height: `${heights[i]}px` });
+		fittedWidth.set(el, el.clientWidth);
+	});
+}
+
+/**
+ * El alto de los cuadros de texto cambiado a mano (arrastrando su esquina), por objeto de la nota y clave (11c.6): el
+ * formulario se vuelve a dibujar entero con cada cambio de estructura y lo perdía.
+ */
+const textareaHeights = new WeakMap<object, Map<string, string>>();
 
 /** Hace invisible e inerte un campo que deja su hueco (y sin destino de los clics de la vista previa). */
 export function placeholder(el: HTMLElement): void {
@@ -411,6 +443,16 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		} else wrap.addClass("has-tools");
 		el.value = display(obj[key]);
 		el.rows = 3;
+		// El alto que se le dio a mano, si se le dio; y, al cambiarlo, se recuerda (`textareaHeights`).
+		const remembered = textareaHeights.get(obj)?.get(key);
+		if (remembered) el.setCssStyles({ height: remembered });
+		new ResizeObserver(() => {
+			const h = el.style.height;
+			if (!h) return;
+			const map = textareaHeights.get(obj) ?? new Map<string, string>();
+			map.set(key, h);
+			textareaHeights.set(obj, map);
+		}).observe(el);
 		el.addEventListener("input", () => {
 			if (el.value.trim()) obj[key] = el.value;
 			else delete obj[key];
@@ -668,9 +710,16 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		const el = parent.createEl("textarea", { cls: "strakes-sb-input strakes-f-growtext", attr: { rows: "1" } });
 		el.value = display(obj[key]);
 		if (placeholderText) el.placeholder = placeholderText;
+		// Al escribir o si cambia el ancho: sin que el formulario se mueva mientras está a «auto» (si encoge, lo desplazado
+		// se recorta y no vuelve solo).
 		const fit = () => {
+			const restore = keepScroll(el);
 			el.setCssStyles({ height: "auto" });
-			if (el.scrollHeight > 0) el.setCssStyles({ height: `${el.scrollHeight + el.offsetHeight - el.clientHeight}px` });
+			if (el.scrollHeight > 0) {
+				el.setCssStyles({ height: `${el.scrollHeight + el.offsetHeight - el.clientHeight}px` });
+				fittedWidth.set(el, el.clientWidth);
+			}
+			restore();
 		};
 		el.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") e.preventDefault();
@@ -683,13 +732,16 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			fit();
 			changed();
 		});
-		// Las marcas de enlace al escribir `{@` (el texto de una opción, 11c.3h), después de guardar el texto.
-		if (links && ctx.links) attachLinkSuggest(el, ctx.links);
-		// Al dibujarse y si cambia el ancho (no el alto, que lo pone `fit`), a su alto.
-		let width = -1;
+		// Las marcas de enlace al escribir `{@` (el texto de una opción, 11c.3h), después de guardar el texto; y su clic
+		// derecho, como en los cuadros de texto (11c.6).
+		if (links && ctx.links) {
+			attachLinkSuggest(el, ctx.links);
+			textMenu(el, ctx.linkName === true);
+		}
+		// Si cambia el ancho (no el alto, que lo pone `fit`), a su alto. Al dibujarse lo mide `fitGrowTexts`; si no se
+		// veía (una sección plegada), al abrirla.
 		new ResizeObserver(() => {
-			if (el.clientWidth === width) return;
-			width = el.clientWidth;
+			if (el.clientWidth === 0 || el.clientWidth === fittedWidth.get(el)) return;
 			fit();
 		}).observe(el);
 		return el;

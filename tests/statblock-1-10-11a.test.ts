@@ -119,7 +119,14 @@ void (async () => {
 		["●", "Detectar Magia", "●", "A", "", "Emanación 30 pies", "—", "—"],
 	]);
 	t("dibujo: el enlace queda para linkify", sheet.querySelector(".strakes-stat-spell-table td.is-name")?.textContent, "{@spell Destello Estelar}");
-	t("dibujo: icono de la acción", sheet.querySelector("td.is-time .strakes-stat-icon")?.className, "strakes-stat-icon is-actions");
+	// 11c.6 (punto 1 de la lista del 11d): el icono, solo con los iconos de acción de la plantilla («Apariencia»).
+	t("dibujo: sin los iconos de acción, sin icono", sheet.querySelector("td.is-time .strakes-stat-icon"), null);
+	{
+		const withIcons = { ...layoutOf(true), appearance: { icons: true } };
+		const parent = dom.window.document.createElement("div");
+		await renderStatblock({} as never, parent, withIcons, "x.md", {} as never, 1);
+		t("dibujo: con los iconos de acción, icono de la acción", parent.querySelector("td.is-time .strakes-stat-icon")?.className, "strakes-stat-icon is-actions");
+	}
 	t("dibujo: la curación y el daño, con su clase", [sheet.querySelectorAll(".strakes-stat-spell-table")[1].querySelector("td.is-effect span")?.className.includes("is-healing"), sheet.querySelector("td.is-effect span")?.className.includes("is-radiant")], [true, true]);
 
 	// Opciones: solo los preparados; columnas ocultas; una criatura sin P; plegable.
@@ -144,6 +151,8 @@ void (async () => {
 	const marks: [unknown, boolean][] = [];
 	const live = await draw(true, {}, (ref, on) => marks.push([ref, on]));
 	const p = Array.from(live.querySelectorAll(".strakes-stat-spell-table")[1].querySelectorAll("td.is-prepared")) as HTMLElement[];
+	// 11c.6 (punto 3 de la lista del 11d): en P, solo el símbolo, sin nada detrás (la ★ ensanchaba la fila).
+	t("P: solo el símbolo, sin nada detrás", p.map((cell) => [cell.childNodes.length, cell.firstElementChild?.className.includes("strakes-stat-mark-symbol")]), p.map(() => [1, true]));
 	for (const cell of p) (cell.querySelector(".is-action") as HTMLElement | null)?.click();
 	t("P: prepara los sin preparar y quita los preparados", marks, [
 		[{ kind: "spell", block: 0, level: 0, spell: 0 }, false],

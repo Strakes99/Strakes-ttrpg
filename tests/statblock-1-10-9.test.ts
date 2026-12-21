@@ -44,7 +44,8 @@ async function draw(pc: boolean, section: Record<string, unknown> = {}, onMark?:
 	await renderStatblock({} as never, parent, layoutOf(pc, section), "x.md", {} as never, 1, undefined, false, undefined, undefined, onMark as never);
 	return parent.querySelector(".strakes-statblock") as HTMLElement;
 }
-const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+// El símbolo de una marca va unido a su nombre con U+2060 (sin anchura; 11c.6): aquí, como el espacio que se ve.
+const text = (el: Element | null | undefined) => el?.textContent?.replace(/[\s\u2060]+/g, " ").trim() ?? null;
 const lines = (el: Element) => Array.from(el.querySelectorAll(".strakes-stat-spell-line")).map(text);
 
 void (async () => {

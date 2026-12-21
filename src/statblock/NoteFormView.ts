@@ -2,6 +2,7 @@ import { Component, getFrontMatterInfo, ItemView, Keymap, PaneType, parseYaml, S
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { keepScroll } from "../ui/keepScroll";
+import { fitGrowTexts } from "./formKit";
 import { addSplitHandle } from "../ui/splitHandle";
 import type { Columns } from "./data";
 import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
@@ -397,6 +398,8 @@ export abstract class NoteFormView extends ItemView {
 			return;
 		}
 		this.buildForm();
+		// Los campos que crecen, a su alto antes de devolver el desplazamiento: si no, crecían después y el formulario saltaba (11c.6).
+		fitGrowTexts(this.formEl);
 		restoreScroll();
 		this.followed = null;
 		void this.renderPreview();

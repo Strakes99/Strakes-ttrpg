@@ -2596,15 +2596,14 @@ input[type="number"].strakes-fog-size-number {
 	color: var(--text-muted);
 }
 /* El símbolo de lo que se marca (D1, V9): ○ ● ★ delante del nombre. En la hoja de la nota es un botón, sin aspecto de botón,
-   que se alcanza con el teclado; en las demás vistas, solo el símbolo. */
+   que se alcanza con el teclado; en las demás vistas, solo el símbolo.
+   Los símbolos no miden lo mismo (y ★ o ◉ pueden salir de otra fuente, más alta), así que cada uno va en una caja cuadrada
+   del mismo tamaño, en em para cualquier tamaño de letra, centrado en ella en las dos direcciones y con la caja en medio de
+   la línea: el texto de detrás no se mueve y la fila no crece. Así eran las marcas de competencia (paso 11c.5); desde el
+   11c.6 (punto 3 de la lista del 11d), todas: la ★ ensanchaba su fila en la tabla de conjuros. */
 .strakes-stat-mark-symbol {
 	font-style: normal;
 	font-weight: var(--font-normal);
-}
-/* Las marcas de competencia (paso 11c.5): ○ ● ◉ no miden lo mismo (y ◉ puede salir de otra fuente, más alta), así que
-   cada una va en una caja cuadrada del mismo tamaño, en em para cualquier tamaño de letra, centrada en ella en las dos
-   direcciones (pedido al probarlo) y con la caja en medio de la línea: el texto de detrás no se mueve. */
-.strakes-stat-mark-symbol.is-prof {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -2794,18 +2793,13 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-bignum + .strakes-stat-bignum {
 	border-inline-start: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
-/* Usos en casillas en la fila (pedido al probar el 7c): las casillas en grande, como en sus hojas impresas. */
+/* Usos en casillas en la fila (pedido al probar el 7c), centradas. Desde el 11c.6 (punto 9 de la lista del 11d), del tamaño
+   de siempre en todos los estilos de celda: con «Texto grande» eran de 0,7em de su letra, más grandes que las demás. */
 .strakes-stat-bignum-value.is-boxes .strakes-stat-boxes {
 	flex-wrap: wrap;
 	justify-content: center;
 	gap: var(--size-2-3);
 	vertical-align: middle;
-}
-/* Solo en «Texto grande» (con su letra, 0,7em es grande); en los otros estilos de celda, del tamaño de siempre. */
-.strakes-stat-bignum-value.strakes-stat-as-large.is-boxes .strakes-stat-box {
-	--checkbox-size: 0.7em;
-	width: var(--checkbox-size);
-	height: var(--checkbox-size);
 }
 /* Un contador en contador en la fila (pedido al probar el 7c, opción B): su nombre encima de sus celdas. */
 .strakes-stat-bignum-group {

@@ -66,16 +66,20 @@ export class MarkdownRenderChild extends Component {
 /** Un menú: guarda sus opciones (título y clic) y el último que se mostró, en `Menu.last`. */
 export class Menu {
 	static last: Menu | null = null;
-	items: { title: string; click?: () => void }[] = [];
+	items: { title: string; click?: () => void; disabled?: boolean }[] = [];
 	addItem(build: (item: MenuItemStub) => unknown): this {
-		const item: { title: string; click?: () => void } = { title: "" };
+		const item: { title: string; click?: () => void; disabled?: boolean } = { title: "" };
 		const api: MenuItemStub = {
 			setTitle: (t) => ((item.title = t), api),
 			setIcon: () => api,
+			setDisabled: (d) => ((item.disabled = d), api),
 			onClick: (f) => ((item.click = f), api),
 		};
 		build(api);
 		this.items.push(item);
+		return this;
+	}
+	addSeparator(): this {
 		return this;
 	}
 	showAtMouseEvent(): void {
@@ -85,6 +89,7 @@ export class Menu {
 interface MenuItemStub {
 	setTitle(t: string): MenuItemStub;
 	setIcon(i: string): MenuItemStub;
+	setDisabled(d: boolean): MenuItemStub;
 	onClick(f: () => void): MenuItemStub;
 }
 

@@ -19,7 +19,8 @@ setLocale("es");
 setTranslateContent(true);
 
 const catalog = { customConditions: [], conditionOverrides: {} };
-const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+// El símbolo de una marca va unido a su nombre con U+2060 (sin anchura; 11c.6): aquí, como el espacio que se ve.
+const text = (el: Element | null | undefined) => el?.textContent?.replace(/[\s\u2060]+/g, " ").trim() ?? null;
 
 // Magnus King (maqueta 15): Fue 17, Des 12, nivel 5 (BC +3).
 const scores = { str: 17, dex: 12 };

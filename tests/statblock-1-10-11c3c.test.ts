@@ -59,8 +59,8 @@ void (async () => {
 	for (const key of ["a", "Enter", " "]) first.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, bubbles: true }));
 	t("D1: se alcanza con el teclado y se pulsa con Intro o Espacio", [first.getAttribute("tabindex"), keys], ["0", [false, false]]);
 	t(
-		"D1: unido al nombre con un espacio de no separación (no se queda al final de la línea)",
-		Array.from(byKey.querySelectorAll(".strakes-stat-mark-symbol")).every((x) => x.nextSibling?.textContent?.startsWith("\u00a0")),
+		"D1: unido al nombre sin que la línea se parta (desde el 11c.6, con U+2060, sin anchura: la separación es la de su caja)",
+		Array.from(byKey.querySelectorAll(".strakes-stat-mark-symbol")).every((x) => x.nextSibling?.textContent?.startsWith("\u2060")),
 		true,
 	);
 	t("D1: sin onMark (fichas, vistas previas), solo el símbolo, que dice cómo está", symbols(await draw()), [
