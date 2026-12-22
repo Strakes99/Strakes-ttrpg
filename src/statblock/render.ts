@@ -5,7 +5,7 @@ import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } f
 
 /** Los campos con tipos de daño (1.10, paso 10a): en las inmunidades, las dos juntas (2024) o solo las de daño (2014). */
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
-import { Statblock } from "./data";
+import { OptionsDataRow, Statblock } from "./data";
 import { AbilityBox, Boxes, LabelValue, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
 import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
@@ -580,7 +580,17 @@ export async function renderStatblock(
 			// El origen (1.10, paso 6), a la izquierda del icono.
 			if (e.origin && !originBelow) head.appendChild(originSpan(e.origin));
 		}
-		if (highlights.length || usesInRow || countersInRow.length) bigNumbers(el, highlights, usesInRow, onUse, countersInRow, cellStyle);
+		// Las opciones en la fila (paso 11c.7b; maqueta del 11c.7, §2): «En la fila de datos» de la entrada o, sin él, «Opciones
+		// elegidas» de la plantilla; detrás de los datos destacados y antes de los usos (J3).
+		const optionsRow = look.bigData && e.optionsData ? (e.optionsData.row ?? look.optionsData) : undefined;
+		const optionsInRow = optionsRow && optionsRow !== "none" && e.optionsData ? { row: optionsRow, data: e.optionsData } : undefined;
+		const pieces: BigPiece[] = [
+			...highlights.map((h): BigPiece => ({ label: h.label, value: h.value, break: h.break })),
+			...(optionsInRow ? optionsCells(optionsInRow.row, optionsInRow.data) : []),
+			...(usesInRow ? [{ boxes: usesInRow }] : []),
+			...countersInRow.map((c): BigPiece => ({ boxes: c.boxes!, name: c.bare.name, break: c.break })),
+		];
+		if (pieces.length) bigNumbers(el, pieces, onUse, cellStyle);
 		// La recuperación debajo del nombre (1.10, paso 6): en una tarjeta, una línea por descanso. Con los usos en la fila,
 		// siempre debajo de ella (su paréntesis repetiría el número).
 		const entryLines = usesInRow && e.bare ? e.bare.recovery : (e.recovery ?? []);
@@ -616,7 +626,8 @@ export async function renderStatblock(
 						...inline,
 						...(countersLeft.length ? { counters: countersLeft } : {}),
 						...(countersLeft.length && e.countersRecovery ? { countersRecovery: e.countersRecovery } : {}),
-						...(e.options ? { options: e.options } : {}),
+						// Con las opciones en la fila, su título va sin la cuenta («Maniobras», no «Maniobras (2/3)»).
+						...(e.options ? { options: optionsInRow ? { ...e.options, title: optionsInRow.data.label } : e.options } : {}),
 					},
 					markdown,
 					onUse,
@@ -1510,11 +1521,41 @@ async function renderOptions(
  * Cada celda, con el estilo de «Datos en grande» (`BigStyle`). Los valores conservan sus marcas de enlace, que `linkify`
  * convierte al final.
  */
-function bigNumbers(host: HTMLElement, highlights: LabelValue[], boxes: Boxes | undefined, onUse?: (ref: UseRef, used: number) => void, counters: LayoutCounter[] = [], style: BigStyle = "below"): void {
-	const { cell, uses } = bigRow(host, onUse, style);
-	for (const h of highlights) cell(h.label).appendText(h.value);
-	if (boxes) uses(boxes);
-	for (const c of counters) if (c.boxes) uses(c.boxes, c.bare.name);
+function bigNumbers(host: HTMLElement, pieces: BigPiece[], onUse?: (ref: UseRef, used: number) => void, style: BigStyle = "below"): void {
+	// «Salto de fila» (1.10, paso 11c.7b; maqueta del 11c.7, §3): tras una pieza con salto, lo que sigue va en otra fila.
+	let row: ReturnType<typeof bigRow> | undefined;
+	let next = true;
+	for (const p of pieces) {
+		if (next || !row) row = bigRow(host, onUse, style);
+		next = p.break === true;
+		if ("boxes" in p) row.uses(p.boxes, p.name);
+		else row.cell(p.label).appendText(p.value);
+	}
+}
+
+/**
+ * Una pieza de la fila de «Datos en grande» (paso 11c.7b): una celda con su etiqueta y su valor (un dato destacado, las
+ * opciones) o unos usos (los de la entrada, sin nombre, o los de un contador); `break`, «Salto de fila» detrás.
+ */
+type BigPiece = ({ label: string; value: string } | { boxes: Boxes; name?: string }) & { break?: boolean };
+
+/**
+ * Las celdas de las opciones en la fila de «Datos en grande» (1.10, paso 11c.7b; maqueta del 11c.7, §2, J2): «Máximo», el
+ * máximo con el título de las opciones («Maniobras 3»); «Elegidas / máximo», «2 / 3»; «En dos celdas», el máximo y
+ * «Elegidas 2». Sin máximo, solo las elegidas («2»; con «Máximo», nada). El «Salto de fila después», tras la última.
+ */
+function optionsCells(row: OptionsDataRow, o: NonNullable<LayoutEntry["optionsData"]>): BigPiece[] {
+	const max = o.max !== undefined ? String(o.max) : undefined;
+	const chosen = String(o.chosen);
+	const cells: { label: string; value: string }[] =
+		row === "max"
+			? max
+				? [{ label: o.label, value: max }]
+				: []
+			: row === "chosen"
+				? [{ label: o.label, value: max ? `${chosen} / ${max}` : chosen }]
+				: [...(max ? [{ label: o.label, value: max }] : []), { label: TC("statblock.optionsChosen"), value: chosen }];
+	return cells.map((c, i) => ({ ...c, ...(o.break && i === cells.length - 1 ? { break: true } : {}) }));
 }
 
 /**

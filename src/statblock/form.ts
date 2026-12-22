@@ -1813,30 +1813,41 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		if (!Array.isArray(e.counters) || !e.counters.length) return;
 		const counters = listAt(e, "counters");
 		const grid = group(card, T("sbForm.namedUses")).createDiv("strakes-f-table strakes-f-named-uses");
-		grid.setCssProps({ "--strakes-f-columns": "minmax(6em, 1fr) 3.5em minmax(8em, 1.4fr) minmax(7em, 10em) auto" });
+		grid.setCssProps({ "--strakes-f-columns": "minmax(6em, 1fr) 3.5em minmax(8em, 1.4fr) minmax(7em, 10em) auto auto" });
 		for (const k of ["sbForm.name", "sbForm.uses", "sbForm.recovery", "sbForm.usesDisplay"] as const) grid.createDiv({ cls: "strakes-f-label", text: T(k) });
+		grid.createDiv({ cls: "strakes-f-label is-center", text: T("sbForm.rowBreak") });
 		grid.createDiv();
 		counters.forEach((c, j) => {
 			input(grid, c, "name", { links: true });
 			input(grid, c, "uses", { kind: "int", cls: "is-tiny" });
 			recoveryChips(grid.createDiv("strakes-f-cell strakes-f-recovery-cell"), c, false);
 			usesDisplay(grid, c);
+			rowBreak(grid, c);
 			// Lo gastado sigue a cada uno al moverlo o eliminarlo.
 			cardButtons(grid.createDiv("strakes-f-cell"), counters, j, `entries.${i}.counters`);
 		});
 	};
+
+	/**
+	 * «Salto de fila» (1.10, paso 11c.7b; maqueta del 11c.7, §3, J4): la casilla de la columna de los datos destacados y de los
+	 * usos con nombre; en la fila de «Datos en grande», lo que sigue va en otra fila. Solo se guarda marcada.
+	 */
+	const rowBreak = (grid: HTMLElement, x: Obj) =>
+		check(grid.createDiv("strakes-f-cell is-center"), "", () => x.break === true, (v) => (v ? (x.break = true) : delete x.break)).setAttr("aria-label", T("sbForm.rowBreak"));
 
 	/** Los datos destacados (1.10, paso 7c): Etiqueta y Valor, en una tabla. Solo se ven en las tarjetas con «Datos en grande». */
 	const highlightsTable = (card: HTMLElement, e: Obj) => {
 		if (!Array.isArray(e.highlights) || !e.highlights.length) return;
 		const highlights = listAt(e, "highlights");
 		const grid = group(card, T("sbForm.highlights")).createDiv("strakes-f-table strakes-f-highlights");
-		grid.setCssProps({ "--strakes-f-columns": "minmax(0, 1fr) minmax(0, 1fr) auto" });
+		grid.setCssProps({ "--strakes-f-columns": "minmax(0, 1fr) minmax(0, 1fr) auto auto" });
 		for (const k of ["sbForm.datumLabel", "sbForm.datumValue"] as const) grid.createDiv({ cls: "strakes-f-label", text: T(k) });
+		grid.createDiv({ cls: "strakes-f-label is-center", text: T("sbForm.rowBreak") });
 		grid.createDiv();
 		highlights.forEach((h, j) => {
 			input(grid, h, "label", { links: true });
 			input(grid, h, "value", { links: true });
+			rowBreak(grid, h);
 			cardButtons(grid.createDiv("strakes-f-cell"), highlights, j);
 		});
 	};
@@ -1865,6 +1876,18 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			count.toggleClass("is-over", typeof opts.max === "number" && opts.max > 0 && n > opts.max);
 		};
 		max.addEventListener("input", recount);
+		// «En la fila de datos» y «Salto de fila después» (1.10, paso 11c.7b; maqueta del 11c.7, §2), como «Mostrar como»: sin
+		// elegir, lo de la plantilla («Opciones elegidas»).
+		select(
+			field(head, T("sbForm.optionsDataRow")),
+			[
+				["", T("sbForm.usesDisplayTemplate")],
+				...(["none", "max", "chosen", "both"] as const).map((v): [string, string] => [v, T(`templateEditor.opt.optionsData${v[0].toUpperCase()}${v.slice(1)}` as TranslationKey)]),
+			],
+			() => (typeof opts.data_row === "string" ? opts.data_row : ""),
+			(v) => (v ? (opts.data_row = v) : delete opts.data_row),
+		);
+		check(head, T("sbForm.rowBreakAfter"), () => opts.break === true, (v) => (v ? (opts.break = true) : delete opts.break));
 		// La × quita el bloque entero, con lo gastado de sus opciones (pedido al probar el 11c.3h1).
 		iconRemove(head, () => {
 			delete e.options;

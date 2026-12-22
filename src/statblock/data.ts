@@ -123,6 +123,8 @@ export interface EntryCounter {
 	used: number;
 	/** Posición en `counters` de la entrada en la nota. */
 	index: number;
+	/** «Salto de fila» (1.10, paso 11c.7b): en la fila de «Datos en grande», lo que sigue va en otra fila. */
+	break?: boolean;
 }
 
 /**
@@ -147,12 +149,28 @@ export interface EntryOptions {
 	title: string;
 	max?: number;
 	items: EntryOption[];
+	/**
+	 * «En la fila de datos» (1.10, paso 11c.7b; maqueta del 11c.7, §2): como «Opciones elegidas» de la plantilla, pero solo
+	 * en esta entrada (`none`, no). Sin ella, lo de la plantilla.
+	 */
+	data_row?: OptionsDataRow | "none";
+	/** «Salto de fila después» (paso 11c.7b): tras las celdas de las opciones, lo que sigue va en otra fila. */
+	break?: boolean;
 }
+
+/**
+ * Las opciones elegidas en la fila de «Datos en grande» (1.10, paso 11c.7b): `max`, el máximo («Maniobras 3»); `chosen`,
+ * las elegidas y el máximo («2 / 3»); `both`, en dos celdas («Maniobras 3», «Elegidas 2»).
+ */
+export const OPTIONS_DATA_ROWS = ["max", "chosen", "both"] as const;
+export type OptionsDataRow = (typeof OPTIONS_DATA_ROWS)[number];
 
 /** Un dato destacado de una entrada (1.10, paso 7c): su etiqueta y su valor, los dos en texto. */
 export interface EntryHighlight {
 	label: string;
 	value: string;
+	/** «Salto de fila» (1.10, paso 11c.7b): lo que sigue va en otra fila. */
+	break?: boolean;
 }
 
 /** Competencias con armaduras y armas (1.6, paso 7a): las de las reglas; lo demás se escribe tal cual. */
@@ -676,7 +694,7 @@ function readCounters(v: unknown): EntryCounter[] {
 	const out: EntryCounter[] = [];
 	for (const [index, x] of v.entries()) {
 		if (!isObj(x)) continue;
-		const c: EntryCounter = { name: str(x.name), used: 0, index, ...readUses(x) };
+		const c: EntryCounter = { name: str(x.name), used: 0, index, ...readUses(x), ...(x.break === true ? { break: true } : {}) };
 		if (c.name || c.uses || c.recovery.length) out.push(c);
 	}
 	return out;
@@ -688,7 +706,7 @@ function readHighlights(v: unknown): EntryHighlight[] {
 	const out: EntryHighlight[] = [];
 	for (const x of v) {
 		if (!isObj(x)) continue;
-		const h = { label: str(x.label), value: str(x.value) };
+		const h: EntryHighlight = { label: str(x.label), value: str(x.value), ...(x.break === true ? { break: true } : {}) };
 		if (h.label || h.value) out.push(h);
 	}
 	return out;
@@ -707,7 +725,8 @@ function readOptions(v: unknown): EntryOptions | undefined {
 	const title = str(v.title);
 	if (!items.length && !title) return undefined;
 	const max = int(v.max);
-	return { title, items, ...(max !== undefined && max > 0 ? { max } : {}) };
+	const dataRow = v.data_row === "none" ? "none" : pick(v.data_row, OPTIONS_DATA_ROWS);
+	return { title, items, ...(max !== undefined && max > 0 ? { max } : {}), ...(dataRow ? { data_row: dataRow } : {}), ...(v.break === true ? { break: true } : {}) };
 }
 
 function readUses(x: Raw, kind: RowKind = "entry"): Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "uses_display"> {

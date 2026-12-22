@@ -39,6 +39,8 @@ import {
 	SpellLevel,
 	SpellsPerDay,
 	StatEntry,
+	EntryOptions,
+	OptionsDataRow,
 	UsesDisplay,
 	Statblock,
 } from "./data";
@@ -741,7 +743,13 @@ export interface LayoutEntry {
 	 * Los datos destacados (1.10, paso 7c; maqueta 17): solo los dibujan las tarjetas con «Datos en grande», en su fila de
 	 * celdas. El valor conserva sus marcas de enlace.
 	 */
-	highlights?: LabelValue[];
+	highlights?: (LabelValue & { break?: boolean })[];
+	/**
+	 * Las opciones para la fila de «Datos en grande» (1.10, paso 11c.7b; maqueta del 11c.7, §2), si la entrada tiene opciones:
+	 * la etiqueta (su título, sin la cuenta), cuántas hay elegidas, el máximo, «En la fila de datos» de la entrada (sin él,
+	 * lo de la plantilla) y su «Salto de fila después».
+	 */
+	optionsData?: { label: string; chosen: number; max?: number; row?: OptionsDataRow | "none"; break?: boolean };
 	/** Con «Datos destacados: En línea» de la plantilla (y datos): una línea entre la recuperación y el texto. */
 	inlineHighlights?: boolean;
 	/**
@@ -789,6 +797,8 @@ export interface LayoutCounter {
 	recovery?: string[];
 	/** Como `LayoutEntry.bare`: su nombre sin paréntesis y sus líneas de recuperación, para la fila de «Datos en grande». */
 	bare: { name: string; recovery: string[] };
+	/** «Salto de fila» (paso 11c.7b): en la fila de «Datos en grande», lo que sigue va en otra fila. */
+	break?: boolean;
 }
 
 /** Cómo se ven los usos de una entrada, de la plantilla (1.10, paso 7): `display`, si no lo elige ella; `countUsed`. */
@@ -1336,7 +1346,7 @@ function entryCounters(e: StatEntry, o: { short: boolean; below?: boolean } & Us
 		const own = !same && !o.below;
 		const name = entryHeading(c.name, own ? [usesText(c), ...recoveryExtras(c.recovery, c.uses, o.short)] : []).trim();
 		const boxes = usesBoxes(c, { kind: "counter", list: e.list, index: e.index, counter: c.index }, c.uses_display ?? o.display ?? "auto", o.countUsed);
-		return { name, ...(boxes ? { boxes } : {}), ...(!same && o.below && lines[i].length ? { recovery: lines[i] } : {}), bare: { name: entryHeading(c.name, []).trim(), recovery: lines[i] } };
+		return { name, ...(boxes ? { boxes } : {}), ...(!same && o.below && lines[i].length ? { recovery: lines[i] } : {}), bare: { name: entryHeading(c.name, []).trim(), recovery: lines[i] }, ...(c.break ? { break: true } : {}) };
 	});
 	return { items, shared: same ? (lines[0] ?? []) : [] };
 }
@@ -1361,6 +1371,17 @@ function entryOptions(e: StatEntry, o: { short: boolean; below?: boolean; option
 		return { name, text: text ? hardBreaks(text.split("\n")) : "", chosen: x.chosen, ...(boxes ? { boxes } : {}), ...(recovery.length ? { recovery } : {}), ref };
 	});
 	return { title: list.max ? `${title} (${chosen}/${list.max})` : title, look: o.optionsLook ?? "open", items, ...(o.optionsShow === "folded" ? { rest: true } : {}) };
+}
+
+/** Las opciones de una entrada para la fila de «Datos en grande» (paso 11c.7b; `LayoutEntry.optionsData`). */
+function optionsDataOf(list: EntryOptions): NonNullable<LayoutEntry["optionsData"]> {
+	return {
+		label: keepLinks(list.title) || tk("statblock.optionsTitle"),
+		chosen: list.items.filter((x) => x.chosen).length,
+		...(list.max ? { max: list.max } : {}),
+		...(list.data_row ? { row: list.data_row } : {}),
+		...(list.break ? { break: true } : {}),
+	};
 }
 
 /**
@@ -1404,7 +1425,8 @@ function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?:
 		...(recovery.length ? { recovery } : {}),
 		...(counters.length ? { counters } : {}),
 		...(shared.length ? { countersRecovery: shared } : {}),
-		...(e.highlights?.length ? { highlights: e.highlights.map((h) => ({ label: keepLinks(h.label), value: keepLinks(h.value) })) } : {}),
+		...(e.highlights?.length ? { highlights: e.highlights.map((h) => ({ label: keepLinks(h.label), value: keepLinks(h.value), ...(h.break ? { break: true } : {}) })) } : {}),
+		...(e.options ? { optionsData: optionsDataOf(e.options) } : {}),
 		...(inline ? { inlineHighlights: true } : {}),
 		...(boxes && !plain ? { bare: { name: entryHeading(e.name, []), recovery: recoveryLines(e, o.short) } } : {}),
 		...(options ? { options } : {}),

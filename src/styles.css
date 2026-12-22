@@ -2777,6 +2777,18 @@ details.strakes-stat-spell-level > summary {
 	margin-bottom: var(--size-2-2);
 	border-block: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
+/* «Salto de fila» (1.10, paso 11c.7b; maqueta del 11c.7, §3): cada salto empieza otra fila; dos filas seguidas comparten
+   una sola línea entre ellas (la de arriba, sin su margen; la de abajo, sin su línea). En «Cuadro», sin líneas, se separan
+   como sus celdas. */
+.strakes-stat-bignums:has(+ .strakes-stat-bignums) {
+	margin-bottom: 0;
+}
+.strakes-stat-bignums + .strakes-stat-bignums {
+	border-top: none;
+}
+.strakes-stat-bignums.is-box:has(+ .strakes-stat-bignums) {
+	margin-bottom: var(--size-4-2);
+}
 /* El contenido de cada celda, abajo: así los números de las celdas sueltas quedan a la altura de los de un contador, que
    lleva su nombre encima (al probar el 7c, los de la entrada salían más arriba). */
 .strakes-stat-bignum {

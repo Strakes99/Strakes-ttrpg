@@ -502,6 +502,13 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						"below",
 					),
 				);
+			// «Opciones elegidas» (1.10, paso 11c.7b; maqueta del 11c.7, §2): las opciones de cada entrada en la fila de datos.
+			dropdown(opt("optionsData"), "optionsData", [
+				["", opt("optionsDataNone")],
+				["max", opt("optionsDataMax")],
+				["chosen", opt("optionsDataChosen")],
+				["both", opt("optionsDataBoth")],
+			]);
 			// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): con la fila de datos. Igual en la sección y en una
 			// entrada suelta (paso 11c.3i2, C28).
 			const section = b.type === "section" ? b.field : b.type === "entry" ? b.section : undefined;
