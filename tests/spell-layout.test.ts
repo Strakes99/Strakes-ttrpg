@@ -125,7 +125,7 @@ t("ataque, salvación, daño y curación", [
 ]);
 t("condiciones como enlaces, origen y libro sin página", [val({ conditions: ["blinded"] }, "conditions"), val({ origin: ["Magia Arcana", "Magia Primal"] }, "origin"), val({ source: "PHB" }, "book")], [
 	"Condiciones: {@condition blinded|Cegado}",
-	"Origen: Magia Arcana, Magia Primal",
+	"Origen mágico: Magia Arcana, Magia Primal",
 	"Libro: PHB",
 ]);
 const layout = spellLayout(sp(fireball), { template: T2024, catalog });

@@ -196,6 +196,11 @@ export interface SectionBlock {
 	 * (`rows`, pedido al probar el 9b); las líneas de los conjuros, sin casillas. Sin ella, en las líneas de nivel.
 	 */
 	slotsLayout?: "columns" | "rows";
+	/**
+	 * «Recuperación de los espacios», con los espacios aparte (paso 11c.7e, al probarlo): sin ella, en cada nivel (la que no es
+	 * el descanso largo); `title`, todas debajo de «Espacios de conjuro», y los niveles sin ella.
+	 */
+	slotsRecovery?: "title";
 	/** La de lanzamiento de conjuros en la tarjeta (pedido al probar el 9b): con `false`, sin «Característica de lanzamiento». */
 	abilityLine?: boolean;
 	/**
@@ -300,6 +305,11 @@ export interface SpellTableBlock {
 	cells?: Partial<Record<CellColumn, CellItem[]>>;
 	/** La columna «Alcance» (paso 11c.3i3d, pedido al probarlo): lo que no es como `TABLE_RANGE`. */
 	range?: Partial<RangeLook>;
+	/**
+	 * La columna «Origen» (1.10, paso 11c.7e; maqueta del 11c.7, §8), detrás del nombre: el origen del bloque de lanzamiento de
+	 * conjuros de cada conjuro (en un PJ), o «—». Apagada por defecto.
+	 */
+	origin?: boolean;
 }
 
 /**
@@ -337,7 +347,7 @@ export const WEAPON_NOTE_ITEMS: readonly CellItem[] = WEAPON_NOTES.map((key) => 
 export const weaponNoteItems = (b: Pick<WeaponTableBlock, "notes">): readonly CellItem[] => b.notes ?? WEAPON_NOTE_ITEMS;
 
 /** Las opciones de tarjeta de una sección o de una entrada suelta (1.10, paso 7c; las de conjuros, paso 9b). */
-export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData" | "slotsLayout" | "abilityLine" | "optionsData">;
+export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData" | "slotsLayout" | "slotsRecovery" | "abilityLine" | "optionsData">;
 
 /**
  * Una sola entrada (paso 4b), elegida por su nombre en una sección (sin distinguir mayúsculas; vale el nombre sin su
@@ -353,6 +363,7 @@ export interface EntryBlock {
 	bigData?: BigData;
 	/** Las mismas opciones de tarjeta que la sección (1.10, paso 11c.3i2, C28): las de lanzamiento de conjuros. */
 	slotsLayout?: "columns" | "rows";
+	slotsRecovery?: "title";
 	abilityLine?: boolean;
 	/** «Opciones elegidas» (paso 11c.7b), como en la sección. */
 	optionsData?: OptionsDataRow;
@@ -1127,14 +1138,14 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData", "abilityLine"], strings: ["label"], enums: { spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], bigData: BIG_DATA_STYLES, optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData", "abilityLine"], strings: ["label"], enums: { spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], bigData: BIG_DATA_STYLES, optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
 		case "entry": {
 			const section = oneOf(raw.section, SECTION_IDS);
 			if (!section || typeof raw.name !== "string") return null;
-			return pick<Block>(raw, { type: "entry", section, name: raw.name }, { bools: ["card", "centerTitle", "bigData", "abilityLine"], enums: { bigData: BIG_DATA_STYLES, slotsLayout: ["columns", "rows"], optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "entry", section, name: raw.name }, { bools: ["card", "centerTitle", "bigData", "abilityLine"], enums: { bigData: BIG_DATA_STYLES, slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "levelLine":
 			return pick<Block>(raw, { type: "levelLine" }, { bools: ["ordinal", "withRitual"] });
@@ -1146,7 +1157,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "higherLevel":
 			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
 		case "spellTable": {
-			const t = pick<SpellTableBlock>(raw, { type: "spellTable" }, { bools: ["preparedOnly", "showTitle"], strings: ["title"], enums: { fold: ["open", "closed"] } });
+			const t = pick<SpellTableBlock>(raw, { type: "spellTable" }, { bools: ["preparedOnly", "showTitle", "origin"], strings: ["title"], enums: { fold: ["open", "closed"] } });
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
 			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
 			if (hide.length) t.hide = hide;

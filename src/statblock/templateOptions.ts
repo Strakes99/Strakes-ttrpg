@@ -522,6 +522,14 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					["rows", opt("slotsLayoutRows")],
 				],
 			).setDesc(opt("slotsLayoutDesc"));
+			// Con los espacios aparte, dónde va su recuperación (paso 11c.7e, al probarlo), justo debajo (S6, S24).
+			if ((b as { slotsLayout?: string }).slotsLayout)
+				under(() =>
+					dropdown(opt("slotsRecovery"), "slotsRecovery", [
+						["", opt("slotsRecoveryLevels")],
+						["title", opt("slotsRecoveryTitle")],
+					]).setDesc(opt("slotsRecoveryDesc")),
+				);
 			afterSlots?.();
 			toggle(opt("abilityLine"), "abilityLine", true, opt("abilityLineDesc"));
 			return true;
@@ -534,7 +542,10 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		case "title":
 			lines();
 			return;
+		// Los bloques de estructura, con una frase que dice qué hacen (1.10, paso 11c.7e; maqueta del 11c.7, §10), como la
+		// Rejilla y la Línea vertical.
 		case "group":
+			explain("groupHint");
 			into("look");
 			toggle(opt("labelColumn"), "labelColumn", false, opt("labelColumnDesc"));
 			toggle(opt("boxed"), "boxed", false, opt("boxedDesc"));
@@ -989,6 +1000,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			pc(unprepared);
 			hint("spellTableColumns");
 			for (const c of SPELL_TABLE_COLUMNS) {
+				// «Origen» (paso 11c.7e; maqueta del 11c.7, §8): apagada por defecto, detrás de «Preparado», como en la tabla.
+				if (c === "ritual") pc(toggle(T("statblock.spellTable.colFull.origin"), "origin", false));
 				const shown = !b.hide?.includes(c);
 				const col = row(T(`statblock.spellTable.colFull.${c}` as TranslationKey));
 				if (c === "save" || c === "effect") col.setDesc(opt("spellTableCellsDesc"));
@@ -1046,7 +1059,11 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			titleRow("title", TC("statblock.weaponTable.title"));
 			lines();
 			return;
+		case "inline":
+			explain("inlineHint");
+			return;
 		case "collapsible":
+			explain("collapsibleHint");
 			into("look");
 			titleRow("title", "");
 			toggle(opt("collapsed"), "collapsed", false);

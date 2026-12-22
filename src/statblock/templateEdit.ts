@@ -167,6 +167,7 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 				...(b.centerTitle ? { centerTitle: true } : {}),
 				...(b.bigData !== undefined ? { bigData: b.bigData } : {}),
 				...(b.slotsLayout ? { slotsLayout: b.slotsLayout } : {}),
+				...(b.slotsRecovery ? { slotsRecovery: b.slotsRecovery } : {}),
 				...(b.abilityLine === false ? { abilityLine: false } : {}),
 			}
 		: {};

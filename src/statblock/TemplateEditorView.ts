@@ -63,6 +63,7 @@ import {
 import { FIELD_LABELS, pcTag, renderBlockOptions, sectionName } from "./templateOptions";
 import { LookContext, renderAppearance, renderEntries, renderGeneral } from "./templateLook";
 import { keepScroll } from "../ui/keepScroll";
+import { revealAndFlash } from "../ui/reveal";
 import { addSplitHandle } from "../ui/splitHandle";
 import { clearColorCache, LookMeasured, lookGroupAt, measureDefaultLook, textElementAt } from "./lookPick";
 
@@ -618,7 +619,23 @@ export class TemplateEditorView extends ItemView {
 		this.renderSide();
 		if (b && this.blockEls.has(b)) this.revealBlock();
 		else this.revealPending = b;
-		if (reveal) this.sideEl.querySelector(".strakes-tpl-block.is-selected")?.scrollIntoView({ block: "nearest" });
+		if (reveal) this.revealTreeRow();
+	}
+
+	/**
+	 * Lleva a la vista el bloque elegido, con lo mismo que el formulario al pulsar en su vista previa (`revealAndFlash`): centrado (o desde
+	 * su principio, si ocupa más de media pantalla), con animación, y lo resalta un momento (pedido al probar el 11c.7e). Las
+	 * pestañas y «Añadir bloque» están fijas arriba y abajo: el panel deja su alto como margen al desplazar, para que no lo tapen.
+	 */
+	private revealTreeRow(): void {
+		const row = this.sideEl.querySelector<HTMLElement>(".strakes-tpl-block.is-selected");
+		const item = row?.parentElement;
+		if (!row || !item) return;
+		const gap = 8;
+		const tabs = this.sideEl.querySelector<HTMLElement>(".strakes-tpl-tabs")?.offsetHeight ?? 0;
+		const bar = this.sideEl.querySelector<HTMLElement>(".strakes-tpl-add-bar")?.offsetHeight ?? 0;
+		this.sideEl.setCssStyles({ scrollPaddingTop: `${tabs + gap}px`, scrollPaddingBottom: `${bar + gap}px` });
+		revealAndFlash(item, this.sideEl.clientHeight - tabs - bar, { flash: [row] });
 	}
 
 	/**
@@ -855,7 +872,8 @@ export class TemplateEditorView extends ItemView {
 			if (t.blocks.length) this.renderTree(panel, t.blocks, [], readOnly);
 			else panel.createDiv({ cls: "strakes-tpl-hint", text: T("templateEditor.noBlocks") });
 			if (!readOnly) {
-				const add = panel.createEl("button", { cls: "strakes-tpl-add" });
+				// Fijo abajo, siempre a la vista aunque la lista sea larga (1.10, paso 11c.7e; maqueta del 11c.7, §10).
+				const add = panel.createDiv("strakes-tpl-add-bar").createEl("button", { cls: "strakes-tpl-add" });
 				setIcon(add.createSpan("strakes-tpl-add-icon"), "plus");
 				add.createSpan({ text: T("templateEditor.addBlock") });
 				add.addEventListener("click", (evt) => this.addMenu(evt));

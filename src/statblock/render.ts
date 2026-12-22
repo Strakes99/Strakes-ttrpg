@@ -471,7 +471,8 @@ export async function renderStatblock(
 		const hide = new Set(b.hide ?? []);
 		const withP = levels.some((t) => t.rows.some((r) => r.state));
 		const columns = SPELL_TABLE_COLUMNS.filter((c) => !hide.has(c) && (c !== "prepared" || withP));
-		const order = [...columns.filter((c) => c === "prepared"), "name" as const, ...columns.filter((c) => c !== "prepared")];
+		// «Origen» (paso 11c.7e; maqueta del 11c.7, §8), si se enciende: detrás del nombre.
+		const order = [...columns.filter((c) => c === "prepared"), "name" as const, ...(b.origin ? ["origin" as const] : []), ...columns.filter((c) => c !== "prepared")];
 		const none = "—";
 		const range: RangeLook = { ...TABLE_RANGE, ...b.range };
 		const dot = (on: boolean) => (on ? "●" : "");
@@ -508,13 +509,17 @@ export async function renderStatblock(
 							if (!r.state) break;
 							// Pulsar el símbolo (maqueta 6.4; desde el 11c.3c, un botón que se alcanza con el teclado) lo prepara o lo quita.
 							const prep = r.prep;
-							spellSymbol(td, r.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, r.state !== "prepared") } : undefined, true);
+							spellSymbol(td, r.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, r.state !== "prepared") } : undefined, true, t.level === 0);
 							break;
 						}
 						case "name":
 							// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro.
 							td.setText(r.link ?? r.name);
 							if (r.note) td.appendText(r.note);
+							break;
+						case "origin":
+							// Sin origen, «—» (J8).
+							td.setText(r.origin || none);
 							break;
 						case "ritual":
 							td.setText(d ? dot(d.ritual) : none);
@@ -692,7 +697,7 @@ export async function renderStatblock(
 									spell: look.bigData
 										? {
 												...e.spell,
-												card: { ...(look.slotsLayout ? { slots: look.slotsLayout } : {}), ability: look.abilityLine !== false, ...(typeof look.bigData === "string" ? { style: look.bigData } : {}) },
+												card: { ...(look.slotsLayout ? { slots: look.slotsLayout } : {}), ...(look.slotsLayout && look.slotsRecovery ? { recovery: look.slotsRecovery } : {}), ability: look.abilityLine !== false, ...(typeof look.bigData === "string" ? { style: look.bigData } : {}) },
 											}
 										: e.spell,
 								}
@@ -1311,13 +1316,17 @@ async function renderEntry(
 	// una recarga) van arriba, y sus líneas, sin casillas y sin el número de espacios; un nivel sin conjuros, solo arriba.
 	const inSlots = (l: SpellLine) => spell.card?.slots !== undefined && !!l.level && !!l.boxes && !l.boxes.recharge;
 	let lines = spell.lines;
+	let rest = spell.rest ?? [];
 	if (spell.card) {
 		spellCard(inside, e.target, spell, countCells, lines.filter(inSlots), onUse, mark);
+		// Sus líneas, solo con «Nivel 3»: el número y la recuperación ya van arriba (paso 11c.7e, al probarlo).
+		const apart = new Set(lines.filter(inSlots).map((l) => l.target));
 		lines = lines.flatMap((l): SpellLine[] => {
 			if (!inSlots(l)) return [l];
 			const { boxes: _boxes, ...line } = l;
-			return l.spells.length ? [{ ...line, label: l.bareLabel ?? l.label }] : [];
+			return l.spells.length ? [{ ...line, label: l.plainLabel ?? l.bareLabel ?? l.label }] : [];
 		});
+		rest = rest.map((l) => (apart.has(l.target) && l.plainLabel ? { ...l, label: l.plainLabel } : l));
 		// «Conjuros preparados», con «Listas de conjuros» en solo los preparados (con o sin los demás plegados).
 		if (spell.preparedOnly && lines.some((l) => l.level && l.spells.length))
 			inside.createDiv({ cls: "strakes-stat-spell-card-heading strakes-stat-as-boxLabel", text: TC("statblock.spellsPrepared") });
@@ -1344,7 +1353,7 @@ async function renderEntry(
 				const item = row.createSpan(gray && s.state === "unprepared" ? "strakes-stat-spell-item strakes-stat-spell-unprepared" : "strakes-stat-spell-item");
 				// Delante, ○ / ● / ★ (1.10, paso 11c.3c, D1; antes, la ★ detrás y lo demás solo en gris): en la hoja, un botón.
 				const prep = s.prep;
-				if (s.state) spellSymbol(item, s.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, s.state !== "prepared") } : undefined);
+				if (s.state) spellSymbol(item, s.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, s.state !== "prepared") } : undefined, false, line.level === true && line.num === 0);
 				// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro (1.8, paso 6).
 				item.createEl("em", { text: s.link ?? s.name });
 				// La nota, en texto normal, como en los libros («*Invisibilidad* (solo sobre sí mismo)»). Sus marcas
@@ -1359,7 +1368,6 @@ async function renderEntry(
 	};
 	spellLines(inside, lines, true);
 	// «Los preparados y los demás plegados» (paso 9a, al probarlo): los no preparados, en un desplegable cerrado.
-	const rest = e.spell.rest ?? [];
 	if (rest.length) {
 		const count = rest.reduce((n, l) => n + l.spells.length, 0);
 		spellLines(restFold(inside, "strakes-stat-spell-rest", TC("statblock.unpreparedFold", { count }), `${e.target}:spell-rest`, fold), rest, false);
@@ -1489,16 +1497,19 @@ const MARK_JOINER = "\u2060";
  * El símbolo de un conjuro preparado o no (o un truco conocido o no); `act`, si se puede cambiar desde aquí. ★ no se cambia
  * en la hoja. `alone`: sin nombre detrás (la columna P).
  */
-function spellSymbol(el: HTMLElement, state: "prepared" | "unprepared" | "always", act?: { cantrip: boolean; run: () => void }, alone = false): void {
+function spellSymbol(el: HTMLElement, state: "prepared" | "unprepared" | "always", act?: { cantrip: boolean; run: () => void }, alone = false, cantrip = act?.cantrip === true): void {
 	const on = state === "prepared";
+	// En los trucos, sus nombres (1.10, paso 11c.7e; maqueta del 11c.7, §8): «Extra, no cuenta para el máximo», «Conocido» y
+	// «No conocido»; también sin poder pulsarlos (las vistas previas).
 	if (state === "always") {
-		markSymbol(el, "always", TC("statblock.alwaysPrepared"), undefined, false, alone);
+		markSymbol(el, "always", TC(cantrip ? "statblock.cantripExtra" : "statblock.alwaysPrepared"), undefined, false, alone);
 		return;
 	}
-	const cantrip = act?.cantrip === true;
 	const label = act
 		? T(cantrip ? (on ? "statblock.menuUnknow" : "statblock.menuKnow") : on ? "statblock.menuUnprepare" : "statblock.menuPrepare")
-		: TC(on ? "statblock.spellTable.colFull.prepared" : "statblock.spellTable.unprepared");
+		: cantrip
+			? TC(on ? "statblock.cantripKnown" : "statblock.cantripUnknown")
+			: TC(on ? "statblock.spellTable.colFull.prepared" : "statblock.spellTable.unprepared");
 	markSymbol(el, on ? "on" : "off", label, act?.run, false, alone);
 }
 
@@ -1772,12 +1783,16 @@ function spellCard(
 	if (slots.length) {
 		const wrap = host.createDiv("strakes-stat-spell-slots");
 		wrap.createDiv({ cls: "strakes-stat-spell-card-heading strakes-stat-as-boxLabel", text: TC("statblock.spellSlotsCard") });
+		// «Recuperación de los espacios: Debajo del título» (paso 11c.7e, al probarlo): toda aquí, y los niveles sin ella.
+		const atTitle = card?.recovery === "title";
+		if (atTitle) for (const r of spell.slotsRecovery ?? []) wrap.createDiv({ cls: "strakes-stat-recovery", text: r });
+		const own = (l: SpellLine) => (atTitle ? [] : (l.recovery ?? []));
 		const boxed = slots.filter((l) => !l.boxes?.counter);
 		if (boxed.length && card?.slots === "rows") {
 			// En filas: una línea por nivel, como las de los conjuros, sin conjuros.
 			for (const l of boxed) {
 				const line = mark(wrap.createDiv("strakes-stat-spell-line strakes-stat-slot-row"), l.target);
-				line.createEl("strong", { cls: "strakes-stat-key", text: `${l.bareLabel ?? l.label}:` });
+				line.createEl("strong", { cls: "strakes-stat-key", text: `${(atTitle ? l.plainLabel : undefined) ?? l.bareLabel ?? l.label}:` });
 				if (l.boxes) line.appendChild(renderBoxes(l.boxes, onUse));
 			}
 		} else if (boxed.length) {
@@ -1786,6 +1801,8 @@ function spellCard(
 				const col = mark(cols.createDiv("strakes-stat-slot-column"), l.target);
 				col.createDiv({ cls: "strakes-stat-slot-level strakes-stat-as-label", text: String(l.num ?? "") });
 				if (l.boxes) col.appendChild(renderBoxes(l.boxes, onUse));
+				// Su recuperación, si no es la de siempre (paso 11c.7e, al probarlo: no salía en ninguna parte).
+				for (const r of own(l)) col.createDiv({ cls: "strakes-stat-recovery", text: r });
 			}
 		}
 		for (const l of slots.filter((x) => x.boxes?.counter)) {
@@ -1793,6 +1810,8 @@ function spellCard(
 			mark(row, l.target);
 			cell(TC("statblock.levelCell")).appendText(String(l.num ?? ""));
 			if (l.boxes) uses(l.boxes);
+			// Su recuperación debajo, como la de las entradas con los usos en la fila (paso 11c.7e, al probarlo con Damien).
+			for (const r of own(l)) wrap.createDiv({ cls: "strakes-stat-recovery", text: r });
 		}
 	}
 	if (spell.ability && card?.ability !== false) {

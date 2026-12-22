@@ -425,10 +425,16 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			fold?: boolean;
 			lead?: (r: HTMLElement) => void;
 			end?: (r: HTMLElement) => void;
+			/** Sin usos, recuperación ni «Mostrar como» (los trucos, paso 11c.7e; maqueta del 11c.7, §8): solo `lead` y `end`. */
+			bare?: boolean;
 		},
 	): HTMLElement => {
 		const r = row(parent, "strakes-f-uses");
 		o.lead?.(r);
+		if (o.bare) {
+			o.end?.(r);
+			return r;
+		}
 		const uses = input(field(r, o.key === "slots" ? T("sbForm.slots") : T("sbForm.uses")), obj, o.key ?? "uses", { kind: "int", cls: "is-tiny" });
 		if (o.lair) input(field(r, T("sbForm.usesLair")), obj, "uses_lair", { kind: "int", cls: "is-tiny" });
 		const each = o.each ? boolCheck(r, T("sbForm.each"), obj, "each") : undefined;
@@ -1713,21 +1719,32 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const preparedMark = (cantrip: boolean) => ({
 		state: (x: unknown) => {
 			const o = isObj(x) ? x : undefined;
-			if (o?.always === true) return { icon: "star", label: T("sbForm.spellAlwaysMark"), on: true };
+			// En los trucos, ★ es «Extra, no cuenta para el máximo» (paso 11c.7e; maqueta del 11c.7, §8).
+			if (o?.always === true) return { icon: "star", label: T(cantrip ? "sbForm.cantripExtraMark" : "sbForm.spellAlwaysMark"), on: true };
 			const on = o?.prepared === true;
 			return { icon: "circle", label: cantrip ? T(on ? "sbForm.cantripKnown" : "sbForm.cantripUnknown") : T(on ? "sbForm.spellPrepared" : "sbForm.spellUnprepared"), on };
 		},
 		click: (x: unknown, text: string) => (isObj(x) && x.always === true ? text : isObj(x) && x.prepared === true ? { spell: text, always: true } : { spell: text, prepared: true }),
 	});
 
-	/** La leyenda de ○ ● ★ (regla 11), una vez, sobre los niveles de un PJ. */
-	const preparedLegend = (parent: HTMLElement) => {
+	/**
+	 * La leyenda de ○ ● ★ (regla 11), una vez, sobre los niveles de un PJ; con `cantrip`, la del nivel de Trucos, con sus
+	 * nombres (paso 11c.7e; maqueta del 11c.7, §8): «No conocido», «Conocido» y «Extra, no cuenta para el máximo».
+	 */
+	const preparedLegend = (parent: HTMLElement, cantrip = false) => {
 		const legend = parent.createDiv("strakes-f-legend");
-		for (const [icon, on, key] of [
-			["circle", false, "sbForm.legendUnprepared"],
-			["circle", true, "sbForm.legendPrepared"],
-			["star", true, "sbForm.spellAlways"],
-		] as const) {
+		const items = cantrip
+			? ([
+					["circle", false, "statblock.cantripUnknown"],
+					["circle", true, "statblock.cantripKnown"],
+					["star", true, "statblock.cantripExtra"],
+				] as const)
+			: ([
+					["circle", false, "sbForm.legendUnprepared"],
+					["circle", true, "sbForm.legendPrepared"],
+					["star", true, "sbForm.spellAlways"],
+				] as const);
+		for (const [icon, on, key] of items) {
 			const item = legend.createSpan("strakes-f-legend-item");
 			setIcon(item.createSpan({ cls: `strakes-f-legend-icon${on ? " is-on" : ""}` }), icon);
 			item.createSpan({ text: T(key) });
@@ -1788,6 +1805,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			});
 			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7); un PJ no la tiene aunque la nota la conserve (11c.6).
 			usesRow(card, b, { lair: draft.lair === true && !pc, display: true, fold: true });
+			// En un PJ, su origen (paso 11c.7e; maqueta del 11c.7, §8): el mismo campo que en las entradas, en el mismo sitio.
+			if (pc) originFields(card, b);
 			textarea(field(card, T("sbForm.description"), "is-grow"), b, "text");
 			const st = mark(row(card), `spell:${i}:stats`);
 			keySelect(field(st, T("sbForm.ability")), b, "ability", [["", "—"], ...ABILITIES.map((a): [string, string] => [a, tk(`sbAttack.ability.${a}`)])]);
@@ -1823,11 +1842,18 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const levels = listAt(b, "levels");
 			levels.forEach((l, j) => {
 				const r = mark(levelsGroup.createDiv("strakes-f-spell-list"), `spell:${i}:level:${j}`);
+				// Los trucos, sin espacios, recuperación ni «Mostrar como» (paso 11c.7e; maqueta del 11c.7, §8; S6: lo escrito se
+				// conserva) y, en un PJ, con la leyenda de sus marcas. Al cambiar el nivel, se redibuja.
+				const cantrip = Number(l.level) === 0;
 				usesRow(r, l, {
 					key: "slots",
 					// «Mostrar como» (1.10, paso 9b; maqueta 6.5): en la tarjeta, un nivel en contador va en celdas.
 					display: true,
-					lead: (el) => void select(field(el, T("sbForm.levelRow")), LEVELS, () => String(typeof l.level === "number" ? l.level : Number(l.level) || 0), (v) => (l.level = Number(v))),
+					bare: cantrip,
+					lead: (el) => {
+						select(field(el, T("sbForm.levelRow")), LEVELS, () => String(typeof l.level === "number" ? l.level : Number(l.level) || 0), (v) => (l.level = Number(v))).addEventListener("change", rerender);
+						if (cantrip && pc) preparedLegend(el, true);
+					},
 					end: (el) => void cardButtons(el, levels, j, `spellcasting.${i}.levels`),
 				});
 				tags(field(r, T("sbForm.spells"), "is-grow"), l, "spells", { ...spellTags(), ...(pc ? { objects: { item: "spell", mark: preparedMark(Number(l.level) === 0) } } : {}) });

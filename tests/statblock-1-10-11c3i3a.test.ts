@@ -207,7 +207,9 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		[[content, look, more], opt("weaponTableDesc"), [opt("title"), look]],
 	);
 	t("Línea horizontal: solo la explicación", [groups({ type: "line" } as Block), panel.textContent], [[], opt("lineHint")]);
-	t("sin opciones: lo dice", [groups({ type: "inline", blocks: [] }), panel.textContent], [[], opt("noOptions")]);
+	// En línea, desde el 11c.7e (maqueta del 11c.7, §10), con su explicación, como la Línea horizontal.
+	t("En línea: solo la explicación", [groups({ type: "inline", blocks: [] }), panel.textContent], [[], opt("inlineHint")]);
+	t("sin opciones: lo dice", [groups({ type: "space" } as Block), panel.textContent], [[], opt("noOptions")]);
 	t("sin opciones, pero con «Ancho completo»: solo él", groups({ type: "inline", blocks: [] }, { canSpan: true }), [["", [opt("fullWidth")]]]);
 }
 
@@ -224,7 +226,8 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		],
 	);
 	t("con la fila de datos: detrás de los espacios", groups(spells({ cards: true, bigData: true }))[1][1].slice(-3), [opt("slotsLayout"), opt("slotCount"), opt("abilityLine")]);
-	t("con los espacios aparte, sin el número (C10)", groups(spells({ cards: true, bigData: true, slotsLayout: "rows" }))[1][1].slice(-2), [opt("slotsLayout"), opt("abilityLine")]);
+	// Y detrás, «Recuperación de los espacios» (paso 11c.7e, al probarlo), que solo sale con ellos aparte.
+	t("con los espacios aparte, sin el número (C10)", groups(spells({ cards: true, bigData: true, slotsLayout: "rows" }))[1][1].slice(-3), [opt("slotsLayout"), opt("slotsRecovery"), opt("abilityLine")]);
 	t("con tarjetas sin la fila de datos, al final", groups(spells({ cards: true }))[1][1].slice(-2), [opt("dataRow"), opt("slotCount")]);
 	t("otra sección: sin número de espacios", groups({ type: "section", field: "actions" })[1][1], [opt("title"), opt("cards")]);
 }

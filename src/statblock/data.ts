@@ -556,6 +556,8 @@ export interface SpellcastingBlock {
 	footer: string;
 	/** Plegable (1.9.3), como las entradas: se ve su nombre con sus usos y, dentro, lo demás. */
 	collapsible?: FoldMode;
+	/** De dónde sale, en un PJ (1.10, paso 11c.7e; maqueta del 11c.7, §8): como el de las entradas. */
+	origin?: EntryOrigin;
 }
 
 /** Una herramienta (paso 7a): nombre, característica, competencia o pericia, y el valor si se escribe a mano. */
@@ -1093,13 +1095,16 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 				per_day: lists,
 				levels: levels
 					.map(({ item: l, i }) => {
-						const slots = num(l.slots);
+						const level = Math.max(0, Math.round(num(l.level) ?? 0));
+						// Los trucos no tienen espacios, recuperación ni «Mostrar como» (paso 11c.7e; maqueta del 11c.7, §8): lo
+						// escrito se conserva en la nota, sin leerse.
+						const slots = level ? num(l.slots) : undefined;
 						const items = readLevelSpells(l.spells);
 						return clean({
-							level: Math.max(0, Math.round(num(l.level) ?? 0)),
+							level,
 							slots: slots !== undefined ? Math.round(slots) : undefined,
-							recovery: rowRecovery(l, "level").recovery,
-							uses_display: pick(l.uses_display, USES_DISPLAYS),
+							recovery: level ? rowRecovery(l, "level").recovery : [],
+							uses_display: level ? pick(l.uses_display, USES_DISPLAYS) : undefined,
 							spells: items.map((x) => x.spell),
 							marks: items.map((x) => x.mark),
 							used: 0,
@@ -1110,6 +1115,7 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 					.filter((l) => l.spells.length || (l.slots !== undefined && l.slots > 0))
 					.sort((a, b) => a.level - b.level),
 				footer: typeof x.footer === "string" ? x.footer : "",
+				origin: readOrigin(x.origin),
 				...readUses(x, "block"),
 				used: 0,
 			}),

@@ -4177,11 +4177,24 @@ details.strakes-stat-spell-level > summary {
 	width: 100%;
 	min-height: 6em;
 }
+/* «Añadir bloque», fijo abajo (1.10, paso 11c.7e; maqueta del 11c.7, §10): como las pestañas arriba, se pega al borde de
+   abajo y no al margen interior del panel (baja lo que mide el margen y lo rellena con su fondo, para que la lista no se
+   vea pasar por debajo). */
+.strakes-tpl-add-bar {
+	position: sticky;
+	bottom: calc(-1 * var(--size-4-3));
+	z-index: 1;
+	margin-top: var(--size-4-2);
+	margin-bottom: calc(-1 * var(--size-4-3));
+	/* El mismo hueco encima y debajo del botón (pedido al probarlo: la franja era demasiado alta). */
+	padding: var(--size-4-2) 0;
+	border-top: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+}
 .strakes-tpl-add {
 	display: flex;
 	align-items: center;
 	gap: var(--size-4-1);
-	margin-top: var(--size-4-3);
 }
 .strakes-tpl-add-icon {
 	display: flex;

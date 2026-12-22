@@ -88,6 +88,10 @@ const ListFormat = (Intl as unknown as { ListFormat?: ListFormatCtor }).ListForm
 export function listOr(items: string[]): string {
 	return ListFormat ? new ListFormat(contentLanguage(), { type: "disjunction" }).format(items) : items.join(", ");
 }
+/** «A, B y C» al estilo del idioma. */
+function listAnd(items: string[]): string {
+	return ListFormat ? new ListFormat(contentLanguage(), { type: "conjunction" }).format(items) : items.join(", ");
+}
 
 /** ¿Es una marca de enlace? (las demás son de los bestiarios: su texto va en la tercera parte). */
 const isLinkTag = (tag: string) => /^(condition|creature|spell|weapon|armor|mastery|property)$/i.test(tag);
@@ -598,8 +602,19 @@ export interface SpellLine {
 	level?: boolean;
 	/** La etiqueta sin el número de espacios, si las casillas ya lo dicen («Nivel 1»; 1.10, paso 5, `noSlotCount`). */
 	bareLabel?: string;
+	/**
+	 * Solo «Nivel 3», si la etiqueta dice algo más (el número o la recuperación): para la tarjeta con los espacios aparte, que
+	 * ya los dice arriba (paso 11c.7e, al probarlo: la recuperación salía también en la línea del nivel).
+	 */
+	plainLabel?: string;
 	/** El número del nivel (1.10, paso 9b): encima de su columna con «Espacios en columnas». */
 	num?: number;
+	/**
+	 * La recuperación de los espacios de un nivel, si su etiqueta la dice (no el descanso largo, lo normal): «Descanso corto:
+	 * todos los usos». Para la tarjeta con los espacios aparte en contador o en columnas, que no llevan la etiqueta (1.10,
+	 * paso 11c.7e, visto al probarlo con Damien).
+	 */
+	recovery?: string[];
 }
 
 /** El alcance de un conjuro y su área, por separado, para unirlos según la plantilla (`rangeWithArea`; 1.10, paso 11c.3i3d). */
@@ -687,6 +702,8 @@ export interface SpellTableRow {
 	state?: SpellState;
 	prep?: SpellPrep;
 	data?: SpellRowData;
+	/** El origen de su bloque de lanzamiento de conjuros («Druida»; paso 11c.7e), para la columna «Origen». */
+	origin?: string;
 }
 
 /** Un nivel de la «Tabla de conjuros»: «Trucos», «Conjuros de nivel 1», con los conjuros de ese nivel de todos los bloques. */
@@ -757,8 +774,14 @@ export interface LayoutEntry {
 		ability?: string;
 		dc?: string;
 		attack?: string;
-		card?: { slots?: "columns" | "rows"; ability: boolean; style?: Exclude<BigData, boolean> };
+		/** `recovery`: «Recuperación de los espacios» (paso 11c.7e, al probarlo); con `title`, `slotsRecovery` debajo del título. */
+		card?: { slots?: "columns" | "rows"; recovery?: "title"; ability: boolean; style?: Exclude<BigData, boolean> };
 		preparedOnly?: boolean;
+		/**
+		 * La recuperación de los espacios de los niveles, para «Debajo del título» (paso 11c.7e, al probarlo): también el
+		 * descanso largo; si todos se recuperan igual, una vez; si no, los niveles iguales juntos («Niveles 1, 2 y 4: …»).
+		 */
+		slotsRecovery?: string[];
 	};
 	/** De dónde viene (1.10, paso 6, «Mostrar el origen de las entradas»): «Druida», «Dote»… A la derecha de su nombre. */
 	origin?: string;
@@ -1657,7 +1680,9 @@ const hasSpellTable = (blocks: readonly Block[]): boolean => blocks.some((b) => 
 function spellTableLevels(sb: Statblock, d: Derived, template: StatblockTemplate, row: StatblockOptions["spellRow"]): SpellTableLevel[] {
 	const level = typeof d.level === "number" ? d.level : undefined;
 	const levels = new Map<number, SpellTableLevel>();
-	for (const b of sb.spellcasting)
+	for (const b of sb.spellcasting) {
+		// El origen del bloque (paso 11c.7e; maqueta del 11c.7, §8), para la columna «Origen».
+		const origin = b.origin ? originText(b.origin, sb, b.name) : "";
 		for (const l of b.levels) {
 			let t = levels.get(l.level);
 			if (!t) {
@@ -1670,9 +1695,10 @@ function spellTableLevels(sb: Statblock, d: Derived, template: StatblockTemplate
 				// Por el nombre y el libro de su enlace o, sin enlace, por el nombre escrito.
 				const tag = e.link ? /^\{@spell\s+([^{}]*)\}/i.exec(e.link)?.[1].split("|").map((x) => x.trim()) : undefined;
 				const data = row?.(tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined, template, level);
-				rows.push({ ...e, ...(sb.pc ? spellMark(b, l, k) : {}), ...(data ? { data } : {}) });
+				rows.push({ ...e, ...(sb.pc ? spellMark(b, l, k) : {}), ...(data ? { data } : {}), ...(origin ? { origin } : {}) });
 			});
 		}
+	}
 	return [...levels.values()].filter((t) => t.rows.length).sort((a, b) => a.level - b.level);
 }
 
@@ -1928,8 +1954,12 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		const bareLabel = slots && l.slots ? levelLabel(l, short, true) : undefined;
 		// En un PJ (1.10, paso 9), cada conjuro con lo que tiene preparado.
 		const spells = l.spells.map((s, k) => ({ ...spellEntry(s), ...(pc ? spellMark(b, l, k) : {}) }));
-		lines.push({ target: `${target}:level:${l.index}`, level: true, num: l.level, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), spells, ...(slots ? { boxes: slots } : {}) });
+		// La recuperación, si la etiqueta la dice (paso 11c.7e, al probarlo).
+		const recovery = l.slots && levelLabel(l, short, true) !== tk("statblock.level", { level: l.level }) ? recoveryLines({ uses: l.slots, recovery: l.recovery }, short) : [];
+		const plain = l.level > 0 ? tk("statblock.level", { level: l.level }) : label;
+		lines.push({ target: `${target}:level:${l.index}`, level: true, num: l.level, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), ...(plain !== label ? { plainLabel: plain } : {}), spells, ...(slots ? { boxes: slots } : {}), ...(recovery.length ? { recovery } : {}) });
 	}
+	const slotsRecovery = slotRecoveryLines(b.levels, short);
 	// Las cuentas de un PJ (1.10, paso 9): solo las que tienen su máximo escrito. Los siempre preparados no cuentan.
 	const marked = (cantrips: boolean) => b.levels.filter((l) => (l.level === 0) === cantrips).reduce((n, l) => n + l.marks.filter((m) => m.prepared && !m.always).length, 0);
 	const counts: SpellCount[] = pc
@@ -1957,8 +1987,29 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		body: hardBreaks(bodyText ? bodyText.split("\n") : []),
 		...(boxes ? { boxes } : {}),
 		...(recovery.length ? { recovery } : {}),
-		spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}), ...(counts.length ? { counts } : {}), ...card },
+		spell: { ...(stats ? { stats } : {}), lines, ...(footer ? { footer } : {}), ...(counts.length ? { counts } : {}), ...card, ...(slotsRecovery.length ? { slotsRecovery } : {}) },
 	};
+}
+
+/**
+ * «Recuperación de los espacios: Debajo del título» (paso 11c.7e, al probarlo): la de los niveles con espacios (los que van
+ * aparte en la tarjeta), también el descanso largo. Si todos se recuperan igual, sus líneas una vez; si no, una línea por
+ * cada recuperación distinta, con sus niveles delante, como los contadores con recuperaciones distintas.
+ */
+function slotRecoveryLines(levels: SpellcastingBlock["levels"], short: boolean): string[] {
+	const groups = new Map<string, { levels: number[]; lines: string[] }>();
+	const withSlots = levels.filter((l) => l.level > 0 && l.slots);
+	for (const l of withSlots) {
+		const lines = recoveryLines({ uses: l.slots, recovery: l.recovery }, short);
+		if (!lines.length) continue;
+		const key = lines.join("\n");
+		const group = groups.get(key) ?? { levels: [], lines };
+		group.levels.push(l.level);
+		groups.set(key, group);
+	}
+	const all = [...groups.values()];
+	if (all.length === 1 && all[0].levels.length === withSlots.length) return all[0].lines;
+	return all.map((g) => tk("statblock.slotsRecoveryLevels", { count: g.levels.length, levels: listAnd(g.levels.map(String)), text: g.lines.join(" · ") }));
 }
 
 /** ¿Tiene el statblock alguna casilla? (para el botón «Restablecer usos»). */
@@ -2163,6 +2214,9 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 				...(template.usesDisplay ? { display: template.usesDisplay } : {}),
 				...(template.counterShows === "used" ? { countUsed: true } : {}),
 			});
+			// Su origen, como el de las entradas, con «Mostrar el origen» (paso 11c.7e; visto al probarlo).
+			const origin = template.showOrigin ? originText(b.origin, sb, b.name) : "";
+			if (origin) le.origin = origin;
 			return pick(["spellcasting"], b.name || tk("statblock.spellcastingName"), le) ? [] : [le];
 		}),
 	);
