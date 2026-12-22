@@ -1151,14 +1151,23 @@ export function entriesOf(sb: Pick<Statblock, "entries">, kind: EntrySection): S
 /** Las clases de un PJ (`classes`): las que tienen nombre; el nivel, entero y al menos 1; el dado, uno de las reglas. */
 /**
  * El equipo (1.10, paso 3): cada objeto es un texto o `{ item, attuned }` (sintonizado, como los conjuros `{ spell, prepared }`).
- * Sin texto, se ignora.
+ * Sin texto, se ignora. 1.10, paso 11c.7d (maqueta del 11c.7, §7): un enlace con cantidad se guarda `{ item: "[[Poción]]",
+ * count: 3 }`, porque Obsidian solo actualiza al renombrar la nota el enlace que ocupa todo el valor; aquí vuelve a ser
+ * «[[Poción]] (3)», como lo demás con cantidad («Jabalina (6)»).
  */
 export function readGear(v: unknown): { item: string; attuned: boolean }[] {
 	const items = Array.isArray(v) ? v : v === undefined || v === null ? [] : [v];
 	return items.flatMap((x) => {
 		const item = isObj(x) ? str(x.item) : str(x);
-		return item ? [{ item, attuned: isObj(x) && bool(x.attuned) }] : [];
+		const count = isObj(x) ? int(x.count) : undefined;
+		return item ? [{ item: count !== undefined ? `${item} (${count})` : item, attuned: isObj(x) && bool(x.attuned) }] : [];
 	});
+}
+
+/** Lo escrito en el equipo, como se guarda (paso 11c.7d): un enlace con cantidad, «[[Poción]] (3)», pasa a `{ item, count }`. */
+export function gearValue(text: string): string | { item: string; count: number } {
+	const m = /^(\[\[[^\]]+\]\])\s*\(\s*(\d+)\s*\)$/.exec(text.trim());
+	return m ? { item: m[1], count: Number(m[2]) } : text;
 }
 
 function readClasses(v: unknown): PcClass[] {

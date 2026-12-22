@@ -28,6 +28,7 @@ import {
 	bonusStored,
 	bonusText,
 	parseBonus,
+	gearValue,
 	concentrationShown,
 	readAttackRoll,
 	readDamagePart,
@@ -55,6 +56,7 @@ import {
 	creatureRef,
 	legendaryIntro,
 	parseAlignment,
+	plainLinks,
 	plainTags,
 	spellItemFromInput,
 	spellItemLabel,
@@ -1256,11 +1258,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			// 1.7, paso 4 (maqueta 3.2): sugiere las armas y armaduras (sin las ocultas); elegir una guarda su marca, y lo escrito
 			// que es exactamente una (con o sin cantidad, «Jabalina (6)») pasa a su marca. La etiqueta se ve sin la marca.
 			tags(f.createDiv("strakes-f-control"), draft, "gear", {
-				label: plainTags,
+				// 1.10, paso 11c.7d (maqueta del 11c.7, §7): con «[[», las notas; la etiqueta, sin los corchetes.
+				label: (x) => plainLinks(plainTags(x)),
+				notes: true,
+				toItem: gearValue,
 				suggest: () => [...allWeapons(settings).map((w) => ({ value: `{@weapon ${w.name}}`, label: w.name })), ...allArmors(settings).map((a) => ({ value: `{@armor ${a.name}}`, label: a.name }))],
 				toValue: (x) => gearMark(x, settings),
 				// 1.10, paso 3: los objetos pueden ser `{ item, attuned: true }`; en un PJ, el ✦ los sintoniza (F16: dice lo que hará).
-				objects: { item: "item", ...(pc ? { flag: { key: "attuned", icon: "sparkle", label: T("sbForm.attune"), labelOn: T("sbForm.unattune") } } : {}) },
+				objects: { item: "item", count: "count", ...(pc ? { flag: { key: "attuned", icon: "sparkle", label: T("sbForm.attune"), labelOn: T("sbForm.unattune") } } : {}) },
 			});
 			// La leyenda del ✦ con su cuenta (regla 11), solo en un PJ; pasado el límite de los ajustes, en el color de aviso.
 			if (pc) {

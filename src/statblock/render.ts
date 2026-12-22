@@ -1,4 +1,4 @@
-import { App, Component, MarkdownRenderer, Menu, setIcon } from "obsidian";
+import { App, Component, getLinkpath, HoverParent, Keymap, MarkdownRenderer, Menu, setIcon } from "obsidian";
 import { contentLanguage, T, TC, TranslationKey } from "../i18n";
 import type { MarkRef } from "./prepare";
 import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } from "./damageColors";
@@ -7,7 +7,7 @@ import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } f
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
-import { AbilityBox, Boxes, LabelValue, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
+import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
 import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
@@ -132,6 +132,31 @@ export async function renderStatblock(
 		if (targets && target) el.setAttr("data-sb-target", target);
 		return el;
 	};
+	/** Para la vista previa de las notas enlazadas (`hover-link`), que guarda en él su ventana. */
+	const hoverParent: HoverParent = { hoverPopover: null };
+	/**
+	 * Un texto con los enlaces de Obsidian («[[Poción de curación]] (3)», el equipo; 1.10, paso 11c.7d, maqueta del 11c.7, §7)
+	 * como enlaces que abren su nota (Ctrl/Cmd+clic, en otra pestaña) y la muestran con el ratón encima, como en Obsidian.
+	 */
+	const withNoteLinks = (el: HTMLElement, text: string) => {
+		let at = 0;
+		for (const m of text.matchAll(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g)) {
+			el.appendText(text.slice(at, m.index));
+			at = m.index + m[0].length;
+			const target = m[1].trim();
+			const a = el.createEl("a", { cls: "internal-link", text: plainLinks(m[0]), href: target, attr: { "data-href": target } });
+			if (!app.metadataCache?.getFirstLinkpathDest(getLinkpath(target), sourcePath)) a.addClass("is-unresolved");
+			// En Live Preview, que el clic no entre a editar el bloque.
+			a.addEventListener("mousedown", (e) => e.stopPropagation());
+			a.addEventListener("click", (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				void app.workspace.openLinkText(target, sourcePath, Keymap.isModEvent(e));
+			});
+			a.addEventListener("mouseover", (e) => app.workspace.trigger("hover-link", { event: e, source: "preview", hoverParent, targetEl: a, linktext: target, sourcePath }));
+		}
+		el.appendText(text.slice(at));
+	};
 	/** Un círculo (o casilla, con «Casillas o círculos») de conjuro, relleno si `on` (1.8, paso 4b). */
 	const flagMark = (el: HTMLElement, on: boolean) => el.createSpan({ cls: on ? "strakes-stat-mark is-on" : "strakes-stat-mark" });
 	/**
@@ -157,7 +182,7 @@ export async function renderStatblock(
 				}
 				else el.appendChild(renderBoxes(p.boxes, onUse));
 			}
-		} else el.appendText(main ? (v.parts?.main ?? v.value) : v.value);
+		} else withNoteLinks(el, main ? (v.parts?.main ?? v.value) : v.value);
 		if (v.field && DAMAGE_FIELDS.has(v.field)) damageLines.push(el);
 		if (sp?.castIcon && b?.field === "castingTime" && b.withIcon) {
 			// Un espacio entre el texto y el icono (pedido del desarrollador el 2026-12-06).
@@ -216,8 +241,44 @@ export async function renderStatblock(
 		}
 		if (b.style === "large") {
 			// Lo principal grande y, si tiene texto de detrás (y no se quitó con `detail: false`), debajo, pequeño.
-			const el = mark(host.createDiv({ cls: b.align === "end" ? "strakes-stat-large is-end" : "strakes-stat-large", text: v.parts?.main ?? v.value }), v.field);
+			const el = mark(host.createDiv({ cls: b.align === "end" ? "strakes-stat-large is-end" : "strakes-stat-large" }), v.field);
+			// Con los enlaces de nota (paso 11c.7d; visto al revisar las rejillas, 2026-12-22).
+			withNoteLinks(el, v.parts?.main ?? v.value);
 			if (v.parts?.sub) el.createDiv({ cls: "strakes-stat-large-sub", text: v.parts.sub });
+			return el;
+		}
+		// En campos (1.10, paso 11c.7d; las clases, maqueta del 11c.7, §9): la etiqueta en la primera fila y cada celda en su
+		// columna, «**Clases** Luchador **Nivel** 3 **Subclase** Maestro de Batalla», con las demás clases debajo, alineadas.
+		if (v.grid) {
+			const grid = v.grid;
+			const cols = Math.max(...grid.map((r) => r.length));
+			/** Las filas en `el`; con `label`, la etiqueta en la primera columna de la primera fila. */
+			const rows = (el: HTMLElement, label: boolean) => {
+				el.setCssProps({ "--strakes-fields-cols": String(label ? cols + 1 : cols) });
+				grid.forEach((r, i) => {
+					if (label) el.createSpan({ cls: "strakes-stat-key", text: i ? "" : v.label });
+					for (let c = 0; c < cols; c++) {
+						const cell = el.createSpan("strakes-stat-field-cell");
+						const x = r[c];
+						if (!x?.value) continue;
+						if (x.label) {
+							cell.createSpan({ cls: "strakes-stat-key", text: x.label });
+							cell.appendText(" ");
+						}
+						withNoteLinks(cell, x.value);
+					}
+				});
+			};
+			// En un grupo con «Etiquetas en columna» (visto al revisar las rejillas, 2026-12-22): la etiqueta en la columna de
+			// las etiquetas y los campos, en su rejilla, en la de los valores.
+			if (open?.column === true && open.el === host) {
+				const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-line is-end" : "strakes-stat-line"), v.field);
+				el.createSpan({ cls: "strakes-stat-key", text: v.label });
+				rows(el.createSpan("strakes-stat-value strakes-stat-fields"), false);
+				return el;
+			}
+			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-line strakes-stat-fields is-end" : "strakes-stat-line strakes-stat-fields"), v.field);
+			rows(el, true);
 			return el;
 		}
 		// `align: "end"` (2026-12-04): a la derecha, suelta o al final de su fila.
@@ -279,7 +340,8 @@ export async function renderStatblock(
 					span.createSpan({ cls: "strakes-stat-key", text: x.v.label });
 					span.appendText(" ");
 				}
-				span.appendText(x.v.value);
+				// Con los enlaces de nota (paso 11c.7d; visto al revisar las rejillas, 2026-12-22).
+				withNoteLinks(span, x.v.value);
 			}
 		}
 	};
@@ -721,7 +783,8 @@ export async function renderStatblock(
 		if (b.align === "end") cell.addClass("is-end");
 		// Con estilo de cuadro o de esquina, el de la propiedad (antes la rejilla lo ignoraba: lo vio el desarrollador
 		// el 2026-12-04 con una copia de «D&D 2024»); en línea, como siempre.
-		if (b.style && b.style !== "line") property(cell, b, v);
+		// En campos (las clases, paso 11c.7d), también: lo dibuja `property` (visto al probarlo: en una rejilla salía sin separar).
+		if ((b.style && b.style !== "line") || v.grid) property(cell, b, v);
 		else pair(cell, v, false, b);
 		return true;
 	};

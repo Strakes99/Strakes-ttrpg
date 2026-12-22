@@ -105,6 +105,26 @@ export function plainTags(text: string): string {
 }
 
 /**
+ * El equipo que se ve (1.10, paso 11c.7d; maqueta del 11c.7, §7): con «Objetos sintonizados» apagado en la propiedad, sin
+ * los sintonizados (cada uno, una vez: dos pociones iguales, una sintonizada, dejan la otra).
+ */
+export function gearShown(sb: Pick<Statblock, "gear" | "attuned">, b: PropertyBlock | undefined): string[] {
+	if (b?.attuned !== false) return sb.gear;
+	const left = [...sb.attuned];
+	return sb.gear.filter((g) => {
+		const i = left.indexOf(g);
+		if (i < 0) return true;
+		left.splice(i, 1);
+		return false;
+	});
+}
+
+/** Los enlaces de Obsidian como se leen (paso 11c.7d): «[[Objetos/Poción|Mi poción]]» → «Mi poción»; sin alias, el nombre de la nota. */
+export function plainLinks(text: string): string {
+	return text.replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_all, target: string, alias?: string) => (alias ?? target.split("#")[0].split("/").pop() ?? target).trim());
+}
+
+/**
  * Como `plainTags`, pero **conserva las marcas de enlace** (`{@condition}`, `{@creature}`, `{@spell}`, `{@weapon}`, `{@armor}`): el
  * dibujo las convierte en enlaces (paso 6). Para los textos de rasgos, acciones,
  * introducciones y líneas.
@@ -495,6 +515,11 @@ export interface LabelValue {
 	 * ese daño (los campos «Daño» y «Curación» de los conjuros).
 	 */
 	pieces?: ({ text: string; damage?: DamageColorKey } | { boxes: Boxes })[];
+	/**
+	 * En campos (1.10, paso 11c.7d; las clases separadas, maqueta del 11c.7, §9): una fila por clase y, en cada una, sus
+	 * celdas alineadas en columnas, con su etiqueta delante si la tienen («Nivel 5»). Una celda vacía no se escribe.
+	 */
+	grid?: { label?: string; value: string }[][];
 }
 
 /** Una característica: abreviatura, puntuación, modificador y salvación («—» si falta). */
@@ -1069,8 +1094,19 @@ function pcFieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, label:
 	if (!sb.pc) return {};
 	const lv = (key: string, value: string | undefined, field: string): LabelValue | undefined => (value ? { label: label(key), value, field } : undefined);
 	const has = (field: FieldId) => blockOf(field) !== undefined;
+	// «Clase» con una sola y «Clases» con varias (paso 11c.7d; la etiqueta propia de la plantilla manda).
+	const cb = blockOf("classes");
+	const classKey = sb.classes.length > 1 ? "statblock.classes" : "statblock.class";
+	const classes = lv(classKey, sb.classes.map((c) => classText(c, cb?.classLevel === "level")).join(", "), "classes");
+	// Separadas en campos (maqueta del 11c.7, §9): una fila por clase con lo que la plantilla tenga encendido.
+	if (classes && cb?.split)
+		classes.grid = sb.classes.map((c) => [
+			...(cb.splitClass !== false ? [{ value: c.class }] : []),
+			...(cb.splitLevel !== false ? [{ label: label("statblock.pcLevel"), value: c.level !== undefined ? String(c.level) : "" }] : []),
+			...(cb.splitSubclass !== false ? [{ label: label("statblock.subclass"), value: c.subclass }] : []),
+		]);
 	const out: Partial<Record<FieldId, LabelValue>> = {
-		classes: lv("statblock.classes", sb.classes.map((c) => classText(c)).join(", "), "classes"),
+		classes,
 		level: lv("statblock.pcLevel", d.level !== undefined ? val(d.level) : undefined, "cr"),
 		experience: lv("statblock.pcXp", d.xp !== undefined ? val(d.xp) : undefined, "xp"),
 		species: lv("statblock.species", sb.species, "species"),
@@ -1188,7 +1224,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 		// Por separado, como en 2014 (paso 4c). Un clic lleva a las inmunidades del formulario.
 		damageImmunities: damage ? { label: tk("statblock.damageImmunities"), value: damage, field: "immunities" } : undefined,
 		conditionImmunities: conditions ? { label: tk("statblock.conditionImmunities"), value: conditions, field: "conditionImmunities" } : undefined,
-		gear: lv("statblock.gear", sb.gear.map(keepLinks).join(", ")),
+		gear: lv("statblock.gear", gearShown(sb, blockOf("gear")).map(keepLinks).join(", ")),
 		// Paso 7a: «Herramientas Herramientas de ladrón +4», «Armaduras Ligeras, Escudos», «Armas Sencillas, Espadas cortas».
 		tools: lv("statblock.tools", d.tools.map((t) => (t.value !== undefined ? `${keepLinks(toolName(t.name))} ${signedValue(t.value)}` : keepLinks(toolName(t.name)))).join(", ")),
 		armorProficiencies: lv("statblock.armorProficiencies", sb.armor_proficiencies.map(listName("statblock.armorProf", ARMOR_TRAINING)).map(keepLinks).join(", ")),

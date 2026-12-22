@@ -663,6 +663,23 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			if (b.field === "duration") toggleOn(opt("concentrationWord"), "withoutConcentration", opt("concentrationWordDesc"));
 			// Sintonización de un PJ (1.10, paso 4; maqueta 4.3).
 			if (b.field === "attunement") pc(toggle(opt("slots"), "slots", false, opt("slotsDesc")));
+			// Equipo (1.10, paso 11c.7d; maqueta del 11c.7, §7): sin lo sintonizado, que sale en «Sintonización».
+			if (b.field === "gear") pc(toggle(opt("gearAttuned"), "attuned", true, opt("gearAttunedDesc")));
+			// Clases (paso 11c.7d; maqueta del 11c.7, §9): en campos, con cuáles debajo; sin separar, cómo se escribe el nivel.
+			if (b.field === "classes") {
+				toggle(opt("classesSplit"), "split", false);
+				if (b.split)
+					under(() => {
+						toggle(T("statblock.class"), "splitClass", true);
+						toggle(T("statblock.pcLevel"), "splitLevel", true);
+						toggle(T("statblock.subclass"), "splitSubclass", true);
+					});
+				else
+					dropdown(opt("classLevel"), "classLevel", [
+						["", opt("typeLineClassesNumber")],
+						["level", opt("typeLineClassesLevel")],
+					]);
+			}
 			// «Visible aunque esté vacío» y, con él, su texto (C21; los dos son `hideEmpty: false` e `ifMissing`). Apagado con
 			// un texto escrito, `hideEmpty: true`: el texto se conserva sin contar. Con «Casilla», ninguno: se dibuja siempre.
 			if (b.style !== "check") {

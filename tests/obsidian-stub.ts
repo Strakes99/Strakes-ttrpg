@@ -96,3 +96,5 @@ interface MenuItemStub {
 export const normalizePath = (path: string): string => path;
 export const setIcon = (): void => {};
 export const getIconIds = (): string[] => [];
+export const getLinkpath = (link: string): string => link.split("#")[0];
+export const Keymap = { isModEvent: (): boolean => false, isModifier: (): boolean => false };

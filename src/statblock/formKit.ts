@@ -107,11 +107,14 @@ export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
 	/** Filas bajas, como las de un desplegable (11c.3i3c, pedido al probarlo: «Campo» del editor de plantillas). */
 	compact = false;
 
+	/** Lo que se busca de lo escrito (paso 11c.7d: tras «[[», el nombre de la nota). Sin él, todo. */
+	queryOf?: (query: string) => string;
+
 	/** Las que se ven, en orden: para saber cuál abre su grupo. */
 	private shown: SuggestOption[] = [];
 
 	getSuggestions(query: string): SuggestOption[] {
-		const q = query.trim().toLowerCase();
+		const q = (this.queryOf ? this.queryOf(query) : query).trim().toLowerCase();
 		this.shown = this.options().filter((o) => !q || o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q) || !!o.group?.toLowerCase().includes(q) || o.tag?.text.toLowerCase() === q);
 		return this.shown;
 	}
@@ -141,7 +144,8 @@ export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
 		this.input.value = o.label;
 		this.onPick(o.value, o.label);
 		this.close();
-		if (!this.keepOpen) return;
+		// Si `onPick` dejó algo escrito (una nota elegida tras «[[», paso 11c.7d), no se vuelve a abrir.
+		if (!this.keepOpen || this.input.value) return;
 		// Vuelve a abrirse con lo que queda, en el campo (que `onPick` dejó vacío).
 		window.setTimeout(() => {
 			this.input.focus();
@@ -531,12 +535,18 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			placeholder?: string;
 			/** Cómo se guarda lo escrito (p. ej. con la marca de conjuro). */
 			toValue?: (x: string) => string;
+			/** Lo que se guarda en la lista por lo escrito, ya con `toValue` (paso 11c.7d: un enlace con cantidad, `{ item, count }`). */
+			toItem?: (x: string) => unknown;
+			/** Al escribir «[[», sugiere las notas de la bóveda, como el editor (paso 11c.7d; maqueta del 11c.7, §7). */
+			notes?: boolean;
 			/**
 			 * Elementos que también pueden ser objetos con su texto en `item` (el equipo, 1.10, paso 3: `{ item, attuned: true }`).
 			 * Con `flag`, cada etiqueta lleva un icono que lo marca (el objeto) o lo desmarca (vuelve a ser un texto).
 			 */
 			objects?: {
 				item: string;
+				/** La cantidad, que se lee detrás del texto, «[[Poción]] (3)» (paso 11c.7d). */
+				count?: string;
 				/** `labelOn`: lo que dice marcado (F16: lo que hará el clic, «Dejar de sintonizar»). */
 				flag?: { key: string; icon: string; label: string; labelOn?: string };
 				/**
@@ -563,7 +573,12 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			return Array.isArray(v) ? v : v === undefined || v === null || v === "" ? [] : [v];
 		};
 		const textOf = (x: unknown): string => {
-			if (objects && x && typeof x === "object" && !Array.isArray(x)) return display((x as Obj)[objects.item]);
+			if (objects && x && typeof x === "object" && !Array.isArray(x)) {
+				const o = x as Obj;
+				const item = display(o[objects.item]);
+				const count = objects.count ? display(o[objects.count]) : "";
+				return item && count ? `${item} (${count})` : item;
+			}
 			return display(x);
 		};
 		const texts = () => items().map(textOf).filter(Boolean);
@@ -582,7 +597,11 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 					icon.addEventListener("click", (ev) => {
 						ev.preventDefault();
 						const list = items().slice();
-						list[i] = on ? text : { [objects.item]: text, [flag.key]: true };
+						// Lo demás del objeto (la cantidad, paso 11c.7d) se conserva; sin nada más que el texto, vuelve a ser un texto.
+						const o: Obj = typeof x === "object" && x !== null ? { ...(x as Obj) } : { [objects.item]: x };
+						if (on) delete o[flag.key];
+						else o[flag.key] = true;
+						list[i] = Object.keys(o).length === 1 ? o[objects.item] : o;
 						obj[key] = list;
 						draw();
 						changed();
@@ -627,7 +646,11 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				});
 			});
 		};
+		/** Escribiendo un enlace: «[[» sin cerrar (paso 11c.7d). */
+		const linking = () => opts.notes === true && /^\s*\[\[[^\]]*$/.test(field.value);
 		const options = () => {
+			if (linking())
+				return app.vault.getMarkdownFiles().map((f) => ({ value: `[[${app.metadataCache.fileToLinktext(f, "")}]]`, label: f.basename, detail: f.parent && !f.parent.isRoot() ? f.parent.path : undefined }));
 			const have = texts().map((x) => x.toLowerCase());
 			return (opts.suggest?.() ?? []).filter((o) => !have.includes(o.value.toLowerCase()));
 		};
@@ -641,7 +664,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				field.addClass("is-invalid");
 				return;
 			} else if (opts.toValue) v = opts.toValue(v);
-			if (!texts().some((x) => x.toLowerCase() === v.toLowerCase())) obj[key] = [...items(), v];
+			if (!texts().some((x) => x.toLowerCase() === v.toLowerCase())) obj[key] = [...items(), opts.toItem ? opts.toItem(v) : v];
 			field.value = "";
 			draw();
 			changed();
@@ -654,8 +677,28 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		});
 		// Al salir del campo se añade lo escrito, con un retraso: si se eligió una sugerencia con el ratón,
 		// ya se añadió ella y el campo está vacío.
-		field.addEventListener("blur", () => window.setTimeout(() => add(field.value), 200));
-		if (opts.suggest) new OptionSuggest(app, field, options, (value) => add(value), true);
+		// Si el foco volvió al campo (una nota elegida con el ratón, paso 11c.7d), sigue escribiéndose.
+		field.addEventListener("blur", () =>
+			window.setTimeout(() => {
+				if (field.doc.activeElement !== field) add(field.value);
+			}, 200),
+		);
+		if (opts.suggest || opts.notes) {
+			const suggest = new OptionSuggest(
+				app,
+				field,
+				options,
+				(value) => {
+					// Una nota: queda escrita, para poder añadirle la cantidad detrás («[[Poción]] (3)»); Intro la añade.
+					if (opts.notes && value.startsWith("[[")) {
+						field.value = `${value} `;
+						field.focus();
+					} else add(value);
+				},
+				true,
+			);
+			if (opts.notes) suggest.queryOf = (q) => (linking() ? q.trimStart().slice(2) : q);
+		}
 		draw();
 		return wrap;
 	};

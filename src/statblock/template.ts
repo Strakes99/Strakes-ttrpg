@@ -103,6 +103,21 @@ export interface PropertyBlock {
 	/** Sintonización (1.10, paso 4): con huecos («____») hasta el límite de sintonización de los ajustes (con 0, tres). Por defecto, no. */
 	slots?: boolean;
 	/**
+	 * Equipo (1.10, paso 11c.7d; maqueta del 11c.7, §7), «Objetos sintonizados»: con `false`, sin ellos; solo salen en
+	 * «Sintonización» y siguen contando para la CA y los ataques. Por defecto, sí.
+	 */
+	attuned?: boolean;
+	/**
+	 * Clases (paso 11c.7d; maqueta del 11c.7, §9): `split`, «Separar en campos» («**Clase** Luchador **Nivel** 5 **Subclase**
+	 * Maestro de Batalla», una línea por clase, alineadas); `splitClass`, `splitLevel` y `splitSubclass` (sí), cuáles.
+	 * Sin separar, `classLevel: "level"`, «Luchador nivel 5» en lugar de «Luchador 5».
+	 */
+	split?: boolean;
+	splitClass?: boolean;
+	splitLevel?: boolean;
+	splitSubclass?: boolean;
+	classLevel?: "level";
+	/**
 	 * Opciones de los campos de conjuro (1.8, paso 2; maqueta final, 5.4), del primer bloque del campo. Tiempo de
 	 * lanzamiento: `withNumber` («1 acción» en lugar de «Acción»; por defecto, no), `withRitual` («Acción o Ritual»;
 	 * no) y `withTrigger` («Reacción, que realizas cuando…»; sí). Componentes: `withMaterials` («V, S, M (…)»; sí).
@@ -1069,9 +1084,9 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "split", "splitClass", "splitLevel", "splitSubclass"],
 				strings: ["ifMissing", "label"],
-				enums: { style: ["line", "box", "value", "large", "check", "row"], align: ["start", "end"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
+				enums: { style: ["line", "box", "value", "large", "check", "row"], align: ["start", "end"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});
 			if (raw.allColumns === 1 || raw.allColumns === 2) b.allColumns = raw.allColumns;
 			// Paso 11c.3i1 (C3): sin «texto de detrás» en el Desafío; apagado, era lo mismo que sin los PX.

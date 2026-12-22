@@ -3551,6 +3551,20 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-inline > .strakes-stat-line.is-end {
 	margin-inline-start: auto;
 }
+/* En campos (1.10, paso 11c.7d; las clases, maqueta del 11c.7, §9): la etiqueta y cada campo en su columna, alineados
+   de una clase a la siguiente; de la etiqueta al primer campo, lo de un espacio. */
+.strakes-stat-fields {
+	display: grid;
+	grid-template-columns: repeat(var(--strakes-fields-cols), max-content);
+	column-gap: 1em;
+	justify-content: start;
+}
+.strakes-stat-fields.is-end {
+	justify-content: end;
+}
+.strakes-stat-fields > .strakes-stat-key {
+	margin-inline-end: -0.7em;
+}
 /* «Líneas entre columnas» de una rejilla: una raya en medio del hueco, delante de la casilla. */
 .strakes-stat-top-cell.has-line-before {
 	position: relative;
