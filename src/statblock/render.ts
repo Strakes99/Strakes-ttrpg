@@ -1,13 +1,14 @@
 import { App, Component, MarkdownRenderer, Menu, setIcon } from "obsidian";
-import { T, TC, TranslationKey } from "../i18n";
+import { contentLanguage, T, TC, TranslationKey } from "../i18n";
 import type { MarkRef } from "./prepare";
 import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } from "./damageColors";
 
 /** Los campos con tipos de daño (1.10, paso 10a): en las inmunidades, las dos juntas (2024) o solo las de daño (2014). */
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { OptionsDataRow, Statblock } from "./data";
+import type { Adv } from "./compute";
 import { AbilityBox, Boxes, LabelValue, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
-import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 import { addFoldIcons } from "../ui/fold";
@@ -181,6 +182,17 @@ export async function renderStatblock(
 	 * debajo, pequeño (`align: "end"`: al final de la fila). Devuelve el elemento.
 	 */
 	const property = (host: HTMLElement, b: PropertyBlock, v: LabelValue): HTMLElement => {
+		// «Fila, con su marca» (1.10, paso 11c.7c; maqueta del 11c.7, §5): la Iniciativa como una fila de las tablas,
+		// «○ V +2 Iniciativa».
+		if (b.style === "row" && hasRowStyle(b.field) && layout.initiativeRow) {
+			const r = layout.initiativeRow;
+			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-ability-row strakes-stat-row-style is-end" : "strakes-stat-ability-row strakes-stat-row-style"), v.field);
+			el.createSpan({ cls: "strakes-stat-mark-symbol is-prof", text: PROF_MARKS[r.prof] });
+			if (r.adv) advLetter(el, r.adv);
+			el.createSpan({ cls: "strakes-stat-ability-value", text: r.value });
+			el.createSpan({ text: v.label });
+			return el;
+		}
 		if (isCheck(b)) {
 			// «Casilla» (1.8, paso 4b): la letra arriba, con el estilo de las etiquetas de cuadro, y el círculo debajo.
 			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-check is-end" : "strakes-stat-check"), v.field);
@@ -1069,9 +1081,14 @@ function renderAbilitySkills(parent: HTMLElement, boxes: AbilityBox[], b: Abilit
 	const compact = b.saves === false && b.skills === "none";
 	const wrap = parent.createDiv(`strakes-stat-ability-skills is-cols-${cols}${compact ? " is-compact" : ""}`);
 	const grid = wrap.createDiv("strakes-stat-ability-skills-grid");
-	const row = (host: HTMLElement, prof: keyof typeof PROF_MARKS, value: string, name: string, target: string) => {
+	// La concentración y la iniciativa (paso 11c.7c), si el bloque las pide.
+	const extraOf = (a: AbilityBox) => (a.extra && b[a.extra.key] === true ? a.extra : undefined);
+	// El hueco de la letra de ventaja (paso 11c.7c): solo si alguna fila del bloque la tiene; así los números no se mueven.
+	const withAdv = boxes.some((a) => (b.saves !== false && a.saveAdv) || a.skills.some((x) => x.adv) || extraOf(a)?.adv);
+	const row = (host: HTMLElement, prof: keyof typeof PROF_MARKS, value: string, name: string, target: string, adv?: Adv) => {
 		const r = mark(host.createDiv("strakes-stat-ability-row"), target);
 		if (b.marks !== false) r.createSpan({ cls: "strakes-stat-mark-symbol is-prof", text: PROF_MARKS[prof] });
+		if (withAdv) advLetter(r, adv);
 		r.createSpan({ cls: "strakes-stat-ability-value", text: value });
 		r.createSpan({ text: name });
 	};
@@ -1081,11 +1098,19 @@ function renderAbilitySkills(parent: HTMLElement, boxes: AbilityBox[], b: Abilit
 		const numbers = mark(el.createDiv("strakes-stat-ability-numbers"), `ability:${a.ability}`);
 		numbers.createSpan({ cls: "strakes-stat-large strakes-stat-ability-big", text: bigScore ? a.score : a.mod });
 		if (scores) numbers.createSpan({ cls: "strakes-stat-ability-small", text: bigScore ? a.mod : a.score });
-		if (b.saves !== false) row(el, a.saveProf, a.save, TC("statblock.saveFull"), "saves");
+		if (b.saves !== false) row(el, a.saveProf, a.save, TC("statblock.saveFull"), "saves", a.saveAdv);
+		// La concentración, bajo la salvación de Constitución (§6).
+		const extra = extraOf(a);
+		if (extra?.key === "concentration") row(el, extra.prof, extra.value, extra.label, "concentration", extra.adv);
 		const skills = b.skills === "none" ? [] : b.skills === "proficient" ? a.skills.filter((s) => s.prof !== "none" || s.written) : a.skills;
-		if (!skills.length) return;
-		const list = el.createDiv(b.saves !== false ? "strakes-stat-ability-skill-list has-line" : "strakes-stat-ability-skill-list");
-		for (const s of skills) row(list, s.prof, s.value, s.name, "skills");
+		// La iniciativa, con las de Destreza en su lugar por orden alfabético (§5; pedido al probarlo).
+		const initiative = extra?.key === "initiative" ? extra : undefined;
+		const rows = [...skills.map((s) => ({ prof: s.prof, value: s.value, name: s.name, adv: s.adv, target: "skills" })), ...(initiative ? [{ prof: initiative.prof, value: initiative.value, name: initiative.label, adv: initiative.adv, target: "initiative" }] : [])];
+		if (!rows.length) return;
+		const collator = new Intl.Collator(contentLanguage());
+		rows.sort((x, y) => collator.compare(x.name, y.name));
+		const list = el.createDiv(b.saves !== false || extra ? "strakes-stat-ability-skill-list has-line" : "strakes-stat-ability-skill-list");
+		for (const r of rows) row(list, r.prof, r.value, r.name, r.target, r.adv);
 	};
 	if (cols === 2) {
 		for (const half of [boxes.slice(0, 3), boxes.slice(3)]) {
@@ -1107,13 +1132,26 @@ function renderAllTable(grid: HTMLElement, rows: TableRow[], columns: 1 | 2, hea
 		grid.createDiv({ cls: "strakes-stat-row-label", text: header });
 		grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.mod") });
 	}
+	// El hueco de la letra de ventaja (paso 11c.7c), solo si alguna fila la tiene.
+	const withAdv = rows.some((r) => r.adv);
 	for (let i = 0; i < half; i++)
 		for (const s of columns === 1 ? [rows[i]] : [rows[i], rows[i + half]]) {
 			const name = grid.createDiv();
 			if (s && marks) name.createSpan({ cls: "strakes-stat-mark-symbol is-prof", text: PROF_MARKS[s.prof] });
 			name.appendText(s?.label ?? "");
-			grid.createDiv({ text: s?.value ?? "" });
+			const value = grid.createDiv();
+			if (s && withAdv) advLetter(value, s.adv);
+			value.appendText(s?.value ?? "");
 		}
+}
+
+/**
+ * La letra de la ventaja o la desventaja delante del número (1.10, paso 11c.7c; maqueta del 11c.7, §4): «V» o «D», con el
+ * nombre entero al pasar el ratón, en un hueco de ancho fijo (vacío sin ella, para que los números no se muevan).
+ */
+function advLetter(host: HTMLElement, adv: Adv | undefined): void {
+	const el = host.createSpan({ cls: "strakes-stat-adv", text: adv ? TC(`statblock.advShort.${adv}`) : "" });
+	if (adv) el.setAttr("aria-label", TC(`statblock.${adv}`));
 }
 
 /**

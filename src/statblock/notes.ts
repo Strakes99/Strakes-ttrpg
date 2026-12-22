@@ -157,7 +157,7 @@ export function cleanValue(v: unknown, key?: string): unknown {
 			// `proficient: false` (un ataque sin competencia, 1.5.2) sí se guarda: sin él, se suma. `up_to: false` (la duración
 			// de un conjuro con concentración sin «hasta», 1.10, paso 11c.3f), también: sin él, va el «hasta». Y `weapon_table:
 			// false` (un arma fuera de la tabla de armas, paso 11c.7a): sin él, va en la tabla.
-			if ((k === "proficient" || k === "up_to" || k === "weapon_table") && x === false) {
+			if ((k === "proficient" || k === "up_to" || k === "weapon_table" || k === "concentration_shown") && x === false) {
 				out[k] = false;
 				continue;
 			}

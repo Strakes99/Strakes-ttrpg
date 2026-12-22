@@ -54,7 +54,7 @@ const draw = async (entry: Record<string, unknown> = {}, section: Record<string,
 	const e = sb.entries[0];
 	t("leer: «Salto de fila» de los datos destacados, solo `true`", e.highlights, [{ label: "Dado", value: "d8", break: true }, { label: "CD", value: "14" }]);
 	t("leer: «Salto de fila» de los usos con nombre", e.counters?.[0].break, true);
-	t("leer: «En la fila de datos» y «Salto de fila después» de las opciones", [e.options?.data_row, e.options?.break], ["both", true]);
+	t("leer: «En la fila de datos» y «Salto de fila» (con su nombre encima, al probar el 11c.7c) de las opciones", [e.options?.data_row, e.options?.break], ["both", true]);
 	t("leer: «En la fila de datos: No»", magnus({ options: maneuvers({ data_row: "none" }) }).entries[0].options?.data_row, "none");
 	t("leer: un valor desconocido, no", magnus({ options: maneuvers({ data_row: "x" }) }).entries[0].options?.data_row, undefined);
 	t("guardar: se quedan", cleanValue({ options: { data_row: "none", break: true }, highlights: [{ label: "A", break: true }] }), { options: { data_row: "none", break: true }, highlights: [{ label: "A", break: true }] });
@@ -98,7 +98,7 @@ void (async () => {
 {
 	const form = readFileSync("src/statblock/form.ts", "utf8");
 	t("formulario: la columna «Salto de fila» en los datos destacados y en los usos con nombre", [form.includes("usesDisplay(grid, c);\n\t\t\trowBreak(grid, c);"), form.includes('input(grid, h, "value", { links: true });\n\t\t\trowBreak(grid, h);')], [true, true]);
-	t("formulario: en las opciones, «En la fila de datos» (con «Según la plantilla») y «Salto de fila después»", form.includes('["", T("sbForm.usesDisplayTemplate")],') && form.includes('check(head, T("sbForm.rowBreakAfter")'), true);
+	t("formulario: en las opciones, «En la fila de datos» (con «Según la plantilla») y «Salto de fila» (con su nombre encima, desde la prueba del 11c.7c)", form.includes('["", T("sbForm.usesDisplayTemplate")],') && form.includes('check(field(head, T("sbForm.rowBreak"), "is-center"), ""'), true);
 	const css = readFileSync("src/styles.css", "utf8");
 	t("estilos: dos filas seguidas, una sola línea entre ellas", css.includes(".strakes-stat-bignums + .strakes-stat-bignums {\n\tborder-top: none;"), true);
 }

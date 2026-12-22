@@ -79,11 +79,18 @@ export interface PropertyBlock {
 	lineBefore?: boolean;
 	lineAfter?: boolean;
 	/** `check` (1.8, paso 4b), «Casilla»: la letra («R», «C»; con etiquetas largas, la palabra) y debajo un círculo, relleno si el conjuro es ritual o de concentración. Solo Ritual y Concentración. */
-	style?: "line" | "box" | "value" | "large" | "check";
+	style?: "line" | "box" | "value" | "large" | "check" | "row";
 	align?: "start" | "end";
 	all?: boolean;
 	allColumns?: 1 | 2;
 	marks?: boolean;
+	/**
+	 * 1.10, paso 11c.7c (maqueta del 11c.7, §5 y §6): con `all`, la iniciativa en la última fila de todas las habilidades y la
+	 * concentración en la de todas las salvaciones. Por defecto, no. (`style: "row"`, «Fila, con su marca», solo de la
+	 * Iniciativa: «○ V +2 Iniciativa».)
+	 */
+	initiative?: boolean;
+	concentration?: boolean;
 	/** Desafío (paso 4c): `2014`, los PX detrás de su número, «10 (5900 PX)», en lugar de «10 (PX 5900)». */
 	xpStyle?: "2024" | "2014";
 	/**
@@ -474,6 +481,9 @@ export type AbilitySkillsBlock = {
 	fullNames?: boolean;
 	marks?: boolean;
 	boxed?: boolean;
+	/** 1.10, paso 11c.7c (maqueta del 11c.7, §5 y §6): la iniciativa, la última de Destreza, y la concentración, bajo la salvación de Constitución. Por defecto, no. */
+	initiative?: boolean;
+	concentration?: boolean;
 };
 
 /** El peso de una columna de rejilla (`widths`): una parte del ancho, o `auto`, lo que mida lo suyo. */
@@ -502,6 +512,8 @@ export const usesSpellNotes = (blocks: readonly Block[]): boolean => blocks.some
 
 /** Los campos que admiten el estilo «Casilla». */
 export const hasCheckStyle = (field: AnyFieldId): boolean => field === "ritual" || field === "concentration";
+/** «Fila, con su marca» (1.10, paso 11c.7c; maqueta del 11c.7, §5): solo la Iniciativa. */
+export const hasRowStyle = (field: AnyFieldId): boolean => field === "initiative";
 
 /** Una propiedad dibujada como «Casilla»; con otro campo, ese estilo no vale y va «En línea» (1.10, paso 11c.3a, C5). */
 export const isCheck = (b: Block): boolean => b.type === "property" && b.style === "check" && hasCheckStyle(b.field);
@@ -1057,9 +1069,9 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots"],
 				strings: ["ifMissing", "label"],
-				enums: { style: ["line", "box", "value", "large", "check"], align: ["start", "end"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
+				enums: { style: ["line", "box", "value", "large", "check", "row"], align: ["start", "end"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});
 			if (raw.allColumns === 1 || raw.allColumns === 2) b.allColumns = raw.allColumns;
 			// Paso 11c.3i1 (C3): sin «texto de detrás» en el Desafío; apagado, era lo mismo que sin los PX.
@@ -1093,7 +1105,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "abilities":
 			return pick<Block>(raw, { type: "abilities" }, { bools: ["saves", "scores", "rowLabels", "fullNames"], enums: { style: ["table", "2014", "2024", "cards"], big: ["score"] } });
 		case "abilitySkills": {
-			const b = pick<AbilitySkillsBlock>(raw, { type: "abilitySkills" }, { bools: ["saves", "scores", "fullNames", "marks", "boxed"], enums: { skills: ["proficient", "none"], big: ["score"] } });
+			const b = pick<AbilitySkillsBlock>(raw, { type: "abilitySkills" }, { bools: ["saves", "scores", "fullNames", "marks", "boxed", "initiative", "concentration"], enums: { skills: ["proficient", "none"], big: ["score"] } });
 			if (raw.layout === 1 || raw.layout === 3 || raw.layout === 6) b.layout = raw.layout;
 			return b;
 		}

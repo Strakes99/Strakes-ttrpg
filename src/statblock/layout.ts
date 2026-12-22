@@ -2,7 +2,7 @@ import { contentLanguage, TC, TranslationKey, translationsOf } from "../i18n";
 import { damageClass, DamageColorKey } from "./damageColors";
 import en from "../i18n/locales/en.json";
 import { allConditions, ConditionCatalog, conditionById } from "../initiative/conditions";
-import { derive, Derived, signed, signedValue } from "./compute";
+import { Adv, derive, Derived, signed, signedValue } from "./compute";
 import { altBonus, attackBonus, attackDistance, attackMarkdown, mod as abilityModOf, orList, partDice, PhraseContext, saveDc, saveMarkdown, singleTarget, targetsText } from "./attacks";
 import { damageOfType } from "./damageColors";
 import { UseRef } from "./uses";
@@ -39,6 +39,8 @@ import {
 	SpellLevel,
 	SpellsPerDay,
 	StatEntry,
+	Bonus,
+	concentrationShown,
 	EntryOptions,
 	OptionsDataRow,
 	UsesDisplay,
@@ -514,14 +516,25 @@ export interface AbilityCell {
  */
 export interface AbilityBox extends AbilityCell {
 	saveProf: Proficiency;
-	skills: { id: string; name: string; value: string; prof: Proficiency; written: boolean }[];
+	/** Ventaja o desventaja de la salvación (paso 11c.7c). */
+	saveAdv?: Adv;
+	skills: { id: string; name: string; value: string; prof: Proficiency; written: boolean; adv?: Adv }[];
+	/**
+	 * Las filas que el bloque pone si se piden (paso 11c.7c; maqueta del 11c.7, §5 y §6): la concentración, bajo la
+	 * salvación de Constitución, y la iniciativa, la última de Destreza.
+	 */
+	extra?: TableRow & { key: "concentration" | "initiative" };
 }
 
-/** Una fila de la tabla de todas las habilidades o de todas las salvaciones: con su competencia (paso 11c.5, sus marcas). */
+/**
+ * Una fila de la tabla de todas las habilidades o de todas las salvaciones: con su competencia (paso 11c.5, sus marcas) y
+ * su ventaja o desventaja (paso 11c.7c: la letra delante del número).
+ */
 export interface TableRow {
 	label: string;
 	value: string;
 	prof: Proficiency;
+	adv?: Adv;
 }
 
 /** Una sección (Rasgos, Acciones…): título, introducción opcional (Markdown) y entradas (Markdown). */
@@ -847,6 +860,8 @@ export interface StatblockLayout {
 	allSkills: TableRow[] | null;
 	/** Con «Todas las salvaciones» (paso 11c.5), la tabla de las seis (si no, null y van en una línea). */
 	allSaves?: TableRow[] | null;
+	/** La iniciativa como fila (paso 11c.7c, §5): para la forma «Fila, con su marca» de la propiedad Iniciativa. */
+	initiativeRow?: TableRow;
 	/** Con un bloque «Características con habilidades» (paso 11c.5), sus seis recuadros; si no, o sin características, null. */
 	abilitySkills?: AbilityBox[] | null;
 	sections: LayoutSection[];
@@ -905,6 +920,7 @@ function abilityBoxes(sb: Statblock, cells: AbilityCell[] | null, all: Derived):
 	return cells.map((c) => ({
 		...c,
 		saveProf: saveProf(sb, c.ability),
+		...(all.saveAdv[c.ability] ? { saveAdv: all.saveAdv[c.ability] } : {}),
 		skills: Object.entries(SKILLS)
 			.filter(([, a]) => a === c.ability)
 			.map(([id]) => ({
@@ -912,11 +928,36 @@ function abilityBoxes(sb: Statblock, cells: AbilityCell[] | null, all: Derived):
 				name: tk(`statblock.skill.${id}`),
 				value: all.skills[id] !== undefined ? signedValue(all.skills[id]) : none,
 				prof: sb.skill_proficiencies[id] ?? "none",
-				written: sb.skills[id] !== undefined,
+				// Con un bonificador propio que sume algo o con ventaja, como con un valor escrito (paso 11c.7c).
+				written: sb.skills[id] !== undefined || !!all.skillAdv[id] || ownBonus(sb.skill_bonus[id]),
+				...(all.skillAdv[id] ? { adv: all.skillAdv[id] } : {}),
 			}))
 			.sort((x, y) => collator.compare(x.name, y.name)),
+		...(c.ability === "con" && concentrationShown(sb) && concentrationRow(sb, all) ? { extra: { key: "concentration" as const, ...concentrationRow(sb, all)! } } : {}),
+		...(c.ability === "dex" && initiativeRow(sb, all) ? { extra: { key: "initiative" as const, ...initiativeRow(sb, all)! } } : {}),
 	}));
 }
+
+/** ¿Un bonificador propio que suma algo? (`0` es «sin bonificador»). */
+const ownBonus = (b: Bonus | undefined): boolean => !!b && (b.n !== 0 || b.abilities.length > 0);
+
+/** La fila de la concentración (paso 11c.7c; maqueta del 11c.7, §6): con la competencia de Constitución. */
+function concentrationRow(sb: Statblock, d: Derived): TableRow | undefined {
+	if (d.concentration === undefined) return undefined;
+	return { label: tk("statblock.concentrationSave"), value: signedValue(d.concentration), prof: saveProf(sb, "con"), ...(d.concentrationAdv ? { adv: d.concentrationAdv } : {}) };
+}
+
+/** La fila de la iniciativa (paso 11c.7c; maqueta del 11c.7, §5). */
+function initiativeRow(sb: Statblock, d: Derived): TableRow | undefined {
+	if (d.initiative === undefined) return undefined;
+	return { label: tk("statblock.initiative"), value: signedValue(d.initiative), prof: sb.initiative_proficiency, ...(d.initiativeAdv ? { adv: d.initiativeAdv } : {}) };
+}
+
+/** «V +2»: la letra de la ventaja o la desventaja delante de un valor (paso 11c.7c; la propiedad Iniciativa). */
+const advPrefix = (text: string, adv: Adv | undefined): string => (adv ? `${tk(`statblock.advShort.${adv}`)} ${text}` : text);
+
+/** «Des +3 (Ventaja)»: un valor de una línea con su ventaja o desventaja (paso 11c.7c). */
+const withAdv = (text: string, adv: Adv | undefined): string => (adv ? `${text} (${tk(`statblock.${adv}`)})` : text);
 
 /**
  * La competencia de una salvación: la de las casillas del formulario (pericia o competencia). Un valor escrito ya no
@@ -926,8 +967,36 @@ function abilityBoxes(sb: Statblock, cells: AbilityCell[] | null, all: Derived):
 const saveProf = (sb: Statblock, a: Ability): Proficiency => (sb.save_expertise.includes(a) ? "expertise" : sb.save_proficiencies.includes(a) ? "proficient" : "none");
 
 /** Las seis salvaciones de «Todas las salvaciones» (paso 11c.5), en el orden de la tabla y con el nombre entero; las que tienen valor. */
-function allSaveRows(sb: Statblock, d: Derived): TableRow[] {
-	return ABILITIES.flatMap((a) => (d.saves[a] !== undefined ? [{ label: tk(`sbAttack.ability.${a}`), value: signedValue(d.saves[a]), prof: saveProf(sb, a) }] : []));
+function allSaveRows(sb: Statblock, d: Derived, concentration: boolean): TableRow[] {
+	const rows = ABILITIES.flatMap((a) => (d.saves[a] !== undefined ? [{ label: tk(`sbAttack.ability.${a}`), value: signedValue(d.saves[a]), prof: saveProf(sb, a), ...(d.saveAdv[a] ? { adv: d.saveAdv[a] } : {}) }] : []));
+	// «Concentración» (paso 11c.7c, §6): la última fila.
+	const c = concentration && concentrationShown(sb) ? concentrationRow(sb, d) : undefined;
+	return c ? [...rows, c] : rows;
+}
+
+/**
+ * «Salvaciones Fue +7, Des +3 (Ventaja), Con +5» (1.6, paso 2; ventaja desde el paso 11c.7c): las que tienen competencia,
+ * un valor escrito o ventaja o desventaja, en el orden de la tabla; y la concentración, solo si es distinta de la de
+ * Constitución (J7: su valor o su ventaja).
+ */
+function savesLine(sb: Statblock, d: Derived): string {
+	const shown = ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.save_expertise.includes(a) || sb.saves[a] !== undefined || !!d.saveAdv[a]);
+	const parts = shown.flatMap((a) => (d.saves[a] !== undefined ? [withAdv(`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`, d.saveAdv[a])] : []));
+	const differs = d.concentration !== undefined && (String(d.concentration) !== String(d.saves.con) || d.concentrationAdv !== d.saveAdv.con);
+	if (differs && d.concentration !== undefined) parts.push(withAdv(`${tk("statblock.concentrationSave")} ${signedValue(d.concentration)}`, d.concentrationAdv));
+	return parts.join(", ");
+}
+
+/**
+ * Todas las habilidades (paso 11c.5) y, con «Iniciativa» (paso 11c.7c, §5), la iniciativa en su lugar por orden alfabético
+ * (pedido al probarlo; la maqueta la ponía la última).
+ */
+function allSkillRows(sb: Statblock, d: Derived, initiative: boolean): TableRow[] {
+	const rows: TableRow[] = skillNames(d).map((x) => ({ label: x.name, value: x.value, prof: sb.skill_proficiencies[x.id] ?? "none", ...(x.adv ? { adv: x.adv } : {}) }));
+	const i = initiative ? initiativeRow(sb, d) : undefined;
+	if (!i) return rows;
+	const collator = new Intl.Collator(contentLanguage());
+	return [...rows, i].sort((x, y) => collator.compare(x.label, y.label));
 }
 
 /** ¿Tiene la plantilla un bloque «Características con habilidades» (paso 11c.5)? */
@@ -935,10 +1004,10 @@ const hasAbilitySkills = (blocks: readonly Block[]): boolean => blocks.some((b) 
 
 // ---------------------------------------------------------------- competencias y defensas
 
-function skillNames(d: Derived): { id: string; name: string; value: string }[] {
+function skillNames(d: Derived): { id: string; name: string; value: string; adv?: Adv }[] {
 	const collator = new Intl.Collator(contentLanguage());
 	return Object.entries(d.skills)
-		.map(([id, v]) => ({ id, name: tk(`statblock.skill.${id}`), value: signedValue(v) }))
+		.map(([id, v]) => ({ id, name: tk(`statblock.skill.${id}`), value: signedValue(v), ...(d.skillAdv[id] ? { adv: d.skillAdv[id] } : {}) }))
 		.sort((a, b) => collator.compare(a.name, b.name));
 }
 
@@ -1083,7 +1152,12 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 	const values: Record<FieldId, LabelValue | undefined> = {
 		ac: ac !== undefined ? lvParts("statblock.ac", val(ac), acNote) : undefined,
 		initiative:
-			d.initiative === undefined ? undefined : typeof d.initiative === "number" ? lvParts("statblock.initiative", signed(d.initiative), String(10 + d.initiative)) : lv("statblock.initiative", d.initiative),
+			// Con ventaja o desventaja (paso 11c.7c, pedido al probarlo), su letra delante del número: «V +2 (12)».
+			d.initiative === undefined
+				? undefined
+				: typeof d.initiative === "number"
+					? lvParts("statblock.initiative", advPrefix(signed(d.initiative), d.initiativeAdv), String(10 + d.initiative))
+					: lv("statblock.initiative", advPrefix(d.initiative, d.initiativeAdv)),
 		hp: lvParts("statblock.hp", d.hp !== undefined ? val(d.hp) : undefined, sb.hp_formula || undefined),
 		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
 		speed: lv("statblock.speed", speedLine(sb, u, blockOf("speed")?.walkLabel === true)),
@@ -1103,9 +1177,11 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 		treasure: lv("statblock.treasure", sb.treasure.map(listName("sbForm.treasureName", TREASURES)).join(", ")),
 		// «Salvaciones Des +3, Con +6» (1.6, paso 2): las que tienen competencia o un valor escrito, en el orden de la tabla.
 		// Con «Todas las salvaciones» (paso 11c.5), en su tabla (`allSaves`), como las habilidades.
-		saves: blockOf("saves")?.all ? undefined : lv("statblock.saves", ABILITIES.filter((a) => sb.save_proficiencies.includes(a) || sb.save_expertise.includes(a) || sb.saves[a] !== undefined).flatMap((a) => (d.saves[a] !== undefined ? [`${tk(`statblock.ability.${a}`)} ${signedValue(d.saves[a])}`] : [])).join(", ")),
+		// Desde el paso 11c.7c, también las que tienen ventaja o desventaja, con ella detrás («Des +3 (Ventaja)»), y la
+		// concentración si no es como la de Constitución (J7).
+		saves: blockOf("saves")?.all ? undefined : lv("statblock.saves", savesLine(sb, d)),
 		// Con «Todas las habilidades» (la opción `all` de la plantilla) van en su tabla (`allSkills`), no en una línea.
-		skills: blockOf("skills")?.all ? undefined : lv("statblock.skills", skillNames(skillsD).map((s) => `${s.name} ${s.value}`).join(", ")),
+		skills: blockOf("skills")?.all ? undefined : lv("statblock.skills", skillNames(skillsD).map((s) => withAdv(`${s.name} ${s.value}`, s.adv)).join(", ")),
 		vulnerabilities: lv("statblock.vulnerabilities", damageList(sb.vulnerabilities).join(", ")),
 		resistances: lv("statblock.resistances", damageList(sb.resistances).join(", ")),
 		immunities: lv("statblock.immunities", damage && conditions ? `${damage}; ${conditions}` : damage || conditions),
@@ -1975,11 +2051,13 @@ export function blockValues<F extends AnyFieldId>(values: Partial<Record<F, Labe
 /** La maqueta completa de un statblock. */
 export function statblockLayout(source: Statblock, opts: StatblockOptions): StatblockLayout {
 	const { template } = opts;
-	const sb = withNames(withPhrases(source, unitsOf(template), template.hideMeleeReach === true, template.attackPhrases === "weapon", equipmentOf(opts.catalog)));
+	const equipment = equipmentOf(opts.catalog);
+	const sb = withNames(withPhrases(source, unitsOf(template), template.hideMeleeReach === true, template.attackPhrases === "weapon", equipment));
 	// «Todas las habilidades» en algún bloque (C1: cada uno con sus opciones); la línea, sin las que no tienen competencia.
+	// Con el equipo: la desventaja en Sigilo de la armadura (paso 11c.7c).
 	const allSkills = propertyBlocks(template.blocks, "skills").some((b) => b.all === true);
-	const d = derive(sb, allSkills);
-	const lineD = allSkills ? derive(sb, false) : d;
+	const d = derive(sb, allSkills, equipment);
+	const lineD = allSkills ? derive(sb, false, equipment) : d;
 	const sections: LayoutSection[] = [];
 	// Paso 4b: las entradas de los bloques «entrada» se apartan de su sección. Cada bloque se queda con la primera entrada
 	// de su sección con ese nombre (entero o sin el paréntesis, sin distinguir mayúsculas). Una entrada vale para el
@@ -2014,7 +2092,6 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	// «Tabla de armas» (1.10, paso 11b; maqueta 15.3): sus filas, de lo escrito. Un ataque deja su sección solo si alguna tabla
 	// lo muestra (paso 11c.7a): una con «Ataques» y él marcado «En la tabla de armas».
 	const tables = weaponTables(template.blocks);
-	const equipment = equipmentOf(opts.catalog);
 	const weaponTable = tables.length ? weaponTableRows(withNames(source), d, template, equipment, opts.spellRow) : [];
 	const attacksInTable = tables.some((b) => b.attacks !== false);
 	const inTable = (e: StatEntry) => attacksInTable && attackInTable(e, equipment);
@@ -2068,9 +2145,10 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		values,
 		valueOf: blockValues(values, template.blocks, (b) => fieldValues(sb, d, opts, b, lineD)),
 		abilities: abilityCells(sb, d),
-		allSkills: allSkills ? skillNames(d).map((x) => ({ label: x.name, value: x.value, prof: sb.skill_proficiencies[x.id] ?? "none" })) : null,
-		...(propertyBlocks(template.blocks, "saves").some((b) => b.all === true) ? { allSaves: allSaveRows(sb, d) } : {}),
-		...(hasAbilitySkills(template.blocks) ? { abilitySkills: abilityBoxes(sb, abilityCells(sb, d), allSkills ? d : derive(sb, true)) } : {}),
+		allSkills: allSkills ? allSkillRows(sb, d, propertyBlocks(template.blocks, "skills").find((b) => b.all === true)?.initiative === true) : null,
+		...(propertyBlocks(template.blocks, "saves").some((b) => b.all === true) ? { allSaves: allSaveRows(sb, d, propertyBlocks(template.blocks, "saves").find((b) => b.all === true)?.concentration === true) } : {}),
+		...(initiativeRow(sb, d) ? { initiativeRow: initiativeRow(sb, d) } : {}),
+		...(hasAbilitySkills(template.blocks) ? { abilitySkills: abilityBoxes(sb, abilityCells(sb, d), allSkills ? d : derive(sb, true, equipment)) } : {}),
 		sections,
 		blocks: template.blocks,
 		placed: [...placed.entries()].sort(([a], [b]) => a - b).map(([, p]) => p),

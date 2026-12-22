@@ -1,10 +1,10 @@
 import { Menu, setIcon, type TFile } from "obsidian";
 import { conditionKind, conditionValue, readCondition, Recovery, RECOVERY_DICE, RECOVERY_WORDS, RecoveryWord } from "./recovery";
-import { contentLanguage, T, TranslationKey } from "../i18n";
+import { contentLanguage, T, TranslationKey, translationsOf } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
 import { brokenSpellOptions } from "../links/linkSuggestions";
-import { abilityMod, averageHp, Derived, derive, signed, signedValue } from "./compute";
+import { abilityMod, Adv, averageHp, Derived, derive, signed, signedValue } from "./compute";
 import {
 	ABILITIES,
 	Ability,
@@ -23,6 +23,12 @@ import {
 	ORIGIN_TYPES,
 	USES_DISPLAYS,
 	Proficiency,
+	Advantage,
+	Bonus,
+	bonusStored,
+	bonusText,
+	parseBonus,
+	concentrationShown,
 	readAttackRoll,
 	readDamagePart,
 	readSaveRoll,
@@ -151,6 +157,14 @@ const attackProf = (v: unknown): Proficiency => (v === false || v === "false" ||
 const setAttackProf = (o: Obj, p: Proficiency) => (p === "proficient" ? delete o.proficient : (o.proficient = p === "none" ? false : "expertise"));
 const readProf = (v: unknown): Proficiency => (v === "proficient" || v === "expertise" ? v : "none");
 
+/** Una característica en un bonificador (1.10, paso 11c.7c): «Sab», como en las salvaciones de la hoja. */
+const shortAbility = (a: Ability) => tk(`statblock.ability.${a}`);
+/** La característica de una palabra de un bonificador: su id, su abreviatura o su nombre, en cualquier idioma. */
+const abilityToken = (t: string): Ability | undefined => {
+	const x = t.trim().toLowerCase();
+	return ABILITIES.find((a) => a === x || [...translationsOf(`statblock.ability.${a}`), ...translationsOf(`sbAttack.ability.${a}`)].some((n) => n.toLowerCase() === x));
+};
+
 
 const CR_OPTIONS = ["0", "1/8", "1/4", "1/2", ...Array.from({ length: 30 }, (_, i) => String(i + 1))];
 
@@ -187,7 +201,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		remapUsed: (list, move) => ctx.remapUsed(list, move),
 		compute: () => {
 			const sb = readStatblock(draft, ctx.fallbackName);
-			return [sb, derive(sb, true)];
+			// Con el equipo, la desventaja en Sigilo de la armadura (paso 11c.7c).
+			return [sb, derive(sb, true, settings)];
 		},
 		linkName: true,
 		links: { plugin, file: () => ctx.file, draft: () => draft, creature: () => creatureRef(readStatblock(draft, ctx.fallbackName)) },
@@ -207,6 +222,13 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 */
 	const tableShowsAttacks = (function has(blocks: readonly Block[]): boolean {
 		return blocks.some((b) => (b.type === "weaponTable" && b.attacks !== false) || has(innerBlocks(b)));
+	})(formTemplate.blocks);
+	/**
+	 * ¿Pone la plantilla la concentración en alguna tabla (paso 11c.7c)? Sin ella, la casilla «Mostrar» no haría nada y no
+	 * sale (como «En la tabla de armas»).
+	 */
+	const tableShowsConcentration = (function has(blocks: readonly Block[]): boolean {
+		return blocks.some((b) => (b.type === "property" && b.field === "saves" && b.all === true && b.concentration === true) || (b.type === "abilitySkills" && b.concentration === true) || has(innerBlocks(b)));
 	})(formTemplate.blocks);
 	const showAll = settings.statblockFormShowAll;
 	const stash = (o: object): Stash => {
@@ -249,6 +271,71 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			changed();
 		});
 		return [c, p];
+	};
+
+	/**
+	 * Un bonificador (1.10, paso 11c.7c; maqueta del 11c.7, §4): números y características abreviadas («Sab + 1»), que se
+	 * guardan por su id («wis + 1»; sin características, un número). Mal escrito, en rojo y sin guardar. `general`: el que
+	 * toma vacío (en gris), de lo calculado.
+	 */
+	const bonusInput = (parent: HTMLElement, obj: Obj, key: string, general?: (sb: Statblock) => Bonus | undefined): HTMLInputElement => {
+		const el = parent.createEl("input", { type: "text", cls: "strakes-sb-input is-tiny" });
+		const now = parseBonus(obj[key]);
+		el.value = now ? bonusText(now, shortAbility) : display(obj[key]);
+		el.addEventListener("input", () => {
+			el.removeClass("is-invalid");
+			const text = el.value.trim();
+			const b = text ? parseBonus(text, abilityToken) : undefined;
+			if (!text) delete obj[key];
+			else if (!b) {
+				el.addClass("is-invalid");
+				delete obj[key];
+			} else obj[key] = bonusStored(b);
+			changed();
+		});
+		if (general)
+			refreshers.push((sb) => {
+				const g = general(sb);
+				el.placeholder = g ? bonusText(g, shortAbility) : "";
+			});
+		return el;
+	};
+
+	/**
+	 * Ventaja (1.10, paso 11c.7c, J5): «—», «V» o «D», con el nombre entero al pasar el ratón; solo lo permanente. `inherited`:
+	 * la que viene de otra cosa (la armadura en Sigilo, Constitución en la concentración), en gris; entonces «—» la quita
+	 * (`none`).
+	 */
+	const advSelect = (parent: HTMLElement, obj: Obj, key: string, inherited?: (sb: Statblock, d: Derived) => Adv | undefined): HTMLSelectElement => {
+		const el = parent.createEl("select", { cls: "dropdown strakes-sb-select strakes-f-adv" });
+		const letter = (a: Adv) => tk(`statblock.advShort.${a}`);
+		const blank = el.createEl("option", { value: "", text: "—" });
+		const none = el.createEl("option", { value: "none", text: "—" });
+		for (const a of ["advantage", "disadvantage"] as const) el.createEl("option", { value: a, text: letter(a) });
+		const v = obj[key];
+		el.value = v === "advantage" || v === "disadvantage" || v === "none" ? v : "";
+		let from: Adv | undefined;
+		const show = () => {
+			blank.text = from ? letter(from) : "—";
+			none.hidden = !from;
+			if (!from && el.value === "none") el.value = "";
+			el.toggleClass("is-inherited", !!from && el.value === "");
+			const shown = el.value === "" ? from : el.value === "none" ? undefined : (el.value as Adv);
+			el.setAttr("aria-label", shown ? T(`sbForm.advantageName.${shown}` as TranslationKey) : T("sbForm.advantageName.none"));
+		};
+		el.addEventListener("change", () => {
+			if (el.value) obj[key] = el.value as Advantage;
+			else delete obj[key];
+			show();
+			changed();
+		});
+		show();
+		if (inherited)
+			refreshers.push((sb, d) => {
+				from = inherited(sb, d);
+				show();
+			});
+		return el;
 	};
 
 	/**
@@ -834,6 +921,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 						(p) => (p === "none" ? delete draft.initiative_proficiency : (draft.initiative_proficiency = p)),
 						field(r, T("sbForm.expertise"), "is-center"),
 					);
+					// Bonif. y Ventaja (1.10, paso 11c.7c; maqueta del 11c.7, §5): sin el general de habilidades.
+					bonusInput(field(r, T("sbForm.bonusColumn")), draft, "initiative_bonus");
+					advSelect(field(r, T("sbForm.advantage")), draft, "initiative_advantage");
 					input(field(r, T("sbForm.value")), draft, "initiative", { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (typeof d.initiative === "number" ? signed(d.initiative) : "") });
 				},
 			},
@@ -879,8 +969,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			x.setCssStyles({ gridRow: String(rowN), gridColumn: span > 1 ? `${col} / span ${span}` : String(col) });
 			return x;
 		};
-		const cols = { score: 2, mod: 3, prof: 5, exp: 6, save: 7 };
-		const ROW0 = 3;
+		// Bonif. y Ventaja (1.10, paso 11c.7c; maqueta del 11c.7, §4) entre Pericia y Valor; arriba, «Todas las salvaciones»
+		// (su campo bajo la columna Bonif., J6), y debajo, la concentración (§6).
+		const cols = { score: 2, mod: 3, prof: 5, exp: 6, bonus: 7, adv: 8, save: 9 };
+		const withSaves = real("saves");
+		const ROW0 = withSaves ? 4 : 3;
 		ABILITIES.forEach((a, i) => {
 			const n = at(grid.createDiv("strakes-f-ability-name strakes-f-fit"), ROW0 + i, 1);
 			n.createSpan({ cls: "is-long", text: tk(`sbAttack.ability.${a}`) });
@@ -897,18 +990,57 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				refreshers.push((_sb, d) => m.setText(d.mods[a] !== undefined ? signed(d.mods[a]) : "—"));
 			});
 		}
-		if (real("saves")) {
-			at(mark(grid.createDiv({ cls: "strakes-f-group-title strakes-f-ability-saves", text: T("sbForm.saveColumn") }), "saves"), 1, cols.prof, 3);
+		if (withSaves) {
+			const bonuses = objAt(draft, "save_bonus");
+			const advantages = objAt(draft, "save_advantage");
+			at(mark(grid.createDiv({ cls: "strakes-f-group-title strakes-f-ability-saves", text: T("sbForm.saveColumn") }), "saves"), 1, cols.prof, 5);
 			at(fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), "is-center strakes-f-fit-2"), 2, cols.prof);
 			at(fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), "is-center strakes-f-fit-2"), 2, cols.exp);
+			at(grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.bonusColumn") }), 2, cols.bonus);
+			at(grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.advantage") }), 2, cols.adv);
 			at(grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") }), 2, cols.save);
+			// «Todas las salvaciones»: solo su campo, bajo Bonif. (J6).
+			at(grid.createDiv({ cls: "strakes-f-ability-name strakes-f-all-row", text: T("sbForm.allSaves") }), 3, 1, cols.bonus - 1);
+			at(mark(bonusInput(grid.createDiv("strakes-f-cell"), draft, "saves_bonus").parentElement as HTMLElement, "saves"), 3, cols.bonus);
 			ABILITIES.forEach((a, i) => {
 				const c = at(grid.createDiv("strakes-f-cell is-center"), ROW0 + i, cols.prof);
 				const p = at(grid.createDiv("strakes-f-cell is-center"), ROW0 + i, cols.exp);
 				profChecks(c, () => saveProf(a), (v) => setSaveProf(a, v), p);
+				at(mark(bonusInput(grid.createDiv("strakes-f-cell"), bonuses, a, (sb) => sb.saves_bonus).parentElement as HTMLElement, "saves"), ROW0 + i, cols.bonus);
+				at(mark(advSelect(grid.createDiv("strakes-f-cell"), advantages, a).parentElement as HTMLElement, "saves"), ROW0 + i, cols.adv);
 				const s = at(mark(grid.createDiv("strakes-f-cell"), "saves"), ROW0 + i, cols.save);
 				input(s, saves, a, { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (d.saves[a] !== undefined ? signedValue(d.saves[a]) : "") });
 			});
+			// La concentración (§6): la competencia de Constitución, sin cambiarla; Bonif., Ventaja y Valor, de Constitución en
+			// gris hasta que se cambien.
+			const R = ROW0 + ABILITIES.length;
+			at(mark(grid.createDiv({ cls: "strakes-f-ability-name", text: tk("statblock.concentrationSave") }), "concentration"), R, 1);
+			const c = at(grid.createDiv("strakes-f-cell is-center"), R, cols.prof);
+			const p = at(grid.createDiv("strakes-f-cell is-center"), R, cols.exp);
+			// «Mostrar» (pedido al probarlo), en el hueco de Puntuación y Modificador: sin tocarla, marcada si la hoja lanza
+			// conjuros; lo que se elige, si no es eso, se guarda.
+			if (tableShowsConcentration) {
+				let auto = false;
+				const show = check(
+					at(grid.createDiv("strakes-f-cell"), R, cols.score, 2),
+					T("sbForm.concentrationShown"),
+					() => (typeof draft.concentration_shown === "boolean" ? draft.concentration_shown : auto),
+					(v) => (v === auto ? delete draft.concentration_shown : (draft.concentration_shown = v)),
+				);
+				refreshers.push((sb) => {
+					auto = sb.spellcasting.length > 0;
+					show.checked = concentrationShown(sb);
+				});
+			}
+			const checks = profChecks(c, () => saveProf("con"), () => undefined, p);
+			for (const x of checks) x.disabled = true;
+			refreshers.push(() => {
+				checks[0].checked = saveProf("con") !== "none";
+				checks[1].checked = saveProf("con") === "expertise";
+			});
+			at(mark(bonusInput(grid.createDiv("strakes-f-cell"), draft, "concentration_bonus", (sb) => sb.save_bonus.con ?? sb.saves_bonus).parentElement as HTMLElement, "concentration"), R, cols.bonus);
+			at(mark(advSelect(grid.createDiv("strakes-f-cell"), draft, "concentration_advantage", (_sb, d) => d.saveAdv.con).parentElement as HTMLElement, "concentration"), R, cols.adv);
+			input(at(mark(grid.createDiv("strakes-f-cell"), "concentration"), R, cols.save), draft, "concentration", { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (d.concentration !== undefined ? signedValue(d.concentration) : "") });
 		}
 	};
 
@@ -942,20 +1074,36 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		}
 		const profs = objAt(draft, "skill_proficiencies");
 		const values = objAt(draft, "skills");
+		// Bonif. y Ventaja (1.10, paso 11c.7c; maqueta del 11c.7, §4); la desventaja de la armadura en Sigilo, en gris.
+		const bonuses = objAt(draft, "skill_bonus");
+		const advantages = objAt(draft, "skill_advantage");
+		let first = true;
 		const collator = new Intl.Collator(contentLanguage());
 		const byName = (x: string, y: string) => collator.compare(tk(`statblock.skill.${x}`), tk(`statblock.skill.${y}`));
 		const blocks = g.createDiv("strakes-f-skills");
 		const block = (title: string, ids: string[]) => {
 			const grid = blocks.createDiv("strakes-f-skill-block").createDiv("strakes-f-skill-table");
+			// «Todas las habilidades» encima de la primera tabla, sin nombres de columnas: su campo, bajo Bonif. (J6).
+			if (first) {
+				first = false;
+				grid.createDiv({ cls: "strakes-f-skill-name strakes-f-all-row", text: T("sbForm.allSkills") }).setCssStyles({ gridColumn: "1 / span 3" });
+				bonusInput(grid.createDiv("strakes-f-cell"), draft, "skills_bonus");
+				grid.createDiv();
+				grid.createDiv();
+			}
 			grid.createDiv({ cls: "strakes-f-group-title", text: title });
 			fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), "is-center");
 			fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), "is-center");
+			grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.bonusColumn") });
+			grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.advantage") });
 			grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") });
 			for (const id of ids) {
 				grid.createDiv({ cls: "strakes-f-skill-name", text: tk(`statblock.skill.${id}`) });
 				const c = grid.createDiv("strakes-f-cell is-center");
 				const p = grid.createDiv("strakes-f-cell is-center");
 				profChecks(c, () => readProf(profs[id]), (v) => (v === "none" ? delete profs[id] : (profs[id] = v)), p);
+				bonusInput(grid.createDiv("strakes-f-cell"), bonuses, id, (sb) => sb.skills_bonus);
+				advSelect(grid.createDiv("strakes-f-cell"), advantages, id, id === "stealth" ? (_sb, d) => (d.stealthArmor ? "disadvantage" : undefined) : undefined);
 				input(grid, values, id, { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (d.skills[id] !== undefined ? signedValue(d.skills[id]) : "") });
 			}
 		};
@@ -1400,7 +1548,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// Bonificador (maqueta V2): Característica, Competencia, Pericia, Extra y Valor (el calculado, en gris); con el
 		// alternativo, una segunda fila con «o» delante, su Condición y su ×.
 		const alt = isObj(a.to_hit_alt) ? a.to_hit_alt : undefined;
-		const bonus = table(group(parent, T("sbForm.bonus")), "strakes-f-bonus", [
+		const bonus = table(group(parent, T("sbForm.bonusColumn")), "strakes-f-bonus", [
 			...(alt ? ["2.2em"] : []),
 			"minmax(6em, 9em)",
 			"auto",
@@ -1865,6 +2013,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const hasUses = (x: Obj) => ["uses", "uses_lair", "recovery", "uses_display"].some((k) => x[k] !== undefined);
 		const g = group(card, T("sbForm.options"));
 		const head = row(g);
+		head.addClass("strakes-f-options-head");
 		input(field(head, T("sbForm.optionsTitle"), "is-grow"), opts, "title", { links: true, placeholder: tk("statblock.optionsTitle") });
 		const chosen = field(head, T("sbForm.optionsChosenLabel"));
 		const count = chosen.createSpan("strakes-f-count");
@@ -1887,7 +2036,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			() => (typeof opts.data_row === "string" ? opts.data_row : ""),
 			(v) => (v ? (opts.data_row = v) : delete opts.data_row),
 		);
-		check(head, T("sbForm.rowBreakAfter"), () => opts.break === true, (v) => (v ? (opts.break = true) : delete opts.break));
+		// «Salto de fila», como en los datos destacados y los usos con nombre (pedido al probarlo): la casilla con su nombre
+		// encima, en la misma fila; el título se estrecha hasta un mínimo para que todo quepa (`styles.css`).
+		check(field(head, T("sbForm.rowBreak"), "is-center"), "", () => opts.break === true, (v) => (v ? (opts.break = true) : delete opts.break)).setAttr("aria-label", T("sbForm.rowBreak"));
 		// La × quita el bloque entero, con lo gastado de sus opciones (pedido al probar el 11c.3h1).
 		iconRemove(head, () => {
 			delete e.options;

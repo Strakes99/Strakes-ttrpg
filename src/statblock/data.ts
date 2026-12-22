@@ -173,6 +173,65 @@ export interface EntryHighlight {
 	break?: boolean;
 }
 
+/**
+ * Un bonificador (1.10, paso 11c.7c; maqueta del 11c.7, §4): un número y características sumadas o restadas. En la nota, un
+ * número o un texto con los ids de las características («wis + 1»); en el formulario, con sus abreviaturas («Sab + 1»).
+ */
+export interface Bonus {
+	n: number;
+	abilities: { ability: Ability; sign: 1 | -1 }[];
+}
+
+/** Ventaja o desventaja permanente (paso 11c.7c); `none`, ninguna aunque la diera otra cosa (la armadura en Sigilo). */
+export const ADVANTAGES = ["advantage", "disadvantage", "none"] as const;
+export type Advantage = (typeof ADVANTAGES)[number];
+
+/**
+ * Lee un bonificador: un número o un texto con números y características unidos por + y − («wis + 1», «-1»). `ability`
+ * reconoce cada característica (sin ella, por su id). Cualquier otra cosa, o vacío, nada.
+ */
+export function parseBonus(v: unknown, ability: (token: string) => Ability | undefined = (t) => ABILITIES.find((a) => a === t.toLowerCase())): Bonus | undefined {
+	if (typeof v === "number") return Number.isFinite(v) ? { n: Math.round(v), abilities: [] } : undefined;
+	if (typeof v !== "string") return undefined;
+	const out: Bonus = { n: 0, abilities: [] };
+	let sign: 1 | -1 = 1;
+	let needTerm = true;
+	for (const p of v.replace(/[−–]/g, "-").split(/([+-])/).map((x) => x.trim())) {
+		if (!p) continue;
+		if (p === "+" || p === "-") {
+			if (p === "-") sign = needTerm ? ((-sign) as 1 | -1) : -1;
+			else if (!needTerm) sign = 1;
+			needTerm = true;
+			continue;
+		}
+		if (!needTerm) return undefined;
+		if (/^\d+$/.test(p)) out.n += sign * Number(p);
+		else {
+			const a = ability(p);
+			if (!a) return undefined;
+			out.abilities.push({ ability: a, sign });
+		}
+		sign = 1;
+		needTerm = false;
+	}
+	return needTerm ? undefined : out;
+}
+
+/** Un bonificador escrito: las características (con `name`; sin él, su id) y después el número («wis + 1», «Sab − 1»). */
+export function bonusText(b: Bonus, name: (a: Ability) => string = (a) => a, minus = "-"): string {
+	const terms: { sign: 1 | -1; text: string }[] = [...b.abilities.map((x) => ({ sign: x.sign, text: name(x.ability) })), ...(b.n || !b.abilities.length ? [{ sign: (b.n < 0 ? -1 : 1) as 1 | -1, text: String(Math.abs(b.n)) }] : [])];
+	return terms.map((t, i) => (i ? ` ${t.sign < 0 ? minus : "+"} ${t.text}` : t.sign < 0 ? `${minus}${t.text}` : t.text)).join("");
+}
+
+/** Lo que vale un bonificador con esos modificadores (una característica sin puntuación, 0). */
+export const bonusValue = (b: Bonus, mods: Partial<Record<Ability, number>>): number => b.abilities.reduce((sum, x) => sum + x.sign * (mods[x.ability] ?? 0), b.n);
+
+/** Un bonificador como se guarda en la nota: un número o, con características, su texto con los ids. */
+export const bonusStored = (b: Bonus): number | string => (b.abilities.length ? bonusText(b) : b.n);
+
+/** ¿Pone la hoja la concentración en sus tablas? La casilla «Mostrar» o, sin tocarla, si lanza conjuros (paso 11c.7c). */
+export const concentrationShown = (sb: Pick<Statblock, "concentration_shown" | "spellcasting">): boolean => sb.concentration_shown ?? sb.spellcasting.length > 0;
+
 /** Competencias con armaduras y armas (1.6, paso 7a): las de las reglas; lo demás se escribe tal cual. */
 export const ARMOR_TRAINING = ["light", "medium", "heavy", "shields"] as const;
 export const WEAPON_TRAINING = ["simple", "martial"] as const;
@@ -580,6 +639,9 @@ export interface Statblock {
 	ac_unarmored_no_shield: boolean;
 	initiative_proficiency: Proficiency;
 	initiative?: NumOrText;
+	/** Bonificador y ventaja de la iniciativa (1.10, paso 11c.7c; maqueta del 11c.7, §5): sin el general de habilidades. */
+	initiative_bonus?: Bonus;
+	initiative_advantage?: Advantage;
 	hp?: NumOrText;
 	hp_formula: string;
 	speed: Partial<Record<(typeof SPEEDS)[number], NumOrText>>;
@@ -597,9 +659,34 @@ export interface Statblock {
 	/** Pericia en salvaciones (paso 7a; regla opcional): dos veces el BC. Implica la competencia. */
 	save_expertise: Ability[];
 	saves: Partial<Record<Ability, NumOrText>>;
+	/**
+	 * Bonificadores y ventaja (1.10, paso 11c.7c; maqueta del 11c.7, §4): `saves_bonus`, el de todas las salvaciones;
+	 * `save_bonus`, el de cada una, que sustituye al general (`0`, sin bonificador); `save_advantage`, la ventaja o
+	 * desventaja permanente (`none`: ninguna, aunque la diera otra cosa). Lo mismo en las habilidades. El valor escrito
+	 * (`saves`, `skills`) sigue mandando.
+	 */
+	saves_bonus?: Bonus;
+	save_bonus: Partial<Record<Ability, Bonus>>;
+	save_advantage: Partial<Record<Ability, Advantage>>;
+	/**
+	 * La concentración como salvación (paso 11c.7c; maqueta del 11c.7, §6): por defecto, la de Constitución (y su ventaja).
+	 * Con `concentration_bonus`, su bonificador en lugar del de Constitución; `concentration`, el valor escrito.
+	 */
+	concentration?: NumOrText;
+	concentration_bonus?: Bonus;
+	concentration_advantage?: Advantage;
+	/**
+	 * «Mostrar» (paso 11c.7c, pedido al probarlo): si la hoja pone la concentración en las tablas de la plantilla («Todas
+	 * las salvaciones», «Características con habilidades»). Sin tocarla, sí con algún bloque de lanzamiento de conjuros
+	 * (`concentrationShown`). No cuenta para la línea de salvaciones (J7).
+	 */
+	concentration_shown?: boolean;
 
 	skill_proficiencies: Record<string, Proficiency>;
 	skills: Record<string, NumOrText>;
+	skills_bonus?: Bonus;
+	skill_bonus: Record<string, Bonus>;
+	skill_advantage: Record<string, Advantage>;
 	vulnerabilities: string[];
 	resistances: string[];
 	immunities: string[];
@@ -1137,6 +1224,8 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		ac_unarmored_no_shield: bool(fm.ac_unarmored_no_shield),
 		initiative_proficiency: prof(fm.initiative_proficiency) ?? "none",
 		initiative: numOrText(fm.initiative),
+		initiative_bonus: parseBonus(fm.initiative_bonus),
+		initiative_advantage: pick(fm.initiative_advantage, ADVANTAGES),
 		hp: numOrText(fm.hp),
 		hp_formula: str(fm.hp_formula),
 		speed: record(fm.speed, SPEEDS, numOrText),
@@ -1152,9 +1241,19 @@ export function readStatblock(fm: Raw, fallbackName: string): Statblock {
 		save_proficiencies: abilityList(fm.save_proficiencies),
 		save_expertise: abilityList(fm.save_expertise),
 		saves: record(fm.saves, ABILITIES, numOrText),
+		saves_bonus: parseBonus(fm.saves_bonus),
+		save_bonus: record(fm.save_bonus, ABILITIES, (x) => parseBonus(x)),
+		save_advantage: record(fm.save_advantage, ABILITIES, (x) => pick(x, ADVANTAGES)),
+		concentration: numOrText(fm.concentration),
+		concentration_bonus: parseBonus(fm.concentration_bonus),
+		concentration_advantage: pick(fm.concentration_advantage, ADVANTAGES),
+		concentration_shown: typeof fm.concentration_shown === "boolean" ? fm.concentration_shown : undefined,
 
 		skill_proficiencies: record(fm.skill_proficiencies, skillKeys, prof) as Record<string, Proficiency>,
 		skills: record(fm.skills, skillKeys, numOrText) as Record<string, NumOrText>,
+		skills_bonus: parseBonus(fm.skills_bonus),
+		skill_bonus: record(fm.skill_bonus, skillKeys, (x) => parseBonus(x)) as Record<string, Bonus>,
+		skill_advantage: record(fm.skill_advantage, skillKeys, (x) => pick(x, ADVANTAGES)) as Record<string, Advantage>,
 		vulnerabilities: list(fm.vulnerabilities),
 		resistances: list(fm.resistances),
 		immunities: list(fm.immunities),

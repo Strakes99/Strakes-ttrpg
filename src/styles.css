@@ -3420,6 +3420,20 @@ details.strakes-stat-spell-level > summary {
 	min-width: 1.8em;
 	text-align: end;
 }
+/* La letra de la ventaja o la desventaja (1.10, paso 11c.7c; maqueta del 11c.7, §4): delante del número, en un hueco de ancho
+   fijo (vacío en las filas sin ella), para que los números no se muevan. */
+.strakes-stat-adv {
+	display: inline-block;
+	min-width: 1em;
+	text-align: center;
+}
+.strakes-stat-all-skills .strakes-stat-adv {
+	margin-inline-end: 0.3em;
+}
+/* «Fila, con su marca» de la Iniciativa (paso 11c.7c, §5), como las filas de «Características con habilidades». */
+.strakes-stat-row-style.is-end {
+	justify-content: flex-end;
+}
 .strakes-stat-ability-skill-list.has-line {
 	margin-top: var(--size-2-2);
 	padding-top: var(--size-2-2);
@@ -4911,6 +4925,15 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-f-field.is-grow {
 	flex: 1 1 12em;
 }
+/* La cabecera de las opciones de una entrada (1.10, paso 11c.7b; al probar el 11c.7c): todo en una fila; el título se
+   estrecha hasta 8 em. */
+.strakes-f-row.strakes-f-options-head {
+	flex-wrap: nowrap;
+}
+.strakes-f-options-head > .strakes-f-field.is-grow {
+	flex: 1 1 0;
+	min-width: 8em;
+}
 .strakes-f-label {
 	font-size: var(--font-ui-smaller);
 	line-height: var(--line-height-tight);
@@ -5171,7 +5194,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 }
 .strakes-f-ability-grid {
 	display: grid;
-	grid-template-columns: auto 4.5em auto var(--size-4-2) auto auto 4.5em;
+	grid-template-columns: auto 4.5em auto var(--size-4-2) auto auto 4.5em auto 4.5em;
 	justify-content: start;
 	align-items: center;
 	gap: var(--size-4-1) var(--size-4-3);
@@ -5183,7 +5206,8 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	padding-bottom: var(--size-2-1);
 	border-bottom: 1px solid var(--background-modifier-border);
 }
-@container strakes-abilities (max-width: 500px) {
+/* Con Bonif. y Ventaja (paso 11c.7c), dos columnas más: se abrevian antes. */
+@container strakes-abilities (max-width: 700px) {
 	.strakes-f-abilities .strakes-f-fit-2 > .is-long {
 		display: none;
 	}
@@ -5191,7 +5215,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 		display: inline;
 	}
 }
-@container strakes-abilities (max-width: 400px) {
+@container strakes-abilities (max-width: 560px) {
 	.strakes-f-abilities .strakes-f-fit > .is-long {
 		display: none;
 	}
@@ -5201,7 +5225,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 }
 /* Habilidades: bloques en columnas, cada uno con los nombres de sus columnas arriba. */
 .strakes-f-skills {
-	column-width: 19em;
+	column-width: 25em;
 	column-gap: var(--size-4-6);
 }
 .strakes-f-skill-block {
@@ -5211,15 +5235,32 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 }
 .strakes-f-skill-table {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto 4.5em;
+	grid-template-columns: minmax(0, 1fr) auto auto 4.5em auto 4.5em;
 	align-items: center;
 	gap: var(--size-4-1) var(--size-4-3);
+}
+/* Bonif. y Ventaja (1.10, paso 11c.7c; maqueta del 11c.7, §4): «Todas las…» encima, con su campo bajo Bonif. (J6); el
+   selector de ventaja, estrecho («—», «V», «D»), y en gris lo que viene de otra cosa (la armadura en Sigilo, Constitución
+   en la concentración). */
+.strakes-f-all-row {
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+.strakes-f-skill-table > .strakes-f-all-row {
+	margin-bottom: var(--size-4-2);
+}
+.strakes-sb-select.strakes-f-adv {
+	width: auto;
+	min-width: 3.5em;
+}
+.strakes-sb-select.strakes-f-adv.is-inherited {
+	color: var(--text-faint);
 }
 .strakes-f-skill-name {
 	white-space: nowrap;
 }
 /* Nunca cortados (regla 4 de «Nombres»): sin sitio para «Competencia», «C». */
-@container strakes-skills (max-width: 370px) {
+@container strakes-skills (max-width: 470px) {
 	.strakes-f-skill-block .strakes-f-fit > .is-long {
 		display: none;
 	}

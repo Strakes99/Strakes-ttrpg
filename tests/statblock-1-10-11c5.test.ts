@@ -207,7 +207,7 @@ void test("sin características, no se dibuja", async () => {
 		q(15, "is-cols-6.is-compact", 1),
 	], Array(11).fill(true));
 	t("H7: las marcas no se pulsan (sin is-action)", /strakes-stat-mark-symbol is-action/.test(render.slice(render.indexOf("function renderAbilitySkills"), render.indexOf("function renderAllSkills"))), false);
-	t("un clic en la vista previa del formulario lleva a su campo", ["`ability:${a.ability}`", "\"saves\")", "\"skills\")"].map((x) => render.slice(render.indexOf("function renderAbilitySkills"), render.indexOf("function renderAllSkills")).includes(x)), [true, true, true]);
+	t("un clic en la vista previa del formulario lleva a su campo", ["`ability:${a.ability}`", "\"saves\", a.saveAdv)", "target: \"skills\""].map((x) => render.slice(render.indexOf("function renderAbilitySkills"), render.indexOf("function renderAllSkills")).includes(x)), [true, true, true]);
 	t("H3, H4 y H8: en «Datos» de las de statblock, con su icono", [/\["templateEditor\.addData", \["property", "abilities", "abilitySkills", "section"/.test(view), /abilitySkills: "clipboard-list"/.test(edit), (view.match(/"abilitySkills"/g) ?? []).length], [true, true, 1]);
 	t("textos", [es["templateEditor.block.abilitySkills"], en["templateEditor.block.abilitySkills"], es["statblock.saveFull"], en["statblock.saveFull"], es["templateEditor.opt.profMarksDesc"]], [
 		"Características con habilidades",
@@ -321,5 +321,5 @@ void test("la Ficha con «Dato principal: Puntuación»: la puntuación grande y
 		css.includes(".strakes-stat-mark-symbol {\n\tfont-style: normal;\n\tfont-weight: var(--font-normal);\n\tdisplay: inline-flex;\n\talign-items: center;\n\tjustify-content: center;\n\twidth: 1.2em;\n\theight: 1.2em;\n\tline-height: 1;\n\tvertical-align: middle;"),
 		css.includes(".strakes-stat-ability-row > .strakes-stat-mark-symbol.is-prof {\n\talign-self: center;"),
 		css.includes(".strakes-stat-all-skills .strakes-stat-mark-symbol.is-prof {\n\tmargin-inline-end: 0.3em;"),
-	], [2, true, true, true]);
+	], [3, true, true, true]);
 }

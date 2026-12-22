@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, gridCells, hasCheckStyle, isCheck, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, gridCells, hasCheckStyle, hasRowStyle, isCheck, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
 import { OptionSuggest, SuggestOption } from "./formKit";
@@ -568,6 +568,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					}
 					// «Casilla» es solo de Ritual y Concentración: con otro campo, vuelve a «En línea» (1.10, paso 11c.3a, C5).
 					if (b.style === "check" && !hasCheckStyle(b.field)) delete b.style;
+					// «Fila, con su marca» es solo de la Iniciativa (paso 11c.7c).
+					if (b.style === "row" && !hasRowStyle(b.field)) delete b.style;
 				});
 			const field = row(opt("field"), b.field === "challenge" ? opt("challengeDesc") : undefined).addText((c) => fieldPicker(c.inputEl, b.field, ctx, setField));
 			if (isPcField(b.field)) pc(field);
@@ -591,6 +593,9 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 								.onChange((v) => ctx.commit(() => put(b, "allColumns", v ? 1 : undefined))),
 						);
 						toggle(opt("profMarks"), "marks", false, opt("profMarksDesc"));
+						// La iniciativa y la concentración en la última fila (paso 11c.7c, §5 y §6); por la regla S14, sin «Con».
+						if (skills) toggle(opt("withInitiative"), "initiative", false);
+						else toggle(opt("withConcentration"), "concentration", false, opt("withConcentrationDesc"));
 					});
 			}
 			if (b.field === "challenge") {
@@ -677,6 +682,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				["large", opt("styleLarge")],
 				// «Casilla» (1.8, paso 4b): solo Ritual y Concentración.
 				...(hasCheckStyle(b.field) ? [["check", opt("styleCheck")] as [string, string]] : []),
+				// «Fila, con su marca» (1.10, paso 11c.7c; maqueta del 11c.7, §5): solo la Iniciativa, «○ V +2 Iniciativa».
+				...(hasRowStyle(b.field) ? [["row", opt("styleRow")] as [string, string]] : []),
 			]);
 			// De dónde sale su aspecto (C29): «Forma de las casillas», en General (Ritual y Concentración son de conjuro).
 			if (b.style === "check") style.setDesc(opt("styleCheckDesc"));
@@ -752,6 +759,9 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				["none", opt("skillsNone")],
 			]);
 			toggle(opt("scores"), "scores", true);
+			// La iniciativa y la concentración (1.10, paso 11c.7c; maqueta del 11c.7, §5 y §6), apagadas por defecto.
+			toggle(opt("withInitiative"), "initiative", false);
+			toggle(opt("withConcentration"), "concentration", false, opt("concentrationUnderCon"));
 			into("look");
 			dropdown(
 				opt("arrangement"),
