@@ -44,6 +44,7 @@ import {
 	AlignmentMoral,
 	alignmentFromInput,
 	alignmentName,
+	attackInTableByDefault,
 	composeAlignment,
 	creatureRef,
 	legendaryIntro,
@@ -58,12 +59,12 @@ import { Draft } from "./notes";
 import { IndexMove, removeMove } from "./uses";
 import { notify } from "../ui/notify";
 import { createFormKit, display, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, Slot, stringsAt, SuggestOption, tk } from "./formKit";
-import { allTemplates, defaultTemplate, templateFor } from "./template";
+import { allTemplates, Block, defaultTemplate, innerBlocks, templateFor } from "./template";
 import { openTemplateEditor } from "./TemplateEditorView";
 import { attackBonus, mod, partAverage, partDice, PhraseContext, saveDc } from "./attacks";
 import { FormVis, shownBy, templateUsage } from "./formVisibility";
 import { fillAttackFrom, WEAPON_IDS, weaponId } from "./weapons";
-import { allArmors, allMasteries, allWeapons, findWeapon, gearArmorClass, gearMark, markedWeapon, missingWeaponAttacks, weaponProficientIn } from "./equipment";
+import { allArmors, allMasteries, allProperties, allWeapons, findWeapon, gearArmorClass, gearMark, markedWeapon, missingWeaponAttacks, weaponProficientIn } from "./equipment";
 import { spellSuggestions } from "../links/linkResolve";
 
 /**
@@ -198,7 +199,15 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	/** Personaje jugador (1.10, paso 2). */
 	const pc = draft.pc === true;
 	// Lo que muestra la plantilla del statblock.
-	const usage = templateUsage(templateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined));
+	const formTemplate = templateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined);
+	const usage = templateUsage(formTemplate);
+	/**
+	 * ¿Tiene la plantilla una tabla de armas con «Ataques» (1.10, paso 11c.7a)? Sin ella, «En la tabla de armas» y
+	 * «Propiedades» no hacen nada y no salen (S6; lo escrito se conserva).
+	 */
+	const tableShowsAttacks = (function has(blocks: readonly Block[]): boolean {
+		return blocks.some((b) => (b.type === "weaponTable" && b.attacks !== false) || has(innerBlocks(b)));
+	})(formTemplate.blocks);
 	const showAll = settings.statblockFormShowAll;
 	const stash = (o: object): Stash => {
 		let s = ctx.stashed.get(o);
@@ -1469,15 +1478,73 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				delete a.mastery_ready;
 			});
 		}
+		// Las propiedades del ataque en la tabla de armas (paso 11c.7a), como la maestría: solo si la tabla lo muestra.
+		const inTable = attackInWeaponTable(e);
+		if (inTable && Array.isArray(a.properties)) {
+			const r = row(parent);
+			const names = new Map<string, string>(allProperties(settings, { includeHidden: true }).map((p) => [p.id, p.name]));
+			tags(field(r, T("sbForm.properties"), "is-grow"), a, "properties", {
+				suggest: () => allProperties(settings).map((p) => ({ value: p.id, label: p.name })),
+				label: (x) => names.get(x) ?? x,
+				toValue: (x) => [...names].find(([, n]) => n.toLowerCase() === x.trim().toLowerCase())?.[0] ?? x,
+			});
+			iconRemove(r, () => delete a.properties);
+		}
 		const adds = row(parent, "strakes-f-buttons");
 		if (!alt) addButton(adds, T("sbForm.addAltBonus"), () => (a.to_hit_alt = { ability: display(a.ability) || "str" }));
 		if (!isObj(a.save)) addButton(adds, T("sbForm.addSaveAfterHit"), () => (a.save = { ability: "con" }));
+		const weapon = typeof e.name === "string" ? markedWeapon(e.name, settings)?.weapon : undefined;
 		if (!Array.isArray(a.mastery))
 			addButton(adds, T("sbForm.addMastery"), () => {
-				a.mastery = [];
+				// Con la del arma puesta, si no está oculta (paso 11c.7a, punto 12 de la lista del 11d); si no, vacía.
+				const own = weapon?.mastery;
+				a.mastery = own && allMasteries(settings).some((m) => m.id === own) ? [own] : [];
 				// Sale marcada al añadirla (en un PJ).
 				if (pc) a.mastery_ready = true;
 			});
+		// Con las del arma puestas (las que no están ocultas), para quitar o añadir.
+		if (inTable && !Array.isArray(a.properties))
+			addButton(adds, T("sbForm.addProperties"), () => {
+				const visible = new Set(allProperties(settings).map((p) => p.id));
+				a.properties = (weapon?.properties ?? []).filter((p) => visible.has(p));
+			});
+	};
+
+	/**
+	 * ¿Sale el ataque de la entrada en la tabla de armas (paso 11c.7a)? La plantilla tiene una con «Ataques» y el ataque está
+	 * marcado o, sin marcar, es un arma o el Golpe sin armas (`attackInTableByDefault`, con la entrada leída).
+	 */
+	const readEntry = (e: Obj) => {
+		const i = listAt(draft, "entries").indexOf(e);
+		return readStatblock(draft, ctx.fallbackName).entries.find((x) => x.list === "entries" && x.index === i);
+	};
+	const attackInWeaponTable = (e: Obj): boolean => {
+		if (!tableShowsAttacks || !isObj(e.attack)) return false;
+		if (typeof e.attack.weapon_table === "boolean") return e.attack.weapon_table;
+		const read = readEntry(e);
+		return !!read && attackInTableByDefault(read, settings);
+	};
+
+	/**
+	 * «En la tabla de armas» (paso 11c.7a; maqueta del 11c.7, J1): en la fila de Sección y Origen, pegada a la derecha. Se
+	 * guarda solo si se cambia: marcada sola en las armas y el Golpe sin armas.
+	 */
+	const weaponTableCheck = (where: HTMLElement, e: Obj) => {
+		const a = e.attack;
+		if (!tableShowsAttacks || !isObj(a)) return;
+		const byDefault = () => {
+			const read = readEntry(e);
+			return !!read && attackInTableByDefault(read, settings);
+		};
+		const cb = check(
+			where,
+			T("sbForm.inWeaponTable"),
+			() => attackInWeaponTable(e),
+			(v) => (v === byDefault() ? delete a.weapon_table : (a.weapon_table = v)),
+			// Las propiedades y su botón salen o se van con ella.
+			rerender,
+		);
+		cb.parentElement?.addClass("strakes-f-push-end");
 	};
 
 	// ------------------------------------------------------------ Lanzamiento de conjuros
@@ -1875,6 +1942,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			else delete e.kind;
 		}).addEventListener("change", rerender);
 		if (pc && !intro) originFields(where, e);
+		if (!intro && type === "attack") weaponTableCheck(where, e);
 		// La primera entrada legendaria, mientras no haya introducción: sin usos.
 		const legendaryAt = list.findIndex((x) => x.kind === "legendary_actions" && x.intro !== true && x.loose !== true);
 		if (legendaryAt === i && !introOf(list, "legendary_actions")) hint(card, T("sbForm.legendaryNoUses"));

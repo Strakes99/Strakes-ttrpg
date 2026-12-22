@@ -155,13 +155,16 @@ export function cleanValue(v: unknown, key?: string): unknown {
 		const out: Record<string, unknown> = {};
 		for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
 			// `proficient: false` (un ataque sin competencia, 1.5.2) sí se guarda: sin él, se suma. `up_to: false` (la duración
-			// de un conjuro con concentración sin «hasta», 1.10, paso 11c.3f), también: sin él, va el «hasta».
-			if ((k === "proficient" || k === "up_to") && x === false) {
+			// de un conjuro con concentración sin «hasta», 1.10, paso 11c.3f), también: sin él, va el «hasta». Y `weapon_table:
+			// false` (un arma fuera de la tabla de armas, paso 11c.7a): sin él, va en la tabla.
+			if ((k === "proficient" || k === "up_to" || k === "weapon_table") && x === false) {
 				out[k] = false;
 				continue;
 			}
 			const c = cleanValue(x, k);
 			if (c !== undefined) out[k] = c;
+			// Las propiedades de un ataque, vacías (paso 11c.7a): ninguna, no las del arma.
+			else if (k === "properties" && Array.isArray(x)) out[k] = [];
 		}
 		return Object.keys(out).length ? out : undefined;
 	}

@@ -134,8 +134,8 @@ const tableOf = (entries: unknown[], fm: Record<string, unknown> = {}, block: Re
 	]);
 	t("notas: el alcance de 5 pies, no, si la plantilla lo oculta", tableOf([longsword], {}, {}, { hideMeleeReach: true }).weaponTable?.[0].notes.some((n) => n.key === "distance"), false);
 	t("notas: una propiedad que da la distancia (arrojadiza), sin alcance ni rango", tableOf([{ name: "{@weapon Lanza}", kind: "actions", attack: weapon("spear") }]).weaponTable?.[0].notes.map((n) => n.key), ["properties"]);
-	t("notas: un objetivo, no; la salvación con varias, con «o»", tableOf([{ name: "Garra", kind: "actions", attack: { ...sword, targets: { count: 1 }, save: { ability: ["dex", "athletics"], dc: 12 } } }], {}, { otherAttacks: true }).weaponTable?.[0].notes.map((n) => n.text), ["alcance 5 pies", "CD 12 Destreza o Atletismo"]);
-	t("plantilla: las notas que se ocultan, en su orden; las desconocidas no", (normalizeTemplate({ ...BUILTIN_TEMPLATE, blocks: [{ type: "weaponTable", hideNotes: ["text", "x", "before"] }] }).blocks[0] as { hideNotes?: string[] }).hideNotes, ["before", "text"]);
+	t("notas: un objetivo, no; la salvación con varias, con «o»", tableOf([{ name: "Garra", kind: "actions", attack: { ...sword, weapon_table: true, targets: { count: 1 }, save: { ability: ["dex", "athletics"], dc: 12 } } }]).weaponTable?.[0].notes.map((n) => n.text), ["alcance 5 pies", "CD 12 Destreza o Atletismo"]);
+	t("plantilla: «hideNotes» ya no se lee (desde el 11c.7a, `notes`)", normalizeTemplate({ ...BUILTIN_TEMPLATE, blocks: [{ type: "weaponTable", hideNotes: ["text"] }] }).blocks[0], { type: "weaponTable" });
 }
 
 // ---------- Maestría ----------

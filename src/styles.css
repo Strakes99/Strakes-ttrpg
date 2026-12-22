@@ -5084,6 +5084,10 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-f-uses > .strakes-sb-card-buttons {
 	margin-inline-start: auto;
 }
+/* «En la tabla de armas» (1.10, paso 11c.7a; maqueta del 11c.7, J1): en la fila de Sección y Origen, pegada a la derecha. */
+.strakes-f-where > .strakes-f-push-end {
+	margin-inline-start: auto;
+}
 /* Las tarjetas que se pliegan (los bloques de conjuros): 16 px del borde a lo de dentro. */
 .strakes-f-card {
 	gap: var(--size-4-4);
@@ -5249,15 +5253,16 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-f-card-fixed {
 	padding-block: var(--size-2-2);
 }
-/* Origen y el segundo campo (Clase, Subclase o Dote), juntos: con menos de unos 120 px para el segundo, bajan los dos. */
+/* Origen y el segundo campo (Clase, Subclase o Dote), juntos: con menos de unos 120 px para el segundo, bajan los dos.
+   Desde el 11c.7a, sin base (antes 18 em): la fila se parte por lo que miden sus campos, no por esa base, y el segundo se
+   estrecha hasta sus 7,5 em antes de que «En la tabla de armas», detrás, baje sola a la línea siguiente (visto al probarlo). */
 .strakes-f-row.strakes-f-origin {
-	flex: 1 1 18em;
+	flex: 1 1 0;
 	flex-wrap: nowrap;
-	min-width: 0;
 }
 .strakes-f-origin > .strakes-f-field.is-grow {
 	flex: 1 1 0;
-	min-width: 0;
+	min-width: 7.5em;
 }
 .strakes-f-origin > .strakes-f-field.is-grow .strakes-sb-select {
 	width: 100%;

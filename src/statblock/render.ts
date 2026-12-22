@@ -7,7 +7,7 @@ import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } f
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { Statblock } from "./data";
 import { AbilityBox, Boxes, LabelValue, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
-import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, Columns, gridCells, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { UseRef } from "./uses";
 import { addFoldIcons } from "../ui/fold";
@@ -336,7 +336,7 @@ export async function renderStatblock(
 			markSymbol(td, m.on ? "on" : "off", onMark ? T(m.on ? "statblock.masteryUnmark" : "statblock.masteryMark") : T(m.on ? "statblock.state.mastery" : "statblock.state.noMastery"), onMark && (() => onMark(m.ref, !m.on)));
 			td.createSpan(m.on ? { text: m.link } : { cls: "strakes-stat-mastery-off", text: m.link });
 		};
-		const rows = (layout.weaponTable ?? []).filter((r) => r.kind === "weapon" || r.kind === "unarmed" || (r.kind === "other" && b.otherAttacks) || (r.kind === "cantrip" && b.cantrips));
+		const rows = (layout.weaponTable ?? []).filter((r) => (r.kind !== "cantrip" && b.attacks !== false) || (r.kind === "cantrip" && b.cantrips));
 		if (!rows.length) return;
 		const withMastery = rows.some((r) => r.mastery);
 		const keys = ["name", "bonus", "damage", "notes", ...(withMastery ? ["mastery"] : [])] as const;
@@ -352,9 +352,15 @@ export async function renderStatblock(
 					if (r.damage.length) damagePieces(td, r.damage);
 					else td.setText("—");
 				} else if (key === "notes") {
-					// Con sus marcas de enlace (las propiedades), que `linkify` convierte, y el Markdown del texto de la entrada. Sin
-					// las que el bloque oculta (paso 11c.3h2).
-					const notes = r.notes.filter((x) => !b.hideNotes?.includes(x.key)).map((x) => x.text).join("; ");
+					// Con sus marcas de enlace (las propiedades), que `linkify` convierte, y el Markdown del texto de la entrada. En el
+					// orden del bloque, cada una siempre, solo si no ha salido nada antes o nunca (paso 11c.7a; las vacías no cuentan).
+					const shown: string[] = [];
+					for (const x of weaponNoteItems(b)) {
+						if (x.show === "never" || (x.show === "fallback" && shown.length)) continue;
+						const n = r.notes.find((y) => y.key === x.key);
+						if (n) shown.push(n.text);
+					}
+					const notes = shown.join("; ");
 					if (notes) renders.push(inlineMarkdown(td, notes, markdown));
 				} else masteryCell(td, r);
 			}

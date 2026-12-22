@@ -63,8 +63,8 @@ const rows = (el: Element) => Array.from(el.querySelectorAll(".strakes-stat-weap
 
 void (async () => {
 	// Plantilla.
-	t("plantilla: opciones", normalizeTemplate({ name: "T", blocks: [{ type: "weaponTable", title: "Armas", otherAttacks: true, cantrips: true, x: 1 }, { type: "weaponTable", cantrips: "sí" }] })?.blocks, [
-		{ type: "weaponTable", otherAttacks: true, cantrips: true, title: "Armas" },
+	t("plantilla: opciones", normalizeTemplate({ name: "T", blocks: [{ type: "weaponTable", title: "Armas", attacks: false, cantrips: true, x: 1 }, { type: "weaponTable", cantrips: "sí", otherAttacks: true }] })?.blocks, [
+		{ type: "weaponTable", attacks: false, cantrips: true, title: "Armas" },
 		{ type: "weaponTable" },
 	]);
 	t("plantilla: bloque nuevo", newBlock("weaponTable", []), { type: "weaponTable" });
@@ -74,16 +74,16 @@ void (async () => {
 	// Filas.
 	const lay = layoutOf();
 	const byName = (n: string) => lay.weaponTable?.find((r) => r.name === n);
-	t("filas: las armas, los demás ataques de Acciones y los trucos con ataque, en orden", lay.weaponTable?.map((r) => [r.kind, r.name]), [
+	// 11c.7a: sin marcar «En la tabla de armas», las armas y el Golpe sin armas (la Garra, no).
+	t("filas: las armas, el Golpe sin armas y los trucos con ataque, en orden", lay.weaponTable?.map((r) => [r.kind, r.name]), [
 		["weapon", "{@weapon Espada Corta}"],
 		["weapon", "{@weapon Lanza}"],
 		["weapon", "{@weapon Arco Corto}"],
 		["weapon", "{@weapon Dagger|Daga de Plata}"],
 		["unarmed", "Golpe sin armas"],
-		["other", "Garra"],
 		["cantrip", "{@spell Descarga de Fuego}"],
 	]);
-	t("fila: bonificador", lay.weaponTable?.map((r) => r.bonus), ["+6", "+6", "+4", "+7", "+6", "+6", "+5"]);
+	t("fila: bonificador", lay.weaponTable?.map((r) => r.bonus), ["+6", "+6", "+4", "+7", "+6", "+5"]);
 	t("fila: daño con el modificador y el tipo; el versátil sin repetir el tipo", byName("{@weapon Lanza}")?.damage, [
 		{ text: "1d6 + 3 perforante", damage: "physical" },
 		{ text: " o " },
@@ -125,8 +125,7 @@ void (async () => {
 	t("sección: sin las armas ni el Golpe sin armas", actions(lay), ["Garra"]);
 	t("sección: el Golpe sin armas de otra sección se queda", layoutOf().sections.find((s) => s.key === "bonus_actions")?.entries.map((e) => e.name), ["Golpe sin armas", "Furia"]);
 	t("Golpe sin armas: también en inglés", statblockLayout(readStatblock({ ...note, entries: [{ ...entries[4], name: "Unarmed Strike" }] }, "M"), { template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "weaponTable" }] }, catalog }).weaponTable?.map((r) => r.kind), ["unarmed"]);
-	t("sección: con «También los demás ataques», tampoco el resto", actions(layoutOf({ otherAttacks: true })), undefined);
-	t("sección: los legendarios se quedan", layoutOf({ otherAttacks: true }).sections.find((s) => s.key === "legendary_actions")?.entries.length, 1);
+	t("sección: «Otros ataques» ya no se lee (11c.7a)", actions(layoutOf({ otherAttacks: true })), ["Garra"]);
 	t("sin el bloque, todo como siempre", statblockLayout(readStatblock(note, "Magnus"), { template: BUILTIN_TEMPLATE, catalog, spellRow }).weaponTable, undefined);
 
 	// Dibujo.
@@ -141,8 +140,8 @@ void (async () => {
 	t("dibujo: un ataque sin maestría, «—»", rows(sheet)[4][4], "—");
 	t("dibujo: el daño con su color", sheet.querySelector(".strakes-stat-weapon-table td.is-damage span")?.className.includes("is-physical"), true);
 	t("dibujo: cada fila lleva a su entrada", Array.from(sheet.querySelectorAll(".strakes-stat-weapon-table tbody tr")).map((r) => r.getAttribute("data-sb-target")), ["entry:entries:0", "entry:entries:1", "entry:entries:2", "entry:entries:3", "entry:entries:4"]);
-	const all = await draw({ otherAttacks: true, cantrips: true, title: "Armas" });
-	t("dibujo: con las opciones, todas las filas; el título", [rows(all).length, text(all.querySelector(".strakes-stat-weapon-tables > .strakes-stat-section-title"))], [7, "Armas"]);
+	const all = await draw({ cantrips: true, title: "Armas" });
+	t("dibujo: con los trucos, todas las filas; el título", [rows(all).length, text(all.querySelector(".strakes-stat-weapon-tables > .strakes-stat-section-title"))], [6, "Armas"]);
 	const noMastery = await draw({});
 	t("dibujo: comparte el estilo de tabla", noMastery.querySelector("table")?.className, "strakes-stat-data-table strakes-stat-weapon-table");
 	const plain = dom.window.document.createElement("div");

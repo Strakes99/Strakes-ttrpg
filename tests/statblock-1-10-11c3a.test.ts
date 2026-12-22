@@ -87,10 +87,11 @@ void (async () => {
 
 // ---------- C25: lo que una rejilla no dibuja no cuenta (desde el 11c.4 dibuja todo menos las líneas) ----------
 {
-	const claw = { name: "Garra", kind: "actions", attack: { kind: "melee", ability: "str", damage: [{ parts: [{ dice: "1d4", type: "slashing" }] }] } };
+	// 11c.7a: marcada «En la tabla de armas» (antes, con «Otros ataques» en el bloque).
+	const claw = { name: "Garra", kind: "actions", attack: { kind: "melee", ability: "str", weapon_table: true, damage: [{ parts: [{ dice: "1d4", type: "slashing" }] }] } };
 	const sb = readStatblock({ statblock: "dnd5e-2024", name: "X", str: 10, entries: [claw, { name: "Furia", kind: "actions", text: "x" }] }, "X");
 	const names = (inner: unknown[]) => statblockLayout(sb, { template: own([{ type: "section", field: "actions" }, { type: "grid", columns: 2, blocks: inner }]), catalog }).sections.map((s) => [s.key, s.entries.map((e) => e.name)]);
-	t("11c.4: una tabla de armas en una rejilla se dibuja y se lleva los ataques de su sección", names([{ type: "weaponTable", otherAttacks: true }]), [["actions", ["Furia"]]]);
+	t("11c.4: una tabla de armas en una rejilla se dibuja y se lleva los ataques de su sección", names([{ type: "weaponTable" }]), [["actions", ["Furia"]]]);
 	t("11c.4: un bloque Entrada en una rejilla, igual", names([{ type: "entry", section: "actions", name: "Furia" }]), [["actions", ["Garra"]]]);
 	t("11c.4: el formulario lo cuenta", [...templateUsage({ blocks: [{ type: "grid", columns: 1, blocks: [{ type: "section", field: "traits" }, { type: "property", field: "ac" }] }] }).sections], ["traits"]);
 	t("C25: las propiedades de la rejilla, sí", [...templateUsage({ blocks: [{ type: "grid", columns: 1, blocks: [{ type: "property", field: "ac" }] }] }).fields], ["ac"]);

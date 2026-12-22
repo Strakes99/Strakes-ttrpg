@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, gridCells, hasCheckStyle, isCheck, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTES } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, gridCells, hasCheckStyle, isCheck, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
 import { OptionSuggest, SuggestOption } from "./formKit";
@@ -282,6 +282,38 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		} finally {
 			depth--;
 		}
+	};
+	/**
+	 * Una lista de datos que se eligen (paso 11c.3i3d; la tabla de armas desde el 11c.7a): una fila por dato, con «Siempre»,
+	 * «Si no hay nada antes» o «No», su flecha de restablecer y las de subir y bajar (como las partes de un texto compuesto).
+	 * `store` recibe la lista entera o, si es la de por defecto, nada.
+	 */
+	const showList = (items: readonly CellItem[], defaults: readonly CellItem[], label: (key: string) => string, store: (list: CellItem[] | undefined) => void) => {
+		const save = (list: CellItem[]) => ctx.commit(() => store(JSON.stringify(list) === JSON.stringify(defaults) ? undefined : list));
+		items.forEach((x, i) => {
+			const def = defaults.find((k) => k.key === x.key)?.show ?? "always";
+			const setShow = (show: CellShow) => save(items.map((y) => (y.key === x.key ? { key: y.key, show } : { ...y })));
+			const s = row(label(x.key)).addDropdown((d) => {
+				for (const v of CELL_SHOWS) d.addOption(v, opt(`cellShow.${v}`));
+				d.setValue(x.show)
+					.setDisabled(readOnly)
+					.onChange((v) => setShow(v as CellShow));
+			});
+			resetArrow(s, x.show === def, readOnly, () => setShow(def));
+			const move = (to: number) => {
+				const list = items.map((y) => ({ ...y }));
+				list.splice(to, 0, ...list.splice(i, 1));
+				save(list);
+			};
+			s.addExtraButton((y) => {
+				y.extraSettingsEl.addClass("strakes-extra");
+				y.setIcon("arrow-up").setTooltip(T("sbForm.moveUp")).setDisabled(readOnly || i === 0).onClick(() => move(i - 1));
+			});
+			s.addExtraButton((y) => {
+				y.extraSettingsEl.addClass("strakes-extra");
+				y.setIcon("arrow-down").setTooltip(T("sbForm.moveDown")).setDisabled(readOnly || i === items.length - 1).onClick(() => move(i + 1));
+			});
+		});
 	};
 	const row = (name: string, desc?: string) => {
 		const s = new Setting(place.at()).setName(name);
@@ -899,46 +931,15 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					flag(opt("selfBeforeArea"), "self", opt("selfBeforeAreaDesc"));
 				});
 			};
-			/**
-			 * Los datos de «Salvación» y «Efecto» (paso 11c.3i3d, pedido al probarlo): una fila por dato, con «Siempre», «Si no hay
-			 * nada antes» o «No», su flecha de restablecer y las de subir y bajar (como las partes de un texto compuesto). Se guarda
-			 * la lista entera si no es la de por defecto.
-			 */
-			const tableCells = (c: CellColumn) => {
-				const items = cellItems(b, c);
-				const save = (list: CellItem[]) =>
-					ctx.commit(() => {
-						const cells = { ...b.cells };
-						if (JSON.stringify(list) === JSON.stringify(TABLE_CELLS[c])) delete cells[c];
-						else cells[c] = list;
-						if (Object.keys(cells).length) b.cells = cells;
-						else delete b.cells;
-					});
-				items.forEach((x, i) => {
-					const def = TABLE_CELLS[c].find((k) => k.key === x.key)?.show ?? "always";
-					const setShow = (show: CellShow) => save(items.map((y) => (y.key === x.key ? { key: y.key, show } : { ...y })));
-					const s = row(T(CELL_LABELS[x.key])).addDropdown((d) => {
-						for (const v of CELL_SHOWS) d.addOption(v, opt(`cellShow.${v}`));
-						d.setValue(x.show)
-							.setDisabled(readOnly)
-							.onChange((v) => setShow(v as CellShow));
-					});
-					resetArrow(s, x.show === def, readOnly, () => setShow(def));
-					const move = (to: number) => {
-						const list = items.map((y) => ({ ...y }));
-						list.splice(to, 0, ...list.splice(i, 1));
-						save(list);
-					};
-					s.addExtraButton((y) => {
-						y.extraSettingsEl.addClass("strakes-extra");
-						y.setIcon("arrow-up").setTooltip(T("sbForm.moveUp")).setDisabled(readOnly || i === 0).onClick(() => move(i - 1));
-					});
-					s.addExtraButton((y) => {
-						y.extraSettingsEl.addClass("strakes-extra");
-						y.setIcon("arrow-down").setTooltip(T("sbForm.moveDown")).setDisabled(readOnly || i === items.length - 1).onClick(() => move(i + 1));
-					});
+			/** Los datos de «Salvación» y «Efecto» (paso 11c.3i3d, pedido al probarlo), con `showList`. */
+			const tableCells = (c: CellColumn) =>
+				showList(cellItems(b, c), TABLE_CELLS[c], (key) => T(CELL_LABELS[key]), (list) => {
+					const cells = { ...b.cells };
+					if (list) cells[c] = list;
+					else delete cells[c];
+					if (Object.keys(cells).length) b.cells = cells;
+					else delete b.cells;
 				});
-			};
 			// «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): solo los preparados, plegable por nivel y qué columnas.
 			explain("spellTableDesc");
 			// «No preparados» (C22), con `preparedOnly`; sin «Aparte, plegados».
@@ -1002,23 +1003,11 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		case "weaponTable":
 			// «Tabla de armas» (1.10, paso 11b; maqueta 15.3).
 			explain("weaponTableDesc");
-			toggle(opt("weaponTableOther"), "otherAttacks", false, opt("weaponTableOtherDesc"));
+			toggle(opt("weaponTableAttacks"), "attacks", true, opt("weaponTableAttacksDesc"));
 			toggle(opt("weaponTableCantrips"), "cantrips", false, opt("weaponTableCantripsDesc"));
-			// Lo que va en «Notas» (paso 11c.3h2): un interruptor por cada dato, todos encendidos por defecto.
+			// Lo que va en «Notas» (paso 11c.3h2; desde el 11c.7a, pedido al probarlo, como «Efecto» de la tabla de conjuros).
 			hint("weaponTableNotes");
-			for (const n of WEAPON_NOTES)
-				row(T(`templateEditor.opt.weaponNote.${n}` as TranslationKey)).addToggle((t) =>
-					t
-						.setValue(!b.hideNotes?.includes(n))
-						.setDisabled(readOnly)
-						.onChange((on) =>
-							ctx.commit(() => {
-								const hide = WEAPON_NOTES.filter((x) => (x === n ? !on : !!b.hideNotes?.includes(x)));
-								if (hide.length) b.hideNotes = hide;
-								else delete b.hideNotes;
-							}),
-						),
-				);
+			showList(weaponNoteItems(b), WEAPON_NOTE_ITEMS, (key) => T(`templateEditor.opt.weaponNote.${key}` as TranslationKey), (list) => put(b, "notes", list));
 			into("look");
 			titleRow("title", TC("statblock.weaponTable.title"));
 			lines();

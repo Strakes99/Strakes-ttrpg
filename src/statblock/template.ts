@@ -227,6 +227,22 @@ export const TABLE_CELLS: Record<CellColumn, readonly CellItem[]> = {
 		{ key: "short", show: "fallback" },
 	],
 };
+/**
+ * Una lista de datos con su «Siempre / Si no hay nada antes / No» leída de la plantilla: los válidos, una vez cada uno, y
+ * los que falten, detrás, como por defecto. Sin lista o igual a la de por defecto, nada.
+ */
+export function readCellItems(raw: unknown, known: readonly CellItem[]): CellItem[] | undefined {
+	if (!Array.isArray(raw)) return undefined;
+	const list: CellItem[] = [];
+	for (const x of raw as unknown[]) {
+		const o = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+		if (typeof o.key === "string" && known.some((k) => k.key === o.key) && !list.some((k) => k.key === o.key) && CELL_SHOWS.includes(o.show as CellShow))
+			list.push({ key: o.key, show: o.show as CellShow });
+	}
+	for (const k of known) if (!list.some((x) => x.key === k.key)) list.push({ ...k });
+	return JSON.stringify(list) !== JSON.stringify(known) ? list : undefined;
+}
+
 /** Los datos de una columna, en su orden (los de la tabla o los de por defecto). */
 export const cellItems = (b: Pick<SpellTableBlock, "cells">, c: CellColumn): readonly CellItem[] => b.cells?.[c] ?? TABLE_CELLS[c];
 
@@ -261,17 +277,23 @@ export interface SpellTableBlock {
 /**
  * «Tabla de armas» (1.10, paso 11b; maqueta 15.3): una fila por cada entrada de ataque cuyo nombre es un arma, en su orden,
  * con el bonificador, el daño, las propiedades (y el texto de la entrada) y la maestría; esas entradas ya no salen en su
- * sección. `title`: encima, con «Títulos de sección»; vacío, «Armas», y con `showTitle: false`, ninguno (paso 11c.3i3a, T1). `otherAttacks`: también las demás entradas con ataque
- * (un mordisco, un arma improvisada…; el Golpe sin armas va siempre), que tampoco salen en su sección. `cantrips`: también los trucos con tirada de ataque (desde su nota).
+ * sección. `title`: encima, con «Títulos de sección»; vacío, «Armas», y con `showTitle: false`, ninguno (paso 11c.3i3a, T1).
+ * `attacks` (paso 11c.7a; encendido por defecto, se guarda `false`): los ataques marcados «En la tabla de armas» (sin
+ * marcar, las armas y el Golpe sin armas), que dejan su sección; con él apagado y `cantrips`, una tabla solo de trucos.
+ * Sustituye a `otherAttacks` (los demás ataques de Acciones), que ya no se lee: ahora lo decide cada ataque. `cantrips`:
+ * también los trucos con tirada de ataque (desde su nota).
  */
 export interface WeaponTableBlock {
 	type: "weaponTable";
 	title?: string;
 	showTitle?: boolean;
-	otherAttacks?: boolean;
+	attacks?: boolean;
 	cantrips?: boolean;
-	/** Las notas que no se ven (paso 11c.3h2; todas se ven por defecto). */
-	hideNotes?: WeaponNote[];
+	/**
+	 * Lo que sale en «Notas» y en qué orden (paso 11c.7a, pedido al probarlo; antes, `hideNotes`): como «Salvación» y
+	 * «Efecto» de la tabla de conjuros. Sin ella, todas siempre, en el orden de `WEAPON_NOTES`.
+	 */
+	notes?: CellItem[];
 }
 
 /**
@@ -281,6 +303,10 @@ export interface WeaponTableBlock {
  */
 export const WEAPON_NOTES = ["before", "altBonus", "distance", "targets", "save", "and", "properties", "text"] as const;
 export type WeaponNote = (typeof WEAPON_NOTES)[number];
+/** Las notas por defecto: todas siempre, en su orden. */
+export const WEAPON_NOTE_ITEMS: readonly CellItem[] = WEAPON_NOTES.map((key) => ({ key, show: "always" }));
+/** Las notas de una tabla de armas, en su orden (las suyas o las de por defecto). */
+export const weaponNoteItems = (b: Pick<WeaponTableBlock, "notes">): readonly CellItem[] => b.notes ?? WEAPON_NOTE_ITEMS;
 
 /** Las opciones de tarjeta de una sección o de una entrada suelta (1.10, paso 7c; las de conjuros, paso 9b). */
 export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData" | "slotsLayout" | "abilityLine">;
@@ -1101,25 +1127,16 @@ function normalizeBlock(raw: unknown): Block | null {
 			const rawCells = raw.cells && typeof raw.cells === "object" ? (raw.cells as Record<string, unknown>) : {};
 			const cells: Partial<Record<CellColumn, CellItem[]>> = {};
 			for (const c of ["save", "effect"] as const) {
-				if (!Array.isArray(rawCells[c])) continue;
-				const known = TABLE_CELLS[c];
-				const list: CellItem[] = [];
-				for (const x of rawCells[c] as unknown[]) {
-					const o = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
-					if (typeof o.key === "string" && known.some((k) => k.key === o.key) && !list.some((k) => k.key === o.key) && CELL_SHOWS.includes(o.show as CellShow))
-						list.push({ key: o.key, show: o.show as CellShow });
-				}
-				for (const k of known) if (!list.some((x) => x.key === k.key)) list.push({ ...k });
-				if (JSON.stringify(list) !== JSON.stringify(known)) cells[c] = list;
+				const list = readCellItems(rawCells[c], TABLE_CELLS[c]);
+				if (list) cells[c] = list;
 			}
 			if (Object.keys(cells).length) t.cells = cells;
 			return t;
 		}
 		case "weaponTable": {
-			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable" }, { bools: ["otherAttacks", "cantrips", "showTitle"], strings: ["title"] });
-			const hidden = Array.isArray(raw.hideNotes) ? (raw.hideNotes as unknown[]) : [];
-			const hideNotes = WEAPON_NOTES.filter((c) => hidden.includes(c));
-			if (hideNotes.length) t.hideNotes = hideNotes;
+			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable" }, { bools: ["attacks", "cantrips", "showTitle"], strings: ["title"] });
+			const notes = readCellItems(raw.notes, WEAPON_NOTE_ITEMS);
+			if (notes) t.notes = notes;
 			return t;
 		}
 		default:

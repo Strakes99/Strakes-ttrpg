@@ -329,6 +329,16 @@ export interface AttackRoll {
 	mastery?: string[];
 	/** «Preparada» (paso 11c.3h2): solo en un PJ; sin ella, en la hoja, ○. En una criatura, la maestría se usa siempre. */
 	mastery_ready?: boolean;
+	/**
+	 * «En la tabla de armas» (1.10, paso 11c.7a): solo si se cambió; sin ella, va si la entrada es un arma o el Golpe sin
+	 * armas (`attackInWeaponTable`, `layout.ts`).
+	 */
+	weapon_table?: boolean;
+	/**
+	 * Las propiedades del ataque en la tabla de armas (paso 11c.7a): ids de `allProperties` (`versatile`) u otro texto. Sin
+	 * ellas, las del arma; vacías, ninguna (Danavar: el Bastón con Shillelagh, sin Versátil).
+	 */
+	properties?: string[];
 	to_hit?: number;
 	to_hit_alt?: AltBonus;
 	range?: string;
@@ -872,6 +882,8 @@ export function readAttackRoll(v: unknown): AttackRoll | undefined {
 		adjust: extra || undefined,
 		mastery: mastery.length ? mastery : undefined,
 		mastery_ready: (mastery.length > 0 && bool(v.mastery_ready)) || undefined,
+		weapon_table: typeof v.weapon_table === "boolean" ? v.weapon_table : undefined,
+		properties: Array.isArray(v.properties) ? readChecksList(v.properties) : undefined,
 		to_hit: int(v.to_hit),
 		to_hit_alt: readAltBonus(v.to_hit_alt),
 		range: /^\d+(\/\d+)?(, \d+(\/\d+)?)?$/.test(range) ? range : undefined,

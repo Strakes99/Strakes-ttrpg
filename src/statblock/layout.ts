@@ -12,7 +12,7 @@ import { Recovery, RecoveryRest } from "./recovery";
 import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, RangeLook, SectionId, DISTANCE_UNITS, DistanceUnit, Units, unitsOf, sectionBlock, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
-import { WEAPON_IDS } from "./weapons";
+import { ammoName, Weapon, WEAPON_IDS } from "./weapons";
 import { allMasteries, allProperties, EquipmentCatalog, equipmentOf, gearArmorClass, markedWeapon, weaponPropertyDetail, weaponProficiencyMark } from "./equipment";
 import {
 	ABILITIES,
@@ -1593,6 +1593,37 @@ function weaponNotes(a: AttackRoll, weaponProps: string[], properties: string, t
 	return out;
 }
 
+/** Los textos de «a dos manos» en los dos idiomas (sin mayúsculas): marcan el daño de Versátil en el ataque. */
+const TWO_HANDS = new Set(translationsOf("statblock.twoHands").map((x) => x.trim().toLowerCase()));
+
+/**
+ * El detalle de una propiedad en la tabla de armas (paso 11c.7a, pedido al probarlo): del ataque y, sin el dato en él, del
+ * arma (si la tiene). Munición y Arrojadiza, el rango del ataque («150/600»; la munición, del arma); Versátil, el dado de
+ * su daño «a dos manos» (buscado por el texto, no por el orden: con más daños alternativos, el que lo lleva); A dos
+ * manos («salvo montado»), del arma.
+ */
+function attackPropertyDetail(a: AttackRoll, w: Weapon | undefined, p: string): string | null {
+	const fromWeapon = w?.properties.includes(p) ? weaponPropertyDetail(w, p, (r) => r, true) : null;
+	if (p === "ammunition" || p === "thrown") {
+		const range = attackRange(a);
+		if (!range) return fromWeapon;
+		return [range, p === "ammunition" && w?.ammo ? ammoName(w.ammo) : ""].filter(Boolean).join("; ");
+	}
+	if (p === "versatile") {
+		const dice = a.damage.flatMap((o) => o.parts).find((x) => x.dice && TWO_HANDS.has((x.text ?? "").trim().toLowerCase()))?.dice;
+		return dice?.trim() || fromWeapon;
+	}
+	return fromWeapon;
+}
+
+/** El rango del ataque, sin el alcance («5, 20/60» → «20/60»), como lo lee `attackDistance`; en uno cuerpo a cuerpo, nada. */
+function attackRange(a: AttackRoll): string | undefined {
+	if (!a.range || a.kind === "melee") return undefined;
+	const parts = a.range.split(",").map((x) => x.trim()).filter(Boolean);
+	if (a.kind === "ranged") return parts[parts.length - 1];
+	return parts.length === 2 ? parts[1] : parts.find((x) => x.includes("/"));
+}
+
 /** Las propiedades que ya dan la distancia del arma (alcance o rango), en la tabla de armas. */
 const DISTANCE_PROPERTIES = ["reach", "thrown", "ammunition"];
 
@@ -1608,10 +1639,20 @@ const UNARMED_NAMES = new Set(["golpe sin armas", "ataque sin armas", "unarmed s
 const isUnarmed = (e: Pick<StatEntry, "name" | "kind" | "attack">): boolean => !!e.attack && e.kind === "actions" && UNARMED_NAMES.has(plainTags(e.name).trim().toLowerCase());
 
 /**
+ * «En la tabla de armas» sin cambiar (1.10, paso 11c.7a): las entradas con ataque cuyo nombre es un arma y el Golpe sin
+ * armas. El formulario la usa para la casilla y para guardar solo lo que se cambia.
+ */
+export const attackInTableByDefault = (e: Pick<StatEntry, "name" | "kind" | "attack">, equipment: EquipmentCatalog): boolean => !!e.attack && (!!markedWeapon(e.name, equipment) || isUnarmed(e));
+
+/** ¿Va el ataque de la entrada en la tabla de armas? Lo marcado en el ataque y, sin marcar, `attackInTableByDefault`. */
+const attackInTable = (e: Pick<StatEntry, "name" | "kind" | "attack">, equipment: EquipmentCatalog): boolean => !!e.attack && (e.attack.weapon_table ?? attackInTableByDefault(e, equipment));
+
+/**
  * Las filas de la «Tabla de armas» (1.10, paso 11b; maqueta 15.3), de lo escrito (`sb`, con los nombres ya puestos y sin las
- * frases): las entradas con ataque, en su orden (las que son un arma, `weapon`; las demás, `other`), y los trucos con tirada de
- * ataque de los bloques de conjuros (`cantrip`; en un PJ, los conocidos), con el bonificador de su bloque y el daño de su nota
- * subido por el nivel. Las notas: las propiedades visibles del arma con su detalle corto y el texto de la entrada.
+ * frases): las entradas con ataque marcadas «En la tabla de armas» (desde el 11c.7a; sin marcar, las armas y el Golpe sin
+ * armas), en su orden (las que son un arma, `weapon`; las demás, `other`), y los trucos con tirada de ataque de los bloques
+ * de conjuros (`cantrip`; en un PJ, los conocidos), con el bonificador de su bloque y el daño de su nota subido por el nivel.
+ * Las notas: las propiedades del ataque (o, sin ellas, las visibles del arma) con su detalle corto y el texto de la entrada.
  */
 function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate, equipment: EquipmentCatalog, spellRow: StatblockOptions["spellRow"]): WeaponTableRow[] {
 	const ctx = phraseContext(sb, unitsOf(template), template.hideMeleeReach === true, template.attackPhrases === "weapon");
@@ -1620,16 +1661,18 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 	for (const e of sb.entries) {
 		const a = e.attack;
 		if (!a) continue;
+		if (!attackInTable(e, equipment)) continue;
 		const marked = markedWeapon(e.name, equipment);
 		const w = marked?.weapon;
-		// Los demás ataques, solo los de Acciones (el Golpe sin armas, siempre; los otros, con su opción; no los legendarios ni los de guarida).
-		if (!w && e.kind !== "actions") continue;
 		const attackMod = abilityModOf(ctx, a.ability);
 		const damage = rowDamage(a.damage.map((o) => o.parts.map((p) => ({ dice: partDice(p, attackMod), type: p.type, text: p.text }))));
-		const properties = (w?.properties ?? [])
-			.filter((p) => props.has(p))
+		// Las del ataque (paso 11c.7a) o las del arma; el detalle («(20/60)», «(1d8)»), del ataque y, sin él, del arma.
+		const own = a.properties;
+		const ids = own ?? (w?.properties ?? []).filter((p) => props.has(p));
+		const properties = ids
 			.map((p) => {
-				const detail = w ? weaponPropertyDetail(w, p, (r) => r, true) : null;
+				if (!props.has(p)) return keepLinks(p);
+				const detail = attackPropertyDetail(a, w, p);
 				return `{@property ${p}|${props.get(p)?.name ?? p}}${detail ? ` (${detail})` : ""}`;
 			})
 			.join(", ");
@@ -1639,7 +1682,7 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 			target: `entry:${e.list}:${e.index}`,
 			bonus: signed(attackBonus(a, ctx)),
 			damage,
-			notes: weaponNotes(a, w?.properties ?? [], properties, keepLinks(e.text).trim(), ctx),
+			notes: weaponNotes(a, ids, properties, keepLinks(e.text).trim(), ctx),
 			// La maestría del ataque (paso 11c.3h2): en un PJ, con «Preparada» (● / ○); en una criatura, sin símbolo.
 			...(a.mastery ? { mastery: { link: masteryLinks(a.mastery, equipment), ...(sb.pc ? { on: a.mastery_ready === true } : {}), ref: { kind: "mastery", list: e.list, entry: e.index } } } : {}),
 		});
@@ -1946,13 +1989,13 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		const boxes = intro ? entryBoxes(intro, { ...(template.usesDisplay ? { display: template.usesDisplay } : {}), ...(template.counterShows === "used" ? { countUsed: true } : {}) }) : undefined;
 		sections.push({ key: id, title: tk(key), ...(text ? { intro: text } : {}), ...(intro ? { introTarget: `entry:${intro.list}:${intro.index}` } : {}), entries, ...(boxes ? { boxes } : {}) });
 	};
-	// «Tabla de armas» (1.10, paso 11b; maqueta 15.3): sus filas, de lo escrito; los ataques con arma (y, si algún bloque lo
-	// pide, los demás ataques) ya no salen en su sección.
+	// «Tabla de armas» (1.10, paso 11b; maqueta 15.3): sus filas, de lo escrito. Un ataque deja su sección solo si alguna tabla
+	// lo muestra (paso 11c.7a): una con «Ataques» y él marcado «En la tabla de armas».
 	const tables = weaponTables(template.blocks);
 	const equipment = equipmentOf(opts.catalog);
 	const weaponTable = tables.length ? weaponTableRows(withNames(source), d, template, equipment, opts.spellRow) : [];
-	const otherInTable = tables.some((b) => b.otherAttacks);
-	const inTable = (e: StatEntry) => tables.length > 0 && !!e.attack && (markedWeapon(e.name, equipment) || isUnarmed(e) ? true : otherInTable && e.kind === "actions");
+	const attacksInTable = tables.some((b) => b.attacks !== false);
+	const inTable = (e: StatEntry) => attacksInTable && attackInTable(e, equipment);
 	const laid = sb.entries.flatMap((e) => {
 		// Las introducciones van con su sección, no como entradas (paso 11c.3h).
 		if (e.intro) return [];
