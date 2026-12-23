@@ -184,11 +184,11 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	// C19 y C10: lanzamiento de conjuros.
 	const s = { type: "section", field: "spellcasting" } as Extract<Block, { type: "section" }>;
 	let o = optionsOf(s);
-	t("C19: listas encendidas, con «No preparados»", [o.row("Listas de conjuros por nivel").toggle?.value, o.row("No preparados").dropdown?.options], [true, ["", "folded", "prepared"]]);
-	o.row("No preparados").dropdown?.change("folded");
+	t("C19: listas encendidas, con «No preparados»", [o.row("Listas de conjuros por nivel").toggle?.value, o.row("Conjuros sin preparar").dropdown?.options], [true, ["", "folded", "prepared"]]);
+	o.row("Conjuros sin preparar").dropdown?.change("folded");
 	optionsOf(s).row("Listas de conjuros por nivel").toggle?.change(false);
 	o = optionsOf(s);
-	t("C19: apagadas, «none» y sin «No preparados»", [s.spellLists, o.names().includes("No preparados")], ["none", false]);
+	t("C19: apagadas, «none» y sin «No preparados»", [s.spellLists, o.names().includes("Conjuros sin preparar")], ["none", false]);
 	o.row("Listas de conjuros por nivel").toggle?.change(true);
 	t("C19: al encenderlas, lo elegido antes", s.spellLists, "folded");
 	t("C10: «Número de espacios», encendido", optionsOf(s).row("Número de espacios").toggle?.value, true);
@@ -207,7 +207,7 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	t("C18: plegable, abierto", b.fold, "open");
 	optionsOf(b).row("Plegado al abrir la nota").toggle?.change(true);
 	t("C18: plegado", b.fold, "closed");
-	optionsOf(b).row("No preparados").dropdown?.change("hidden");
+	optionsOf(b).row("Conjuros sin preparar").dropdown?.change("hidden");
 	t("C22: «No preparados: Ocultos» es preparedOnly", b.preparedOnly, true);
 	o = optionsOf(b);
 	o.row("Plegable por nivel").toggle?.change(false);

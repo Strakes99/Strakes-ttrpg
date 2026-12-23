@@ -36,5 +36,5 @@ setTranslateContent(true);
 setLocale("en");
 t("activado con Obsidian en inglés: inglés", T("statblock.hp"), "HP");
 setLocale("es");
-t("translationsOf incluye el alternativo", translationsOf("statblock.long.hp").includes("Puntos de vida"), true);
+t("translationsOf incluye el alternativo", translationsOf("statblock.long.hp").includes("Puntos de Vida"), true);
 setAltSpanish(false);

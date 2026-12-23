@@ -278,11 +278,11 @@ void (async () => {
 		"Forma de las casillas",
 		"Opciones",
 		"Forma de las opciones",
-		"Opciones no elegidas",
+		"Opciones sin elegir",
 	]);
 	rows = [];
 	look(renderEntries, plain);
-	t("C20: con las demás, aparte y plegadas u ocultas (por defecto)", rowOf("Opciones no elegidas").dropdown, { value: "", options: ["all", "folded", ""], change: rowOf("Opciones no elegidas").dropdown?.change });
+	t("C20: con las demás, aparte y plegadas u ocultas (por defecto)", rowOf("Opciones sin elegir").dropdown, { value: "", options: ["all", "folded", ""], change: rowOf("Opciones sin elegir").dropdown?.change });
 	const app = look(renderAppearance, plain);
 	const groups = Array.from(panel.querySelectorAll("summary")).map((x) => x.textContent);
 	t("Apariencia: «Marco y líneas», sin «Otros»", [groups.includes("Marco y líneas"), groups.includes("Otros"), app.includes("Fondo de los cuadros"), app.includes("Iconos de acción")], [true, false, true, false]);

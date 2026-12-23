@@ -192,7 +192,9 @@ void test("sin características, no se dibuja", async () => {
 	t("H6: las filas y el número pequeño, con «Texto» (también al pulsar en la vista previa)", [/\.strakes-stat-ability-row,\n\.strakes-stat-ability-small \{\n\tfont-family: var\(--sb-text-font\);/.test(css), look.includes(".strakes-stat-ability-row, .strakes-stat-ability-small\"]")], [true, true]);
 	t("H6: el recuadro, como los grupos en recuadro", /\.strakes-stat-lines\.is-boxed,\n\.strakes-stat-ability-box\.is-boxed,\n\.strakes-stat-ability-card\.is-boxed \{/.test(css), true);
 	// Con poco sitio: 12 em por columna y 1 em de hueco; sin salvación ni habilidades, 7 em. Una fila pasa a 3, 2 y 1.
-	const q = (w: number, sel: string, n: number) => css.includes(`@container strakes-ability-skills (max-width: ${w}em) {\n\t.strakes-stat-ability-skills.${sel} > .strakes-stat-ability-skills-grid {\n\t\t--sb-ability-cols: ${n};`);
+	// Desde el 11d (Y2), un solo @container por ancho, con las reglas de ese ancho juntas.
+	const q = (w: number, sel: string, n: number) => [...css.matchAll(new RegExp(`@container strakes-ability-skills \\(max-width: ${w}em\\) \\{\\n([\\s\\S]*?)\\n\\}\\n`, "g"))].some((c) =>
+		[...c[1].matchAll(/([^{}]+)\{([^{}]*)\}/g)].some((r) => r[1].split(",").map((x) => x.trim()).includes(`.strakes-stat-ability-skills.${sel} > .strakes-stat-ability-skills-grid`) && r[2].includes(`--strakes-ability-cols: ${n};`)));
 	t("H5: con poco sitio, una columna; una fila, 3, 2 y 1", [
 		/\.strakes-stat-ability-skills \{\n\tcontainer: strakes-ability-skills \/ inline-size;/.test(css),
 		q(25, "is-cols-2:not(.is-compact)", 1),
@@ -298,7 +300,7 @@ void test("arreglo: la tabla sale también suelta y en una casilla de rejilla (a
 	const es = JSON.parse(readFileSync("src/i18n/locales/es.json", "utf8")) as Record<string, string>;
 	t("textos nuevos", [es["templateEditor.opt.abilitiesCards"], es["templateEditor.opt.oneRow"], es["templateEditor.opt.allSaves"], es["templateEditor.opt.allSavesOneColumn"]], ["Ficha", "Una fila", "Todas las salvaciones", "Todas las salvaciones en una columna"]);
 	const css = readFileSync("src/styles.css", "utf8");
-	const q = (w: number, n: number) => css.includes(`@container strakes-ability-cards (max-width: ${w}em) {\n\t.strakes-stat-abilities.is-cards > .strakes-stat-ability-cards {\n\t\t--sb-card-cols: ${n};`);
+	const q = (w: number, n: number) => css.includes(`@container strakes-ability-cards (max-width: ${w}em) {\n\t.strakes-stat-abilities.is-cards > .strakes-stat-ability-cards {\n\t\t--strakes-card-cols: ${n};`);
 	t("«Ficha» con poco sitio: 3, 2 y 1 por fila (7 em por ficha)", [q(47, 3), q(23, 2), q(15, 1)], [true, true, true]);
 }
 

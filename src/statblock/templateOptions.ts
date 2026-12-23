@@ -540,10 +540,11 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		// «Línea antes» y «Línea después» en todos los bloques con contenido (T6, 11c.3j2); el Grupo y la Fila no: son
 		// contenedores, y la línea va en su primer o su último bloque.
 		case "title":
+			explain("titleHint");
 			lines();
 			return;
-		// Los bloques de estructura, con una frase que dice qué hacen (1.10, paso 11c.7e; maqueta del 11c.7, §10), como la
-		// Rejilla y la Línea vertical.
+		// Cada bloque, con una frase arriba que dice qué es (los de estructura, 1.10, paso 11c.7e; maqueta del 11c.7, §10; los
+		// demás, paso 11c.8b, U4): sin ejemplos ni cómo se ve (P25). La Descripción no lleva: su nombre basta.
 		case "group":
 			explain("groupHint");
 			into("look");
@@ -568,6 +569,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			lines();
 			return;
 		case "property": {
+			explain("propertyHint");
 			// «Desafío» (C26): en un PJ, el nivel y la experiencia.
 			const setField = (v: AnyFieldId) =>
 				ctx.commit(() => {
@@ -731,6 +733,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			return;
 		}
 		case "subtitle":
+			explain("subtitleHint");
 			toggle(opt("typeLineSize"), "withSize", true);
 			toggle(opt("typeLineType"), "withType", true);
 			toggle(opt("typeLineSubtype"), "withSubtype", true);
@@ -754,18 +757,21 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			lines();
 			return;
 		case "text":
+			explain("textHint");
 			text(opt("text"), "text", "", opt("textDesc"), true, true);
 			into("look");
 			textStyle("text");
 			lines();
 			return;
 		case "compound":
+			explain("partsHint");
 			compoundParts(place.at(), b, ctx);
 			into("look");
 			textStyle("value");
 			lines();
 			return;
 		case "abilities":
+			explain("abilitiesHint");
 			if (b.style !== "2014") toggle(opt("saves"), "saves", true);
 			toggle(opt("scores"), "scores", true);
 			into("look");
@@ -784,6 +790,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			return;
 		// «Características con habilidades» (paso 11c.5): todo encendido por defecto, en dos columnas y con el modificador grande.
 		case "abilitySkills":
+			explain("abilitySkillsHint");
 			toggle(opt("saves"), "saves", true);
 			dropdown(opt("skillsShown"), "skills", [
 				["all", opt("skillsAll")],
@@ -815,6 +822,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			lines();
 			return;
 		case "section": {
+			explain("sectionHint");
 			row(opt("section")).addDropdown((d) => {
 				for (const s of SECTION_IDS) d.addOption(s, sectionName(s));
 				d.setValue(b.field)
@@ -882,6 +890,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			explain("lineHint");
 			return;
 		case "levelLine":
+			explain("levelLineHint");
 			toggle(opt("levelWithRitual"), "withRitual", false, opt("levelWithRitualDesc"));
 			into("look");
 			toggle(opt("ordinal"), "ordinal", false, opt("ordinalDesc"));
@@ -916,6 +925,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			lines();
 			return;
 		case "higherLevel":
+			explain("higherLevelHint");
 			into("look");
 			text(opt("higherTitle"), "title", TC("spell.higherLevelTitle"));
 			text(opt("higherCantripTitle"), "cantripTitle", TC("spell.cantripUpgrade"));
@@ -1063,6 +1073,9 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			titleRow("title", TC("statblock.weaponTable.title"));
 			lines();
 			return;
+		case "space":
+			explain("spaceHint");
+			return;
 		case "inline":
 			explain("inlineHint");
 			return;
@@ -1074,6 +1087,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			lines();
 			return;
 		case "entry": {
+			explain("entryHint");
 			row(opt("section")).addDropdown((d) => {
 				for (const s of SECTION_IDS) d.addOption(s, sectionName(s));
 				d.setValue(b.section)
@@ -1156,7 +1170,6 @@ export function fieldOptions(ctx: Pick<OptionsContext, "kind" | "used" | "fieldV
  */
 function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>, ctx: OptionsContext): void {
 	const { readOnly } = ctx;
-	el.createDiv({ cls: "strakes-tpl-hint", text: opt("partsHint") });
 	b.parts.forEach((p, i) => {
 		const s = new Setting(el);
 		if ("text" in p) {

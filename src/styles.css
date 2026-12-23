@@ -2626,7 +2626,8 @@ input[type="number"].strakes-fog-size-number {
 	color: var(--text-accent);
 }
 .strakes-stat-mark-symbol.is-action:focus-visible {
-	outline: 2px solid var(--interactive-accent);
+	outline: none;
+	box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
 	border-radius: var(--radius-s);
 }
 .strakes-stat-option > summary {
@@ -2678,8 +2679,15 @@ details.strakes-stat-spell-level > summary {
 	text-align: start;
 	font-size: inherit;
 }
+/* La cabecera, con el estilo de «Etiquetas» (`appearance.label`, paso 11c.3d, D7; como `.strakes-stat-key`, más abajo). */
 .strakes-statblock .strakes-stat-data-table th {
 	line-height: var(--line-height-tight);
+	font-family: var(--sb-label-font);
+	font-size: var(--sb-label-size);
+	font-weight: var(--sb-label-weight);
+	font-variant: var(--sb-label-variant);
+	font-style: var(--sb-label-style);
+	color: var(--sb-label-color);
 }
 /* Las tablas de conjuros, con las mismas columnas en toda la ficha (tras probar el paso 11c.3d, pedido del desarrollador
    el 2026-12-17: cada nivel se repartía las columnas según su contenido y se veía desordenado; sin desplazarse en
@@ -3292,11 +3300,10 @@ details.strakes-stat-spell-level > summary {
 /* Las etiquetas (`appearance.label`): «CA», las abreviaturas de la tabla, «Mod» y «Salv.», los títulos de la tabla de
    habilidades. Van dentro de los valores (una línea, la tabla): sin la variable, lo del tema, no lo del valor
    (2026-12-04, pedido por el desarrollador). Desde el paso 11c.3d, el estilo entero, sin versalitas propias en las
-   abreviaturas (D8), y también la cabecera de las tablas (D7). */
+   abreviaturas (D8). La cabecera de las tablas (D7) lleva lo mismo en su regla (`.strakes-stat-data-table th`). */
 .strakes-stat-key,
 .strakes-stat-ability-label,
-.strakes-stat-row-label,
-.strakes-statblock .strakes-stat-data-table th {
+.strakes-stat-row-label {
 	font-family: var(--sb-label-font);
 	font-size: var(--sb-label-size);
 	font-weight: var(--sb-label-weight);
@@ -3317,69 +3324,57 @@ details.strakes-stat-spell-level > summary {
 }
 .strakes-stat-ability-skills-grid {
 	display: grid;
-	grid-template-columns: repeat(var(--sb-ability-cols, 2), minmax(0, 1fr));
+	grid-template-columns: repeat(var(--strakes-ability-cols, 2), minmax(0, 1fr));
 	gap: var(--size-4-2) var(--size-4-4);
 	align-items: start;
 }
 .strakes-stat-ability-skills.is-cols-1 > .strakes-stat-ability-skills-grid {
-	--sb-ability-cols: 1;
+	--strakes-ability-cols: 1;
 }
 .strakes-stat-ability-skills.is-cols-3 > .strakes-stat-ability-skills-grid {
-	--sb-ability-cols: 3;
+	--strakes-ability-cols: 3;
 }
 .strakes-stat-ability-skills.is-cols-6 > .strakes-stat-ability-skills-grid {
-	--sb-ability-cols: 6;
+	--strakes-ability-cols: 6;
 }
 /* Con poco sitio: dos y tres columnas pasan a una; una fila (seis), a 3, 2 y 1. Sin salvación ni habilidades (`is-compact`),
    cada recuadro necesita menos: 7 em. */
-@container strakes-ability-skills (max-width: 25em) {
-	.strakes-stat-ability-skills.is-cols-2:not(.is-compact) > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 1;
+@container strakes-ability-skills (max-width: 77em) {
+	.strakes-stat-ability-skills.is-cols-6:not(.is-compact) > .strakes-stat-ability-skills-grid {
+		--strakes-ability-cols: 3;
 	}
 }
 @container strakes-ability-skills (max-width: 38em) {
 	.strakes-stat-ability-skills.is-cols-3:not(.is-compact) > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 1;
+		--strakes-ability-cols: 1;
 	}
-}
-@container strakes-ability-skills (max-width: 77em) {
 	.strakes-stat-ability-skills.is-cols-6:not(.is-compact) > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 3;
-	}
-}
-@container strakes-ability-skills (max-width: 38em) {
-	.strakes-stat-ability-skills.is-cols-6:not(.is-compact) > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 2;
+		--strakes-ability-cols: 2;
 	}
 }
 @container strakes-ability-skills (max-width: 25em) {
+	.strakes-stat-ability-skills.is-cols-2:not(.is-compact) > .strakes-stat-ability-skills-grid,
 	.strakes-stat-ability-skills.is-cols-6:not(.is-compact) > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 1;
-	}
-}
-@container strakes-ability-skills (max-width: 15em) {
-	.strakes-stat-ability-skills.is-cols-2.is-compact > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 1;
-	}
-}
-@container strakes-ability-skills (max-width: 23em) {
-	.strakes-stat-ability-skills.is-cols-3.is-compact > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 1;
+		--strakes-ability-cols: 1;
 	}
 }
 @container strakes-ability-skills (max-width: 47em) {
 	.strakes-stat-ability-skills.is-cols-6.is-compact > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 3;
+		--strakes-ability-cols: 3;
 	}
 }
 @container strakes-ability-skills (max-width: 23em) {
+	.strakes-stat-ability-skills.is-cols-3.is-compact > .strakes-stat-ability-skills-grid {
+		--strakes-ability-cols: 1;
+	}
 	.strakes-stat-ability-skills.is-cols-6.is-compact > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 2;
+		--strakes-ability-cols: 2;
 	}
 }
 @container strakes-ability-skills (max-width: 15em) {
+	.strakes-stat-ability-skills.is-cols-2.is-compact > .strakes-stat-ability-skills-grid,
 	.strakes-stat-ability-skills.is-cols-6.is-compact > .strakes-stat-ability-skills-grid {
-		--sb-ability-cols: 1;
+		--strakes-ability-cols: 1;
 	}
 }
 .strakes-stat-ability-column {
@@ -3447,22 +3442,22 @@ details.strakes-stat-spell-level > summary {
 }
 .strakes-stat-ability-cards {
 	display: grid;
-	grid-template-columns: repeat(var(--sb-card-cols, 6), minmax(0, 1fr));
+	grid-template-columns: repeat(var(--strakes-card-cols, 6), minmax(0, 1fr));
 	gap: var(--size-4-2) var(--size-4-3);
 }
 @container strakes-ability-cards (max-width: 47em) {
 	.strakes-stat-abilities.is-cards > .strakes-stat-ability-cards {
-		--sb-card-cols: 3;
+		--strakes-card-cols: 3;
 	}
 }
 @container strakes-ability-cards (max-width: 23em) {
 	.strakes-stat-abilities.is-cards > .strakes-stat-ability-cards {
-		--sb-card-cols: 2;
+		--strakes-card-cols: 2;
 	}
 }
 @container strakes-ability-cards (max-width: 15em) {
 	.strakes-stat-abilities.is-cards > .strakes-stat-ability-cards {
-		--sb-card-cols: 1;
+		--strakes-card-cols: 1;
 	}
 }
 .strakes-stat-ability-card {
@@ -3845,7 +3840,7 @@ details.strakes-stat-spell-level > summary {
 	min-width: 0;
 	overflow-y: auto;
 	padding: var(--size-4-3);
-	border-left: 1px solid var(--background-modifier-border);
+	border-left: var(--border-width) solid var(--background-modifier-border);
 }
 @container (max-width: 50em) {
 	.strakes-sb-editor {
@@ -3862,7 +3857,7 @@ details.strakes-stat-spell-level > summary {
 	}
 	.strakes-sb-editor > .strakes-sb-preview {
 		border-left: none;
-		border-top: 1px solid var(--background-modifier-border);
+		border-top: var(--border-width) solid var(--background-modifier-border);
 	}
 }
 /*
@@ -3882,7 +3877,7 @@ details.strakes-stat-spell-level > summary {
 .strakes-split-handle::after {
 	content: "";
 	position: absolute;
-	inset: 0 3px;
+	inset: 0 calc((100% - var(--divider-width-hover, 3px)) / 2);
 	transition: background-color 0.15s;
 }
 .strakes-split-handle:hover::after,
@@ -3933,7 +3928,7 @@ details.strakes-stat-spell-level > summary {
 	align-items: center;
 	gap: var(--size-4-2);
 	padding: var(--size-4-2) var(--size-4-3);
-	border-bottom: 1px solid var(--background-modifier-border);
+	border-bottom: var(--border-width) solid var(--background-modifier-border);
 }
 /* El nombre de cada grupo de la lista de plantillas (Statblocks, Conjuros): una opción desactivada. */
 .strakes-tpl-select-group {
@@ -3943,7 +3938,7 @@ details.strakes-stat-spell-level > summary {
 	max-width: 16em;
 }
 .strakes-tpl-icon.is-disabled {
-	opacity: 0.4;
+	opacity: 0.5;
 	cursor: default;
 }
 .strakes-tpl-body {
@@ -3962,7 +3957,7 @@ details.strakes-stat-spell-level > summary {
 	min-width: 0;
 	overflow-y: auto;
 	padding: var(--size-4-3);
-	border-left: 1px solid var(--background-modifier-border);
+	border-left: var(--border-width) solid var(--background-modifier-border);
 }
 @container (max-width: 50em) {
 	.strakes-tpl-body {
@@ -4005,7 +4000,7 @@ details.strakes-stat-spell-level > summary {
 .strakes-tpl-tabs {
 	display: flex;
 	gap: var(--size-4-1);
-	border-bottom: 1px solid var(--background-modifier-border);
+	border-bottom: var(--border-width) solid var(--background-modifier-border);
 	margin-bottom: var(--size-4-3);
 	position: sticky;
 	top: calc(-1 * var(--size-4-3));
@@ -4022,7 +4017,7 @@ details.strakes-stat-spell-level > summary {
 	border-radius: 0;
 	color: var(--text-muted);
 	border-bottom: 2px solid transparent;
-	margin-bottom: -1px;
+	margin-bottom: calc(-1 * var(--border-width));
 }
 .strakes-tpl-tab:hover {
 	color: var(--text-normal);
@@ -4038,7 +4033,7 @@ details.strakes-stat-spell-level > summary {
 .strakes-tpl-tree .strakes-tpl-tree {
 	margin-left: var(--size-4-3);
 	padding-left: var(--size-4-2);
-	border-left: 1px solid var(--background-modifier-border);
+	border-left: var(--border-width) solid var(--background-modifier-border);
 }
 .strakes-tpl-block {
 	display: flex;
@@ -4046,7 +4041,7 @@ details.strakes-stat-spell-level > summary {
 	gap: var(--size-2-2);
 	padding: var(--size-2-2) var(--size-4-2);
 	border-radius: var(--radius-s);
-	cursor: pointer;
+	cursor: var(--cursor);
 }
 .strakes-tpl-block:hover {
 	background-color: var(--background-modifier-hover);
@@ -4125,7 +4120,7 @@ details.strakes-stat-spell-level > summary {
    plantillas y de los colores de Ajustes, y el «+» de los umbrales de nivel de una condición. */
 .extra-setting-button.strakes-extra.is-disabled {
 	color: var(--text-muted);
-	opacity: 0.4;
+	opacity: 0.5;
 	cursor: default;
 }
 .extra-setting-button.strakes-extra.is-disabled:hover {
@@ -4135,7 +4130,7 @@ details.strakes-stat-spell-level > summary {
 .strakes-tpl-pc {
 	margin-inline-start: var(--size-4-2);
 	padding: 0 var(--size-4-1);
-	border: 1px solid var(--background-modifier-border);
+	border: var(--border-width) solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
@@ -4152,7 +4147,7 @@ details.strakes-stat-spell-level > summary {
 }
 /* Pestaña «Apariencia» (paso 5c): un grupo plegable por texto, el marco, las medidas y otros. */
 .strakes-tpl-group {
-	border-bottom: 1px solid var(--background-modifier-border);
+	border-bottom: var(--border-width) solid var(--background-modifier-border);
 }
 .strakes-tpl-group > summary {
 	padding: var(--size-4-2) 0;
@@ -4188,7 +4183,7 @@ details.strakes-stat-spell-level > summary {
 	margin-bottom: calc(-1 * var(--size-4-3));
 	/* El mismo hueco encima y debajo del botón (pedido al probarlo: la franja era demasiado alta). */
 	padding: var(--size-4-2) 0;
-	border-top: 1px solid var(--background-modifier-border);
+	border-top: var(--border-width) solid var(--background-modifier-border);
 	background-color: var(--background-primary);
 }
 .strakes-tpl-add {
@@ -4205,7 +4200,7 @@ details.strakes-stat-spell-level > summary {
 }
 /* Vista previa del editor: cada parte se elige con un clic; la del bloque elegido, marcada. */
 .strakes-tpl-preview .is-tpl-block {
-	cursor: pointer;
+	cursor: var(--cursor);
 }
 .strakes-tpl-preview .is-tpl-block:hover {
 	outline: 1px dashed var(--text-faint);
@@ -4223,7 +4218,7 @@ details.strakes-stat-spell-level > summary {
 }
 .strakes-sb-section {
 	margin-bottom: var(--size-4-3);
-	border-bottom: 1px solid var(--background-modifier-border);
+	border-bottom: var(--border-width) solid var(--background-modifier-border);
 	padding-bottom: var(--size-4-2);
 }
 .strakes-sb-section > summary {
@@ -4245,11 +4240,6 @@ details.strakes-stat-spell-level > summary {
 	display: flex;
 	flex-direction: column;
 	gap: var(--size-4-2);
-}
-.strakes-sb-label {
-	min-width: 8em;
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
 }
 /*
  * Formularios que se adaptan al ancho (2026-12-07, pedido del desarrollador; su panel, unos 660 px): un campo o un
@@ -4296,6 +4286,7 @@ details.strakes-stat-spell-level > summary {
 .strakes-sb-computed {
 	font-weight: var(--bold-weight);
 	min-width: 2.5em;
+	color: var(--text-muted);
 }
 .strakes-sb-input.is-invalid {
 	border-color: var(--text-error);
@@ -4310,7 +4301,7 @@ details.strakes-stat-spell-level > summary {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--size-4-1);
-	cursor: pointer;
+	cursor: var(--cursor);
 }
 .strakes-sb-hint {
 	color: var(--text-faint);
@@ -4369,7 +4360,7 @@ details.strakes-stat-spell-level > summary {
 }
 .strakes-sb-tag-remove {
 	display: inline-flex;
-	cursor: pointer;
+	cursor: var(--cursor);
 	color: var(--text-faint);
 	--icon-size: var(--icon-xs);
 }
@@ -4379,7 +4370,7 @@ details.strakes-stat-spell-level > summary {
 /* Sintonizar un objeto del equipo (1.10, paso 3): el ✦, hueco y tenue; sintonizado, relleno y en el color de acento. */
 .strakes-sb-tag-flag {
 	display: inline-flex;
-	cursor: pointer;
+	cursor: var(--cursor);
 	/* Con contraste suficiente (1.10, paso 11c.3c, F23; antes, `--text-faint`). */
 	color: var(--text-muted);
 	--icon-size: var(--icon-xs);
@@ -4397,71 +4388,6 @@ details.strakes-stat-spell-level > summary {
 .strakes-sb-tag-input {
 	flex: 1 1 4em;
 	min-width: 4em;
-}
-/*
- * Recarga de los usos: la etiqueta y el desplegable, juntos. La etiqueta, entera siempre; el desplegable, a su medida (no
- * se estira) y, si falta sitio, se estrecha (hasta 4em) antes de que los dos salten de fila (pedido del desarrollador).
- */
-.strakes-sb-recharge {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-2);
-	flex: 1 1 10em;
-	min-width: 0;
-}
-.strakes-sb-recharge > .strakes-sb-label {
-	flex: none;
-}
-.strakes-sb-recharge > .strakes-sb-select {
-	flex: 0 1 auto;
-	min-width: 4em;
-}
-/*
- * La recuperación de los usos (1.10, paso 7b; maqueta 11.4): «Recuperación», una etiqueta por condición y el «+». Juntos
- * mientras quepan; si no, las etiquetas pasan a la fila siguiente.
- */
-.strakes-sb-recovery {
-	display: inline-flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--size-4-1) var(--size-4-2);
-	min-width: 0;
-}
-.strakes-sb-recovery > .strakes-sb-label {
-	flex: none;
-}
-/*
- * El «+» (pedido al probarlo): a la medida del «+» y la flecha, no de la opción más larga de la lista. El hueco de la
- * flecha es el de los desplegables de Obsidian (`--size-4-8` a la derecha); a la izquierda, menos que en los demás.
- */
-.strakes-sb-recovery > .strakes-sb-select {
-	flex: none;
-	padding-inline-start: var(--size-4-2);
-	width: calc(var(--size-4-8) + var(--size-4-2) + 1.75em);
-	min-width: 0;
-}
-.strakes-sb-ability-name {
-	font-weight: var(--font-semibold);
-}
-.strakes-sb-computed {
-	color: var(--text-muted);
-}
-.strakes-sb-skill-groups {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(17em, 1fr));
-	gap: var(--size-4-3);
-}
-.strakes-sb-skill-ability {
-	font-weight: var(--font-semibold);
-	margin-bottom: var(--size-4-1);
-}
-.strakes-sb-skill {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-1);
-}
-.strakes-sb-skill-name {
-	flex: 1 1 auto;
 }
 /* Formulario nuevo (1.6, paso 7): filas de huecos; lo que la plantilla no muestra deja su hueco invisible. */
 .strakes-sb-line {
@@ -4495,12 +4421,6 @@ details.strakes-stat-spell-level > summary {
 .strakes-sb-slot.is-hidden {
 	display: none;
 }
-.strakes-sb-slot .strakes-sb-label {
-	min-width: 0;
-}
-.strakes-sb-line > .strakes-sb-slot:first-child > .strakes-sb-label:first-child {
-	min-width: 8em;
-}
 .strakes-sb-slot > .strakes-sb-textarea-wrap {
 	flex: 1 1 100%;
 }
@@ -4518,10 +4438,6 @@ details.strakes-stat-spell-level > summary {
 	flex-wrap: nowrap;
 	min-width: 0;
 }
-.strakes-sb-line.is-columns > .strakes-sb-slot:not(:first-child) > .strakes-sb-label {
-	flex: 0 1 auto;
-	min-width: 6.5em;
-}
 .strakes-sb-line.is-columns > .strakes-sb-slot:not(:first-child) > .strakes-sb-input {
 	flex: 0 1 5.5em;
 	min-width: 3em;
@@ -4529,70 +4445,17 @@ details.strakes-stat-spell-level > summary {
 .strakes-sb-alignment-preview {
 	font-size: var(--font-ui-small);
 }
-.strakes-sb-subtitle {
-	font-weight: var(--font-semibold);
-}
 .strakes-sb-hidden-title {
 	font-weight: var(--font-semibold);
 	color: var(--text-muted);
 	margin-top: var(--size-4-2);
-}
-/* Características: «2024», dos bloques de tres filas (el segundo baja si no cabe); los demás, cuatro filas. */
-.strakes-sb-abilities-2024 {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--size-4-2) var(--size-4-6);
-}
-.strakes-sb-abilities-block {
-	display: grid;
-	grid-template-columns: auto repeat(5, auto);
-	align-items: center;
-	justify-items: center;
-	gap: var(--size-4-1) var(--size-4-2);
-}
-.strakes-sb-abilities-rows {
-	display: grid;
-	grid-template-columns: repeat(6, minmax(4.5em, 1fr)) auto;
-	align-items: center;
-	justify-items: center;
-	gap: var(--size-4-1) var(--size-4-2);
-}
-.strakes-sb-abilities-head,
-.strakes-sb-abilities-row-label {
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
-}
-.strakes-sb-abilities-row-label {
-	justify-self: start;
-}
-.strakes-sb-abilities-cell {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-1);
-}
-.strakes-sb-skill-alpha {
-	column-width: 17em;
-	column-gap: var(--size-4-3);
-}
-.strakes-sb-skill-alpha > .strakes-sb-skill {
-	break-inside: avoid;
-	margin-bottom: var(--size-4-1);
-}
-.strakes-sb-spell-list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--size-4-1);
-}
-/* Las etiquetas crecen a lo ancho en una fila; en la columna de la lista, su base de 12em sería alto. */
-.strakes-sb-spell-list > .strakes-sb-tags {
-	flex: none;
 }
 .strakes-sb-card {
 	display: flex;
 	flex-direction: column;
 	gap: var(--size-4-2);
 	padding: var(--size-4-2);
-	border: 1px solid var(--background-modifier-border);
+	border: var(--border-width) solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
 }
 .strakes-sb-card-buttons {
@@ -4602,16 +4465,9 @@ details.strakes-stat-spell-level > summary {
 .strakes-sb-add {
 	align-self: flex-start;
 }
-/* Formulario de conjuros (1.8, paso 5): lo que no aplica en bloque (los materiales sin M), desactivado en su sitio. */
-.strakes-sb-disabled {
-	opacity: 0.5;
-}
-.strakes-sb-spell-materials {
-	flex: 1 1 100%;
-}
 /* Vista previa del formulario: cada parte lleva a su campo con un clic. El campo se resalta un momento. */
 .strakes-sb-preview [data-sb-target] {
-	cursor: pointer;
+	cursor: var(--cursor);
 	border-radius: var(--radius-s);
 }
 .strakes-sb-preview [data-sb-target]:hover {
@@ -5173,7 +5029,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	align-items: baseline;
 	gap: var(--size-4-4);
 	overflow: hidden;
-	cursor: pointer;
+	cursor: var(--cursor);
 }
 .strakes-f-card-title,
 .strakes-f-card-summary {
@@ -5208,7 +5064,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	gap: var(--size-4-2);
 }
 .strakes-f-spell-list + .strakes-f-spell-list {
-	border-top: 1px solid var(--background-modifier-border);
+	border-top: var(--border-width) solid var(--background-modifier-border);
 	padding-top: var(--size-4-3);
 }
 /* Los nombres que se abrevian si no caben (regla 4 de «Nombres»): «Competencia» o «C». */
@@ -5231,7 +5087,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 }
 .strakes-f-ability-saves {
 	padding-bottom: var(--size-2-1);
-	border-bottom: 1px solid var(--background-modifier-border);
+	border-bottom: var(--border-width) solid var(--background-modifier-border);
 }
 /* Con Bonif. y Ventaja (paso 11c.7c), dos columnas más: se abrevian antes. */
 @container strakes-abilities (max-width: 700px) {
@@ -5281,7 +5137,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	min-width: 3.5em;
 }
 .strakes-sb-select.strakes-f-adv.is-inherited {
-	color: var(--text-faint);
+	color: var(--text-muted);
 }
 .strakes-f-skill-name {
 	white-space: nowrap;

@@ -407,7 +407,7 @@ export async function renderStatblock(
 				return;
 			}
 			// ○ / ● delante (1.10, paso 11c.3c, D1; antes, una casilla), y sin marcar, en gris.
-			markSymbol(td, m.on ? "on" : "off", onMark ? T(m.on ? "statblock.masteryUnmark" : "statblock.masteryMark") : T(m.on ? "statblock.state.mastery" : "statblock.state.noMastery"), onMark && (() => onMark(m.ref, !m.on)));
+			markSymbol(td, m.on ? "on" : "off", onMark ? TC(m.on ? "statblock.masteryUnmark" : "statblock.masteryMark") : TC(m.on ? "statblock.state.mastery" : "statblock.state.noMastery"), onMark && (() => onMark(m.ref, !m.on)));
 			td.createSpan(m.on ? { text: m.link } : { cls: "strakes-stat-mastery-off", text: m.link });
 		};
 		const rows = (layout.weaponTable ?? []).filter((r) => (r.kind !== "cantrip" && b.attacks !== false) || (r.kind === "cantrip" && b.cantrips));
@@ -1486,7 +1486,7 @@ function masterySymbol(el: HTMLElement, m: { on: boolean; ref: MarkRef }, onMark
 	const em = [...el.querySelectorAll("em")].filter((x) => x.textContent?.trim() === label).pop();
 	if (!em) return;
 	const holder = createSpan();
-	const sym = markSymbol(holder, m.on ? "on" : "off", onMark ? T(m.on ? "statblock.masteryUnmark" : "statblock.masteryMark") : T(m.on ? "statblock.state.mastery" : "statblock.state.noMastery"), onMark && (() => onMark(m.ref, !m.on)));
+	const sym = markSymbol(holder, m.on ? "on" : "off", onMark ? TC(m.on ? "statblock.masteryUnmark" : "statblock.masteryMark") : TC(m.on ? "statblock.state.mastery" : "statblock.state.noMastery"), onMark && (() => onMark(m.ref, !m.on)));
 	const next = em.nextSibling;
 	if (next?.nodeType === 3) next.textContent = (next.textContent ?? "").replace(/^ +/, MARK_JOINER);
 	em.after(" ", sym);
@@ -1511,7 +1511,7 @@ function spellSymbol(el: HTMLElement, state: "prepared" | "unprepared" | "always
 		return;
 	}
 	const label = act
-		? T(cantrip ? (on ? "statblock.menuUnknow" : "statblock.menuKnow") : on ? "statblock.menuUnprepare" : "statblock.menuPrepare")
+		? TC(cantrip ? (on ? "statblock.menuUnknow" : "statblock.menuKnow") : on ? "statblock.menuUnprepare" : "statblock.menuPrepare")
 		: cantrip
 			? TC(on ? "statblock.cantripKnown" : "statblock.cantripUnknown")
 			: TC(on ? "statblock.spellTable.colFull.prepared" : "statblock.spellTable.unprepared");
@@ -1562,7 +1562,7 @@ async function renderOptions(
 	const menu = (el: HTMLElement, x: LayoutOption) => markMenu(el, onMark, x.ref, x.chosen, ["statblock.menuChoose", "statblock.menuUnchoose"]);
 	/** ○ / ● delante del nombre (1.10, paso 11c.3c, D1): en la hoja, un botón que la elige o la quita. */
 	const symbol = (el: HTMLElement, x: LayoutOption) =>
-		markSymbol(el, x.chosen ? "on" : "off", onMark ? T(x.chosen ? "statblock.menuUnchoose" : "statblock.menuChoose") : T(x.chosen ? "statblock.state.chosen" : "statblock.state.unchosen"), onMark && (() => onMark(x.ref, !x.chosen)), true);
+		markSymbol(el, x.chosen ? "on" : "off", onMark ? TC(x.chosen ? "statblock.menuUnchoose" : "statblock.menuChoose") : TC(x.chosen ? "statblock.state.chosen" : "statblock.state.unchosen"), onMark && (() => onMark(x.ref, !x.chosen)), true);
 	/** En una línea: «Título: A, B.» (sin título, solo los nombres). */
 	const namesLine = async (parent: HTMLElement, items: LayoutOption[], title?: string) => {
 		const line = parent.createDiv("strakes-stat-options-line");

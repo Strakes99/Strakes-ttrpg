@@ -1982,7 +1982,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			changed();
 			rerender();
 		};
-		const blocked = e.loose === true || !isSection(e.kind) ? T("sbForm.introLoose") : introOf(list, e.kind, e) ? T("sbForm.introTaken") : "";
+		// Por qué no puede ser introducción: un texto al pasar el ratón y otro, con su punto, para el aviso al pulsarlo (X15).
+		const blocked = e.loose === true || !isSection(e.kind) ? "introLoose" : introOf(list, e.kind, e) ? "introTaken" : null;
 		for (const [k, label] of [
 			["text", T("sbForm.kindText")],
 			["attack", T("sbForm.kindAttack")],
@@ -1992,14 +1993,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const b = seg.createEl("button", { text: label });
 			b.toggleClass("is-active", type === k);
 			const off = k === "intro" && type !== "intro" && !!blocked;
-			if (off) {
+			if (off && blocked) {
 				b.addClass("is-disabled");
 				b.setAttr("aria-disabled", "true");
-				b.setAttr("aria-label", blocked);
+				b.setAttr("aria-label", T(`sbForm.${blocked}`));
 			}
 			b.addEventListener("click", (ev) => {
 				ev.preventDefault();
-				if (off) notify(blocked);
+				if (off && blocked) notify(T(`sbForm.${blocked}Notice`));
 				else set(k);
 			});
 		}

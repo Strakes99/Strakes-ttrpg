@@ -209,7 +209,8 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 	t("Línea horizontal: solo la explicación", [groups({ type: "line" } as Block), panel.textContent], [[], opt("lineHint")]);
 	// En línea, desde el 11c.7e (maqueta del 11c.7, §10), con su explicación, como la Línea horizontal.
 	t("En línea: solo la explicación", [groups({ type: "inline", blocks: [] }), panel.textContent], [[], opt("inlineHint")]);
-	t("sin opciones: lo dice", [groups({ type: "space" } as Block), panel.textContent], [[], opt("noOptions")]);
+	// El Espacio, desde el 11c.8b (U4), con su explicación: ya no dice «Este bloque no tiene opciones».
+	t("Espacio: solo la explicación", [groups({ type: "space" } as Block), panel.textContent], [[], opt("spaceHint")]);
 	t("sin opciones, pero con «Ancho completo»: solo él", groups({ type: "inline", blocks: [] }, { canSpan: true }), [["", [opt("fullWidth")]]]);
 }
 
