@@ -648,9 +648,15 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		};
 		/** Escribiendo un enlace: «[[» sin cerrar (paso 11c.7d). */
 		const linking = () => opts.notes === true && /^\s*\[\[[^\]]*$/.test(field.value);
+		/**
+		 * Las notas de la bóveda para «[[», una vez mientras se escribe en el campo (1.10, paso 11c.8a, L5): antes se recorrían
+		 * todas con cada tecla. Al salir del campo se olvidan.
+		 */
+		let noteOptions: { value: string; label: string; detail?: string }[] | null = null;
+		field.addEventListener("blur", () => (noteOptions = null));
 		const options = () => {
 			if (linking())
-				return app.vault.getMarkdownFiles().map((f) => ({ value: `[[${app.metadataCache.fileToLinktext(f, "")}]]`, label: f.basename, detail: f.parent && !f.parent.isRoot() ? f.parent.path : undefined }));
+				return (noteOptions ??= app.vault.getMarkdownFiles().map((f) => ({ value: `[[${app.metadataCache.fileToLinktext(f, "")}]]`, label: f.basename, detail: f.parent && !f.parent.isRoot() ? f.parent.path : undefined })));
 			const have = texts().map((x) => x.toLowerCase());
 			return (opts.suggest?.() ?? []).filter((o) => !have.includes(o.value.toLowerCase()));
 		};

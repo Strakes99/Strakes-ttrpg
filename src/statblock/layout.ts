@@ -13,7 +13,7 @@ import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { ammoName, Weapon, WEAPON_IDS } from "./weapons";
-import { allMasteries, allProperties, EquipmentCatalog, equipmentOf, gearArmorClass, markedWeapon, weaponPropertyDetail, weaponProficiencyMark } from "./equipment";
+import { allMasteries, allProperties, EquipmentCatalog, equipmentOf, gearArmorClass, markedWeapon, weaponPropertyDetail, weaponProficiencyMark, weaponsWithAttack } from "./equipment";
 import {
 	ABILITIES,
 	Ability,
@@ -110,12 +110,15 @@ export function plainTags(text: string): string {
 
 /**
  * El equipo que se ve (1.10, paso 11c.7d; maqueta del 11c.7, §7): con «Objetos sintonizados» apagado en la propiedad, sin
- * los sintonizados (cada uno, una vez: dos pociones iguales, una sintonizada, dejan la otra).
+ * los sintonizados (cada uno, una vez: dos pociones iguales, una sintonizada, dejan la otra). Con «Armas con su ataque»
+ * apagado (paso 11c.8a), sin las armas que ya tienen su ataque.
  */
-export function gearShown(sb: Pick<Statblock, "gear" | "attuned">, b: PropertyBlock | undefined): string[] {
-	if (b?.attuned !== false) return sb.gear;
+export function gearShown(sb: Pick<Statblock, "gear" | "attuned" | "entries">, b: PropertyBlock | undefined, equipment: EquipmentCatalog): string[] {
+	const attacked = b?.attacked === false ? weaponsWithAttack(sb.entries, equipment) : null;
+	const gear = attacked ? sb.gear.filter((g) => { const w = markedWeapon(g, equipment); return !w || !attacked.has(w.key); }) : sb.gear;
+	if (b?.attuned !== false) return gear;
 	const left = [...sb.attuned];
-	return sb.gear.filter((g) => {
+	return gear.filter((g) => {
 		const i = left.indexOf(g);
 		if (i < 0) return true;
 		left.splice(i, 1);
@@ -965,6 +968,9 @@ function abilityBoxes(sb: Statblock, cells: AbilityCell[] | null, all: Derived):
 	if (!cells) return null;
 	const none = tk("statblock.none");
 	const collator = new Intl.Collator(contentLanguage());
+	// Una vez para los seis recuadros (1.10, paso 11c.8a, L6; antes, dos veces cada una).
+	const concentration = concentrationShown(sb) ? concentrationRow(sb, all) : undefined;
+	const initiative = initiativeRow(sb, all);
 	return cells.map((c) => ({
 		...c,
 		saveProf: saveProf(sb, c.ability),
@@ -981,8 +987,8 @@ function abilityBoxes(sb: Statblock, cells: AbilityCell[] | null, all: Derived):
 				...(all.skillAdv[id] ? { adv: all.skillAdv[id] } : {}),
 			}))
 			.sort((x, y) => collator.compare(x.name, y.name)),
-		...(c.ability === "con" && concentrationShown(sb) && concentrationRow(sb, all) ? { extra: { key: "concentration" as const, ...concentrationRow(sb, all)! } } : {}),
-		...(c.ability === "dex" && initiativeRow(sb, all) ? { extra: { key: "initiative" as const, ...initiativeRow(sb, all)! } } : {}),
+		...(c.ability === "con" && concentration ? { extra: { key: "concentration" as const, ...concentration } } : {}),
+		...(c.ability === "dex" && initiative ? { extra: { key: "initiative" as const, ...initiative } } : {}),
 	}));
 }
 
@@ -1247,7 +1253,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 		// Por separado, como en 2014 (paso 4c). Un clic lleva a las inmunidades del formulario.
 		damageImmunities: damage ? { label: tk("statblock.damageImmunities"), value: damage, field: "immunities" } : undefined,
 		conditionImmunities: conditions ? { label: tk("statblock.conditionImmunities"), value: conditions, field: "conditionImmunities" } : undefined,
-		gear: lv("statblock.gear", gearShown(sb, blockOf("gear")).map(keepLinks).join(", ")),
+		gear: lv("statblock.gear", gearShown(sb, blockOf("gear"), equipment).map(keepLinks).join(", ")),
 		// Paso 7a: «Herramientas Herramientas de ladrón +4», «Armaduras Ligeras, Escudos», «Armas Sencillas, Espadas cortas».
 		tools: lv("statblock.tools", d.tools.map((t) => (t.value !== undefined ? `${keepLinks(toolName(t.name))} ${signedValue(t.value)}` : keepLinks(toolName(t.name)))).join(", ")),
 		armorProficiencies: lv("statblock.armorProficiencies", sb.armor_proficiencies.map(listName("statblock.armorProf", ARMOR_TRAINING)).map(keepLinks).join(", ")),
@@ -1815,8 +1821,9 @@ const attackInTable = (e: Pick<StatEntry, "name" | "kind" | "attack">, equipment
  * Las notas: las propiedades del ataque (o, sin ellas, las visibles del arma) con su detalle corto y el texto de la entrada.
  */
 function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate, equipment: EquipmentCatalog, spellRow: StatblockOptions["spellRow"]): WeaponTableRow[] {
-	const ctx = phraseContext(sb, unitsOf(template), template.hideMeleeReach === true, template.attackPhrases === "weapon");
+	const ctx = phraseContext(sb, d.pbNum, unitsOf(template), template.hideMeleeReach === true, template.attackPhrases === "weapon");
 	const props = new Map(allProperties(equipment).map((r) => [r.id, r]));
+	const masteries = allMasteries(equipment, { includeHidden: true });
 	const rows: WeaponTableRow[] = [];
 	for (const e of sb.entries) {
 		const a = e.attack;
@@ -1844,7 +1851,7 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 			damage,
 			notes: weaponNotes(a, ids, properties, keepLinks(e.text).trim(), ctx),
 			// La maestría del ataque (paso 11c.3h2): en un PJ, con «Preparada» (● / ○); en una criatura, sin símbolo.
-			...(a.mastery ? { mastery: { link: masteryLinks(a.mastery, equipment), ...(sb.pc ? { on: a.mastery_ready === true } : {}), ref: { kind: "mastery", list: e.list, entry: e.index } } } : {}),
+			...(a.mastery ? { mastery: { link: masteryLinks(a.mastery, masteries), ...(sb.pc ? { on: a.mastery_ready === true } : {}), ref: { kind: "mastery", list: e.list, entry: e.index } } } : {}),
 		});
 	}
 	if (!spellRow) return rows;
@@ -2078,12 +2085,13 @@ const hardBreaks = (lines: string[]) => lines.map((l, i) => (i < lines.length - 
  */
 function withPhrases(sb: Statblock, u: Units, hideMeleeReach: boolean, classic: boolean, equipment: EquipmentCatalog): Statblock {
 	if (!sb.entries.some((e) => e.attack || e.save)) return sb;
-	const ctx = phraseContext(sb, u, hideMeleeReach, classic);
+	const ctx = phraseContext(sb, derive(sb).pbNum, u, hideMeleeReach, classic);
+	const masteries = allMasteries(equipment, { includeHidden: true });
 	// «Maestría» (1.10, paso 4; desde el 11c.3h2, las del ataque): al final de la entrada, «*Maestría:* Debilitar», con el
 	// enlace a su ficha. En un PJ, el símbolo de «Preparada» lo pone el dibujo (`LayoutEntry.masteryMark`).
 	const entries = sb.entries.map((e) => {
 		const phrase = e.attack ? attackMarkdown(e.attack, ctx) : e.save ? saveMarkdown(e.save, ctx) : "";
-		const mastery = e.attack?.mastery ? `${tk("sbAttack.mastery")} ${masteryLinks(e.attack.mastery, equipment)}` : "";
+		const mastery = e.attack?.mastery ? `${tk("sbAttack.mastery")} ${masteryLinks(e.attack.mastery, masteries)}` : "";
 		return phrase ? { ...e, text: [phrase, e.text, mastery].filter((x) => x.trim()).join(" ").trim() } : e;
 	});
 	return { ...sb, entries };
@@ -2093,8 +2101,7 @@ function withPhrases(sb: Statblock, u: Units, hideMeleeReach: boolean, classic: 
  * Las maestrías de un ataque (paso 11c.3h2): las conocidas, con el enlace a su ficha (`{@mastery sap|Debilitar}`); las
  * demás, tal cual; separadas por comas.
  */
-function masteryLinks(ids: string[], equipment: EquipmentCatalog): string {
-	const all = allMasteries(equipment, { includeHidden: true });
+function masteryLinks(ids: string[], all: ReturnType<typeof allMasteries>): string {
 	return ids
 		.map((id) => {
 			const rule = all.find((m) => m.id === id);
@@ -2104,11 +2111,10 @@ function masteryLinks(ids: string[], equipment: EquipmentCatalog): string {
 }
 
 /** Lo que necesitan las frases de ataques y salvaciones: los cálculos del statblock y cómo se escriben las distancias. */
-function phraseContext(sb: Statblock, u: Units, hideMeleeReach: boolean, classic: boolean): PhraseContext {
-	const d = derive(sb);
+function phraseContext(sb: Statblock, pb: number | undefined, u: Units, hideMeleeReach: boolean, classic: boolean): PhraseContext {
 	return {
 		scores: sb.scores,
-		pb: d.pbNum,
+		pb,
 		t: (key, vars) => TC(key, vars),
 		distance: (n, long) => (long !== undefined ? distancePair(n, long, u) : distance(n, u)),
 		areaSize: (n) => areaSizeText(n, u),
@@ -2237,7 +2243,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		abilities: abilityCells(sb, d),
 		allSkills: allSkills ? allSkillRows(sb, d, propertyBlocks(template.blocks, "skills").find((b) => b.all === true)?.initiative === true) : null,
 		...(propertyBlocks(template.blocks, "saves").some((b) => b.all === true) ? { allSaves: allSaveRows(sb, d, propertyBlocks(template.blocks, "saves").find((b) => b.all === true)?.concentration === true) } : {}),
-		...(initiativeRow(sb, d) ? { initiativeRow: initiativeRow(sb, d) } : {}),
+		...((row) => (row ? { initiativeRow: row } : {}))(initiativeRow(sb, d)),
 		...(hasAbilitySkills(template.blocks) ? { abilitySkills: abilityBoxes(sb, abilityCells(sb, d), allSkills ? d : derive(sb, true, equipment)) } : {}),
 		sections,
 		blocks: template.blocks,

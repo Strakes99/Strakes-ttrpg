@@ -472,7 +472,9 @@ export async function renderStatblock(
 		const withP = levels.some((t) => t.rows.some((r) => r.state));
 		const columns = SPELL_TABLE_COLUMNS.filter((c) => !hide.has(c) && (c !== "prepared" || withP));
 		// «Origen» (paso 11c.7e; maqueta del 11c.7, §8), si se enciende: detrás del nombre.
-		const order = [...columns.filter((c) => c === "prepared"), "name" as const, ...(b.origin ? ["origin" as const] : []), ...columns.filter((c) => c !== "prepared")];
+		// Solo si algún conjuro tiene origen, como la columna P (1.10, paso 11c.8a, W1): en una criatura no sale una columna de «—».
+		const withOrigin = b.origin === true && levels.some((t) => t.rows.some((r) => r.origin));
+		const order = [...columns.filter((c) => c === "prepared"), "name" as const, ...(withOrigin ? ["origin" as const] : []), ...columns.filter((c) => c !== "prepared")];
 		const none = "—";
 		const range: RangeLook = { ...TABLE_RANGE, ...b.range };
 		const dot = (on: boolean) => (on ? "●" : "");
@@ -1160,6 +1162,8 @@ function renderAbilitySkills(parent: HTMLElement, boxes: AbilityBox[], b: Abilit
 		r.createSpan({ cls: "strakes-stat-ability-value", text: value });
 		r.createSpan({ text: name });
 	};
+	// Uno para los seis recuadros (1.10, paso 11c.8a, L6).
+	const collator = new Intl.Collator(contentLanguage());
 	const box = (host: HTMLElement, a: AbilityBox) => {
 		const el = host.createDiv(b.boxed === false ? "strakes-stat-ability-box" : "strakes-stat-ability-box is-boxed");
 		mark(el.createDiv({ cls: "strakes-stat-boxed-label", text: b.fullNames === false ? a.label : a.name }), `ability:${a.ability}`);
@@ -1175,9 +1179,10 @@ function renderAbilitySkills(parent: HTMLElement, boxes: AbilityBox[], b: Abilit
 		const initiative = extra?.key === "initiative" ? extra : undefined;
 		const rows = [...skills.map((s) => ({ prof: s.prof, value: s.value, name: s.name, adv: s.adv, target: "skills" })), ...(initiative ? [{ prof: initiative.prof, value: initiative.value, name: initiative.label, adv: initiative.adv, target: "initiative" }] : [])];
 		if (!rows.length) return;
-		const collator = new Intl.Collator(contentLanguage());
 		rows.sort((x, y) => collator.compare(x.name, y.name));
-		const list = el.createDiv(b.saves !== false || extra ? "strakes-stat-ability-skill-list has-line" : "strakes-stat-ability-skill-list");
+		// La línea, solo si encima hay una salvación o la concentración (1.10, paso 11c.8a, W5): la iniciativa va dentro de la
+		// lista, así que con ella sola la Destreza llevaba una línea que los demás recuadros no.
+		const list = el.createDiv(b.saves !== false || extra?.key === "concentration" ? "strakes-stat-ability-skill-list has-line" : "strakes-stat-ability-skill-list");
 		for (const r of rows) row(list, r.prof, r.value, r.name, r.target, r.adv);
 	};
 	if (cols === 2) {

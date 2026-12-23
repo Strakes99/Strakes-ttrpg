@@ -267,6 +267,11 @@ export function markedWeapon(text: string, c: EquipmentCatalog): { mark: string;
 	return hit ? { mark: m[1], weapon: hit.info, key: `${hit.info.id}|${own}` } : null;
 }
 
+/** Las armas (su `key` de `markedWeapon`) que ya tienen una entrada con ataque de su mismo nombre. */
+export function weaponsWithAttack(entries: readonly { name?: unknown; attack?: unknown }[], c: EquipmentCatalog): Set<string | undefined> {
+	return new Set(entries.flatMap((e) => (e.attack && typeof e.attack === "object" && typeof e.name === "string" ? [markedWeapon(e.name, c)?.key] : [])));
+}
+
 /**
  * Los ataques que faltan para las armas del equipo («Crear ataques de las armas», 1.10, paso 4; maqueta 15.1): una entrada
  * de Acción por cada arma sin una entrada con ataque cuyo nombre sea esa arma con el mismo texto propio (`{@weapon dagger}`,
@@ -274,7 +279,7 @@ export function markedWeapon(text: string, c: EquipmentCatalog): { mark: string;
  * rellenado por `fill`. Una misma marca dos veces en el equipo, una sola entrada.
  */
 export function missingWeaponAttacks(gear: readonly string[], entries: readonly Record<string, unknown>[], c: EquipmentCatalog, fill: (attack: Record<string, unknown>, w: WeaponInfo) => void): Record<string, unknown>[] {
-	const have = new Set(entries.flatMap((e) => (e.attack && typeof e.attack === "object" && typeof e.name === "string" ? [markedWeapon(e.name, c)?.key] : [])));
+	const have = weaponsWithAttack(entries, c);
 	const out: Record<string, unknown>[] = [];
 	for (const g of gear) {
 		const hit = markedWeapon(g, c);

@@ -67,6 +67,8 @@ class StatblockRender extends BlockRender {
 	private readsSpells = false;
 	/** Las condiciones con las que se dibujó (`conditionsKey`). */
 	private conditions = "";
+	/** Si se dibujó sin marcar (dentro de la vista previa flotante de Obsidian). */
+	private drawnReadOnly = false;
 
 	constructor(
 		private plugin: StrakesTTRPG,
@@ -96,10 +98,14 @@ class StatblockRender extends BlockRender {
 		);
 		const previous = drawnBlocks.get(this.blockKey);
 		if (previous && previous !== this.containerEl && !this.containerEl.hasChildNodes()) copyDrawing(previous, this.containerEl);
-		// En la vista previa flotante de Obsidian se ve sin marcar (D2); el bloque puede dibujarse antes de entrar en ella.
+		// En la vista previa flotante de Obsidian se ve sin marcar (D2); el bloque puede dibujarse antes de entrar en ella. En el
+		// fotograma siguiente solo se mira eso, y se redibuja si cambió (1.10, paso 11c.8a, L4: antes se volvía a maquetar
+		// siempre, así que cada statblock se maquetaba dos veces al abrir la nota).
 		void this.render().then(() => {
 			drawnBlocks.set(this.blockKey, this.containerEl);
-			window.requestAnimationFrame(() => void this.render());
+			window.requestAnimationFrame(() => {
+				if (this.isReadOnly() !== this.drawnReadOnly) void this.render();
+			});
 		});
 	}
 
@@ -110,6 +116,11 @@ class StatblockRender extends BlockRender {
 		window.setTimeout(() => {
 			if (drawnBlocks.get(key) === this.containerEl) drawnBlocks.delete(key);
 		}, 2000);
+	}
+
+	/** Dentro de la vista previa flotante de Obsidian: se ve, pero no se marca (D2). */
+	private isReadOnly(): boolean {
+		return !!this.containerEl.closest(".hover-popover");
 	}
 
 	private get blockKey(): string {
@@ -131,7 +142,8 @@ class StatblockRender extends BlockRender {
 		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings) }) : null;
 		const columns = sb ? statblockColumns(sb, template.columns) : 1;
 		// Se marca en la nota y en las notas que la incrustan; en la vista previa flotante de Obsidian, no (1.10, paso 11c.3c, D2).
-		const readOnly = !!this.containerEl.closest(".hover-popover");
+		const readOnly = this.isReadOnly();
+		this.drawnReadOnly = readOnly;
 		const key = JSON.stringify({ system: sb?.system ?? null, layout, columns, readOnly });
 		if (key === this.lastKey) return;
 		this.lastKey = key;

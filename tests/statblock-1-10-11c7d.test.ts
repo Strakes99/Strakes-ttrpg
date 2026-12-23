@@ -5,6 +5,7 @@ import { dom } from "./jsdom-dom";
 import { setTranslateContent } from "../src/i18n";
 import { gearValue, readGear, readStatblock } from "../src/statblock/data";
 import { gearShown, plainLinks, statblockLayout } from "../src/statblock/layout";
+import { equipmentOf } from "../src/statblock/equipment";
 import { BUILTIN_TEMPLATE, normalizeTemplate, PropertyBlock, StatblockTemplate } from "../src/statblock/template";
 import { setLocale, t } from "./helpers";
 
@@ -43,8 +44,8 @@ const draw = async (extra: Record<string, unknown>, blocks: unknown[]) => {
 	const gear = ["Lanza", { item: "[[Capa de protección]]", attuned: true }, "Poción", { item: "Poción", attuned: true }];
 	const sb = pc({ gear });
 	const off = { type: "property", field: "gear", attuned: false } as PropertyBlock;
-	t("encendido (por defecto), todo", gearShown(sb, undefined), ["Lanza", "[[Capa de protección]]", "Poción", "Poción"]);
-	t("apagado, sin los sintonizados (cada uno, una vez)", gearShown(sb, off), ["Lanza", "Poción"]);
+	t("encendido (por defecto), todo", gearShown(sb, undefined, equipmentOf({})), ["Lanza", "[[Capa de protección]]", "Poción", "Poción"]);
+	t("apagado, sin los sintonizados (cada uno, una vez)", gearShown(sb, off, equipmentOf({})), ["Lanza", "Poción"]);
 	t("en la hoja; en «Sintonización» siguen", [layoutOf({ gear }, [off, { type: "property", field: "attunement" }]).values.gear?.value, layoutOf({ gear }, [off, { type: "property", field: "attunement" }]).values.attunement?.value], ["Lanza, Poción", "[[Capa de protección]], Poción"]);
 	t("plantilla: se conserva", (normalizeTemplate({ ...BUILTIN_TEMPLATE, blocks: [off] }).blocks[0] as PropertyBlock).attuned, false);
 }

@@ -1854,6 +1854,8 @@
 	"templateEditor.opt.slots": "Huecos libres",
 	"templateEditor.opt.slotsDesc": "Los objetos sintonizados y huecos en blanco hasta el límite de sintonización de los ajustes (con 0, tres).",
 	"templateEditor.opt.gearAttuned": "Objetos sintonizados",
+	"templateEditor.opt.gearAttacked": "Armas con su ataque",
+	"templateEditor.opt.gearAttackedDesc": "Apagado, no salen las armas que ya tienen su ataque.",
 	"templateEditor.opt.gearAttunedDesc": "Apagado, solo salen en «Sintonización»; siguen contando para la CA y los ataques.",
 	"templateEditor.opt.classesSplit": "Separar en campos",
 	"templateEditor.opt.classLevel": "Nivel escrito",

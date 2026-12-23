@@ -1,4 +1,4 @@
-import { Component, setIcon, setTooltip, TFile } from "obsidian";
+import { Component, debounce, setIcon, setTooltip, TFile } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant } from "../types";
@@ -34,6 +34,13 @@ export type TurnStatblockMode = "panel" | "float" | "off";
 export class TurnStatblock {
 	/** Lo último dibujado (modo, combatiente, statblock, casillas…): sin cambios, no se vuelve a dibujar. */
 	private lastKey: string | null = null;
+	/**
+	 * Lo que se mira antes de leer la nota (1.10, paso 11c.8a, L1): el combatiente, su statblock, sus casillas y las
+	 * columnas. Con lo mismo y sin `stale` (los ajustes, la nota o un conjuro cambiaron), no se lee ni se maqueta nada:
+	 * antes, cada cambio del tracker (PG, turnos, iniciativas) leía la nota y maquetaba la hoja entera para compararla.
+	 */
+	private cheapKey: string | null = null;
+	private stale = true;
 	private drawn: Component | null = null;
 	private float: HTMLElement | null = null;
 	private floatMoved = false;
@@ -54,15 +61,33 @@ export class TurnStatblock {
 		// Al cambiar su nota, o la de un conjuro si la plantilla saca datos de ellas (V5).
 		owner.registerEvent(
 			plugin.app.metadataCache.on("changed", (file, _data, cache) => {
-				if (file.path === this.target()?.statblock || (this.readsSpells && isSpell(cache.frontmatter))) this.again();
+				if (file.path === this.target()?.statblock || (this.readsSpells && isSpell(cache.frontmatter))) this.refresh();
 			}),
 		);
-		// La flotante, con las columnas que caben en la ventana.
-		owner.registerDomEvent(window, "resize", () => {
-			if (this.last?.mode !== "float") return;
-			this.again();
-			if (this.float && !this.float.hasClass("is-empty")) this.placeFloat(this.last.tracker);
-		});
+		// Los ajustes (plantillas, catálogos): el tracker vuelve a dibujar después, con su propio aviso.
+		owner.registerEvent(plugin.events.on("settings", () => (this.stale = true)));
+		// La flotante, con las columnas que caben en la ventana: una vez, al terminar de cambiar el tamaño (L3).
+		owner.registerDomEvent(
+			window,
+			"resize",
+			debounce(
+				() => {
+					if (this.last?.mode !== "float") return;
+					this.refresh();
+					if (this.float && !this.float.hasClass("is-empty")) this.placeFloat(this.last.tracker);
+				},
+				150,
+				true,
+			),
+		);
+		// Con otro tamaño de letra caben otras columnas.
+		owner.registerEvent(plugin.app.workspace.on("css-change", () => this.refresh()));
+	}
+
+	/** Vuelve a leer la nota y a maquetar (si sale lo mismo, no se dibuja). */
+	private refresh(): void {
+		this.stale = true;
+		this.again();
 	}
 
 	/** Como la última vez (si no hay nada nuevo, no se vuelve a dibujar). */
@@ -84,6 +109,10 @@ export class TurnStatblock {
 		if (this.hiddenFor && this.hiddenFor !== c?.id) this.hiddenFor = null;
 		const src = c ? combatantStatblockSource(this.plugin, c) : null;
 		const path = src?.file.path ?? "";
+		const cheap = JSON.stringify([mode, c?.id, c?.name, path, c?.used ?? null, this.hiddenFor, mode === "panel" ? (this.plugin.settings.panelColumns[path] ?? null) : tracker.win.innerWidth]);
+		if (cheap === this.cheapKey && !this.stale) return;
+		this.cheapKey = cheap;
+		this.stale = false;
 		const view = c && src ? readCombatantStatblock(this.plugin, c, src) : null;
 		this.file = src?.file ?? null;
 		this.readsSpells = view?.readsSpells ?? false;
@@ -167,7 +196,7 @@ export class TurnStatblock {
 	private hideUntilNextTurn(id: string): void {
 		this.hiddenFor = id;
 		this.lastKey = null;
-		this.again();
+		this.refresh();
 	}
 
 	/** Enciende o apaga la ficha flotante (ajuste guardado; el tracker vuelve a dibujar). */
@@ -219,6 +248,8 @@ export class TurnStatblock {
 		if (this.drawn) this.owner.removeChild(this.drawn);
 		this.drawn = null;
 		this.lastKey = null;
+		this.cheapKey = null;
+		this.stale = true;
 		this.last = null;
 		this.body = null;
 	}

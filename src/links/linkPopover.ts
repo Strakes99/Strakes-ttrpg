@@ -1,4 +1,4 @@
-import { Component, MarkdownRenderer, setIcon, TFile } from "obsidian";
+import { Component, debounce, MarkdownRenderer, setIcon, TFile } from "obsidian";
 import { T } from "../i18n";
 import { renderConditionIcon } from "../initiative/conditionUi";
 import type StrakesTTRPG from "../main";
@@ -269,11 +269,14 @@ class LinkPopover {
 		const changed = app.metadataCache.on("changed", (f, _data, cache) => {
 			if (f.path === file.path || (readsSpells() && isSpell(cache.frontmatter))) refresh();
 		});
-		// Con otro ancho de ventana pueden caber otras columnas.
+		// Con otro ancho de ventana pueden caber otras columnas: una vez, al terminar de cambiar el tamaño (1.10, paso 11c.8a,
+		// L3; antes, con cada paso del cambio, y cada uno leía la nota).
 		const { win } = this.el;
-		win.addEventListener("resize", draw);
+		const resized = debounce(draw, 150, true);
+		win.addEventListener("resize", resized);
 		cleanup.push(() => {
-			win.removeEventListener("resize", draw);
+			resized.cancel();
+			win.removeEventListener("resize", resized);
 			events.offref(settings);
 			app.metadataCache.offref(changed);
 			b.remove();
@@ -564,10 +567,17 @@ class LinkPopover {
 			body.removeClass("markdown-rendered");
 		});
 		let readsSpells = false;
+		/**
+		 * Lo que el combate cambia del dibujo: sus casillas y si se puede marcar (1.10, paso 11c.8a, L2). Con lo mismo, otro
+		 * cambio del combate (PG, turnos) no lee la nota ni maqueta la hoja; la nota, los ajustes y la ventana sí redibujan.
+		 */
+		const combatKey = (x: Combatant) => JSON.stringify([x.used ?? null, readonly?.() === true]);
+		let drawnFor = "";
 		/** Sin nada nuevo (otro cambio del combate), no se vuelve a dibujar. */
 		const draw = async () => {
 			const current = find();
 			if (!current) return this.close();
+			drawnFor = combatKey(current);
 			// La nota se vuelve a leer: si se editó, se ve lo nuevo.
 			const view = readCombatantStatblock(this.plugin, current, combatantStatblockSource(this.plugin, current) ?? src);
 			readsSpells = view.readsSpells;
@@ -585,7 +595,7 @@ class LinkPopover {
 			const current = find();
 			if (!current) return this.close();
 			if (current.statblock !== drawnPath) return rebuild();
-			void draw();
+			if (combatKey(current) !== drawnFor) void draw();
 		});
 	}
 

@@ -5,10 +5,35 @@ import { Columns, isStatblock, readStatblock } from "../statblock/data";
 import { statblockColumns } from "../statblock/render";
 import { spellTemplateFor, templateFor } from "../statblock/template";
 
+type NoteLook = { columns: Columns; columnWidth?: number };
+
+/**
+ * Lo calculado de cada nota (1.10, paso 11c.8a, L3), por sus propiedades: Obsidian crea otras al cambiar la nota, así que
+ * una nota editada se vuelve a leer sola. Los ajustes (las plantillas) lo invalidan todo (`forgetNoteLooks`, con el
+ * evento «settings»). Antes se leía la nota y su plantilla cada vez: varias por dibujo y con cada paso de un cambio de
+ * tamaño de la ventana.
+ */
+const looks = new WeakMap<object, { generation: number; look: NoteLook }>();
+let generation = 0;
+
+/** Olvida lo calculado de todas las notas (han cambiado los ajustes). */
+export function forgetNoteLooks(): void {
+	generation++;
+}
+
 /** Las columnas con las que se ve un statblock o un conjuro en su nota (las suyas o las de su plantilla) y el «Ancho de columna» de su plantilla (em). */
-function noteLook(plugin: StrakesTTRPG, file: TFile): { columns: Columns; columnWidth?: number } {
-	const { app, settings } = plugin;
-	const fm: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
+function noteLook(plugin: StrakesTTRPG, file: TFile): NoteLook {
+	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+	if (!fm || typeof fm !== "object") return readNoteLook(plugin, file, fm);
+	const hit = looks.get(fm);
+	if (hit && hit.generation === generation) return hit.look;
+	const look = readNoteLook(plugin, file, fm);
+	looks.set(fm, { generation, look });
+	return look;
+}
+
+function readNoteLook(plugin: StrakesTTRPG, file: TFile, fm: unknown): NoteLook {
+	const { settings } = plugin;
 	const look = (columns: Columns, columnWidth: number | undefined) => ({ columns, ...(columnWidth !== undefined ? { columnWidth } : {}) });
 	if (isSpell(fm)) {
 		const sp = readSpell(fm as Record<string, unknown>, file.basename);

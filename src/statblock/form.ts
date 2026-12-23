@@ -193,12 +193,30 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const app = plugin.app;
 	const settings = plugin.settings;
 	const system = settings.formDistanceUnit;
+	/**
+	 * El borrador leído, una vez por dibujo (1.10, paso 11c.8a, L5): antes, cada ataque lo leía entero varias veces para
+	 * saber si va en la tabla de armas. Se olvida al cambiar algo y al terminar la tarea en curso.
+	 */
+	let readMemo: Statblock | null = null;
+	const readDraft = (): Statblock => {
+		if (!readMemo) {
+			readMemo = readStatblock(draft, ctx.fallbackName);
+			queueMicrotask(() => (readMemo = null));
+		}
+		return readMemo;
+	};
 	// Las piezas, compartidas con el formulario de conjuros (1.8, paso 5; `formKit.ts`).
 	const kit = createFormKit<[Statblock, Derived]>({
 		app,
 		container,
-		changed: () => ctx.changed(),
-		rerender: () => ctx.rerender(),
+		changed: () => {
+			readMemo = null;
+			ctx.changed();
+		},
+		rerender: () => {
+			readMemo = null;
+			ctx.rerender();
+		},
 		openSections: ctx.openSections,
 		remapUsed: (list, move) => ctx.remapUsed(list, move),
 		compute: () => {
@@ -1675,7 +1693,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 */
 	const readEntry = (e: Obj) => {
 		const i = listAt(draft, "entries").indexOf(e);
-		return readStatblock(draft, ctx.fallbackName).entries.find((x) => x.list === "entries" && x.index === i);
+		return readDraft().entries.find((x) => x.list === "entries" && x.index === i);
 	};
 	const attackInWeaponTable = (e: Obj): boolean => {
 		if (!tableShowsAttacks || !isObj(e.attack)) return false;

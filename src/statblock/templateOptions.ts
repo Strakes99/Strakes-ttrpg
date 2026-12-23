@@ -675,7 +675,11 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			// Sintonización de un PJ (1.10, paso 4; maqueta 4.3).
 			if (b.field === "attunement") pc(toggle(opt("slots"), "slots", false, opt("slotsDesc")));
 			// Equipo (1.10, paso 11c.7d; maqueta del 11c.7, §7): sin lo sintonizado, que sale en «Sintonización».
-			if (b.field === "gear") pc(toggle(opt("gearAttuned"), "attuned", true, opt("gearAttunedDesc")));
+			if (b.field === "gear") {
+				pc(toggle(opt("gearAttuned"), "attuned", true, opt("gearAttunedDesc")));
+				// Sin las armas que ya tienen su ataque (paso 11c.8a, pedido al probarlo).
+				toggle(opt("gearAttacked"), "attacked", true, opt("gearAttackedDesc"));
+			}
 			// Clases (paso 11c.7d; maqueta del 11c.7, §9): en campos, con cuáles debajo; sin separar, cómo se escribe el nivel.
 			if (b.field === "classes") {
 				toggle(opt("classesSplit"), "split", false);

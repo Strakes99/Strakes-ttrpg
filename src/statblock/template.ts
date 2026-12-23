@@ -108,6 +108,11 @@ export interface PropertyBlock {
 	 */
 	attuned?: boolean;
 	/**
+	 * Equipo (paso 11c.8a, pedido al probarlo), «Armas con su ataque»: con `false`, sin las armas que ya tienen una entrada con
+	 * ataque de su mismo nombre (`{@weapon dagger|Daga +1}`; como «Crear ataques de las armas»). Por defecto, sí.
+	 */
+	attacked?: boolean;
+	/**
 	 * Clases (paso 11c.7d; maqueta del 11c.7, §9): `split`, «Separar en campos» («**Clase** Luchador **Nivel** 5 **Subclase**
 	 * Maestro de Batalla», una línea por clase, alineadas); `splitClass`, `splitLevel` y `splitSubclass` (sí), cuáles.
 	 * Sin separar, `classLevel: "level"`, «Luchador nivel 5» en lugar de «Luchador 5».
@@ -1095,7 +1100,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "split", "splitClass", "splitLevel", "splitSubclass"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["line", "box", "value", "large", "check", "row"], align: ["start", "end"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});

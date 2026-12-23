@@ -1854,6 +1854,8 @@
 	"templateEditor.opt.slots": "Free slots",
 	"templateEditor.opt.slotsDesc": "The attuned items and blank lines up to the attunement limit in the settings (with 0, three).",
 	"templateEditor.opt.gearAttuned": "Attuned items",
+	"templateEditor.opt.gearAttacked": "Weapons with their attack",
+	"templateEditor.opt.gearAttackedDesc": "Off: weapons that already have their attack don't show.",
 	"templateEditor.opt.gearAttunedDesc": "Off: they only show in Attunement; they still count for AC and attacks.",
 	"templateEditor.opt.classesSplit": "Split into fields",
 	"templateEditor.opt.classLevel": "Level written",

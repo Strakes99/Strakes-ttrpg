@@ -36,6 +36,7 @@ import { askIconConflict, ImagePickerModal, isImageFile, loadImageSize } from ".
 import { registerStatblockBlock } from "./statblock/processor";
 import { registerSpellBlock } from "./spells/processor";
 import { linkifyElement } from "./links/linkify";
+import { forgetNoteLooks } from "./links/popoverColumns";
 import { CreatureIndex, SpellIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
 import { applyLinkColors, applyLinkColorsTo } from "./links/linkColors";
@@ -123,6 +124,9 @@ export default class StrakesTTRPG extends Plugin {
 		// Los avisos del plugin: su duración (ajuste) y su historial (la campana del tracker).
 		initNotify(this);
 		this.register(() => initNotify(null));
+		// Las columnas de cada nota en las fichas flotantes se guardan hasta que cambien los ajustes (1.10, paso 11c.8a, L3);
+		// antes que nadie más escuche el evento, para que lo vean ya olvidado.
+		this.registerEvent(this.events.on("settings", forgetNoteLooks));
 		this.tracker = new InitiativeTracker(this);
 		// Los avisos del tracker (1.5) leen el statblock de cada combatiente.
 		this.tracker.statblockOf = (c) => (c.statblock ? statblockAt(this, c.statblock) : null);
