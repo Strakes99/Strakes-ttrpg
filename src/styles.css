@@ -3634,6 +3634,14 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-text > p:last-child {
 	margin-bottom: var(--size-4-2);
 }
+/* Texto seguido (pedido el 2026-12-23, tras el 11c.8d): detrás de la recuperación, del origen en su línea, de los datos en
+   línea y de los contadores, el texto de la entrada va pegado, sin el hueco de un párrafo; en párrafo, en tarjeta y
+   plegada. (El texto de `renderEntry` va en un div más, así que las reglas de `.strakes-stat-entry > p` no llegan.) */
+.strakes-stat-entry > div > :is(.strakes-stat-recovery, .strakes-stat-datums, .strakes-stat-counters) + p,
+:is(.strakes-stat-recovery, .strakes-stat-origin-line) + .strakes-stat-entry > div:first-child > p:first-child,
+.strakes-stat-entry-fold > :is(.strakes-stat-recovery, .strakes-stat-datums, .strakes-stat-counters) + div > p:first-child {
+	margin-top: 0;
+}
 /* Etiquetas en columna (1.8, paso 2; la Compacta de conjuros): las etiquetas a la izquierda, a su ancho, y los valores al
    lado, como la ficha del arma. Cada línea se deshace en sus dos celdas; una línea separadora ocupa la fila entera. */
 .strakes-stat-lines.is-label-column,
