@@ -115,7 +115,7 @@ const kitFor = () => {
 // ---------- La pestaña: cabecera, línea y seguimiento ----------
 {
 	const view = readFileSync("src/statblock/NoteFormView.ts", "utf8");
-	const order = ["\"redo-2\"", "\"undo-2\"", "\"crosshair\"", "addPreviewWidthActions(this", "\"file-text\""].map((x) => view.indexOf(x));
+	const order = ["\"redo-2\"", "\"undo-2\"", "\"locate-fixed\"", "addPreviewWidthActions(this", "\"file-text\""].map((x) => view.indexOf(x));
 	t("Cabecera: Abrir la nota · Columnas, Ancho completo, Seguir al campo, Deshacer, Rehacer (se añaden al revés)", order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), true);
 	t("La línea que se arrastra, en los dos formularios y en el editor de plantillas", [view.includes("addSplitHandle(this"), readFileSync("src/statblock/TemplateEditorView.ts", "utf8").includes("addSplitHandle(this")], [true, true]);
 	t("Seguir al campo: solo si no está a la vista; un campo sin destino propio no la mueve", [view.includes("box.top >= view.top && box.bottom <= view.bottom"), view.includes('target.startsWith("section:")')], [true, true]);

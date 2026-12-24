@@ -282,7 +282,8 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	// Por secciones, como General (pedido al probar el 11c.3i2): lo de junto al nombre, los usos y las opciones.
 	const heading = (key: string) => new Setting(el).setName(L(key)).setHeading();
 	heading("entriesName");
-	new Setting(el)
+	// Solo en un PJ: con la etiqueta «PJ» (U1, paso 11c.8c).
+	const origin = new Setting(el)
 		.setName(L("showOrigin"))
 		.setDesc(L("showOriginDesc"))
 		.addToggle((c) =>
@@ -296,6 +297,7 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 					}),
 				),
 		);
+	pcTag(origin.nameEl);
 	lookToggle(el, t, ctx, L("icons"), ["icons"], L("iconsDesc"));
 	// Los datos destacados de las entradas (1.10, paso 7c): en línea (por defecto desde la prueba del 11c.3i2) o no se ven; en
 	// las tarjetas con «Fila de datos», en la fila.

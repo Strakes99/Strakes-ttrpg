@@ -32,11 +32,11 @@ setTranslateContent(true);
 			line: "separator-horizontal",
 			vline: "separator-vertical",
 			space: "space",
-			property: "tag",
+			property: "list-plus",
 			abilities: "table-2",
 			abilitySkills: "clipboard-list",
 			section: "layout-list",
-			entry: "file-text",
+			entry: "notebook-text",
 			spellTable: "wand-sparkles",
 			weaponTable: "sword",
 			levelLine: "rectangle-ellipsis",
@@ -49,7 +49,7 @@ setTranslateContent(true);
 	t(
 		"enlaces: el de cada tipo y el del nombre de la criatura",
 		[LINK_ICONS, LINK_NAME_ICON],
-		[{ spell: "wand-sparkles", creature: "scroll-text", condition: "flask-conical", weapon: "sword", armor: "shield" }, "user"],
+		[{ spell: "wand-sparkles", creature: "scroll-text", condition: "flask-conical", weapon: "sword", armor: "shield" }, "at-sign"],
 	);
 	const view = readFileSync("src/statblock/TemplateEditorView.ts", "utf8");
 	t("«Añadir bloque» y «Meter en…» los usan", [/setIcon\(BLOCK_ICONS\[type\]\)/g.test(view), view.split("BLOCK_ICONS[type]").length - 1], [true, 2]);

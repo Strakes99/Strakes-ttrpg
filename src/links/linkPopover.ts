@@ -439,7 +439,8 @@ class LinkPopover {
 		const fm: unknown = file ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
 		if (!file || !isStatblock(fm)) {
 			title.setText(tag.display);
-			body.createDiv({ cls: "strakes-link-popover-empty", text: T("links.notFound", { name: tag.name }) });
+			// Una nota sin propiedades de statblock, con el texto de la nota (W6, paso 11c.8c); sin nota, «No se encontró».
+			body.createDiv({ cls: "strakes-link-popover-empty", text: file ? T("statblock.noData") : T("links.notFound", { name: tag.name }) });
 			return;
 		}
 		this.iconTitle(title, "scroll-text", file.basename);
@@ -454,7 +455,7 @@ class LinkPopover {
 			// Mientras se leía, se pidió otro dibujo: vale el último.
 			if (mine !== turn) return;
 			const now: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
-			if (!isStatblock(now)) await block.update("", (host) => void host.createDiv({ cls: "strakes-link-popover-empty", text: T("links.notFound", { name: tag.name }) }));
+			if (!isStatblock(now)) await block.update("", (host) => void host.createDiv({ cls: "strakes-link-popover-empty", text: T("statblock.noData") }));
 			else {
 				const sb = readStatblock(now as Record<string, unknown>, nameFromNote(file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
 				applyUsed(sb, used);
@@ -480,7 +481,12 @@ class LinkPopover {
 		const { app, settings } = this.plugin;
 		const file = this.plugin.spells.find(tag.name, tag.source);
 		const fm: unknown = file ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
-		if (!file || !isSpell(fm)) return this.notFound(title, body, tag);
+		if (!file) return this.notFound(title, body, tag);
+		if (!isSpell(fm)) {
+			title.setText(tag.display);
+			body.createDiv({ cls: "strakes-link-popover-empty", text: T("spell.noData") });
+			return;
+		}
 		const nameOf = nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix);
 		const iconTitle = (name: string) => {
 			title.empty();
@@ -493,7 +499,7 @@ class LinkPopover {
 		const draw = async () => {
 			const now: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
 			const empty = (text: string) => block.update(text, (host) => void host.createDiv({ cls: "strakes-link-popover-empty", text }));
-			if (!isSpell(now)) await empty(T("links.notFound", { name: tag.name }));
+			if (!isSpell(now)) await empty(T("spell.noData"));
 			else {
 				const sp = readSpell(now as Record<string, unknown>, nameOf);
 				if (sp.name !== shown) iconTitle((shown = sp.name));

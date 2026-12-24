@@ -100,7 +100,8 @@ const magnus = (extra: Record<string, unknown> = {}) =>
 	]);
 	t("todas las salvaciones: la concentración, la última, con la competencia de Constitución", tables.allSaves?.at(-1), { label: "Concentración", value: "+6", prof: "proficient", adv: "advantage" });
 	t("todas las habilidades: la iniciativa, en su lugar por orden alfabético (pedido al probarlo)", [tables.allSkills?.find((r) => r.label === "Iniciativa"), tables.allSkills?.map((r) => r.label).slice(4, 7)], [{ label: "Iniciativa", value: "+1", prof: "none", adv: "disadvantage" }, ["Historia", "Iniciativa", "Interpretación"]]);
-	t("propiedad Iniciativa: la letra delante del número", [layoutOf({ initiative_advantage: "advantage" }).values.initiative?.value, layoutOf({ initiative_advantage: "disadvantage", initiative: "+3 con ventaja" }).values.initiative?.value, layoutOf({}).values.initiative?.value], ["V +1 (11)", "D +3 con ventaja", "+1 (11)"]);
+	// Desde el 11c.8c (W7), la letra va aparte (`adv`) y la dibuja `render.ts` con la pieza de las tablas.
+	t("propiedad Iniciativa: la ventaja, aparte del número", [layoutOf({ initiative_advantage: "advantage" }).values.initiative, layoutOf({ initiative_advantage: "disadvantage", initiative: "+3 con ventaja" }).values.initiative?.adv, layoutOf({}).values.initiative?.adv], [{ label: "Iniciativa", value: "+1 (11)", field: "initiative", parts: { main: "+1", sub: "11" }, adv: "advantage" }, "disadvantage", undefined]);
 	t("sin las opciones, no", [layoutOf({}, [{ type: "property", field: "saves", all: true }]).allSaves?.length, layoutOf({}, [{ type: "property", field: "skills", all: true }]).allSkills?.some((r) => r.label === "Iniciativa")], [6, false]);
 	const draw = async (extra: Record<string, unknown>, blocks: unknown[]) => {
 		const el = dom.window.document.createElement("div");

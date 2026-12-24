@@ -165,7 +165,7 @@
 	"templateEditor.opt.spellListsDesc": "Las listas al día se ven siempre; apágala si los hechizos van en una tabla.",
 	"templateEditor.block.spellTable": "Tabla de hechizos",
 	"templateEditor.opt.spellTableDesc": "Una tabla por nivel con los datos de la nota de cada hechizo; apaga «Listas de hechizos por nivel» para no repetirlos.",
-	"templateEditor.opt.spellTableColumns": "Las columnas que se ven. El nombre del hechizo se ve siempre, y «Preparado», solo en las hojas de personaje.",
+	"templateEditor.opt.spellTableColumns": "Las columnas que se ven. El nombre del hechizo se ve siempre.",
 	"templateEditor.opt.gearAttunedDesc": "Apagado, solo salen en «Sintonización»; siguen contando para la Armadura y los ataques.",
 	"statblock.spellTable.level": "Hechizos de nivel {{level}}",
 	"statblock.spellTable.col.name": "Hechizo",

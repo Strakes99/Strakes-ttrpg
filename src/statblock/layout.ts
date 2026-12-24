@@ -527,6 +527,11 @@ export interface LabelValue {
 	 * celdas alineadas en columnas, con su etiqueta delante si la tienen («Nivel 5»). Una celda vacía no se escribe.
 	 */
 	grid?: { label?: string; value: string }[][];
+	/**
+	 * La ventaja o la desventaja del valor (la Iniciativa; 1.10, paso 11c.8c, W7): su letra, «V» o «D», se dibuja delante
+	 * del número con la misma pieza que en las tablas (con el nombre entero al pasar el ratón); no va en `value`.
+	 */
+	adv?: Adv;
 }
 
 /** Una característica: abreviatura, puntuación, modificador y salvación («—» si falta). */
@@ -1007,9 +1012,6 @@ function initiativeRow(sb: Statblock, d: Derived): TableRow | undefined {
 	return { label: tk("statblock.initiative"), value: signedValue(d.initiative), prof: sb.initiative_proficiency, ...(d.initiativeAdv ? { adv: d.initiativeAdv } : {}) };
 }
 
-/** «V +2»: la letra de la ventaja o la desventaja delante de un valor (paso 11c.7c; la propiedad Iniciativa). */
-const advPrefix = (text: string, adv: Adv | undefined): string => (adv ? `${tk(`statblock.advShort.${adv}`)} ${text}` : text);
-
 /** «Des +3 (Ventaja)»: un valor de una línea con su ventaja o desventaja (paso 11c.7c). */
 const withAdv = (text: string, adv: Adv | undefined): string => (adv ? `${text} (${tk(`statblock.${adv}`)})` : text);
 
@@ -1217,12 +1219,15 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 	const values: Record<FieldId, LabelValue | undefined> = {
 		ac: ac !== undefined ? lvParts("statblock.ac", val(ac), acNote) : undefined,
 		initiative:
-			// Con ventaja o desventaja (paso 11c.7c, pedido al probarlo), su letra delante del número: «V +2 (12)».
-			d.initiative === undefined
-				? undefined
-				: typeof d.initiative === "number"
-					? lvParts("statblock.initiative", advPrefix(signed(d.initiative), d.initiativeAdv), String(10 + d.initiative))
-					: lv("statblock.initiative", advPrefix(d.initiative, d.initiativeAdv)),
+			// Con ventaja o desventaja (paso 11c.7c, pedido al probarlo), su letra delante del número: «V +2 (12)». Desde el
+			// paso 11c.8c (W7), en `adv`: la dibuja `render.ts` como en las tablas.
+			((v) => (v && d.initiativeAdv ? { ...v, adv: d.initiativeAdv } : v))(
+				d.initiative === undefined
+					? undefined
+					: typeof d.initiative === "number"
+						? lvParts("statblock.initiative", signed(d.initiative), String(10 + d.initiative))
+						: lv("statblock.initiative", d.initiative),
+			),
 		hp: lvParts("statblock.hp", d.hp !== undefined ? val(d.hp) : undefined, sb.hp_formula || undefined),
 		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
 		speed: lv("statblock.speed", speedLine(sb, u, blockOf("speed")?.walkLabel === true)),

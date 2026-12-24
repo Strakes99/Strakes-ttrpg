@@ -41,7 +41,7 @@ Object.assign(Setting.prototype, {
 	addToggle(this: { row: Row }, build: (c: unknown) => void) {
 		const tg = { value: false, change: (_: boolean) => {} };
 		this.row.toggle = tg;
-		build(chain({ setValue: (v: boolean) => ((tg.value = v), chain({ setDisabled: () => chain({ onChange: (f: (v: boolean) => void) => (tg.change = f) }) })) }));
+		build(chain({ toggleEl: dom.window.document.createElement("div"), setValue: (v: boolean) => ((tg.value = v), chain({ setDisabled: () => chain({ onChange: (f: (v: boolean) => void) => (tg.change = f) }) })) }));
 		return this;
 	},
 	addDropdown(this: { row: Row }, build: (c: unknown) => void) {
@@ -148,26 +148,28 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 	);
 	// Con las líneas en «Más opciones» (T6, 11c.3j2), ya no tienen un solo grupo.
 	const lineRows = [opt("lineBefore"), opt("lineAfter")];
-	t("Rejilla: Aspecto y Más opciones", groups({ type: "grid", columns: 2, blocks: [] }), [[look, [opt("columns"), opt("columnLines"), opt("widths"), opt("stack")]], [more, lineRows]]);
+	t("Rejilla: Aspecto y Más opciones", groups({ type: "grid", columns: 2, blocks: [] }), [[look, [opt("columns"), opt("stack"), opt("columnLines"), opt("widths")]], [more, lineRows]]); // «Apilar», justo debajo de «Columnas» (U7, 11c.8c)
 	t("Rejilla: la explicación, arriba", panel.firstElementChild?.textContent, opt("gridHint"));
 	// «Características con habilidades» (paso 11c.5); «Número grande», solo con las puntuaciones.
 	t(
 		"Características con habilidades: qué muestra, cómo se ve y lo demás",
 		groups({ type: "abilitySkills" }),
 		[
-			[content, [opt("saves"), opt("skillsShown"), opt("scores"), opt("withInitiative"), opt("withConcentration")]],
-			[look, [opt("arrangement"), opt("mainData"), opt("fullNames"), opt("profMarks"), opt("boxed")]],
+			// «Dato principal», justo debajo de «Puntuaciones» (Q4, 11c.8c).
+			[content, [opt("saves"), opt("skillsShown"), opt("scores"), opt("mainData"), opt("withInitiative"), opt("withConcentration")]],
+			[look, [opt("arrangement"), opt("fullNames"), opt("profMarks"), opt("boxed")]],
 			[more, lineRows],
 		],
 	);
 	// Al probarlo: «Mod y Salv. al final» solo en la tabla; la Ficha, con «Dato principal» (con puntuaciones).
 	t("Tabla de características: qué sale en cada forma", [undefined, "2014", "2024", "cards"].map((style) => groups({ type: "abilities", ...(style ? { style } : {}) } as Block)[1][1]), [
-		[opt("style"), opt("rowLabels"), opt("fullNames")],
+		// «Salvaciones», debajo de «Forma» (Q4, 11c.8c; no en la de 2014).
+		[opt("style"), opt("saves"), opt("rowLabels"), opt("fullNames")],
 		[opt("style"), opt("fullNames")],
-		[opt("style"), opt("fullNames")],
-		[opt("style"), opt("mainData"), opt("fullNames")],
+		[opt("style"), opt("saves"), opt("fullNames")],
+		[opt("style"), opt("saves"), opt("mainData"), opt("fullNames")],
 	]);
-	t("Ficha sin puntuaciones, sin «Dato principal»", groups({ type: "abilities", style: "cards", scores: false })[1][1], [opt("style"), opt("fullNames")]);
+	t("Ficha sin puntuaciones, sin «Dato principal»", groups({ type: "abilities", style: "cards", scores: false })[1][1], [opt("style"), opt("saves"), opt("fullNames")]);
 	t("Características con habilidades: sin puntuaciones, sin «Dato principal»", groups({ type: "abilitySkills", scores: false })[1][1], [opt("arrangement"), opt("fullNames"), opt("profMarks"), opt("boxed")]);
 	t("Salvaciones: «Todas las salvaciones» y, con ella, en una columna y las marcas", [groups(prop("saves"))[0][1], groups(prop("saves", { all: true }))[0][1]], [
 		[opt("field"), opt("allSaves"), opt("visibleEmpty")],
@@ -182,8 +184,8 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		"Características",
 		groups({ type: "abilities" } as Block),
 		[
-			[content, [opt("saves"), opt("scores")]],
-			[look, [opt("style"), opt("rowLabels"), opt("fullNames")]],
+			[content, [opt("scores")]],
+			[look, [opt("style"), opt("saves"), opt("rowLabels"), opt("fullNames")]],
 			[more, lineRows],
 		],
 	);

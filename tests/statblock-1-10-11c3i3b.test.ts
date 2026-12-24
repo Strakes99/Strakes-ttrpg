@@ -34,7 +34,7 @@ Object.assign(Setting.prototype, {
 	},
 	addToggle(this: { row: Row }, build: (c: unknown) => void) {
 		this.row.toggle = true;
-		build(chain({}));
+		build(chain({ toggleEl: dom.window.document.createElement("div") }));
 		return this;
 	},
 	addDropdown(this: { row: Row }, build: (c: unknown) => void) {

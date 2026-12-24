@@ -189,7 +189,8 @@ void test("sin características, no se dibuja", async () => {
 	const edit = readFileSync("src/statblock/templateEdit.ts", "utf8");
 	const es = JSON.parse(readFileSync("src/i18n/locales/es.json", "utf8")) as Record<string, string>;
 	const en = JSON.parse(readFileSync("src/i18n/locales/en.json", "utf8")) as Record<string, string>;
-	t("H6: las filas y el número pequeño, con «Texto» (también al pulsar en la vista previa)", [/\.strakes-stat-ability-row,\n\.strakes-stat-ability-small \{\n\tfont-family: var\(--sb-text-font\);/.test(css), look.includes(".strakes-stat-ability-row, .strakes-stat-ability-small\"]")], [true, true]);
+	// Desde el 11c.8c (W11), con «Valores», como las filas de las tablas de todas.
+	t("H6: las filas y el número pequeño, con «Valores» (también al pulsar en la vista previa)", [/\.strakes-stat-ability-row,\n\.strakes-stat-ability-small \{\n\tfont-family: var\(--sb-value-font\);/.test(css), look.includes(".strakes-stat-ability-row, .strakes-stat-ability-small\",\n\t],")], [true, true]);
 	t("H6: el recuadro, como los grupos en recuadro", /\.strakes-stat-lines\.is-boxed,\n\.strakes-stat-ability-box\.is-boxed,\n\.strakes-stat-ability-card\.is-boxed \{/.test(css), true);
 	// Con poco sitio: 12 em por columna y 1 em de hueco; sin salvación ni habilidades, 7 em. Una fila pasa a 3, 2 y 1.
 	// Desde el 11d (Y2), un solo @container por ancho, con las reglas de ese ancho juntas.

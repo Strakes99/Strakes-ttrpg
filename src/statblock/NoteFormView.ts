@@ -130,7 +130,7 @@ export abstract class NoteFormView extends ItemView {
 		// Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
 		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.redo());
 		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.undo());
-		this.followButton = this.addAction("crosshair", T("sbForm.followField"), () => {
+		this.followButton = this.addAction("locate-fixed", T("sbForm.followField"), () => {
 			const s = this.plugin.settings;
 			s.formFollowField = !s.formFollowField;
 			void this.plugin.saveSettings();

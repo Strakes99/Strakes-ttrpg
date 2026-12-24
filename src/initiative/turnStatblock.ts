@@ -7,6 +7,7 @@ import { isSpell } from "../spells/data";
 import { combatantStatblockSource, drawCombatantStatblock, readCombatantStatblock } from "./combatantStatblock";
 import { columnsButton, pinCombatantStatblock, statblockHeightHandle } from "../links/linkPopover";
 import { popoverFit } from "../links/popoverColumns";
+import { LiveBlock } from "../statblock/blockRender";
 
 /**
  * Statblock del turno (1.5, paso 5; decidido por el desarrollador el 2026-11-27):
@@ -41,7 +42,12 @@ export class TurnStatblock {
 	 */
 	private cheapKey: string | null = null;
 	private stale = true;
-	private drawn: Component | null = null;
+	/**
+	 * La hoja, en un `LiveBlock`, como en las fichas flotantes (W9, paso 11c.8c): con el mismo combatiente, modo y columnas
+	 * (`headKey`) solo se redibuja ella y cambia de una vez; antes se vaciaba el panel y podía dar un salto.
+	 */
+	private live: LiveBlock | null = null;
+	private headKey: string | null = null;
 	private float: HTMLElement | null = null;
 	private floatMoved = false;
 	/** Combatiente cuyo turno tiene la flotante cerrada (al fijarla o con su ×); al cambiar el turno, vuelve. */
@@ -121,15 +127,25 @@ export class TurnStatblock {
 		if (key === this.lastKey) return;
 		this.lastKey = key;
 		if (mode === "off") {
+			this.dropLive();
 			panel.empty();
 			return;
 		}
 		const host = mode === "panel" ? panel : this.ensureFloat(tracker);
+		const hidden = mode === "float" && this.hiddenFor !== null;
+		const headKey = JSON.stringify([mode, c?.id, c?.name, path, hidden, columns, !!view]);
+		if (c && view && !hidden && this.live && headKey === this.headKey && this.body?.el.parentElement === host) {
+			void this.live.update(key, async (h, component) => void (await drawCombatantStatblock(this.plugin, h, c, view, component, columns))).then(() => {
+				if (mode === "float") this.placeFloat(tracker);
+			});
+			return;
+		}
+		this.dropLive();
+		this.headKey = headKey;
 		const of = JSON.stringify([mode, c?.id, path]);
 		const scrolled = this.body?.of === of ? this.body.el.scrollTop : 0;
 		this.body = null;
 		host.empty();
-		const hidden = mode === "float" && this.hiddenFor !== null;
 		host.toggleClass("is-empty", !view || hidden);
 		if (c && !view && mode === "panel") panel.createDiv({ cls: "strakes-statblock-empty", text: T("initiativeView.turnStatblockNone") });
 		if (!c || !src || !view || hidden) return;
@@ -165,9 +181,8 @@ export class TurnStatblock {
 		const body = host.createDiv(`${mode === "panel" ? "" : "strakes-link-popover-body "}strakes-turn-sb-body markdown-rendered`);
 		this.body = { el: body, of };
 		if (mode === "float") this.floatHeight(host);
-		if (this.drawn) this.owner.removeChild(this.drawn);
-		this.drawn = this.owner.addChild(new Component());
-		void drawCombatantStatblock(this.plugin, body, c, view, this.drawn, columns).then(() => {
+		const live = (this.live = this.owner.addChild(new LiveBlock(body)));
+		void live.update(key, async (h, component) => void (await drawCombatantStatblock(this.plugin, h, c, view, component, columns))).then(() => {
 			if (scrolled) body.scrollTop = scrolled;
 			if (mode === "float") this.placeFloat(tracker);
 		});
@@ -235,7 +250,16 @@ export class TurnStatblock {
 		fitInWindow(el);
 	}
 
+	/** Suelta la hoja dibujada (lo siguiente se dibuja entero). */
+	private dropLive(): void {
+		if (this.live) this.owner.removeChild(this.live);
+		this.live = null;
+		this.headKey = null;
+	}
+
 	private closeFloat(): void {
+		// La hoja de la flotante se va con ella (la del panel, no).
+		if (this.float) this.dropLive();
 		this.floatHeightOff?.();
 		this.floatHeightOff = null;
 		this.float?.remove();
@@ -245,8 +269,7 @@ export class TurnStatblock {
 	/** Al cerrar el tracker. */
 	destroy(): void {
 		this.closeFloat();
-		if (this.drawn) this.owner.removeChild(this.drawn);
-		this.drawn = null;
+		this.dropLive();
 		this.lastKey = null;
 		this.cheapKey = null;
 		this.stale = true;

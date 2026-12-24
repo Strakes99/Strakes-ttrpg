@@ -105,9 +105,9 @@ void (async () => {
 	t("cortos, sin explicar de más", [esMap["sbForm.fullWidth"], esMap["sbForm.allColumns"], esMap["sbForm.backToNoteWidth"], enMap["sbForm.allColumns"]], ["Ver a todo el ancho", "Ver con todas las columnas", "Volver al ancho de la nota", "Show all columns"]);
 	t("«Seguir al campo», como los demás", [esMap["sbForm.followField"], esMap["sbForm.unfollowField"]], ["Seguir al campo", "Dejar de seguir al campo"]);
 	t(
-		"«Etiqueta» de un compuesto: mostrarla u ocultarla",
-		[esMap["templateEditor.opt.partLabelShow"], esMap["templateEditor.opt.partLabelHide"], altMap["templateEditor.opt.partLabelShow"], esMap["templateEditor.opt.partLabel"]],
-		["Mostrar la etiqueta", "Ocultar la etiqueta", undefined, undefined],
+		"«Etiqueta» de un compuesto: sin texto al pasar el ratón desde el 11c.8c (U3), con su nombre delante",
+		[esMap["templateEditor.opt.partLabelShow"], esMap["templateEditor.opt.partLabelName"]],
+		[undefined, "Etiqueta"],
 	);
 }
 

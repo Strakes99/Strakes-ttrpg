@@ -22,12 +22,12 @@ export const LOOK_SELECTORS: readonly [TextPart, string][] = [
 	["heading", ".strakes-stat-section-title"],
 	[
 		"value",
-		".strakes-stat-line, .strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell.is-property, .strakes-stat-boxed > .strakes-stat-boxed-value, .strakes-stat-abilities, .strakes-stat-all-skills",
+		".strakes-stat-line, .strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell.is-property, .strakes-stat-boxed > .strakes-stat-boxed-value, .strakes-stat-abilities, .strakes-stat-all-skills, .strakes-stat-ability-row, .strakes-stat-ability-small",
 	],
 	["recovery", ".strakes-stat-recovery, .strakes-stat-origin, .strakes-stat-large-sub, .strakes-stat-boxed-sub"],
 	["counter", ".strakes-stat-counter-name"],
 	["optionName", ".strakes-stat-options:not(.is-names) .strakes-stat-option-name"],
-	["text", ".strakes-stat-entry, .strakes-stat-text, .strakes-stat-rest > summary, .strakes-statblock .strakes-stat-data-table td, .strakes-stat-ability-row, .strakes-stat-ability-small"],
+	["text", ".strakes-stat-entry, .strakes-stat-text, .strakes-stat-rest > summary, .strakes-statblock .strakes-stat-data-table td"],
 ];
 
 /**

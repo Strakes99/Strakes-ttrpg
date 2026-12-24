@@ -35,7 +35,7 @@ const fake = {
 	addToggle(this: { row: Row }, build: (c: unknown) => void) {
 		const tg = { value: false, change: (_: boolean) => {} };
 		this.row.toggle = tg;
-		build(chain({ setValue: (v: boolean) => ((tg.value = v), chain({ setDisabled: () => chain({ onChange: (f: (v: boolean) => void) => (tg.change = f) }) })) }));
+		build(chain({ toggleEl: dom.window.document.createElement("div"), setValue: (v: boolean) => ((tg.value = v), chain({ setDisabled: () => chain({ onChange: (f: (v: boolean) => void) => (tg.change = f) }) })) }));
 		return this;
 	},
 	addDropdown(this: { row: Row }, build: (c: unknown) => void) {

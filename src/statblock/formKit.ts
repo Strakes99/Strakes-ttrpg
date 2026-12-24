@@ -3,7 +3,7 @@ import { notify } from "../ui/notify";
 import { currentLanguage, T, TC, TranslationKey } from "../i18n";
 import { DAMAGE_TYPES } from "./data";
 import { wrapLinkTag } from "../links/linkTags";
-import { addLinkAsItems, LINK_ICONS, LINK_NAME_ICON, MenuLinkKind } from "../links/linkMenu";
+import { addLinkAsItems, LINK_ICONS, LINK_NAME_ICON, MENU_LINK_KINDS, MenuLinkKind } from "../links/linkMenu";
 import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSuggest";
 import { toggleHighlight } from "./highlight";
 import { IndexMove, removeMove, swapMove } from "./uses";
@@ -167,6 +167,7 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
 		evt.preventDefault();
 		const s = textSelection(el);
 		const menu = new Menu();
+		// En el orden de «Enlazar como» (I4, paso 11c.8c).
 		const add = (label: string, kind: MenuLinkKind) =>
 			menu.addItem((i) =>
 				i.setTitle(label).setIcon(LINK_ICONS[kind]).onClick(() => {
@@ -177,11 +178,7 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
 					s.insert(wrapLinkTag(s.selected, kind));
 				}),
 			);
-		add(T("sbForm.linkCondition"), "condition");
-		add(T("sbForm.linkCreature"), "creature");
-		add(T("sbForm.linkSpell"), "spell");
-		add(T("sbForm.linkWeapon"), "weapon");
-		add(T("sbForm.linkArmor"), "armor");
+		for (const [kind, label] of MENU_LINK_KINDS) add(T(label), kind);
 		if (withName) {
 			menu.addSeparator();
 			menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon(LINK_NAME_ICON).onClick(() => s.insert(nameTagFor(s))));

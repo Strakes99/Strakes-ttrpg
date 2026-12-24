@@ -157,6 +157,15 @@ export async function renderStatblock(
 		}
 		el.appendText(text.slice(at));
 	};
+	/**
+	 * La letra de la ventaja o la desventaja de un valor (la Iniciativa), delante del número, con la pieza de las tablas
+	 * (1.10, paso 11c.8c, W7): «V +2 (12)», con «Ventaja» al pasar el ratón.
+	 */
+	const advBefore = (el: HTMLElement, v: LabelValue) => {
+		if (!v.adv) return;
+		advLetter(el, v.adv);
+		el.appendText(" ");
+	};
 	/** Un círculo (o casilla, con «Casillas o círculos») de conjuro, relleno si `on` (1.8, paso 4b). */
 	const flagMark = (el: HTMLElement, on: boolean) => el.createSpan({ cls: on ? "strakes-stat-mark is-on" : "strakes-stat-mark" });
 	/**
@@ -166,6 +175,7 @@ export async function renderStatblock(
 	 */
 	const fillValue = (el: HTMLElement, b: PropertyBlock | undefined, v: LabelValue, main = false) => {
 		const sp = layout.spell;
+		advBefore(el, v);
 		if (sp && b?.field === "components" && b.withCircles) {
 			sp.components.forEach((c, i) => {
 				el.appendText(i ? ` ${c.letter} ` : `${c.letter} `);
@@ -243,6 +253,7 @@ export async function renderStatblock(
 			// Lo principal grande y, si tiene texto de detrás (y no se quitó con `detail: false`), debajo, pequeño.
 			const el = mark(host.createDiv({ cls: b.align === "end" ? "strakes-stat-large is-end" : "strakes-stat-large" }), v.field);
 			// Con los enlaces de nota (paso 11c.7d; visto al revisar las rejillas, 2026-12-22).
+			advBefore(el, v);
 			withNoteLinks(el, v.parts?.main ?? v.value);
 			if (v.parts?.sub) el.createDiv({ cls: "strakes-stat-large-sub", text: v.parts.sub });
 			return el;
@@ -341,6 +352,7 @@ export async function renderStatblock(
 					span.appendText(" ");
 				}
 				// Con los enlaces de nota (paso 11c.7d; visto al revisar las rejillas, 2026-12-22).
+				advBefore(span, x.v);
 				withNoteLinks(span, x.v.value);
 			}
 		}
@@ -1058,8 +1070,8 @@ function renderAbilities(
 	const label = (a: (typeof abilities)[number]) => (fullNames ? a.name : a.label);
 	if (style === "cards") {
 		// «Ficha» (paso 11c.5, pedida el 2026-12-20): una ficha por característica, en una fila (con poco sitio, 3, 2 o 1 por
-		// fila; `styles.css`): el nombre («Etiquetas de cuadro»), el modificador grande («Texto grande»), la salvación y la
-		// puntuación en una pestaña que asoma por debajo.
+		// fila; `styles.css`): el nombre («Etiquetas de cuadro»), el modificador grande («Texto grande»), la salvación («Salv»
+		// con «Etiquetas» y el número con «Valores») y la puntuación en una pestaña que asoma por debajo.
 		const wrap = parent.createDiv("strakes-stat-abilities is-cards");
 		const grid = wrap.createDiv("strakes-stat-ability-cards");
 		for (const a of abilities) {
@@ -1067,7 +1079,12 @@ function renderAbilities(
 			card.createDiv({ cls: "strakes-stat-boxed-label", text: label(a) });
 			const main = scores && bigScore;
 			card.createDiv({ cls: "strakes-stat-large", text: main ? a.score : a.mod });
-			if (saves) card.createDiv({ cls: "strakes-stat-ability-card-save", text: `${TC("statblock.save")} ${a.save}` });
+			// «Salv» con «Etiquetas» y el número con «Valores», como en las demás formas (1.10, paso 11c.8c, W2).
+			if (saves) {
+				const save = card.createDiv("strakes-stat-ability-card-save");
+				save.createSpan({ cls: "strakes-stat-row-label", text: TC("statblock.save") });
+				save.appendText(` ${a.save}`);
+			}
 			if (scores) card.createDiv({ cls: "strakes-stat-ability-card-score", text: main ? a.mod : a.score });
 		}
 		return wrap;
@@ -1139,9 +1156,9 @@ const PROF_MARKS = { none: "○", proficient: "●", expertise: "◉" } as const
 
 /**
  * «Características con habilidades» (1.10, paso 11c.5; maqueta aprobada el 2026-12-20): un recuadro por característica con
- * su nombre («Etiquetas de cuadro»), el número grande («Texto grande») y el pequeño, la salvación y sus habilidades (con
- * «Texto»), cada una con ○ ● ◉. En dos columnas, Fue/Des/Con | Int/Sab/Car, cada columna con su alto; en una o tres, por
- * filas. Con poco sitio, una columna (`styles.css`). Un clic en la vista previa del formulario lleva a su campo.
+ * su nombre («Etiquetas de cuadro»), el número grande («Texto grande») y el pequeño, la salvación y sus habilidades (el
+ * pequeño y las filas, con «Valores», como las de las tablas de todas; 1.10, paso 11c.8c, W11), cada una con ○ ● ◉. En
+ * dos columnas, Fue/Des/Con | Int/Sab/Car, cada columna con su alto; en una o tres, por filas. Con poco sitio, una columna (`styles.css`). Un clic en la vista previa del formulario lleva a su campo.
  */
 function renderAbilitySkills(parent: HTMLElement, boxes: AbilityBox[], b: AbilitySkillsBlock, mark: (el: HTMLElement, target: string | undefined) => HTMLElement): HTMLElement {
 	const cols = b.layout ?? 2;

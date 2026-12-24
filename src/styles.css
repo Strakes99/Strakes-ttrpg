@@ -2492,9 +2492,7 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-entry,
 .strakes-stat-text,
 .strakes-stat-rest > summary,
-.strakes-statblock .strakes-stat-data-table td,
-.strakes-stat-ability-row,
-.strakes-stat-ability-small {
+.strakes-statblock .strakes-stat-data-table td {
 	font-family: var(--sb-text-font);
 	font-size: var(--sb-text-size);
 	font-weight: var(--sb-text-weight);
@@ -2503,12 +2501,15 @@ input[type="number"].strakes-fog-size-number {
 	color: var(--sb-text-color);
 }
 /* Los valores de las propiedades y de las tablas (paso 4c, `appearance.value`), no el texto de las entradas. Sin la
-   variable, lo del tema. */
+   variable, lo del tema. Desde el paso 11c.8c (W11), también las filas de «Características con habilidades» y de la
+   Iniciativa en «Fila» y el número pequeño de sus recuadros: todas las filas de salvaciones y habilidades, con el mismo. */
 .strakes-stat-line,
 .strakes-stat-top:not(.strakes-stat-spell-stats) > .strakes-stat-top-cell.is-property,
 .strakes-stat-boxed > .strakes-stat-boxed-value,
 .strakes-stat-abilities,
-.strakes-stat-all-skills {
+.strakes-stat-all-skills,
+.strakes-stat-ability-row,
+.strakes-stat-ability-small {
 	font-family: var(--sb-value-font);
 	font-size: var(--sb-value-size);
 	font-weight: var(--sb-value-weight);
@@ -3429,10 +3430,12 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-row-style.is-end {
 	justify-content: flex-end;
 }
+/* La línea entre la salvación y las habilidades, con el color y el grosor de «Marco y líneas», como las demás (paso 11c.8c,
+   W3). */
 .strakes-stat-ability-skill-list.has-line {
 	margin-top: var(--size-2-2);
 	padding-top: var(--size-2-2);
-	border-top: var(--border-width) solid var(--sb-lines-color, var(--hr-color));
+	border-top: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 }
 /* «Ficha» de la tabla de características (paso 11c.5): una ficha por característica, en una fila; con poco sitio (menos de
    7 em por ficha y 1 em de hueco), 3, 2 y 1 por fila. La puntuación, en una pestaña que asoma por el borde de abajo. */

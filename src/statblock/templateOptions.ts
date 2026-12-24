@@ -423,14 +423,15 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		});
 		// La flecha, del campo (T17): detrás de él y antes del interruptor; el Plegable no la tiene (su título es obligatorio).
 		if (switchable) arrow = resetArrow(s, !written, readOnly || !shown, () => ctx.commit(() => put(b, key, undefined)));
+		// Sin texto al pasar el ratón: un interruptor de dos estados dentro de su fila no lo necesita (U3, paso 11c.8c; P13).
+		// Para los lectores de pantalla, con el nombre de la fila.
 		if (switchable)
-			s.addToggle((t) =>
-				t
-					.setTooltip(opt("showTitle"))
-					.setValue(shown)
+			s.addToggle((t) => {
+				t.setValue(shown)
 					.setDisabled(readOnly)
-					.onChange((v) => ctx.commit(() => put(b, "showTitle", v ? undefined : false))),
-			);
+					.onChange((v) => ctx.commit(() => put(b, "showTitle", v ? undefined : false)));
+				t.toggleEl.setAttr("aria-label", opt("title"));
+			});
 		return s;
 	};
 	/** Una explicación del bloque, arriba, antes de los grupos. */
@@ -530,7 +531,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						["title", opt("slotsRecoveryTitle")],
 					]).setDesc(opt("slotsRecoveryDesc")),
 				);
-			afterSlots?.();
+			// El número de espacios depende de «Espacios en la tarjeta»: con escalón, como su recuperación (U9, paso 11c.8c; S24).
+			if (afterSlots) under(afterSlots);
 			toggle(opt("abilityLine"), "abilityLine", true, opt("abilityLineDesc"));
 			return true;
 		});
@@ -556,16 +558,21 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		case "grid":
 			explain("gridHint");
 			into("look");
-			row(opt("columns")).addDropdown((d) => {
-				for (let n = 1; n <= 6; n++) d.addOption(String(n), String(n));
-				d.setValue(String(b.columns))
-					.setDisabled(readOnly)
-					.onChange((v) => ctx.commit(() => (b.columns = Number(v))));
-			});
+			{
+				const columns = row(opt("columns")).addDropdown((d) => {
+					for (let n = 1; n <= 6; n++) d.addOption(String(n), String(n));
+					d.setValue(String(b.columns))
+						.setDisabled(readOnly)
+						.onChange((v) => ctx.commit(() => (b.columns = Number(v))));
+				});
+				// Con su flecha, a 2 como una rejilla nueva (U11, paso 11c.8c).
+				resetArrow(columns, b.columns === 2, readOnly, () => ctx.commit(() => (b.columns = 2)));
+			}
+			// «Apilar con poco sitio» (paso 11c.4): con una columna no hay nada que apilar; justo debajo de «Columnas», con escalón
+			// (U7, paso 11c.8c; S24).
+			if (b.columns > 1) under(() => toggle(opt("stack"), "stack", false, opt("stackDesc")));
 			toggle(opt("columnLines"), "columnLines", false);
 			gridWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
-			// «Apilar con poco sitio» (paso 11c.4): con una columna no hay nada que apilar.
-			if (b.columns > 1) toggle(opt("stack"), "stack", false, opt("stackDesc"));
 			lines();
 			return;
 		case "property": {
@@ -691,11 +698,14 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						toggle(T("statblock.pcLevel"), "splitLevel", true);
 						toggle(T("statblock.subclass"), "splitSubclass", true);
 					});
+				// Sin separar, cómo se escribe el nivel: con escalón, porque depende de «Separar en campos» (U8, paso 11c.8c; S24).
 				else
-					dropdown(opt("classLevel"), "classLevel", [
-						["", opt("typeLineClassesNumber")],
-						["level", opt("typeLineClassesLevel")],
-					]);
+					under(() =>
+						dropdown(opt("classLevel"), "classLevel", [
+							["", opt("typeLineClassesNumber")],
+							["level", opt("typeLineClassesLevel")],
+						]),
+					);
 			}
 			// «Visible aunque esté vacío» y, con él, su texto (C21; los dos son `hideEmpty: false` e `ifMissing`). Apagado con
 			// un texto escrito, `hideEmpty: true`: el texto se conserva sin contar. Con «Casilla», ninguno: se dibuja siempre.
@@ -772,7 +782,6 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			return;
 		case "abilities":
 			explain("abilitiesHint");
-			if (b.style !== "2014") toggle(opt("saves"), "saves", true);
 			toggle(opt("scores"), "scores", true);
 			into("look");
 			dropdown(opt("style"), "style", [
@@ -781,10 +790,16 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				["2024", opt("abilities2024")],
 				["cards", opt("abilitiesCards")],
 			]);
-			// «Mod» y «Salv.» al final de sus filas, solo en la tabla (también se veía con la Ficha, al probar el 11c.5).
-			if ((b.style ?? "table") === "table") under(() => toggle(opt("rowLabels"), "rowLabels", true));
+			// Lo que depende de «Forma», justo debajo y con escalón (Q4, paso 11c.8c; S24): «Salvaciones» (no en la de 2014;
+			// estaba en «Contenido») y «Mod» y «Salv.» al final de sus filas, solo en la tabla (también se veía con la Ficha, al
+			// probar el 11c.5).
+			under(() => {
+				if (b.style !== "2014") toggle(opt("saves"), "saves", true);
+				if ((b.style ?? "table") === "table") toggle(opt("rowLabels"), "rowLabels", true);
+			});
 			// La Ficha (paso 11c.5), con «Dato principal», como «Características con habilidades»; solo con las puntuaciones.
-			if (b.style === "cards" && b.scores !== false) under(() => mainData());
+			// Depende de dos opciones («Puntuaciones» y «Forma»): detrás de la última, sin escalón (Q4).
+			if (b.style === "cards" && b.scores !== false) mainData();
 			toggle(opt("fullNames"), "fullNames", false, opt("fullNamesDesc"));
 			lines();
 			return;
@@ -798,6 +813,9 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				["none", opt("skillsNone")],
 			]);
 			toggle(opt("scores"), "scores", true);
+			// «Dato principal» (el número grande), solo con las puntuaciones (sin ellas, el modificador): justo debajo, con escalón
+			// (Q4, paso 11c.8c; S24; estaba en «Aspecto»).
+			if (b.scores !== false) under(() => mainData());
 			// La iniciativa y la concentración (1.10, paso 11c.7c; maqueta del 11c.7, §5 y §6), apagadas por defecto.
 			toggle(opt("withInitiative"), "initiative", false);
 			toggle(opt("withConcentration"), "concentration", false, opt("concentrationUnderCon"));
@@ -814,8 +832,6 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				Number,
 				"2",
 			);
-			// «Dato principal» (el número grande), solo con las puntuaciones: sin ellas, el modificador.
-			if (b.scores !== false) mainData();
 			toggle(opt("fullNames"), "fullNames", true, opt("fullNamesDesc"));
 			toggle(opt("profMarks"), "marks", true, opt("profMarksDesc"));
 			toggle(opt("boxed"), "boxed", true, opt("boxedDesc"));
@@ -1018,6 +1034,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				if (c === "ritual") pc(toggle(T("statblock.spellTable.colFull.origin"), "origin", false));
 				const shown = !b.hide?.includes(c);
 				const col = row(T(`statblock.spellTable.colFull.${c}` as TranslationKey));
+				// «Preparado», solo en las hojas de personaje: con la etiqueta «PJ», como «Origen» (U2, paso 11c.8c).
+				if (c === "prepared") pc(col);
 				if (c === "save" || c === "effect") col.setDesc(opt("spellTableCellsDesc"));
 				col.addToggle((t) =>
 					t
@@ -1066,9 +1084,10 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			explain("weaponTableDesc");
 			toggle(opt("weaponTableAttacks"), "attacks", true, opt("weaponTableAttacksDesc"));
 			toggle(opt("weaponTableCantrips"), "cantrips", false, opt("weaponTableCantripsDesc"));
-			// Lo que va en «Notas» (paso 11c.3h2; desde el 11c.7a, pedido al probarlo, como «Efecto» de la tabla de conjuros).
-			hint("weaponTableNotes");
-			showList(weaponNoteItems(b), WEAPON_NOTE_ITEMS, (key) => T(`templateEditor.opt.weaponNote.${key}` as TranslationKey), (list) => put(b, "notes", list));
+			// Lo que va en «Notas» (paso 11c.3h2; desde el 11c.7a, pedido al probarlo, como «Efecto» de la tabla de conjuros): la
+			// fila de la columna y debajo, con escalón, la lista, como en la tabla de conjuros (U6, paso 11c.8c).
+			row(T("statblock.weaponTable.col.notes"), opt("weaponTableNotes"));
+			under(() => showList(weaponNoteItems(b), WEAPON_NOTE_ITEMS, (key) => T(`templateEditor.opt.weaponNote.${key}` as TranslationKey), (list) => put(b, "notes", list)));
 			into("look");
 			titleRow("title", TC("statblock.weaponTable.title"));
 			lines();
@@ -1184,13 +1203,13 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 				// Con el buscador de «Campo» de las propiedades (11c.3j2, propuesto al probarlo).
 				.addText((c) => fieldPicker(c.inputEl, p.field, ctx, (f) => ctx.commit(() => (p.field = f))))
 				.addToggle((t) => {
-					// Lo que hará el clic (P13; T10, 11c.3j2).
-					t.setTooltip(opt(p.label ? "partLabelHide" : "partLabelShow"))
-						.setValue(!!p.label)
+					// Sin texto al pasar el ratón (U3, paso 11c.8c; P13): lleva su nombre delante, y para los lectores de pantalla.
+					t.setValue(!!p.label)
 						.setDisabled(readOnly)
 						.onChange((v) => ctx.commit(() => put(p, "label", v ? true : undefined)));
 					// Con su nombre a la vista, delante (T16, 11c.3j1).
 					t.toggleEl.before(createSpan({ cls: "strakes-tpl-control-label", text: opt("partLabelName") }));
+					t.toggleEl.setAttr("aria-label", opt("partLabelName"));
 				});
 		}
 		const move = (to: number) => ctx.commit(() => b.parts.splice(to, 0, ...b.parts.splice(i, 1)));

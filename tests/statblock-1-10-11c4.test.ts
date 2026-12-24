@@ -130,7 +130,7 @@ void test("lo de después de la rejilla sigue en la capa de su grupo", async () 
 	t("R1: «Añadir bloque» en una rejilla, sin las líneas", /types\.filter\(\(t\) => !inGridNow \|\| inGrid\(t\)\)/.test(view), true);
 	t("R1: sin «Meter en una rejilla» ni sacarla a una", [/WRAPS\.filter\(\(t\) => fits \|\| t !== "grid"\)/.test(view), /!fits && blockAt\(root, path\.slice\(0, -2\)\)\?\.type === "grid"/.test(view)], [true, true]);
 	t("R1: al arrastrar, no cae en una rejilla", [/fits\(b\)\) return "inside";/.test(view), /if \(!fits\(blockAt\(root, path\.slice\(0, -1\)\)\)\) return null;/.test(view)], [true, true]);
-	t("R3: la opción, solo con más de una columna", /if \(b\.columns > 1\) toggle\(opt\("stack"\), "stack", false, opt\("stackDesc"\)\);/.test(options), true);
+	t("R3: la opción, solo con más de una columna (con escalón desde el 11c.8c, U7)", /if \(b\.columns > 1\) under\(\(\) => toggle\(opt\("stack"\), "stack", false, opt\("stackDesc"\)\)\);/.test(options), true);
 	t("textos", [es["templateEditor.opt.gridHint"], es["templateEditor.opt.stack"], es["templateEditor.opt.stackDesc"], en["templateEditor.opt.gridHint"], en["templateEditor.opt.stack"]], [
 		"Un bloque por casilla, por filas; «Espacio» deja una vacía.",
 		"Apilar con poco sitio",

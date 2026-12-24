@@ -1,5 +1,5 @@
 import { App, ButtonComponent, Component, DropdownComponent, ItemView, Menu, Modal, setIcon, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
-import { T, TranslationKey } from "../i18n";
+import { T, TC, TranslationKey } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { notify } from "../ui/notify";
 import { confirmDialog, modalFooter, promptText } from "../ui/modals";
@@ -261,7 +261,7 @@ export class TemplateEditorView extends ItemView {
 		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.goTo(this.historyIndex + 1));
 		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.goTo(this.historyIndex - 1));
 		// El mismo ajuste que «Seguir al campo» de los formularios (como los botones de ancho, uno para todos).
-		this.followButton = this.addAction("crosshair", T("templateEditor.followBlock"), () => {
+		this.followButton = this.addAction("locate-fixed", T("templateEditor.followBlock"), () => {
 			const s = this.plugin.settings;
 			s.formFollowField = !s.formFollowField;
 			void this.plugin.saveSettings();
@@ -490,7 +490,7 @@ export class TemplateEditorView extends ItemView {
 	/** «＋»: pregunta el tipo (1.8, paso 4) y crea la plantilla. */
 	private createMenu(evt: MouseEvent): void {
 		const menu = new Menu();
-		menu.addItem((item) => item.setTitle(T("templateEditor.newStatblock")).setIcon("skull").onClick(() => void this.create("statblock")));
+		menu.addItem((item) => item.setTitle(T("templateEditor.newStatblock")).setIcon("scroll-text").onClick(() => void this.create("statblock")));
 		menu.addItem((item) => item.setTitle(T("templateEditor.newSpell")).setIcon("wand-sparkles").onClick(() => void this.create("spell")));
 		showMenu(menu, evt);
 	}
@@ -994,7 +994,9 @@ export class TemplateEditorView extends ItemView {
 		if (!this.previewValues) return undefined;
 		const v = this.previewValues[f];
 		const text = v ? v.value || (v.pieces ?? []).map((p) => ("text" in p ? p.text : "")).join("") : "";
-		return plainTags(text).replace(/\s+/g, " ").trim();
+		// La V o D de la iniciativa va aparte desde el paso 11c.8c (W7): delante, como antes.
+		const adv = v?.adv ? `${TC(`statblock.advShort.${v.adv}`)} ` : "";
+		return plainTags(adv + text).replace(/\s+/g, " ").trim();
 	}
 
 	/** Los tipos de los bloques que contienen a uno y si alguno es un grupo a ancho completo (paso 11c.3i1, C27 y C30). */

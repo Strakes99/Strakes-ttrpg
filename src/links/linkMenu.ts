@@ -16,8 +16,8 @@ import { LinkKind } from "./linkTags";
 /** Los tipos que se enlazan desde los menús (no las maestrías ni las propiedades). */
 export type MenuLinkKind = Extract<LinkKind, "spell" | "creature" | "condition" | "weapon" | "armor">;
 
-/** En el orden pedido por el desarrollador. */
-const KINDS: [MenuLinkKind, TranslationKey][] = [
+/** En el orden pedido por el desarrollador; también el del botón de enlazar de los cuadros de texto (I4, paso 11c.8c). */
+export const MENU_LINK_KINDS: [MenuLinkKind, TranslationKey][] = [
 	["spell", "sbForm.linkSpell"],
 	["creature", "sbForm.linkCreature"],
 	["condition", "sbForm.linkCondition"],
@@ -27,7 +27,7 @@ const KINDS: [MenuLinkKind, TranslationKey][] = [
 
 /**
  * El icono de cada tipo de enlace en los menús de enlazar (O4; B3, aprobado en el 11c.2): Condición, el matraz del tracker.
- * `LINK_NAME_ICON`: «Nombre de la criatura».
+ * `LINK_NAME_ICON`: «Nombre de la criatura» (`at-sign`, paso 11c.8c, I3: `user` es «Marcar como PJ/aliado» en el tracker).
  */
 export const LINK_ICONS: Record<MenuLinkKind, string> = {
 	spell: "wand-sparkles",
@@ -36,7 +36,7 @@ export const LINK_ICONS: Record<MenuLinkKind, string> = {
 	weapon: "sword",
 	armor: "shield",
 };
-export const LINK_NAME_ICON = "user";
+export const LINK_NAME_ICON = "at-sign";
 
 type WithSubmenu = { setSubmenu?: () => Menu };
 
@@ -47,11 +47,11 @@ export function addLinkAsItems(menu: Menu, enabled: boolean, onPick: (kind: Link
 		menu.addItem((item) => {
 			item.setTitle(T("links.linkAs")).setIcon("link").setDisabled(!enabled);
 			const sub = (item as unknown as WithSubmenu).setSubmenu?.();
-			for (const [kind, label] of KINDS) sub?.addItem((i) => i.setTitle(T(label)).setIcon(LINK_ICONS[kind]).onClick(() => onPick(kind)));
+			for (const [kind, label] of MENU_LINK_KINDS) sub?.addItem((i) => i.setTitle(T(label)).setIcon(LINK_ICONS[kind]).onClick(() => onPick(kind)));
 		});
 		return;
 	}
-	for (const [kind, label] of KINDS)
+	for (const [kind, label] of MENU_LINK_KINDS)
 		menu.addItem((i) =>
 			i
 				.setTitle(T("links.linkAsKind", { kind: T(label) }))

@@ -206,7 +206,7 @@ Object.assign(Setting.prototype, {
 	addToggle(this: { row: Row }, build: (c: unknown) => void) {
 		const tg = { value: false, change: (_: boolean) => {} };
 		this.row.toggle = tg;
-		const c: Record<string, unknown> = { setValue: (v: boolean) => ((tg.value = v), c), setDisabled: () => c, setTooltip: () => c, onChange: (f: (v: boolean) => void) => ((tg.change = f), c) };
+		const c: Record<string, unknown> = { toggleEl: dom.window.document.createElement("div"), setValue: (v: boolean) => ((tg.value = v), c), setDisabled: () => c, setTooltip: () => c, onChange: (f: (v: boolean) => void) => ((tg.change = f), c) };
 		build(c);
 		return this;
 	},
