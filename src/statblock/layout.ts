@@ -460,17 +460,37 @@ function distancePair(normal: number, long: number, u: Units): string {
 }
 
 /**
- * El tamaño de un área en una frase (`areaSize` de los ataques y de los conjuros): con la palabra, la forma de la frase
+ * El tamaño de un área en una frase (`areaSize` de los ataques y de los conjuros; en millas, «5 millas», «5-mile», desde el
+ * paso 11c.8d también en las salvaciones de los statblocks): con la palabra, la forma de la frase
  * («15 pies», «15-foot»; «6 m», «6-meter»; «3 casillas», «3-square»); abreviado, como las demás distancias («15'», «15 ft»;
  * pedido del desarrollador el 2026-12-02).
  */
-export function areaSizeText(n: number, u: Units): string {
+export function areaSizeText(n: number, u: Units, miles = false): string {
+	if (miles) return milesText(n, u, "spell.areaMiles");
 	return inUnits(u, (unit, c) => {
 		const v = c(n);
 		if (unit === "meters") return u.meters === "word" ? tk("sbAttack.areaSizeMeters", { count: v, n: fmt(v) }) : tk("statblock.meters", { n: fmt(v) });
 		if (unit === "squares") return u.squares === "symbol" ? `${fmt(v)}□` : tk("sbAttack.areaSizeSquares", { count: v, n: fmt(v) });
 		return u.feet === "word" ? tk("sbAttack.areaSize", { n: fmt(v) }) : feetText(fmt(v), u.feet);
 	});
+}
+
+/** Kilómetros de unas millas, con un decimal; con los metros con la palabra, «kilómetros» (paso 11c.3i3e). */
+const km = (miles: number, u: Units) => {
+	const v = Math.round(miles * 16) / 10;
+	return u.meters === "word" ? tk("spell.kmWord", { count: v, n: fmt(v) }) : tk("spell.km", { n: fmt(v) });
+};
+
+/**
+ * Unas millas (paso 11c.3i3e; aquí desde el 11c.8d, para las áreas de los statblocks): con pies o casillas, en millas; con
+ * metros, en kilómetros; la principal y, si la otra también está, entre paréntesis («5 millas (8 km)»).
+ */
+export function milesText(n: number, u: Units, key: "spell.miles" | "spell.areaMiles"): string {
+	const kind = (x: DistanceUnit) => (x === "meters" ? "km" : "mi");
+	const main = kind(u.main);
+	const other = u.also.some((x) => kind(x) !== main);
+	const write = (k: "km" | "mi") => (k === "km" ? km(n, u) : tk(key, { count: n, n: fmt(n) }));
+	return other ? `${write(main)} (${write(main === "km" ? "mi" : "km")})` : write(main);
 }
 
 /**
@@ -1414,7 +1434,8 @@ function recoveryLines(e: Pick<UsesFields, "uses" | "recovery">, short: boolean)
 /**
  * El texto del origen de una entrada (maqueta 4.4): la clase, la subclase, la especie, el trasfondo o la dote. La dote,
  * por su nombre (opción A del desarrollador, al probar el paso 6: una dote puede traer dos entradas), y «Dote» si no lo
- * tiene o si la entrada se llama igual («Maestro del escudo»; sin mayúsculas, marcas ni paréntesis).
+ * tiene o si la entrada se llama igual («Maestro del escudo»; sin mayúsculas, marcas ni paréntesis). Los demás, sin el dato
+ * en la nota, dicen su tipo, como la dote: «Clase», «Subclase», «Especie», «Trasfondo» (G8, paso 11c.8d).
  */
 export function originText(o: EntryOrigin | undefined, sb: Pick<Statblock, "classes" | "species" | "background">, entryName = ""): string {
 	if (!o) return "";
@@ -1423,12 +1444,13 @@ export function originText(o: EntryOrigin | undefined, sb: Pick<Statblock, "clas
 		const feat = plainTags(o.name ?? "").trim();
 		return !feat || base(feat) === base(entryName) ? tk("statblock.originFeat") : feat;
 	}
-	if (o.type === "species") return plainTags(sb.species).trim();
-	if (o.type === "background") return plainTags(sb.background).trim();
+	const or = (text: string, key: "originClass" | "originSubclass" | "originSpecies" | "originBackground") => plainTags(text).trim() || tk(`statblock.${key}`);
+	if (o.type === "species") return or(sb.species, "originSpecies");
+	if (o.type === "background") return or(sb.background, "originBackground");
 	// La subclase escrita o, sin ella, la primera de la nota que tenga (y si ninguna, su clase).
-	if (o.type === "subclass") return plainTags(o.subclass || sb.classes.find((x) => x.subclass.trim())?.subclass || sb.classes[0]?.class || "").trim();
+	if (o.type === "subclass") return or(o.subclass || sb.classes.find((x) => x.subclass.trim())?.subclass || sb.classes[0]?.class || "", "originSubclass");
 	// La clase escrita o, sin ella, la primera de la nota (con una sola no se escribe).
-	return plainTags(o.class || sb.classes[0]?.class || "").trim();
+	return or(o.class || sb.classes[0]?.class || "", "originClass");
 }
 
 /**
@@ -2122,7 +2144,7 @@ function phraseContext(sb: Statblock, pb: number | undefined, u: Units, hideMele
 		pb,
 		t: (key, vars) => TC(key, vars),
 		distance: (n, long) => (long !== undefined ? distancePair(n, long, u) : distance(n, u)),
-		areaSize: (n) => areaSizeText(n, u),
+		areaSize: (n, miles) => areaSizeText(n, u, miles),
 		hideMeleeReach,
 		classic,
 		// Con el color de su daño (1.10, paso 10a): lo pone el CSS con «Colores del daño».

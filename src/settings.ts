@@ -416,11 +416,6 @@ export class StrakesSettingTab extends PluginSettingTab {
 						control: { type: "toggle", key: "statblockFormShowAll" },
 					},
 					{
-						name: T("settings.formDistanceUnit"),
-						desc: T("settings.formDistanceUnitDesc"),
-						control: { type: "dropdown", key: "formDistanceUnit", options: { feet: T("settings.formDistanceFeet"), meters: T("settings.formDistanceMeters"), squares: T("settings.formDistanceSquares") } },
-					},
-					{
 						name: T("settings.bestiaryBase"),
 						desc: T("settings.bestiaryBaseDesc"),
 						render: (setting: Setting) => {
@@ -446,6 +441,12 @@ export class StrakesSettingTab extends PluginSettingTab {
 				type: "group",
 				items: [
 					{ name: T("settings.translateContent"), desc: T("settings.translateContentDesc"), control: { type: "toggle", key: "translateContent" } },
+					// Distancias en los formularios: valen para los de statblocks y de conjuros (G14, paso 11c.8d; antes, en Statblocks).
+					{
+						name: T("settings.formDistanceUnit"),
+						desc: T("settings.formDistanceUnitDesc"),
+						control: { type: "dropdown", key: "formDistanceUnit", options: { feet: T("settings.formDistanceFeet"), meters: T("settings.formDistanceMeters"), squares: T("settings.formDistanceSquares") } },
+					},
 					// Avisos (2026-11-28): Obsidian no deja elegir cuánto duran; el plugin, los suyos.
 					{ name: T("settings.noticeDuration"), desc: T("settings.noticeDurationDesc"), control: { key: "noticeDuration", ...px(0, 600) } },
 					{ name: T("settings.noticeHistory"), desc: T("settings.noticeHistoryDesc"), control: { type: "toggle", key: "noticeHistory" } },

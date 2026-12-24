@@ -65,6 +65,7 @@ import { LookContext, renderAppearance, renderEntries, renderGeneral } from "./t
 import { keepScroll } from "../ui/keepScroll";
 import { revealAndFlash } from "../ui/reveal";
 import { addSplitHandle } from "../ui/splitHandle";
+import { showMenu } from "../ui/menu";
 import { clearColorCache, LookMeasured, lookGroupAt, measureDefaultLook, textElementAt } from "./lookPick";
 
 export const VIEW_TYPE_TEMPLATE_EDITOR = "strakes-template-editor";
@@ -1254,18 +1255,6 @@ class ImportModal extends Modal {
 	onClose(): void {
 		this.contentEl.empty();
 	}
-}
-
-/**
- * Un menú al pulsar un botón: donde el ratón o, con el teclado (sin posición, `detail` 0), debajo del botón (T20, 11c.3j2:
- * los botones de la barra y de los bloques son botones de verdad y se pulsan también con Intro o Espacio).
- */
-function showMenu(menu: Menu, evt: MouseEvent): void {
-	const el = evt.currentTarget as Node | null;
-	if (evt.detail === 0 && el?.instanceOf(HTMLElement)) {
-		const r = el.getBoundingClientRect();
-		menu.showAtPosition({ x: r.left, y: r.bottom });
-	} else menu.showAtMouseEvent(evt);
 }
 
 /** «Exportar»: el JSON de una plantilla en un cuadro de solo lectura, ya seleccionado, para copiarlo. */

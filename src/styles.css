@@ -3733,7 +3733,8 @@ details.strakes-stat-spell-level > summary {
 	vertical-align: middle;
 	margin-inline-end: var(--size-2-2);
 }
-.strakes-fold:not([open]) > summary > .strakes-fold-icon svg.svg-icon {
+.strakes-fold:not([open]) > summary > .strakes-fold-icon svg.svg-icon,
+.strakes-f-card.is-folded > .strakes-f-card-head > .strakes-f-fold svg.svg-icon {
 	transform: rotate(calc(var(--direction) * -1 * 90deg));
 }
 
@@ -3884,6 +3885,7 @@ details.strakes-stat-spell-level > summary {
 	transition: background-color 0.15s;
 }
 .strakes-split-handle:hover::after,
+.strakes-split-handle:focus-visible::after,
 .strakes-split-handle.is-dragging::after {
 	background-color: var(--divider-color-hover, var(--interactive-accent));
 }
@@ -4361,14 +4363,11 @@ details.strakes-stat-spell-level > summary {
 	background-color: var(--background-modifier-hover);
 	font-size: var(--font-ui-smaller);
 }
-.strakes-sb-tag-remove {
-	display: inline-flex;
-	cursor: var(--cursor);
-	color: var(--text-faint);
+/* La × de cada etiqueta: un botón `clickable-icon` (G3 del 11d, 11c.8d), pequeño, sin pasar del alto de la etiqueta. */
+.strakes-sb-tag > .strakes-sb-tag-remove.clickable-icon {
+	height: auto;
+	padding: 0;
 	--icon-size: var(--icon-xs);
-}
-.strakes-sb-tag-remove:hover {
-	color: var(--text-normal);
 }
 /* Sintonizar un objeto del equipo (1.10, paso 3): el ✦, hueco y tenue; sintonizado, relleno y en el color de acento. */
 .strakes-sb-tag-flag {
@@ -4753,17 +4752,6 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-equip-card-weapons {
 	margin-top: var(--size-4-2);
 }
-/* Formulario: botón de enlaces en la esquina de cada cuadro de texto. */
-.strakes-sb-textarea-wrap {
-	position: relative;
-}
-/* Los botones de la esquina: resaltar y enlazar. */
-.strakes-sb-textarea-tools {
-	position: absolute;
-	top: var(--size-2-2);
-	right: var(--size-2-2);
-	display: flex;
-}
 
 /*
  * Formularios V2 (1.10, paso 11c.3f; maqueta de formularios V2, «Nombres» y «Espacios»): el de conjuros, con la clase
@@ -4998,6 +4986,12 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	border: none;
 	box-shadow: none;
 }
+/* Con el foco visible de Obsidian, como las marcas de la hoja (G13 del 11d, 11c.8d; excepción de P6). */
+.strakes-sb-tag > button.strakes-sb-tag-flag:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+	border-radius: var(--radius-s);
+}
 /* La fila de usos: las condiciones de la recuperación y su «Añadir», en su campo; mover y eliminar, al final. */
 .strakes-f-recovery > .strakes-f-control {
 	flex-wrap: wrap;
@@ -5074,7 +5068,8 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 .strakes-f-fit > .is-short {
 	display: none;
 }
-/* Características: seis filas; los nombres se abrevian en dos pasos, primero Competencia y Pericia. */
+/* Características: seis filas; toda la cabecera (y los nombres de las características) se abrevia de una vez si no cabe
+   (Q2, paso 11c.8d; S22: antes, en dos pasos). */
 .strakes-f-abilities {
 	container: strakes-abilities / inline-size;
 }
@@ -5092,16 +5087,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	padding-bottom: var(--size-2-1);
 	border-bottom: var(--border-width) solid var(--background-modifier-border);
 }
-/* Con Bonif. y Ventaja (paso 11c.7c), dos columnas más: se abrevian antes. */
-@container strakes-abilities (max-width: 700px) {
-	.strakes-f-abilities .strakes-f-fit-2 > .is-long {
-		display: none;
-	}
-	.strakes-f-abilities .strakes-f-fit-2 > .is-short {
-		display: inline;
-	}
-}
-@container strakes-abilities (max-width: 560px) {
+@container strakes-abilities (max-width: 740px) {
 	.strakes-f-abilities .strakes-f-fit > .is-long {
 		display: none;
 	}
@@ -5146,11 +5132,23 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	white-space: nowrap;
 }
 /* Nunca cortados (regla 4 de «Nombres»): sin sitio para «Competencia», «C». */
-@container strakes-skills (max-width: 470px) {
+@container strakes-skills (max-width: 520px) {
 	.strakes-f-skill-block .strakes-f-fit > .is-long {
 		display: none;
 	}
 	.strakes-f-skill-block .strakes-f-fit > .is-short {
+		display: inline;
+	}
+}
+/* La fila de Iniciativa y la tabla del bonificador de un ataque (Q2, paso 11c.8d): sus nombres, a la vez, con el ancho del
+   formulario. */
+@container (max-width: 34em) {
+	.strakes-f-initiative .strakes-f-fit > .is-long,
+	.strakes-f-bonus .strakes-f-fit > .is-long {
+		display: none;
+	}
+	.strakes-f-initiative .strakes-f-fit > .is-short,
+	.strakes-f-bonus .strakes-f-fit > .is-short {
 		display: inline;
 	}
 }
@@ -5172,11 +5170,6 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 }
 .strakes-f-senses .strakes-f-label {
 	white-space: pre-line;
-}
-/* Sin su nombre encima, los botones de resaltar y enlazar van en la esquina del cuadro, con su sitio: el texto no pasa por
-   debajo (F24). */
-.strakes-sb-textarea-wrap.has-tools > .strakes-sb-textarea {
-	padding-inline-end: calc(var(--size-4-12) + var(--size-4-2));
 }
 
 /*
@@ -5224,20 +5217,24 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	padding-inline-start: var(--size-4-4);
 	margin-bottom: var(--size-4-2);
 }
-/* F24, segunda parte: los botones de resaltar y enlazar, a la derecha del nombre del cuadro de texto, más pequeños (sin
-   pasar de la altura del nombre: siguen los 4 px hasta el campo). */
+/* F24, segunda parte, y Q1 del 11d (11c.8d): los botones de resaltar y enlazar, al final de la fila del nombre del campo
+   (o de la cabecera de su columna), más pequeños, y solo mientras se escribe en el campo. Puestos encima de la fila, sin
+   ocupar sitio: al salir o al entrar no se mueve nada. */
 .strakes-f-text-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--size-4-2);
-	min-width: 0;
+	position: relative;
 }
-.strakes-sb-textarea-tools.is-above {
-	position: static;
+.strakes-sb-textarea-tools {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 0;
+	display: none;
+	align-items: center;
 	gap: var(--size-2-1);
 }
-.strakes-sb-textarea-tools.is-above > .clickable-icon {
+.strakes-sb-textarea-tools.is-shown {
+	display: flex;
+}
+.strakes-sb-textarea-tools > .clickable-icon {
 	height: auto;
 	padding: 0 var(--size-2-1);
 	--icon-size: var(--icon-xs);

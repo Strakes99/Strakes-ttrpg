@@ -341,7 +341,7 @@ export interface Targets {
 	count?: number | "each";
 	up_to?: boolean;
 	what?: string;
-	area?: { shape: AreaShape; size?: number; width?: number } | { shape: "special"; text?: string };
+	area?: { shape: AreaShape; size?: number; width?: number; unit?: "miles" } | { shape: "special"; text?: string };
 	text?: string;
 }
 /**
@@ -889,7 +889,8 @@ function readTargets(v: unknown): Targets | undefined {
 		// Con decimales (paso 11c.3h2: «Tamaño y Ancho admiten decimales»).
 		const size = num(v.area.size);
 		const width = num(v.area.width);
-		if (shape) area = clean({ shape, size: size && size > 0 ? size : undefined, width: width && width > 0 ? width : undefined });
+		// En millas, como en los conjuros (G5, paso 11c.8d).
+		if (shape) area = clean({ shape, size: size && size > 0 ? size : undefined, width: width && width > 0 ? width : undefined, unit: v.area.unit === "miles" ? ("miles" as const) : undefined });
 	}
 	const t = clean({
 		count,

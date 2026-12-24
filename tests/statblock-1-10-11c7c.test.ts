@@ -148,5 +148,5 @@ const magnus = (extra: Record<string, unknown> = {}) =>
 	], [true, true, true]);
 	t("Habilidades: «Todas las habilidades» bajo Bonif.; Sigilo, la desventaja de la armadura en gris", [form.includes('bonusInput(grid.createDiv("strakes-f-cell"), draft, "skills_bonus");'), form.includes('id === "stealth" ? (_sb, d) => (d.stealthArmor ? "disadvantage" : undefined)')], [true, true]);
 	t("Mostrar: en el hueco de Puntuación y Modificador, solo si la plantilla pone la concentración en una tabla", [form.includes("at(grid.createDiv(\"strakes-f-cell\"), R, cols.score, 2),"), form.includes("if (tableShowsConcentration) {")], [true, true]);
-	t("Iniciativa: Bonif. y Ventaja", form.includes('bonusInput(field(r, T("sbForm.bonusColumn")), draft, "initiative_bonus");'), true);
+	t("Iniciativa: Bonif. y Ventaja", form.includes('bonusInput(fitField(r, T("sbForm.bonus"), T("sbForm.bonusColumn")), draft, "initiative_bonus");'), true);
 }

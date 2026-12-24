@@ -1,6 +1,6 @@
 import { Menu, setIcon, type TFile } from "obsidian";
 import { conditionKind, conditionValue, readCondition, Recovery, RECOVERY_DICE, RECOVERY_WORDS, RecoveryWord } from "./recovery";
-import { contentLanguage, T, TranslationKey, translationsOf } from "../i18n";
+import { contentLanguage, currentLanguage, T, TranslationKey, translationsOf } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
 import { brokenSpellOptions } from "../links/linkSuggestions";
@@ -8,7 +8,6 @@ import { abilityMod, Adv, averageHp, Derived, derive, signed, signedValue } from
 import {
 	ABILITIES,
 	Ability,
-	AREA_SHAPES,
 	ARMOR_TRAINING,
 	ATTACK_KINDS,
 	checkId,
@@ -66,7 +65,9 @@ import {
 import { Draft } from "./notes";
 import { IndexMove, removeMove } from "./uses";
 import { notify } from "../ui/notify";
-import { createFormKit, display, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, Slot, stringsAt, SuggestOption, tk } from "./formKit";
+import { showMenu } from "../ui/menu";
+import { createFormKit, display, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, Slot, stringsAt, SuggestOption, tagRemove, tk } from "./formKit";
+import { areaParts } from "./formArea";
 import { allTemplates, Block, defaultTemplate, innerBlocks, templateFor } from "./template";
 import { openTemplateEditor } from "./TemplateEditorView";
 import { attackBonus, mod, partAverage, partDice, PhraseContext, saveDc } from "./attacks";
@@ -267,10 +268,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 */
 	const profChecks = (parent: HTMLElement, get: () => Proficiency, set: (p: Proficiency) => void, second?: HTMLElement): [HTMLInputElement, HTMLInputElement] => {
 		const box = (host: HTMLElement, title: string) => {
-			const l = host.createEl("label", { cls: "strakes-sb-check", attr: { "aria-label": title } });
-			const cb = l.createEl("input", { type: "checkbox" });
-			cb.title = title;
-			return cb;
+			// Un solo texto al pasar el ratón, el de Obsidian (G12, paso 11c.8d; antes también el nativo, `title`), en la casilla:
+			// así es también su nombre para los lectores de pantalla.
+			const l = host.createEl("label", { cls: "strakes-sb-check" });
+			return l.createEl("input", { type: "checkbox", attr: { "aria-label": title } });
 		};
 		const c = box(parent, T("sbForm.proficient"));
 		const p = box(second ?? parent, T("sbForm.expertise"));
@@ -369,6 +370,13 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		return l;
 	};
 
+	/** Un campo cuyo nombre se abrevia si no cabe, con los demás de su fila a la vez (Q2, paso 11c.8d; S22). */
+	const fitField = (parent: HTMLElement, long: string, short: string, cls = ""): HTMLElement => {
+		const f = parent.createDiv(`strakes-f-field ${cls}`.trim());
+		fitLabel(f, long, short);
+		return f.createDiv("strakes-f-control");
+	};
+
 	/** Una fila de un solo hueco, a todo el ancho. */
 	const one = (h: Host<FormVis>, vis: FormVis, target: string | undefined, build: (el: HTMLElement) => void) => h.line([{ vis, target, cls: "is-grow", build }]);
 
@@ -411,6 +419,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const RECOVERY_OPTIONS: (RecoveryWord | number)[] = [...RECOVERY_WORDS, ...RECOVERY_DICE];
 	const recoveryLabel = (v: string | number): string =>
 		typeof v === "number" ? (v >= 6 ? T("sbForm.recoveryOpt.dice6") : T("sbForm.recoveryOpt.dice", { n: v })) : T(`sbForm.recoveryOpt.${v.replace(/_(\w)/, (_m, c: string) => c.toUpperCase())}` as TranslationKey);
+	/** El icono de cada condición en el menú «Añadir» (G4 del 11d, 11c.8d; O4): los descansos, con todas sus variantes. */
+	const recoveryIcon = (v: string | number): string =>
+		typeof v === "number" ? "dice-6" : v === "day" ? "sun" : v === "round" ? "timer" : v === "will" ? "infinity" : v.startsWith("short") ? "coffee" : "bed";
 	const USES_VIEWS: [string, string][] = [["", T("sbForm.usesDisplayTemplate")], ...USES_DISPLAYS.map((d): [string, string] => [d, T(`sbForm.usesDisplay${d === "boxes" ? "Boxes" : "Counter"}`)])];
 	/** Plegable o no (1.9.3), en las entradas y en los bloques de conjuros. */
 	const FOLDS: [string, string][] = [
@@ -484,9 +495,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const c = readCondition(x);
 			const chip = rec.createSpan("strakes-sb-tag");
 			chip.createSpan({ text: isWill(x) ? recoveryLabel("will") : c ? recoveryLabel(conditionValue(c)) : display(x) });
-			const rm = chip.createSpan({ cls: "strakes-sb-tag-remove", attr: { "aria-label": T("sbForm.remove") } });
-			setIcon(rm, "x");
-			rm.addEventListener("click", () => {
+			tagRemove(chip, () => {
 				const rest = raw().filter((_y, j) => j !== i);
 				if (rest.length) obj.recovery = rest;
 				else delete obj.recovery;
@@ -504,13 +513,17 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				const menu = new Menu();
 				for (const v of options)
 					menu.addItem((it) =>
-						it.setTitle(recoveryLabel(v)).onClick(() => {
-							obj.recovery = v === "will" ? ["will"] : [...raw(), v];
-							changed();
-							rerender();
-						}),
+						it
+							.setTitle(recoveryLabel(v))
+							.setIcon(recoveryIcon(v))
+							.onClick(() => {
+								obj.recovery = v === "will" ? ["will"] : [...raw(), v];
+								changed();
+								rerender();
+							}),
 					);
-				menu.showAtMouseEvent(ev);
+				// Bajo el botón con el teclado, como los menús del editor (G4 del 11d, 11c.8d).
+				showMenu(menu, ev);
 			});
 		}
 		return { will, kinds };
@@ -531,7 +544,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const st = stash(obj);
 		const card = mark(parent.createDiv("strakes-sb-card strakes-f-card"), target);
 		const head = card.createDiv("strakes-f-card-head");
-		const toggle = head.createEl("button", { cls: "clickable-icon strakes-f-fold" });
+		// El triángulo de plegar de Obsidian, como los demás plegables (G11, paso 11c.8d; B4, O10): antes, flechas, y
+		// `chevron-right` es «Siguiente turno» en el tracker. Plegada, gira (CSS, `.is-folded`).
+		const toggle = head.createEl("button", { cls: "clickable-icon collapse-icon strakes-f-fold" });
+		setIcon(toggle, "right-triangle");
 		o.name(head.createDiv("strakes-f-card-name"));
 		const folded = head.createDiv("strakes-f-card-folded");
 		const title = folded.createSpan("strakes-f-card-title");
@@ -545,7 +561,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const apply = () => {
 			const open = st.open === true;
 			card.toggleClass("is-folded", !open);
-			setIcon(toggle, open ? "chevron-down" : "chevron-right");
 			toggle.setAttr("aria-label", T(open ? "sbForm.fold" : "sbForm.unfold"));
 			toggle.setAttr("aria-expanded", String(open));
 		};
@@ -604,9 +619,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			];
 			const now = display(origin[key]);
 			if (now && !names.includes(now)) names.push(now);
+			// Sin clases (o subclases) en la nota, no sale, sin línea que lo explique (G8, paso 11c.8d; recargaría el formulario):
+			// la hoja dice entonces «Clase» o «Subclase».
+			if (!names.length) return;
 			const second = field(r, T(`sbForm.origin.${key}`), "is-grow");
-			const el = select(second, names.length ? names.map((c): [string, string] => [c, c]) : [["", "—"]], () => now || names[0] || "", (v) => (origin[key] = v));
-			el.disabled = !names.length;
+			const el = select(second, names.map((c): [string, string] => [c, c]), () => now || names[0], (v) => (origin[key] = v));
 			const tip = () => el.setAttr("title", el.selectedOptions[0]?.text ?? "");
 			tip();
 			el.addEventListener("change", tip);
@@ -940,15 +957,16 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				target: "initiative",
 				cls: "is-end",
 				build: (el) => {
-					const r = row(group(el, tk("statblock.initiative")));
+					// Competencia, Pericia y Bonificador se abrevian a la vez si no caben (Q2, paso 11c.8d).
+					const r = row(group(el, tk("statblock.initiative"), "strakes-f-initiative"));
 					profChecks(
-						field(r, T("sbForm.proficient"), "is-center"),
+						fitField(r, T("sbForm.proficient"), T("sbForm.profShort"), "is-center"),
 						() => readProf(draft.initiative_proficiency),
 						(p) => (p === "none" ? delete draft.initiative_proficiency : (draft.initiative_proficiency = p)),
-						field(r, T("sbForm.expertise"), "is-center"),
+						fitField(r, T("sbForm.expertise"), T("sbForm.expShort"), "is-center"),
 					);
 					// Bonif. y Ventaja (1.10, paso 11c.7c; maqueta del 11c.7, §5): sin el general de habilidades.
-					bonusInput(field(r, T("sbForm.bonusColumn")), draft, "initiative_bonus");
+					bonusInput(fitField(r, T("sbForm.bonus"), T("sbForm.bonusColumn")), draft, "initiative_bonus");
 					advSelect(field(r, T("sbForm.advantage")), draft, "initiative_advantage");
 					input(field(r, T("sbForm.value")), draft, "initiative", { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (typeof d.initiative === "number" ? signed(d.initiative) : "") });
 				},
@@ -1020,9 +1038,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const bonuses = objAt(draft, "save_bonus");
 			const advantages = objAt(draft, "save_advantage");
 			at(mark(grid.createDiv({ cls: "strakes-f-group-title strakes-f-ability-saves", text: T("sbForm.saveColumn") }), "saves"), 1, cols.prof, 5);
-			at(fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), "is-center strakes-f-fit-2"), 2, cols.prof);
-			at(fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), "is-center strakes-f-fit-2"), 2, cols.exp);
-			at(grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.bonusColumn") }), 2, cols.bonus);
+			at(fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), "is-center"), 2, cols.prof);
+			at(fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), "is-center"), 2, cols.exp);
+			at(fitLabel(grid, T("sbForm.bonus"), T("sbForm.bonusColumn")), 2, cols.bonus);
 			at(grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.advantage") }), 2, cols.adv);
 			at(grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") }), 2, cols.save);
 			// «Todas las salvaciones»: solo su campo, bajo Bonif. (J6).
@@ -1120,7 +1138,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			grid.createDiv({ cls: "strakes-f-group-title", text: title });
 			fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), "is-center");
 			fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), "is-center");
-			grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.bonusColumn") });
+			fitLabel(grid, T("sbForm.bonus"), T("sbForm.bonusColumn"));
 			grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.advantage") });
 			grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") });
 			for (const id of ids) {
@@ -1438,18 +1456,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		input(field(r, T("sbForm.targetsText"), "is-grow"), tg, "text", { cls: "is-wide" });
 	};
 
-	/** El área de una salvación (`obj.targets.area`; maqueta V2): Forma, Tamaño (con una forma) y Ancho (solo con «Línea»), con decimales; con «Especial», su texto. */
+	/** El área de una salvación (`obj.targets.area`): la pieza de los conjuros, en una fila (G5, paso 11c.8d; antes, el grupo «Área» con «Forma», sin millas). */
 	const areaGroup = (parent: HTMLElement, obj: Obj) => {
-		const tg = objAt(obj, "targets");
-		const a = objAt(tg, "area");
-		const r = row(group(parent, T("sbForm.area")));
-		const shapes: [string, string][] = [["", "—"], ...AREA_SHAPES.map((sh): [string, string] => [sh, T(`sbForm.shape.${sh}` as TranslationKey)]), ["special", T("spellForm.areaSpecial")]];
-		keySelect(field(r, T("sbForm.areaShape")), a, "shape", shapes, rerender);
-		if (!a.shape) return;
-		// «Especial» (pedido al probar el 11c.3h2, como en los conjuros): lo que se dice en su lugar.
-		if (a.shape === "special") return void growText(field(r, T("spellForm.text"), "is-grow"), a, "text", "", true);
-		distanceField(field(r, T("sbForm.size")), a, "size", { system });
-		if (a.shape === "line") distanceField(field(r, T("spellForm.width")), a, "width", { system });
+		const r = row(parent);
+		for (const p of areaParts(kit, objAt(objAt(obj, "targets"), "area"), system)) p.build(r);
 	};
 
 	/**
@@ -1475,7 +1485,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		};
 		damageTable(group(parent, title), obj, key, [
 			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: dice },
-			...(attack ? [{ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c: HTMLElement, p: Obj) => void check(c, "", () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod)) }] : []),
+			...(attack ? [{ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c: HTMLElement, p: Obj) => void check(c, "", () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod)).setAttr("aria-label", T("spellForm.plusAbility")) }] : []),
 			{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
 			{ label: T("sbForm.average"), width: "minmax(2.5em, 3.5em)", build: average },
 			{ label: T("spellForm.damageType"), width: "minmax(4.5em, 8em)", build: (c, p) => void suggestField(c, p, "type", damageTypes, "is-grow") },
@@ -1493,7 +1503,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 */
 	const saveEditor = (parent: HTMLElement, obj: Obj, key: string, after?: (parent: HTMLElement) => void) => {
 		const sv = objAt(obj, key);
-		growText(field(parent, T("sbForm.before"), "is-grow"), sv, "before", "", true);
+		growText(field(parent, T("sbForm.before"), "is-grow"), sv, "before", "", "buttons");
 		const r1 = row(parent);
 		const names = new Map(checkOptions().map((o) => [o.value, o.label]));
 		tags(field(r1, T("spellForm.saveOrCheck"), "is-grow"), sv, "ability", { suggest: checkOptions, label: (x) => names.get(checkId(x) ?? "") ?? x, toValue: (x) => checkId(x) ?? x });
@@ -1511,10 +1521,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		areaGroup(parent, sv);
 		const fail = objAt(sv, "fail");
 		damageGroup(parent, fail, "damage", T("sbForm.onFail"));
-		growText(field(parent, T("sbForm.and"), "is-grow"), fail, "text", "", true);
+		growText(field(parent, T("sbForm.and"), "is-grow"), fail, "text", "", "buttons");
 		const r4 = row(parent);
 		keySelect(field(r4, T("sbForm.onSuccess")), sv, "success", [["", "—"], ["half", T("sbForm.successHalf")], ["none", T("sbForm.successNone")], ["text", T("sbForm.successText")]], rerender);
-		if (sv.success === "text") growText(field(r4, T("sbForm.successText"), "is-grow"), sv, "success_text", "", true);
+		if (sv.success === "text") growText(field(r4, T("sbForm.successText"), "is-grow"), sv, "success_text", "", "buttons");
 		after?.(parent);
 	};
 
@@ -1527,7 +1537,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const attackEditor = (parent: HTMLElement, e: Obj, text: (parent: HTMLElement) => void) => {
 		const a = objAt(e, "attack");
 		if (!a.kind) a.kind = "melee";
-		growText(field(parent, T("sbForm.before"), "is-grow"), a, "before", "", true);
+		growText(field(parent, T("sbForm.before"), "is-grow"), a, "before", "", "buttons");
 		const r1 = row(parent);
 		// Al cambiar el tipo, la distancia se rehace con lo que valga del tipo anterior (el alcance o el rango): si no,
 		// quedaría la del otro tipo, y el formulario y el statblock la leerían distinto (revisión de la 1.5.2).
@@ -1567,8 +1577,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			return el;
 		};
 		const reachEl = !ranged ? distanceAt(T("sbForm.reach"), "reach") : null;
-		// En «ambos», sin alcance escrito se guarda 5 (ver `bothDistance`).
-		if (reachEl && both) reachEl.placeholder = "5";
+		// En «ambos», sin alcance escrito se guarda 5 (ver `bothDistance`); el gris, en la unidad del formulario: 1,5 m o 1
+		// casilla (G6, paso 11c.8d; como los valores de `distanceField`).
+		if (reachEl && both) reachEl.placeholder = (system === "meters" ? 1.5 : system === "squares" ? 1 : 5).toLocaleString(currentLanguage());
 		if (ranged || both) {
 			distanceAt(T("sbForm.range"), "normal");
 			distanceAt(T("sbForm.rangeLong"), "long");
@@ -1577,7 +1588,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// Bonificador (maqueta V2): Característica, Competencia, Pericia, Extra y Valor (el calculado, en gris); con el
 		// alternativo, una segunda fila con «o» delante, su Condición y su ×.
 		const alt = isObj(a.to_hit_alt) ? a.to_hit_alt : undefined;
-		const bonus = table(group(parent, T("sbForm.bonusColumn")), "strakes-f-bonus", [
+		// «Bonificador» entero en el título del grupo (G1, paso 11c.8d); Competencia y Pericia, a «C» y «P» si no caben (Q2).
+		const bonus = table(group(parent, T("sbForm.bonus")), "strakes-f-bonus", [
 			...(alt ? ["2.2em"] : []),
 			"minmax(6em, 9em)",
 			"auto",
@@ -1588,8 +1600,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		]);
 		if (alt) bonus.createDiv();
 		bonus.createDiv({ cls: "strakes-f-label", text: T("sbForm.ability") });
-		bonus.createDiv({ cls: "strakes-f-label is-center", text: T("sbForm.proficient") });
-		bonus.createDiv({ cls: "strakes-f-label is-center", text: T("sbForm.expertise") });
+		fitLabel(bonus, T("sbForm.proficient"), T("sbForm.profShort"), "is-center");
+		fitLabel(bonus, T("sbForm.expertise"), T("sbForm.expShort"), "is-center");
 		bonus.createDiv({ cls: "strakes-f-label", text: T("sbForm.extra") });
 		bonus.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") });
 		if (alt) {
@@ -1625,7 +1637,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		}
 		targetsGroup(parent, a);
 		damageGroup(parent, a, "damage", T("sbForm.damage"), a);
-		growText(field(parent, T("sbForm.and"), "is-grow"), a, "and", "", true);
+		growText(field(parent, T("sbForm.and"), "is-grow"), a, "and", "", "buttons");
 		// La salvación tras el impacto, entre «Y además» y «Texto detrás» (el orden de la hoja), con su ×.
 		if (isObj(a.save)) {
 			const sub = parent.createDiv("strakes-sb-subcard");
@@ -2098,13 +2110,15 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const grid = g.createDiv("strakes-f-table strakes-f-options");
 		grid.setCssProps({ "--strakes-f-columns": "auto minmax(6em, 1fr) minmax(8em, 2fr) auto" });
 		grid.createDiv({ cls: "strakes-f-label is-center", text: T("sbForm.optionChosen") });
-		for (const k of ["sbForm.name", "sbForm.optionText"] as const) grid.createDiv({ cls: "strakes-f-label", text: T(k) });
+		grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.name") });
+		// Los botones de resaltar y enlazar del texto de cada opción, sobre la cabecera de su columna (Q1.3 del 11d).
+		const textHead = grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.optionText") });
 		grid.createDiv();
 		items.forEach((x, j) => {
 			const box = check(grid.createDiv("strakes-f-cell is-center"), "", () => x.chosen === true, (v) => (v ? (x.chosen = true) : delete x.chosen), recount);
 			box.setAttr("aria-label", T("sbForm.optionChosen"));
 			input(grid, x, "name", { links: true });
-			growText(grid, x, "text", "", true);
+			growText(grid, x, "text", "", "buttons", textHead);
 			const buttons = grid.createDiv("strakes-f-cell");
 			if (!hasUses(x)) {
 				const add = buttons.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.addUses") } });

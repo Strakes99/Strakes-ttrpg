@@ -3,7 +3,7 @@ import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
 import { ABILITIES, DAMAGE_TYPES, SKILLS } from "../statblock/data";
 import { damageOfType } from "../statblock/damageColors";
-import { areaSizeText, blockValues, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
+import { areaSizeText, blockValues, milesText, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
 import { DistanceUnit, PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE, Units, unitsOf } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
 import { characterTier, COMPONENTS, CastingTime, Duration, Healing, Material, Scaling, scaledDice, scalingOf, Spell, SpellArea, SpellDamagePart } from "./data";
@@ -18,11 +18,6 @@ import { characterTier, COMPONENTS, CastingTime, Duration, Healing, Material, Sc
 
 const tk = (key: string, vars?: Record<string, string | number | null | undefined>) => TC(key as TranslationKey, vars);
 const fmt = (n: number) => n.toLocaleString(contentLanguage(), { maximumFractionDigits: 2, useGrouping: false });
-/** Kilómetros de unas millas, con un decimal; con los metros con la palabra, «kilómetros» (paso 11c.3i3e). */
-const km = (miles: number, u: Units) => {
-	const v = Math.round(miles * 16) / 10;
-	return u.meters === "word" ? tk("spell.kmWord", { count: v, n: fmt(v) }) : tk("spell.km", { n: fmt(v) });
-};
 
 export interface SpellOptions {
 	template: StatblockTemplate;
@@ -76,28 +71,12 @@ function lengthText(n: number, miles: boolean, u: Units): string {
 	return miles ? milesText(n, u, "spell.miles") : distance(n, u);
 }
 
-/**
- * Unas millas (paso 11c.3i3e): con pies o casillas, en millas; con metros, en kilómetros; la principal y, si la otra
- * también está, entre paréntesis («5 millas (8 km)»).
- */
-function milesText(n: number, u: Units, key: "spell.miles" | "spell.areaMiles"): string {
-	const kind = (x: DistanceUnit) => (x === "meters" ? "km" : "mi");
-	const main = kind(u.main);
-	const other = u.also.some((x) => kind(x) !== main);
-	const write = (k: "km" | "mi") => (k === "km" ? km(n, u) : tk(key, { count: n, n: fmt(n) }));
-	return other ? `${write(main)} (${write(main === "km" ? "mi" : "km")})` : write(main);
-}
-
-/** El tamaño de un área en una frase («20 pies», «20-foot»; en millas, «5 millas», «5-mile»), como las áreas de los ataques. */
-function areaSize(n: number, miles: boolean, u: Units): string {
-	return miles ? milesText(n, u, "spell.areaMiles") : areaSizeText(n, u);
-}
 
 /** El área sin artículo: «esfera de 20 pies de radio», «20-foot-radius Sphere» (las frases de las áreas de los ataques). */
 function areaText(a: SpellArea, u: Units): string {
 	if (a.shape === "special") return specialArea(a, u);
 	const miles = a.unit === "miles";
-	const size = (n: number) => areaSize(n, miles, u);
+	const size = (n: number) => areaSizeText(n, u, miles);
 	const text =
 		a.size === undefined
 			? tk(`sbAttack.shapeOnly.${a.shape}`)

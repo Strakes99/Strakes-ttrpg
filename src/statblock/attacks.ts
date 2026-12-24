@@ -23,7 +23,7 @@ export interface PhraseContext {
 	/** Una distancia en pies, escrita como el resto del statblock («5 ft.», «5 pies (1,5 m)»); con `long`, «80/320 ft.». */
 	distance: (feet: number, long?: number) => string;
 	/** El tamaño de un área en pies, como adjetivo («30-foot»; en español, «30 pies»), con los metros si tocan. */
-	areaSize: (feet: number) => string;
+	areaSize: (n: number, miles?: boolean) => string;
 	/** «Ocultar el alcance de 5 pies» (opción de la plantilla, 1.9.3): en cuerpo a cuerpo se da por hecho. */
 	hideMeleeReach?: boolean;
 	/**
@@ -181,9 +181,9 @@ export function targetsText(tg: Targets | undefined, ctx: PhraseContext, one?: (
 		const a = tg.area;
 		const shaped =
 			a.shape === "line" && a.size
-				? ctx.t(k(a.width ? "sbAttack.line" : "sbAttack.lineNoWidth"), { length: ctx.areaSize(a.size), width: a.width ? ctx.areaSize(a.width) : "" })
+				? ctx.t(k(a.width ? "sbAttack.line" : "sbAttack.lineNoWidth"), { length: ctx.areaSize(a.size, a.unit === "miles"), width: a.width ? ctx.areaSize(a.width, a.unit === "miles") : "" })
 				: a.size
-					? ctx.t(k(`sbAttack.shape.${a.shape}`), { size: ctx.areaSize(a.size) })
+					? ctx.t(k(`sbAttack.shape.${a.shape}`), { size: ctx.areaSize(a.size, a.unit === "miles") })
 					: ctx.t(k(`sbAttack.shapeOnly.${a.shape}`));
 		// En las frases de 2014, las formas en minúscula («a 15-foot cone»; en español ya lo están).
 		const area = ctx.classic ? shaped.toLowerCase() : shaped;

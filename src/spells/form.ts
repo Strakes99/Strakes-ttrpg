@@ -2,15 +2,16 @@ import { TFile } from "obsidian";
 import { currentLanguage, T, TranslationKey } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
-import { ABILITIES, AREA_SHAPES, ATTACK_KINDS, DAMAGE_TYPES, parseDice, SKILLS } from "../statblock/data";
+import { ABILITIES, ATTACK_KINDS, DAMAGE_TYPES, parseDice, SKILLS } from "../statblock/data";
 import { createFormKit, display, FormSection, Host, listAt, Obj, objAt, stringsAt, SuggestOption, tk } from "../statblock/formKit";
+import { areaParts } from "../statblock/formArea";
 import { SpellFormVis, spellShownBy, spellTemplateUsage } from "../statblock/formVisibility";
 import { Draft } from "../statblock/notes";
 import { allSpellTemplates, defaultSpellTemplate, spellTemplateFor } from "../statblock/template";
 import { openTemplateEditor } from "../statblock/TemplateEditorView";
 import { coinsText, readCoins, storedCoins } from "./coins";
 import { autoHigherLevel } from "./layout";
-import { CAST_UNITS, checkId, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, normalizeSpellDraft, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
+import { CANTRIP_LEVELS, CAST_UNITS, checkId, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, normalizeSpellDraft, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
 
 /**
  * Formulario de un conjuro (1.8, paso 5; rehecho en la 1.10, paso 11c.3f, con la maqueta de formularios V2). Usa las
@@ -85,7 +86,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 	const amountColumns = (perLevelBonus: boolean, type?: AmountColumn): AmountColumn[] => {
 		return [
 			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceField(c, p, "dice", true) },
-			{ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c, p) => void boolCheck(c, "", p, "mod") },
+			{ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c, p) => void boolCheck(c, "", p, "mod").setAttr("aria-label", T("spellForm.plusAbility")) }, // Con su nombre (G10, paso 11c.8d).
 			{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
 			...(type ? [type] : []),
 			{ label: T("spellForm.count"), width: "auto", center: true, build: (c, p) => void input(c, p, "count", { kind: "int", cls: "is-num" }) },
@@ -240,34 +241,8 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 				? [{ vis: "range" as const, target: "range", cls: "is-grow", build: (el: HTMLElement) => void growText(field(el, T("spellForm.text"), "is-grow"), range, "text", T("spellForm.rangeType.special")) }]
 				: []),
 		]);
-		const area = objAt(draft, "area");
-		const shape = typeof area.shape === "string" && area.shape ? area.shape : "";
-		h.line([
-			{
-				vis: "area",
-				target: "area",
-				build: (el) =>
-					void keySelect(field(el, T("sbForm.area")), area, "shape", [["", T("spellForm.noArea")], ...opts(AREA_SHAPES, (s) => `sbForm.shape.${s}`), ["special", T("spellForm.areaSpecial")]], rerender),
-			},
-			// Con «Especial», lo que se dice en su lugar; vacío, «Especial» (en gris).
-			...(shape === "special"
-				? [{ vis: "area" as const, target: "area", cls: "is-grow", build: (el: HTMLElement) => void growText(field(el, T("spellForm.text"), "is-grow"), area, "text", T("spellForm.areaSpecial")) }]
-				: []),
-			// El tamaño, con una forma; el ancho, con «Línea»; la unidad, detrás del último.
-			...(shape && shape !== "special"
-				? [
-						{
-							vis: "area" as const,
-							target: "area",
-							build: (el: HTMLElement) => {
-								const line = shape === "line";
-								distanceField(field(el, T("sbForm.size")), area, "size", { system, miles: true, onUnit: rerender, ...(line ? { unit: "none" as const } : {}) });
-								if (line) distanceField(field(el, T("spellForm.width")), area, "width", { system, miles: true, onUnit: rerender });
-							},
-						},
-					]
-				: []),
-		]);
+		// La misma pieza que el área de las salvaciones de los statblocks (G5, paso 11c.8d).
+		h.line(areaParts(kit, objAt(draft, "area"), system).map((p) => ({ vis: "area" as const, target: "area", ...(p.grow ? { cls: "is-grow" } : {}), build: p.build })));
 	};
 
 	// ------------------------------------------------------------ Componentes
@@ -500,7 +475,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 							vis: "scaling" as const,
 							target: "damage",
 							build: (el: HTMLElement) => {
-								const box = field(el, T("spellForm.scalingLevels")).createEl("input", { type: "text", cls: "strakes-sb-input is-short", attr: { placeholder: "5, 11, 17" } });
+								const box = field(el, T("spellForm.scalingLevels")).createEl("input", { type: "text", cls: "strakes-sb-input is-short", attr: { placeholder: CANTRIP_LEVELS.join(", ") } }); // El gris, del valor por defecto (G9, paso 11c.8d).
 								box.value = parseLevels(sc.levels).join(", ");
 								box.addEventListener("input", () => {
 									const list = parseLevels(box.value);

@@ -9,6 +9,7 @@ import { toggleHighlight } from "./highlight";
 import { IndexMove, removeMove, swapMove } from "./uses";
 import { addFoldIcon } from "../ui/fold";
 import { keepScroll } from "../ui/keepScroll";
+import { showMenu } from "../ui/menu";
 
 /**
  * Las piezas de los formularios de notas (1.8, paso 5): las del formulario de statblocks (1.4; rehecho en el paso 7 de la
@@ -158,7 +159,8 @@ export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
  * Botón de enlaces de un cuadro de texto (§10.2): con texto seleccionado, Condición, Criatura, Conjuro, Arma o Armadura
  * lo envuelve en su marca (`{@condition texto}`…; sin selección, un aviso). **Nombre de la criatura** (2026-11-26, solo
  * con `withName`: los statblocks) pone `{@name}` en el cursor o en lugar de lo seleccionado (ver `nameTags.ts`), y
- * `{@Name}` si va al principio de una frase o lo seleccionado empieza en mayúscula.
+ * `{@Name}` si va al principio de una frase o lo seleccionado empieza en mayúscula. El menú se abre bajo el botón con el
+ * teclado (`showMenu`, G4 del 11d).
  */
 function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boolean): void {
 	const b = tools.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.link") } });
@@ -183,9 +185,53 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
 			menu.addSeparator();
 			menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon(LINK_NAME_ICON).onClick(() => s.insert(nameTagFor(s))));
 		}
-		menu.showAtMouseEvent(evt);
+		showMenu(menu, evt);
 	});
-	textMenu(el, withName);
+}
+
+/**
+ * Los botones de resaltar y enlazar de un campo de texto (Q1 del 11d, paso 11c.8d; regla P11): los cuadros de texto y los
+ * campos que crecen que suelen llevar un texto largo («Texto antes», «Y además», «Texto si tiene éxito», el texto de una
+ * opción). Un solo código para todos. Van arriba, a la derecha de `head` (el nombre del campo o la cabecera de su
+ * columna), y solo se ven mientras se escribe en el campo o se usan sus botones: puestos encima de la fila, sin ocupar
+ * sitio, así que salir o entrar no mueve nada. Con el ratón, el foco se queda en el campo (si no, se esconderían antes
+ * del clic); con el teclado, Mayús+Tab desde el campo llega a ellos.
+ */
+function textTools(el: HTMLTextAreaElement, head: HTMLElement, withName: boolean): void {
+	head.addClass("strakes-f-text-head");
+	const tools = head.createDiv("strakes-sb-textarea-tools");
+	highlightButton(tools, el);
+	linkButton(tools, el, withName);
+	const inside = (n: EventTarget | null) => n === el || tools.contains(n as Node | null);
+	const show = () => tools.addClass("is-shown");
+	const hide = (e: FocusEvent) => {
+		if (!inside(e.relatedTarget)) tools.removeClass("is-shown");
+	};
+	for (const x of [el, tools] as HTMLElement[]) {
+		x.addEventListener("focusin", show);
+		x.addEventListener("focusout", hide);
+	}
+	tools.addEventListener("mousedown", (e) => e.preventDefault());
+}
+
+/**
+ * La × de una etiqueta (las de `tags` y las condiciones de la Recuperación): un botón con el icono `x`, «Quitar», al que
+ * se llega con el teclado (G3 del 11d, paso 11c.8d; P6, F20; antes, un `span`).
+ */
+export function tagRemove(chip: HTMLElement, run: () => void): HTMLButtonElement {
+	const b = chip.createEl("button", { cls: "clickable-icon strakes-sb-tag-remove", attr: { "aria-label": T("sbForm.remove") } });
+	setIcon(b, "x");
+	b.addEventListener("click", (e) => {
+		e.preventDefault();
+		run();
+	});
+	return b;
+}
+
+/** El nombre encima de un campo (`field`), si `control` es su sitio: donde van los botones de `textTools`. */
+function fieldLabel(control: HTMLElement): HTMLElement | null {
+	const label = control.hasClass("strakes-f-control") ? control.parentElement?.firstElementChild : null;
+	return label instanceof HTMLElement && label.hasClass("strakes-f-label") ? label : null;
 }
 
 /**
@@ -193,7 +239,8 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
  * «Enlazar como» con su submenú (`linkMenu.ts`) y Nombre de la criatura. El menú propio sustituye al del sistema, que no
  * se puede ampliar. Sin Cortar, Copiar ni Pegar: usaban el portapapeles y la revisión de la tienda de la 1.4.3 lo señalaba
  * («Clipboard Access»); se quitaron a petición del desarrollador (siguen Ctrl+X, Ctrl+C y Ctrl+V). Desde el 11c.6 (punto 17
- * de la lista del 11d), también en los campos de una línea que crecen con enlaces (el texto de una opción), sin botones.
+ * de la lista del 11d), también en los campos de una línea que crecen con enlaces (el texto de una opción). Se abre junto
+ * al ratón.
  */
 function textMenu(el: HTMLTextAreaElement, withName: boolean): void {
 	el.addEventListener("contextmenu", (evt) => {
@@ -430,18 +477,11 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	const textarea = (parent: HTMLElement, obj: Obj, key: string, placeholder?: (...args: A) => string): HTMLTextAreaElement => {
 		const wrap = parent.createDiv("strakes-sb-textarea-wrap");
 		const el = wrap.createEl("textarea", { cls: "strakes-sb-textarea" });
-		const tools = wrap.createDiv("strakes-sb-textarea-tools");
-		highlightButton(tools, el);
-		linkButton(tools, el, ctx.linkName === true);
-		// F24 (1.10, paso 11c.3h): con su nombre encima (`field`), los botones van a su derecha, más pequeños, y no tapan el
-		// texto; sin él, en la esquina del cuadro, con su sitio a la derecha.
-		const label = parent.hasClass("strakes-f-control") ? parent.parentElement?.firstElementChild : null;
-		if (label instanceof HTMLElement && label.hasClass("strakes-f-label")) {
-			const head = createDiv("strakes-f-text-head");
-			label.replaceWith(head);
-			head.append(label, tools);
-			tools.addClass("is-above");
-		} else wrap.addClass("has-tools");
+		// Resaltar y enlazar: a la derecha de su nombre (F24, 11c.3h), solo mientras se escribe (Q1 del 11d, 11c.8d); y su
+		// clic derecho.
+		const head = fieldLabel(parent);
+		if (head) textTools(el, head, ctx.linkName === true);
+		textMenu(el, ctx.linkName === true);
 		el.value = display(obj[key]);
 		el.rows = 3;
 		// El alto que se le dio a mano, si se le dio; y, al cambiarlo, se recuerda (`textareaHeights`).
@@ -548,13 +588,12 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				flag?: { key: string; icon: string; label: string; labelOn?: string };
 				/**
 				 * Un estado de varios valores (1.10, paso 9: lo preparado de los conjuros de un PJ): delante de cada etiqueta, su
-				 * icono; al pulsarlo, `click` da el elemento nuevo (sin él, abre el menú). Con clic derecho en la etiqueta, el menú
-				 * con lo de `menu` (`set` cambia el elemento).
+				 * icono; al pulsarlo, `click` da el elemento nuevo. (Su menú de clic derecho, sin uso desde F13, se quitó en el
+				 * 11c.8d: G4 del 11d.)
 				 */
 				mark?: {
 					state: (x: unknown) => { icon: string; label: string; on: boolean };
 					click: (x: unknown, text: string) => unknown;
-					menu?: (menu: Menu, x: unknown, text: string, set: (v: unknown) => void) => void;
 				};
 			};
 		} = {},
@@ -579,18 +618,26 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			return display(x);
 		};
 		const texts = () => items().map(textOf).filter(Boolean);
-		const draw = () => {
+		/**
+		 * Vuelve a dibujar las etiquetas. `focus`: el botón ✦ u ○ ● ★ que se acaba de pulsar (etiqueta y `flag` o `mark`), que
+		 * recupera el foco: con el teclado, se sigue en él (pedido al probar el 11c.8d).
+		 */
+		const draw = (focus?: { i: number; kind: "flag" | "mark" }) => {
 			chips.empty();
 			items().forEach((x, i) => {
 				const text = textOf(x);
 				if (!text || (opts.only && !opts.only(text))) return;
 				const chip = chips.createSpan("strakes-sb-tag");
+				const refocus = (el: HTMLElement, kind: "flag" | "mark") => {
+					if (focus?.i === i && focus.kind === kind) el.focus();
+				};
 				const flag = objects?.flag;
 				if (flag) {
 					const on = typeof x === "object" && x !== null && (x as Obj)[flag.key] === true;
 					const icon = chip.createEl("button", { cls: "strakes-sb-tag-flag", attr: { "aria-label": on ? (flag.labelOn ?? flag.label) : flag.label } });
 					icon.toggleClass("is-on", on);
 					setIcon(icon, flag.icon);
+					refocus(icon, "flag");
 					icon.addEventListener("click", (ev) => {
 						ev.preventDefault();
 						const list = items().slice();
@@ -600,43 +647,33 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 						else o[flag.key] = true;
 						list[i] = Object.keys(o).length === 1 ? o[objects.item] : o;
 						obj[key] = list;
-						draw();
+						draw(chips.doc.activeElement === icon ? { i, kind: "flag" } : undefined);
 						changed();
 					});
 				}
 				const mark = objects?.mark;
 				if (mark) {
-					const set = (v: unknown) => {
+					const set = (v: unknown, wasFocused: boolean) => {
 						const list = items().slice();
 						list[i] = v;
 						obj[key] = list;
-						draw();
+						draw(wasFocused ? { i, kind: "mark" } : undefined);
 						changed();
-					};
-					const openMenu = (ev: MouseEvent) => {
-						if (!mark.menu) return;
-						ev.preventDefault();
-						const menu = new Menu();
-						mark.menu(menu, x, text, set);
-						menu.showAtMouseEvent(ev);
 					};
 					const st = mark.state(x);
 					// Un botón: se llega con el teclado (maqueta V2, ○ ● ★).
 					const icon = chip.createEl("button", { cls: "strakes-sb-tag-flag", attr: { "aria-label": st.label } });
 					icon.toggleClass("is-on", st.on);
 					setIcon(icon, st.icon);
+					refocus(icon, "mark");
 					icon.addEventListener("click", (ev) => {
 						ev.preventDefault();
 						const next = mark.click(x, text);
-						if (next === undefined) openMenu(ev);
-						else set(next);
+						if (next !== undefined) set(next, chips.doc.activeElement === icon);
 					});
-					chip.addEventListener("contextmenu", openMenu);
 				}
 				chip.createSpan({ text: opts.label ? opts.label(text) : text });
-				const rm = chip.createSpan({ cls: "strakes-sb-tag-remove", attr: { "aria-label": T("sbForm.remove") } });
-				setIcon(rm, "x");
-				rm.addEventListener("click", () => {
+				tagRemove(chip, () => {
 					obj[key] = items().filter((_y, j) => j !== i);
 					draw();
 					changed();
@@ -750,9 +787,11 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 
 	/**
 	 * Un texto libre de una línea que crece hacia abajo si no cabe (regla 10): un cuadro de una línea, sin saltos (Intro
-	 * no hace nada) y que se alarga con lo escrito.
+	 * no hace nada) y que se alarga con lo escrito. `links`: las marcas de enlace al escribir `{@` y el clic derecho;
+	 * `"buttons"`, también los botones de resaltar y enlazar de los cuadros de texto (Q1 del 11d, regla P11: los que suelen
+	 * llevar un texto largo), sobre el nombre del campo o, sin él, sobre `head` (la cabecera de su columna).
 	 */
-	const growText = (parent: HTMLElement, obj: Obj, key: string, placeholderText = "", links = false): HTMLTextAreaElement => {
+	const growText = (parent: HTMLElement, obj: Obj, key: string, placeholderText = "", links: boolean | "buttons" = false, head?: HTMLElement): HTMLTextAreaElement => {
 		const el = parent.createEl("textarea", { cls: "strakes-sb-input strakes-f-growtext", attr: { rows: "1" } });
 		el.value = display(obj[key]);
 		if (placeholderText) el.placeholder = placeholderText;
@@ -779,10 +818,12 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			changed();
 		});
 		// Las marcas de enlace al escribir `{@` (el texto de una opción, 11c.3h), después de guardar el texto; y su clic
-		// derecho, como en los cuadros de texto (11c.6).
+		// derecho, como en los cuadros de texto (11c.6); con `"buttons"`, sus botones (11c.8d).
 		if (links && ctx.links) {
 			attachLinkSuggest(el, ctx.links);
 			textMenu(el, ctx.linkName === true);
+			const at = links === "buttons" ? (head ?? fieldLabel(parent)) : null;
+			if (at) textTools(el, at, ctx.linkName === true);
 		}
 		// Si cambia el ancho (no el alto, que lo pone `fit`), a su alto. Al dibujarse lo mide `fitGrowTexts`; si no se
 		// veía (una sección plegada), al abrirla.
