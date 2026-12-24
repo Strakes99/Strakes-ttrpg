@@ -1,4 +1,5 @@
 // 1.10, paso 12a, punto 6: los usos de un PJ o de una criatura con «Nombre propio», una sola cuenta en su nota.
+import { readFileSync } from "fs";
 import { TFile } from "obsidian";
 import { encounterCombatants, EncounterLoadOptions } from "../src/initiative/encounters";
 import { NoteUses } from "../src/initiative/noteUses";
@@ -84,6 +85,13 @@ const refs: UseRef[] = [
 	{ kind: "deathSaves", failure: false },
 ];
 t("useRef: lo contrario de useKey", refs.map((r) => useKey(useRef(useKey(r))!)), refs.map(useKey));
+// El panel del turno, con el ancho de la nota (2026-12-24).
+{
+	const css = readFileSync("src/styles.css", "utf8");
+	const turn = readFileSync("src/initiative/turnStatblock.ts", "utf8");
+	t("panel del turno: la regla de ancho de las vistas previas, sin límites suyos", [css.includes(".strakes-init-sbpanel .strakes-statblock.is-preview-fit"), /sbpanel[^{]*is-cols-\d/.test(css)], [true, false]);
+	t("panel del turno: mide como en la nota", turn.includes('fitPreviewWidth(el, body.clientWidth, this.fit, "note")'), true);
+}
 t("useRef: ninguna casilla", useRef("otra cosa"), null);
 
 void (async () => {

@@ -6,7 +6,9 @@ import { fitInWindow, makeDraggable } from "../ui/draggable";
 import { isSpell } from "../spells/data";
 import { combatantStatblockSource, drawCombatantStatblock, readCombatantStatblock } from "./combatantStatblock";
 import { columnsButton, pinCombatantStatblock, statblockHeightHandle } from "../links/linkPopover";
-import { popoverFit } from "../links/popoverColumns";
+import { noteLook, popoverFit } from "../links/popoverColumns";
+import { fitPreviewWidth } from "../statblock/previewWidth";
+import { resizeObserverFor } from "../ui/dom";
 import { LiveBlock } from "../statblock/blockRender";
 
 /**
@@ -28,7 +30,8 @@ import { LiveBlock } from "../statblock/blockRender";
  * dos columnas de las fichas flotantes (por statblock, `popoverColumns`).
  *
  * El panel (2026-11-28) tiene un botón de columnas con tres estados, que se recuerda por statblock
- * (`panelColumns`): **por preset** (sin entrada: las del statblock o su preset), **una** o **dos**.
+ * (`panelColumns`): **por preset** (sin entrada: las del statblock o su preset), **una** o **dos**. El ancho es el que
+ * tendría en su nota, con las columnas que quepan (2026-12-24; `fitPreviewWidth`, como las vistas previas).
  */
 export type TurnStatblockMode = "panel" | "float" | "off";
 
@@ -60,6 +63,9 @@ export class TurnStatblock {
 	private readsHp = false;
 	/** El cuerpo dibujado y de quién es: al redibujar el mismo statblock, se queda a la misma altura. */
 	private body: { el: HTMLElement; of: string } | null = null;
+	/** En el panel: las columnas y el «Ancho de columna» de su plantilla. */
+	private fit: Parameters<typeof fitPreviewWidth>[2] | null = null;
+	private fitOff: (() => void) | null = null;
 	private last: { mode: TurnStatblockMode; panel: HTMLElement; tracker: HTMLElement } | null = null;
 
 	constructor(
@@ -126,8 +132,13 @@ export class TurnStatblock {
 		this.readsSpells = view?.readsSpells ?? false;
 		this.readsHp = view?.readsHp ?? false;
 		const columns = !view ? 1 : mode === "panel" ? (this.plugin.settings.panelColumns[path] ?? view.columns) : popoverFit(this.plugin, view.file, tracker).columns;
+		this.fit = null;
+		if (view && mode === "panel") {
+			const { columnWidth } = noteLook(this.plugin, view.file);
+			this.fit = { columns, ...(columnWidth !== undefined ? { columnWidth } : {}) };
+		}
 		const key = JSON.stringify([mode, c?.id, c?.name, path, view?.layout, this.hiddenFor, columns]);
-		if (key === this.lastKey) return;
+		if (key === this.lastKey) return this.fitPanel();
 		this.lastKey = key;
 		if (mode === "off") {
 			this.dropLive();
@@ -139,6 +150,7 @@ export class TurnStatblock {
 		const headKey = JSON.stringify([mode, c?.id, c?.name, path, hidden, columns, !!view]);
 		if (c && view && !hidden && this.live && headKey === this.headKey && this.body?.el.parentElement === host) {
 			void this.live.update(key, async (h, component) => void (await drawCombatantStatblock(this.plugin, h, c, view, component, columns))).then(() => {
+				this.fitPanel();
 				if (mode === "float") this.placeFloat(tracker);
 			});
 			return;
@@ -184,11 +196,24 @@ export class TurnStatblock {
 		const body = host.createDiv(`${mode === "panel" ? "" : "strakes-link-popover-body "}strakes-turn-sb-body markdown-rendered`);
 		this.body = { el: body, of };
 		if (mode === "float") this.floatHeight(host);
+		else {
+			const observer = resizeObserverFor(body, () => this.fitPanel());
+			observer.observe(body);
+			this.fitOff = () => observer.disconnect();
+		}
 		const live = (this.live = this.owner.addChild(new LiveBlock(body)));
 		void live.update(key, async (h, component) => void (await drawCombatantStatblock(this.plugin, h, c, view, component, columns))).then(() => {
+			this.fitPanel();
 			if (scrolled) body.scrollTop = scrolled;
 			if (mode === "float") this.placeFloat(tracker);
 		});
+	}
+
+	/** El ancho de la hoja en el panel: el de su nota. */
+	private fitPanel(): void {
+		const body = this.body?.el;
+		const el = body?.querySelector<HTMLElement>(".strakes-statblock");
+		if (body && el && this.fit) fitPreviewWidth(el, body.clientWidth, this.fit, "note");
 	}
 
 	/**
@@ -258,6 +283,8 @@ export class TurnStatblock {
 		if (this.live) this.owner.removeChild(this.live);
 		this.live = null;
 		this.headKey = null;
+		this.fitOff?.();
+		this.fitOff = null;
 	}
 
 	private closeFloat(): void {

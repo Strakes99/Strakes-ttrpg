@@ -33,7 +33,7 @@ export function previewFit(o: { avail: number; noteWidth: number; base: number; 
 }
 
 /**
- * Aplica a un statblock de una vista previa el ancho elegido (`mode`). `avail`: el ancho de la vista previa. Con
+ * Aplica a un statblock de una vista previa (o del panel del turno, siempre `note`) el ancho elegido (`mode`). `avail`: el ancho de la vista previa. Con
  * `note`, si las notas usan la lectura cómoda (lo dice una vista de notas abierta; sin ninguna, se da por hecho), la nota
  * mide `--file-line-width`; si no, lo de la vista previa. Las variables no empiezan por `--sb-`: así `measureDefaultLook`
  * no las quita (mide el ancho de columna que se ve).
@@ -47,7 +47,8 @@ export function fitPreviewWidth(el: HTMLElement, avail: number, fit: { columns: 
 	const style = el.win.getComputedStyle(el);
 	const base = parseFloat(style.fontSize) || 16;
 	const gap = parseFloat(style.getPropertyValue("--size-4-8")) || 32;
-	const views = Array.from(el.doc.querySelectorAll(".markdown-source-view, .markdown-preview-view"));
+	// En una ventana aparte (el panel del turno) no suele haber notas: valen las de la principal.
+	const views = [...new Set([el.doc, document])].flatMap((d) => Array.from(d.querySelectorAll(".markdown-source-view, .markdown-preview-view")));
 	const readable = !views.length || views.some((v) => v.hasClass("is-readable-line-width"));
 	const line = parseFloat(style.getPropertyValue("--file-line-width"));
 	const plan = previewFit({ avail, noteWidth: readable && line > 0 ? line : avail, base, gap, ...fit });

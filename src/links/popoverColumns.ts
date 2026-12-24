@@ -22,7 +22,7 @@ export function forgetNoteLooks(): void {
 }
 
 /** Las columnas con las que se ve un statblock o un conjuro en su nota (las suyas o las de su plantilla) y el «Ancho de columna» de su plantilla (em). */
-function noteLook(plugin: StrakesTTRPG, file: TFile): NoteLook {
+export function noteLook(plugin: StrakesTTRPG, file: TFile): NoteLook {
 	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
 	if (!fm || typeof fm !== "object") return readNoteLook(plugin, file, fm);
 	const hit = looks.get(fm);

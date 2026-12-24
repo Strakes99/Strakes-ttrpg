@@ -539,20 +539,6 @@ input.strakes-portrait-zoom-num {
 .strakes-turn-sb-body .strakes-statblock {
 	width: 100%;
 }
-/* En el panel, centrado y sin estirarse demasiado: una columna, hasta 32em (unos 512 px con el texto a
-   16 px); dos, hasta 64em; tres y cuatro (1.10, paso 6b), hasta 96em y 128em. */
-.strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-1 {
-	max-width: 32em;
-}
-.strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-2 {
-	max-width: 64em;
-}
-.strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-3 {
-	max-width: 96em;
-}
-.strakes-init-sbpanel .strakes-turn-sb-body .strakes-statblock.is-cols-4 {
-	max-width: 128em;
-}
 /* La flotante, en el turno de alguien sin statblock: oculta. */
 .strakes-turn-float.is-empty {
 	display: none;
@@ -3992,7 +3978,8 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
    tendría en la nota y las columnas que caben con él; o, con los botones de la barra, en una sola columna a todo el
    ancho o con todas sus columnas a todo el ancho. */
 .strakes-sb-preview .strakes-statblock.is-preview-fit,
-.strakes-tpl-preview .strakes-statblock.is-preview-fit {
+.strakes-tpl-preview .strakes-statblock.is-preview-fit,
+.strakes-init-sbpanel .strakes-statblock.is-preview-fit {
 	width: min(100%, var(--strakes-preview-width));
 	column-count: var(--strakes-preview-columns, 1);
 }
