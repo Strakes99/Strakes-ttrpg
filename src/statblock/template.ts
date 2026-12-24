@@ -995,9 +995,9 @@ export function sheetTemplate(): StatblockTemplate {
 						type: "group",
 						blocks: [
 							{
-								type: "grid", columns: 4, widths: [1, 1, 1, 1.9],
+								type: "grid", columns: 4, widths: [1, 1, 1.3, 1.9],
 								blocks: [
-									{ type: "group", boxed: true, blocks: [prop("initiative", { hideEmpty: false, subDim: true, align: "center", subAt: "below", labelAt: "above", large: true })] },
+									{ type: "group", boxed: true, blocks: [prop("initiative", { hideEmpty: false, detail: false, subDim: true, align: "center", subAt: "below", labelAt: "above", large: true })] },
 									{ type: "group", boxed: true, blocks: [prop("speed", { hideEmpty: false, align: "center", labelAt: "above", large: true })] },
 									{ type: "group", boxed: true, blocks: [prop("size", { hideEmpty: false, align: "center", labelAt: "above", large: true })] },
 									{ type: "group", boxed: true, blocks: [prop("senses", { hideEmpty: false, align: "center", labelAt: "above" })] },
