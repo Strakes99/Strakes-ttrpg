@@ -256,9 +256,11 @@ export class InitiativeTracker {
 				fn(s);
 				return JSON.stringify(s);
 			};
-			h.undo = h.undo.map(each);
-			h.redo = h.redo.map(each);
 			h.last = this.snapshot();
+			// Si un paso se queda sin nada que cambiar, fuera: deshacerlo parecería no hacer nada.
+			const useful = (json: string, i: number, all: string[]) => json !== (all[i + 1] ?? h.last);
+			h.undo = h.undo.map(each).filter(useful);
+			h.redo = h.redo.map(each).filter(useful);
 		}
 		return this.snapshot() !== before;
 	}
@@ -420,7 +422,8 @@ export class InitiativeTracker {
 
 	/**
 	 * Cambia el statblock de un combatiente en pleno combate (1.5; enemigos con dos fases). Decidido por el
-	 * desarrollador el 2026-11-27: **las condiciones se conservan** y **las casillas empiezan vacías**; los PG
+	 * desarrollador el 2026-11-27: **las condiciones se conservan** y **las casillas empiezan vacías** (en quien comparte sus usos con
+	 * su nota, con lo de la nueva: `noteUses.ts`); los PG
 	 * pasan a `hp` (los medios del nuevo) si se dan (ajuste «Al cambiar el statblock, cambiar los PG»), como
 	 * un cambio natural (las automáticas siguen sus reglas), sin contar como daño ni curación.
 	 */

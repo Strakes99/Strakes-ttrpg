@@ -3,6 +3,7 @@ import { initNotify, notify } from "./ui/notify";
 import { currentLanguage, setAltSpanish, setTranslateContent, T } from "./i18n";
 import { normalizeUserTemplates } from "./statblock/template";
 import { InitiativeTracker } from "./initiative/tracker";
+import { NoteUses } from "./initiative/noteUses";
 import { InitiativeView } from "./initiative/InitiativeView";
 import { IconLibrary, setIconLibrary } from "./map/icons";
 import { applyAutoNames, AutoNamePin } from "./map/autoName";
@@ -82,6 +83,8 @@ export default class StrakesTTRPG extends Plugin {
 	 */
 	settingTab!: StrakesSettingTab;
 	tracker!: InitiativeTracker;
+	/** Los usos que un combatiente comparte con su nota (1.10, paso 12a). */
+	noteUses!: NoteUses;
 	/** Notas de statblock por nombre, para los enlaces `{@creature …}` (1.4). */
 	creatures = new CreatureIndex(this);
 	/** Las notas de conjuro por nombre (1.8, paso 6): enlaces `{@spell}` y sugerencias de las listas de conjuros. */
@@ -130,6 +133,8 @@ export default class StrakesTTRPG extends Plugin {
 		this.tracker = new InitiativeTracker(this);
 		// Los avisos del tracker (1.5) leen el statblock de cada combatiente.
 		this.tracker.statblockOf = (c) => (c.statblock ? statblockAt(this, c.statblock) : null);
+		this.noteUses = new NoteUses(this);
+		this.noteUses.start();
 
 		// Iconos SVG personalizados (carpeta icons/ dentro del plugin). Se leen cuando
 		// Obsidian termina de arrancar, sin retrasar la carga del plugin (con miles de SVG

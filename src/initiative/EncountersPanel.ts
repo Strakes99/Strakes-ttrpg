@@ -323,6 +323,18 @@ export class EncountersPanel extends Component {
 		this.scheduleRender();
 	}
 
+	/** Al guardar: lo gastado de quien lo tiene en su nota no va al encuentro (1.10, paso 12a); si había algo, lo avisa. */
+	private async withoutNoteUses(enc: Encounter): Promise<void> {
+		const { noteUses } = this.plugin;
+		await noteUses.load(enc.combatants);
+		const noted = enc.combatants.filter((c) => c.used && noteUses.inNote(c, enc.combatants));
+		for (const c of noted) {
+			delete c.used;
+			delete c.roundUses;
+		}
+		if (noted.length && enc.marks.used) notify(T("encounters.usesInNotes", { list: noted.map((c) => c.name).join(", ") }), 8000);
+	}
+
 	/** Guarda el encuentro abierto (uno nuevo, con `saveDraft`). Devuelve si se guardó. */
 	private async saveOpen(): Promise<boolean> {
 		const o = this.open;
@@ -355,6 +367,7 @@ export class EncountersPanel extends Component {
 				return false;
 			}
 		}
+		await this.withoutNoteUses(enc);
 		// Lo que se escribe es lo que queda como guardado (paso 9: un cambio hecho mientras se escribía contaba como guardado).
 		const copy = structuredClone(enc);
 		if (name !== before) {
@@ -419,6 +432,8 @@ export class EncountersPanel extends Component {
 			this.plugin.settings.encounterSave = { ...enc.marks, players: combat.combatants.some((c) => c.isPlayer) ? draftHasPlayers(enc, combat) : last.players };
 			await this.plugin.saveSettings();
 		}
+		await this.withoutNoteUses(enc);
+		if (this.open !== o) return false;
 		const copy = structuredClone(enc);
 		o.path = await writeEncounter(this.plugin, copy, existing ?? undefined);
 		o.saved = JSON.stringify(copy);
@@ -835,7 +850,7 @@ export class EncountersPanel extends Component {
 
 		// Casillas gastadas (se cambian en su statblock) y retrato: el recordado (los encuentros no guardan retratos, 1.5.1,
 		// paso 3b); elegirlo o encuadrarlo cambia el recordado de su statblock o su nombre.
-		usedCell(row.cell("used"), plugin, c);
+		usedCell(row.cell("used"), plugin, c, tracker.combatants);
 		const thumb = row.cell("portrait").createEl("button", { cls: "strakes-enc-thumb" });
 		const portrait = recalledPortrait(plugin, c);
 		renderPortrait(plugin.app, thumb, { ...c, portrait });

@@ -10,7 +10,8 @@ import type { Recovery } from "./recovery";
  * **Lo gastado se guarda como texto dentro del bloque ` ```strakes-statblock``` ` de la nota**, no en sus
  * propiedades (decisión del desarrollador, 2026-11-24, como las casillas de ITS, que solo son texto de la
  * nota): una línea por casilla con algo gastado, `clave: n`, y el bloque vacío si no hay nada. Así las
- * propiedades (y las Bases) solo tienen la criatura. En la 1.5, cada combatiente del tracker llevará el suyo.
+ * propiedades (y las Bases) solo tienen la criatura. Cada combatiente del tracker lleva el suyo, salvo los PJ y las criaturas
+ * con «Nombre propio» que estén una sola vez: comparten este (`initiative/noteUses.ts`; 1.10, paso 12a).
  *
  * Claves (\`useKey\`): `entries.3` (lista e índice de la entrada en la nota; en las notas de antes de la
  * 1.6, la lista de su sección: `traits.3`), `spellcasting.0`
@@ -56,6 +57,21 @@ export function useKey(ref: UseRef): string {
 		case "deathSaves":
 			return ref.failure ? "death_saves.failure" : "death_saves.success";
 	}
+}
+
+/** La casilla de una clave (lo contrario de `useKey`); null si no es de ninguna. */
+export function useRef(key: string): UseRef | null {
+	const m = /^(\w+)\.(\d+)(?:\.(counters|options\.items|per_day|levels)\.(\d+)(?:\/(.+))?)?$/.exec(key);
+	if (!m) return key === "inspiration" ? { kind: "inspiration" } : key.startsWith("death_saves.") ? { kind: "deathSaves", failure: key.endsWith("failure") } : null;
+	const [, list, i, inner, j, spell] = m;
+	const index = Number(i);
+	if (list === "hit_dice") return { kind: "hitDice", index };
+	if (list === "spellcasting") {
+		if (inner === "per_day") return { kind: "perDay", block: index, index: Number(j), ...(spell !== undefined ? { spell } : {}) };
+		return inner === "levels" ? { kind: "level", block: index, index: Number(j) } : { kind: "block", block: index };
+	}
+	if (inner === "counters") return { kind: "counter", list, index, counter: Number(j) };
+	return inner ? { kind: "option", list, index, option: Number(j) } : { kind: "entry", list, index };
 }
 
 /** Lo gastado escrito en el bloque: `clave: n` por línea (lo que no tenga esa forma se ignora). */
@@ -262,11 +278,16 @@ export async function setUsedBody(app: App, file: TFile, body: string): Promise<
 }
 
 export async function setUsed(app: App, file: TFile, ref: UseRef, used: number): Promise<void> {
+	await changeUsed(app, file, new Map([[useKey(ref), Math.round(used)]]));
+}
+
+/** Cambia varias casillas de la nota a la vez (0, sin gastar); las demás se quedan como estén. */
+export async function changeUsed(app: App, file: TFile, changes: ReadonlyMap<string, number>): Promise<void> {
 	await changeBlock(app, file, (body) => {
 		const map = parseUsed(body);
-		const key = useKey(ref);
-		if (used > 0) map.set(key, Math.round(used));
-		else map.delete(key);
+		for (const [key, n] of changes)
+			if (n > 0) map.set(key, n);
+			else map.delete(key);
 		return serializeUsed(map);
 	});
 }

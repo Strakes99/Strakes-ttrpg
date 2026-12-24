@@ -265,8 +265,16 @@ export function conditionsCell(td: HTMLElement, plugin: StrakesTTRPG, tracker: I
 	renderConditionChips(box, c, { interactive: false, details: true, plugin, tracker });
 }
 
-/** Las casillas gastadas de su statblock: los nombres (o cuántas, si no se encuentra el statblock). */
-export function usedCell(td: HTMLElement, plugin: StrakesTTRPG, c: Combatant): void {
+/**
+ * Las casillas gastadas de su statblock: los nombres (o cuántas, si no se encuentra el statblock). De quien las tiene en su
+ * nota (`list`: los de su encuentro; 1.10, paso 12a), que están en ella.
+ */
+export function usedCell(td: HTMLElement, plugin: StrakesTTRPG, c: Combatant, list: readonly Combatant[]): void {
+	if (plugin.noteUses.inNote(c, list)) {
+		const note = td.createDiv({ cls: "strakes-enc-cell-text strakes-enc-default", text: T("encounters.usedInNote") });
+		setTooltip(note, T("encounters.usedInNoteDesc"));
+		return;
+	}
 	const keys = Object.keys(c.used ?? {});
 	if (!keys.length) return;
 	const sb = plugin.tracker.statblockOf(c);

@@ -51,7 +51,8 @@ export interface Combatant {
 	statblock?: string;
 	/**
 	 * Casillas de usos gastadas de su statblock (1.5): `clave: n`, con las claves de `useKey` (como el
-	 * bloque de la nota). Cada combatiente lleva las suyas: las de la nota no se tocan.
+	 * bloque de la nota). Cada combatiente lleva las suyas y las de la nota no se tocan, salvo en un PJ o una criatura con
+	 * «Nombre propio» que esté una sola vez en el combate: son las de su nota (`noteUses.ts`; 1.10, paso 12a).
 	 */
 	used?: Record<string, number>;
 	/**

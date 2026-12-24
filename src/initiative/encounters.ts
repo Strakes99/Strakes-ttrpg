@@ -379,6 +379,8 @@ export interface LoadHelpers {
 	statsOf: (path: string | undefined) => { hp?: number; initiative?: number } | null;
 	/** Retrato recordado (por statblock o nombre) para uno sin retrato guardado. */
 	portraitOf?: (c: Combatant) => Portrait | null;
+	/** ¿Tiene sus usos en su nota? (1.10, paso 12a): los del encuentro no se cargan. */
+	usesInNote?: (saved: Combatant) => boolean;
 }
 
 export interface LoadResult {
@@ -513,7 +515,7 @@ export function encounterCombatants(encounter: Encounter, existing: readonly Com
 			const c: Combatant = { ...rest, id: uid(), name, initiative, hp, maxHp: savedMax ?? (savedHp !== null && stats?.hp !== undefined ? Math.max(savedHp, stats.hp) : hp) };
 			if (!use.tempHp) c.tempHp = null;
 			if (!use.conditions) c.conditions = [];
-			if (!use.used) {
+			if (!use.used || helpers.usesInNote?.(saved)) {
 				delete c.used;
 				delete c.roundUses;
 			}

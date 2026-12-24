@@ -749,6 +749,8 @@ const numOrText = (v: unknown): NumOrText | undefined => num(v) ?? (str(v) || un
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : str(v) ? [str(v)] : []);
 const lower = (xs: string[]) => xs.map((x) => x.toLowerCase());
 const bool = (v: unknown): boolean => v === true || v === "true" || v === "yes";
+/** ¿Es alguien único, un PJ o una criatura con «Nombre propio»? Sus PG y sus usos son los del tracker (1.10, paso 12a). */
+export const isUnique = (fm: Record<string, unknown>): boolean => bool(fm.pc) || bool(fm.named);
 const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined => {
 	const s = str(v).toLowerCase();
 	return (allowed as readonly string[]).includes(s) ? (s as T) : undefined;

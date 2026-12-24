@@ -602,19 +602,28 @@ class LinkPopover {
 		 * cambio del combate (turnos, iniciativas) no lee la nota ni maqueta la hoja; la nota, los ajustes y la ventana sí redibujan.
 		 */
 		let readsHp = false;
-		const combatKey = (x: Combatant) => JSON.stringify([x.used ?? null, readsHp ? [x.hp, x.tempHp, x.maxHp] : null, readonly?.() === true]);
+		const combatKey = (x: Combatant) => JSON.stringify([x.used ?? null, readsHp ? [x.hp, x.tempHp, x.maxHp] : null, readonly?.() === true, inNote(x)]);
+		/** En un encuentro guardado, quien tiene sus usos en su nota: se ven los de ella, sin marcarlos (1.10, paso 12a). */
+		const inNote = (x: Combatant) => tracker.isEncounter && this.plugin.noteUses.inNote(x, tracker.combatants);
 		let drawnFor = "";
+		let turn = 0;
 		/** Sin nada nuevo (otro cambio del combate), no se vuelve a dibujar. */
 		const draw = async () => {
 			const current = find();
 			if (!current) return this.close();
 			// La nota se vuelve a leer: si se editó, se ve lo nuevo.
-			const view = readCombatantStatblock(this.plugin, current, combatantStatblockSource(this.plugin, current) ?? src);
+			const mine = ++turn;
+			const from = combatantStatblockSource(this.plugin, current) ?? src;
+			const noted = inNote(current);
+			const used = noted ? await readUsed(this.plugin.app, from.file) : undefined;
+			// Mientras se leía, se pidió otro dibujo: vale el último.
+			if (mine !== turn) return;
+			const view = readCombatantStatblock(this.plugin, current, from, used);
 			readsSpells = view.readsSpells;
 			readsHp = view.readsHp;
 			drawnFor = combatKey(current);
 			const columns = popoverFit(this.plugin, view.file, this.el).columns;
-			const locked = readonly?.() === true;
+			const locked = noted || readonly?.() === true;
 			await block.update(JSON.stringify({ layout: view.layout, columns, locked }), async (host, component) => {
 				await drawCombatantStatblock(this.plugin, host, current, view, component, columns, locked ? null : tracker);
 			});

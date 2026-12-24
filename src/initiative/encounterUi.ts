@@ -330,7 +330,7 @@ class LoadEncounterModal extends Modal {
 		if (use.initiative && c.initiative !== null) init.setText(String(c.initiative));
 		else faint(init, rollText((use.initiative ? c.initiativeMod : undefined) ?? stats?.initiative));
 		conditionsCell(row.cell("conditions"), this.plugin, view, c);
-		usedCell(row.cell("used"), this.plugin, c);
+		usedCell(row.cell("used"), this.plugin, c, this.enc.combatants);
 		// Lo que se cargará: el recordado (1.5.1, paso 3b).
 		const portrait = recalledPortrait(this.plugin, c);
 		if (portrait) portraitCell(row.cell("portrait"), this.plugin, { ...c, portrait });
@@ -350,6 +350,7 @@ export async function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts
 	} catch (e) {
 		console.error("Strakes TTRPG: could not repair portraits", e);
 	}
+	await plugin.noteUses.load(enc.combatants);
 	const tracker = plugin.tracker;
 	const result = encounterCombatants(
 		enc,
@@ -358,6 +359,7 @@ export async function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts
 		{
 			statsOf: (path) => statblockStatsAt(plugin, path),
 			portraitOf: (c) => recalledPortrait(plugin, c),
+			usesInNote: (c) => plugin.noteUses.inNote(c, enc.combatants),
 		},
 		include,
 	);

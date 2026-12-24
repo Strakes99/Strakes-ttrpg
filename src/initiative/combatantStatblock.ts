@@ -46,11 +46,11 @@ export interface CombatantStatblock {
 	readsHp: boolean;
 }
 
-/** Lee el statblock de `c` de su nota, con **sus** casillas gastadas. */
-export function readCombatantStatblock(plugin: StrakesTTRPG, c: Combatant, src: { file: TFile; fm: Record<string, unknown> }): CombatantStatblock {
+/** Lee el statblock de `c` de su nota, con **sus** casillas gastadas (o `used`: en un encuentro guardado, las de su nota). */
+export function readCombatantStatblock(plugin: StrakesTTRPG, c: Combatant, src: { file: TFile; fm: Record<string, unknown> }, used = new Map(Object.entries(c.used ?? {}))): CombatantStatblock {
 	const { settings } = plugin;
 	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
-	applyUsed(sb, new Map(Object.entries(c.used ?? {})));
+	applyUsed(sb, used);
 	const template = templateFor(settings, sb.layout);
 	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells, settings), hpNow: hpOf(c) });
 	return { file: src.file, sb, layout, columns: statblockColumns(sb, template.columns), readsSpells: usesSpellNotes(template.blocks), readsHp: showsCurrentHp(template.blocks) };
