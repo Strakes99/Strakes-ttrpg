@@ -425,7 +425,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const USES_VIEWS: [string, string][] = [["", T("sbForm.usesDisplayTemplate")], ...USES_DISPLAYS.map((d): [string, string] => [d, T(`sbForm.usesDisplay${d === "boxes" ? "Boxes" : "Counter"}`)])];
 	/** Plegable o no (1.9.3), en las entradas y en los bloques de conjuros. */
 	const FOLDS: [string, string][] = [
-		["", T("sbForm.foldNo")],
+		["", T("sbForm.foldSection")],
+		["never", T("sbForm.foldNo")],
 		["closed", T("sbForm.foldClosed")],
 		["open", T("sbForm.foldOpen")],
 	];

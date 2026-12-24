@@ -143,17 +143,17 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	draw(ac);
 	t(
 		"propiedad: desplegables y textos con flecha, desactivada por defecto; interruptores y «Campo» sin ella",
-		[arrow(opt("style")), arrow(opt("label")), arrow(opt("align")), arrow(opt("visibleEmpty")), arrow(opt("field")), rowOf(opt("style")).arrow?.icon],
+		[arrow(opt("label")), arrow(opt("labelText")), arrow(opt("align")), arrow(opt("visibleEmpty")), arrow(opt("field")), rowOf(opt("label")).arrow?.icon],
 		[true, true, true, null, null, "rotate-ccw"],
 	);
 	// Desactivada se distingue (al probarlo no se veía): con `strakes-extra`, la regla de styles.css.
-	t("la flecha, con la clase que la atenúa desactivada", rowOf(opt("style")).arrow?.el?.classList.contains("strakes-extra"), true);
-	Object.assign(ac, { style: "box", label: "Def." });
+	t("la flecha, con la clase que la atenúa desactivada", rowOf(opt("label")).arrow?.el?.classList.contains("strakes-extra"), true);
+	Object.assign(ac, { labelAt: "above", inBox: true, label: "Def." });
 	draw(ac);
-	t("cambiados: activas", [arrow(opt("style")), arrow(opt("label"))], [false, false]);
-	click(opt("style"));
+	t("cambiados: activas", [arrow(opt("label")), arrow(opt("labelText"))], [false, false]);
 	click(opt("label"));
-	t("al pulsarlas, vuelven al valor por defecto (se borra)", ["style" in ac, "label" in ac], [false, false]);
+	click(opt("labelText"));
+	t("al pulsarlas, vuelven al valor por defecto (se borra); «En cuadro» se queda", ["labelAt" in ac, "label" in ac, ac.inBox], [false, false, true]);
 
 	const sec = { type: "section", field: "actions", label: "Ataques" } as Block;
 	draw(sec);
@@ -171,11 +171,11 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	draw({ type: "text", text: "Hola" });
 	t("el texto de un bloque «Texto», tampoco", arrow(opt("text")), null);
 
-	const cards = { type: "section", field: "spellcasting", cards: true, bigData: "box" } as Block & { bigData?: unknown };
+	const cards = { type: "section", field: "spellcasting", cards: true, bigData: { labelAt: "above", inBox: true } } as Block & { bigData?: unknown };
 	draw(cards);
-	t("tarjeta: «Forma de las celdas» cambiada, con flecha activa", arrow(opt("cellShape")), false);
-	click(opt("cellShape"));
-	t("tarjeta: al pulsarla, Texto grande con la etiqueta debajo", cards.bigData, true);
+	t("tarjeta: «Etiqueta» cambiada, con flecha activa", arrow(opt("label")), false);
+	click(opt("label"));
+	t("tarjeta: al pulsarla, la etiqueta debajo; «En cuadro» se queda", cards.bigData, { labelAt: "below", inBox: true });
 	draw(cards);
 	t("tarjeta: «Etiqueta» debajo, desactivada", arrow(opt("label")), true);
 

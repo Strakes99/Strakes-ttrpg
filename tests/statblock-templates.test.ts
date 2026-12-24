@@ -165,7 +165,7 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 	t("leer: nombre sin espacios, columnas, metros, pies y etiquetas largas", [n?.id, n?.name, n?.columns, n?.alsoUnits, n?.feet, n?.longLabels], ["x1", "Rara", 2, ["meters"], "ft", true]);
 	t("leer: los bloques que se entienden, con sus opciones válidas", n?.blocks, [
 		{ type: "group", blocks: [{ type: "title", field: "name" }, { type: "subtitle", field: "typeLine" }], keepTogether: true },
-		{ type: "property", field: "ac", lineAfter: true, style: "box" },
+		{ type: "property", field: "ac", lineAfter: true, labelAt: "above", inBox: true, subAt: "below", subDim: true },
 		{ type: "grid", columns: 1, blocks: [{ type: "space" }] },
 		{ type: "section", field: "actions", cards: true },
 		{ type: "entry", section: "traits", name: "Pack Tactics", card: true },

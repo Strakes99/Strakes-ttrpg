@@ -59,11 +59,11 @@ void (async () => {
 	};
 	const line = await draw({ initiative_advantage: "advantage" }, [{ type: "property", field: "initiative" }]);
 	t("W7: en línea, «Iniciativa V +2 (12)» con «Ventaja» al pasar el ratón", letterOf(line.querySelector(".strakes-stat-line")), ["V", "Ventaja", "Iniciativa V +2 (12)"]);
-	const box = await draw({ initiative_advantage: "disadvantage" }, [{ type: "property", field: "initiative", style: "box" }]);
+	const box = await draw({ initiative_advantage: "disadvantage" }, [{ type: "property", field: "initiative", labelAt: "above", inBox: true, subAt: "below", subDim: true }]);
 	t("W7: en cuadro, en el valor", letterOf(box.querySelector(".strakes-stat-boxed-value")), ["D", "Desventaja", "D +2"]);
-	const large = await draw({ initiative_advantage: "advantage" }, [{ type: "property", field: "initiative", style: "large" }]);
+	const large = await draw({ initiative_advantage: "advantage" }, [{ type: "property", field: "initiative", labelAt: "none", large: true, subAt: "below", subDim: true }]);
 	t("W7: grande", letterOf(large.querySelector(".strakes-stat-large")), ["V", "Ventaja", "V +212"]);
-	const value = await draw({ initiative_advantage: "advantage" }, [{ type: "property", field: "initiative", style: "value", detail: false }]);
+	const value = await draw({ initiative_advantage: "advantage" }, [{ type: "property", field: "initiative", labelAt: "none", detail: false }]);
 	t("W7: solo valor, sin lo de detrás", letterOf(value.querySelector(".strakes-stat-line")), ["V", "Ventaja", "V +2"]);
 	const compound = await draw({ initiative_advantage: "advantage" }, [{ type: "compound", parts: [{ field: "initiative", label: true }] }]);
 	t("W7: en un texto compuesto", letterOf(compound.querySelector(".strakes-stat-compound")), ["V", "Ventaja", "Iniciativa V +2 (12)"]);

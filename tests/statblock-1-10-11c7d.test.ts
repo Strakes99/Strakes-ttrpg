@@ -88,7 +88,7 @@ const draw = async (extra: Record<string, unknown>, blocks: unknown[]) => {
 		const linkIn = async (blocks: unknown[]) => (await draw(gear, blocks)).querySelector("a.internal-link")?.textContent;
 		t("hoja: el enlace en una rejilla, en «Texto grande» y en un texto compuesto", [
 			await linkIn([{ type: "grid", columns: 2, blocks: [{ type: "property", field: "gear" }, { type: "property", field: "ac" }] }]),
-			await linkIn([{ type: "property", field: "gear", style: "large" }]),
+			await linkIn([{ type: "property", field: "gear", labelAt: "none", large: true }]),
 			await linkIn([{ type: "compound", parts: [{ field: "gear", label: true }] }]),
 		], ["Poción de curación", "Poción de curación", "Poción de curación"]);
 	})();

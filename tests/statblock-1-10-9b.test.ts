@@ -76,7 +76,7 @@ void (async () => {
 
 	// Plantilla: «Espacios en la tarjeta».
 	const tpl = normalizeTemplate({ name: "P", blocks: [{ type: "section", field: "spellcasting", cards: true, bigData: true, slotsLayout: "columns" }] });
-	t("plantilla: «Espacios en la tarjeta»", tpl?.blocks, [{ type: "section", field: "spellcasting", cards: true, bigData: true, slotsLayout: "columns" }]);
+	t("plantilla: «Espacios en la tarjeta»", tpl?.blocks, [{ type: "section", field: "spellcasting", bigData: true, cards: true, slotsLayout: "columns" }]);
 
 	// Sin «Datos en grande», como antes: la fila de la CD y el ataque, sin tarjeta.
 	const before = await draw({ cards: true });
@@ -143,8 +143,8 @@ void (async () => {
 		"plantilla: espacios en filas, sin característica, etiqueta encima",
 		normalizeTemplate({ name: "P", blocks: [{ type: "section", field: "spellcasting", cards: true, bigData: "above", slotsLayout: "rows", abilityLine: false }, { type: "entry", section: "traits", name: "A", card: true, bigData: "above" }, { type: "section", field: "traits", bigData: "x", slotsLayout: "x" }] })?.blocks,
 		[
-			{ type: "section", field: "spellcasting", cards: true, abilityLine: false, slotsLayout: "rows", bigData: "above" },
-			{ type: "entry", section: "traits", name: "A", card: true, bigData: "above" },
+			{ type: "section", field: "spellcasting", bigData: { labelAt: "above", large: true }, cards: true, abilityLine: false, slotsLayout: "rows" },
+			{ type: "entry", section: "traits", name: "A", bigData: { labelAt: "above", large: true }, card: true },
 			{ type: "section", field: "traits" },
 		],
 	);
@@ -174,7 +174,7 @@ void (async () => {
 	t("filas: un nivel en contador, en celdas", [cells(rowsPact), (rowsPact?.querySelector("input") as HTMLInputElement).value], [["3 Nivel", "2 Usos", "Restantes"], "2"]);
 	const noAbility = await draw({ ...card, abilityLine: false });
 	t("sin la característica: lo demás sigue", [noAbility.querySelector(".strakes-stat-spell-ability"), noAbility.querySelectorAll(".strakes-stat-entry > .strakes-stat-bignums").length], [null, 2]);
-	const above = await draw({ ...card, bigData: "above" });
+	const above = await draw({ ...card, bigData: { labelAt: "above", large: true } });
 	t(
 		"etiqueta encima: en todas las celdas de la tarjeta",
 		Array.from(above.querySelectorAll(".strakes-stat-bignum")).map((c) => Array.from(c.children).map((x) => x.className.split(" ")[0])),
@@ -185,20 +185,20 @@ void (async () => {
 	const shape = async (bigData: unknown) =>
 		Array.from((await draw({ ...card, bigData })).querySelectorAll(".strakes-stat-entry > .strakes-stat-bignums"))[1].querySelector(".strakes-stat-bignum")?.children ?? [];
 	const classes = (els: HTMLCollection | never[]) => Array.from(els).map((x) => x.className.replace("strakes-stat-bignum-", "").replace(/\s+strakes-stat-/, " "));
-	t("estilo en línea: etiqueta y valor en una línea", [classes(await shape("line")), text(Array.from((await draw({ ...card, bigData: "line" })).querySelectorAll(".strakes-stat-entry > .strakes-stat-bignums"))[1].querySelector(".strakes-stat-bignum"))], [["label key", "value as-value"], "Bonificador de ataque +6"]);
-	t("estilo cuadro: la etiqueta encima y el valor en su cuadro", classes(await shape("box")), ["label boxed-label", "value boxed-value"]);
-	t("estilo solo valor: sin etiqueta", classes(await shape("value")), ["value as-value"]);
-	t("estilo texto grande: sin etiqueta", classes(await shape("large")), ["value as-large"]);
+	t("estilo en línea: etiqueta y valor en una línea", [classes(await shape({})), text(Array.from((await draw({ ...card, bigData: {} })).querySelectorAll(".strakes-stat-entry > .strakes-stat-bignums"))[1].querySelector(".strakes-stat-bignum"))], [["label key", "value as-value"], "Bonificador de ataque +6"]);
+	t("estilo cuadro: la etiqueta encima y el valor en su cuadro", classes(await shape({ labelAt: "above", inBox: true })), ["label boxed-label", "value boxed-value"]);
+	t("estilo solo valor: sin etiqueta", classes(await shape({ labelAt: "none" })), ["value as-value"]);
+	t("estilo texto grande: sin etiqueta", classes(await shape({ labelAt: "none", large: true })), ["value as-large"]);
 	t("estilo texto grande, etiqueta debajo (la de siempre)", classes(await shape(true)), ["value as-large", "label as-boxLabel"]);
 	t(
 		"plantilla: los estilos de celda",
 		normalizeTemplate({ name: "P", blocks: ["line", "box", "value", "large", "above", true, "x"].map((bigData) => ({ type: "section", field: "traits", cards: true, bigData })) })?.blocks.map((b) => (b as { bigData?: unknown }).bigData ?? null),
-		["line", "box", "value", "large", "above", true, null],
+		[{}, { labelAt: "above", inBox: true }, { labelAt: "none" }, { labelAt: "none", large: true }, { labelAt: "above", large: true }, true, null],
 	);
 	// Un contador con nombre: sin etiquetas, tampoco su nombre.
 	const named = statblockLayout(
 		readStatblock({ statblock: "dnd5e-2024", name: "X", entries: [{ name: "Tocado", kind: "traits", counters: [{ name: "Bendición", uses: 6, uses_display: "counter" }] }] }, "X"),
-		{ template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "section", field: "traits", cards: true, bigData: "value" }] as StatblockTemplate["blocks"] }, catalog },
+		{ template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "section", field: "traits", cards: true, bigData: { labelAt: "none" } }] as StatblockTemplate["blocks"] }, catalog },
 	);
 	const namedParent = dom.window.document.createElement("div");
 	await renderStatblock({} as never, namedParent, named, "x.md", {} as never, 1);
@@ -206,7 +206,7 @@ void (async () => {
 	// En una entrada con datos destacados, también.
 	const feat = statblockLayout(
 		readStatblock({ statblock: "dnd5e-2024", name: "X", entries: [{ name: "Forma Salvaje", kind: "traits", uses: 2, highlights: [{ label: "Formas", value: 6 }] }] }, "X"),
-		{ template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "section", field: "traits", cards: true, bigData: "above" }] as StatblockTemplate["blocks"] }, catalog },
+		{ template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "section", field: "traits", cards: true, bigData: { labelAt: "above", large: true } }] as StatblockTemplate["blocks"] }, catalog },
 	);
 	const featParent = dom.window.document.createElement("div");
 	await renderStatblock({} as never, featParent, feat, "x.md", {} as never, 1);

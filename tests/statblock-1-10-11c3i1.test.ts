@@ -115,10 +115,10 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 
 // ---------- Propiedades ----------
 {
-	// C4: la etiqueta, oculta con Solo valor y Texto grande, y justo detrás del estilo.
+	// C4 (en controles separados desde el paso 12a): dónde va la etiqueta y, debajo, su texto, oculto sin etiqueta.
 	const names = optionsOf(prop("ac")).names();
-	t("C4: la etiqueta, detrás de la forma", names.slice(names.indexOf("Forma"), names.indexOf("Forma") + 2), ["Forma", "Etiqueta"]);
-	t("C4: sin etiqueta con Solo valor y Texto grande", [optionsOf(prop("ac", { style: "value" })).names().includes("Etiqueta"), optionsOf(prop("ac", { style: "large" })).names().includes("Etiqueta")], [false, false]);
+	t("C4: dónde va la etiqueta, su texto, «Texto grande», «En cuadro», «Texto secundario» y «Alineación»; sin «Forma»", [names.slice(names.indexOf("Etiqueta"), names.indexOf("Etiqueta") + 7), names.includes("Forma")], [["Etiqueta", "Texto de la etiqueta", "Texto grande", "En cuadro", "Texto secundario", "Atenuado", "Alineación"], false]);
+	t("C4: «Sin etiqueta», sin su texto", optionsOf(prop("ac", { labelAt: "none" })).names().includes("Texto de la etiqueta"), false);
 	t("texto de detrás, con el nombre de su dato", [optionsOf(prop("ac")).names().includes("Nota"), optionsOf(prop("hp")).names().includes("Fórmula"), optionsOf(prop("initiative")).names().includes("Iniciativa pasiva")], [true, true, true]);
 	// C3: el Desafío, sin texto de detrás; sin PX, ni los de la guarida ni cómo se escriben.
 	const ch = optionsOf(prop("challenge")).names();
@@ -162,23 +162,27 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 
 // ---------- Secciones y tarjetas ----------
 {
-	// C17: «Campos» en tres controles, con los mismos valores.
+	// C17: la fila de datos y la forma de sus celdas, en controles separados (como en las propiedades, paso 12a).
 	const s = { type: "section", field: "actions", cards: true } as Extract<Block, { type: "section" }>;
 	let o = optionsOf(s);
-	t("C17: sin fila de datos, sin lo demás", [o.row("Fila de datos").toggle?.value, o.names().includes("Forma de las celdas")], [false, false]);
+	const shape = () => [o.row("Etiqueta").dropdown?.value, o.row("Texto grande").toggle?.value, o.row("En cuadro").toggle?.value];
+	t("C17: sin fila de datos, sin lo demás", [o.row("Fila de datos").toggle?.value, o.names().includes("Etiqueta")], [false, false]);
 	o.row("Fila de datos").toggle?.change(true);
 	t("C17: al encenderla, Texto grande con la etiqueta debajo", s.bigData, true);
 	o = optionsOf(s);
-	t("C17: forma y etiqueta", [o.row("Forma de las celdas").dropdown?.value, o.row("Etiqueta").dropdown?.value], ["large", "below"]);
+	t("C17: la forma por defecto", shape(), ["below", true, false]);
 	o.row("Etiqueta").dropdown?.change("none");
-	t("C17: sin etiqueta, «large»", s.bigData, "large");
-	optionsOf(s).row("Forma de las celdas").dropdown?.change("box");
+	t("C17: sin etiqueta", s.bigData, { labelAt: "none", large: true });
+	optionsOf(s).row("Etiqueta").dropdown?.change("below");
+	t("C17: otra vez debajo, la de por defecto", s.bigData, true);
+	optionsOf(s).row("Texto grande").toggle?.change(false);
+	optionsOf(s).row("En cuadro").toggle?.change(true);
 	o = optionsOf(s);
-	t("C17: Cuadro, sin etiqueta que elegir", [s.bigData, o.names().includes("Etiqueta")], ["box", false]);
+	t("C17: en cuadro con la etiqueta debajo", [s.bigData, shape()], [{ labelAt: "below", inBox: true }, ["below", false, true]]);
 	o.row("Fila de datos").toggle?.change(false);
 	t("C17: apagada, sin valor", s.bigData, undefined);
 	optionsOf(s).row("Fila de datos").toggle?.change(true);
-	t("C17: al volver a encenderla, lo de antes", s.bigData, "box");
+	t("C17: al volver a encenderla, lo de antes", s.bigData, { labelAt: "below", inBox: true });
 }
 {
 	// C19 y C10: lanzamiento de conjuros.
@@ -213,6 +217,50 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	o.row("Plegable por nivel").toggle?.change(false);
 	optionsOf(b).row("Plegable por nivel").toggle?.change(true);
 	t("C18: al volver a encenderlo, plegado como antes", b.fold, "closed");
+}
+
+{
+	// Paso 12a: «Entradas plegables», como «Plegable por nivel», y la forma de una propiedad en controles separados.
+	const s = { type: "section", field: "traits" } as Extract<Block, { type: "section" }>;
+	optionsOf(s).row("Entradas plegables").toggle?.change(true);
+	t("12a: entradas plegables, desplegadas", s.fold, "open");
+	optionsOf(s).row("Plegadas al abrir la nota").toggle?.change(true);
+	t("12a: plegadas al abrir la nota", s.fold, "closed");
+	optionsOf(s).row("Entradas plegables").toggle?.change(false);
+	t("12a: apagado, sin la opción de debajo", ["fold" in s, optionsOf(s).names().includes("Plegadas al abrir la nota")], [false, false]);
+	t("12a: no en la de lanzamiento de conjuros", optionsOf({ type: "section", field: "spellcasting" }).names().includes("Entradas plegables"), false);
+
+	const b = prop("ac") as PropertyBlock;
+	t("12a: alineación, a la izquierda por defecto", [optionsOf(b).row("Alineación").dropdown?.value, optionsOf(b).row("Alineación").dropdown?.options.length], ["", 3]);
+	optionsOf(b).row("Etiqueta").dropdown?.change("below");
+	optionsOf(b).row("Texto grande").toggle?.change(true);
+	optionsOf(b).row("En cuadro").toggle?.change(true);
+	optionsOf(b).row("Alineación").dropdown?.change("center");
+	t("12a: cada control guarda lo suyo", b, { type: "property", field: "ac", labelAt: "below", large: true, inBox: true, align: "center" });
+	optionsOf(b).row("Etiqueta").dropdown?.change("before");
+	optionsOf(b).row("Texto grande").toggle?.change(false);
+	optionsOf(b).row("En cuadro").toggle?.change(false);
+	optionsOf(b).row("Alineación").dropdown?.change("");
+	t("12a: por defecto, sin escribir nada", b, { type: "property", field: "ac" });
+	// «Texto secundario», solo si la propiedad lo tiene y lo enseña.
+	const hasSub = (field: string, extra = {}) => optionsOf(prop(field, extra)).names().includes("Texto secundario");
+	t("12a: «Texto secundario», donde lo hay", [hasSub("ac"), hasSub("ac", { detail: false }), hasSub("challenge"), hasSub("challenge", { xp: false }), hasSub("components"), hasSub("components", { withCircles: true }), hasSub("speed"), hasSub("initiative", { style: "row" })], [true, false, true, false, false, true, false, false]);
+	optionsOf(b).row("Texto secundario").dropdown?.change("below");
+	optionsOf(b).row("Atenuado").toggle?.change(true);
+	t("12a: texto secundario debajo y atenuado", [b.subAt, b.subDim], ["below", true]);
+	// «Forma», solo donde hay un dibujo propio; con él, sin los demás controles.
+	const row = prop("initiative", { style: "row" });
+	t("12a: Iniciativa en fila: «Forma» y el texto de la etiqueta, sin dónde va", ["Forma", "Texto de la etiqueta", "Etiqueta", "Texto grande", "En cuadro"].map((n) => optionsOf(row).names().includes(n)), [true, true, false, false, false]);
+	const saves = prop("deathSaves");
+	optionsOf(saves).row("Mostrar como").dropdown?.change("counter");
+	optionsOf(saves).row("Distribución").dropdown?.change("true");
+	t("12a: salvaciones contra la muerte: contador y en columnas", [saves.usesDisplay, saves.saveColumns], ["counter", true]);
+	t("12a: dados de golpe: «Mostrar como», sin «Distribución»; la CA, ninguna", [prop("hitDice"), prop("ac")].map((p) => ["Mostrar como", "Distribución"].map((n) => optionsOf(p).names().includes(n))), [[true, false], [false, false]]);
+	const g = { type: "group", blocks: [] } as Extract<Block, { type: "group" }>;
+	const vertical = (parents: Block["type"][]) => optionsOf(g, { parents }).names().includes("Contenido en vertical");
+	t("12a: «Contenido en vertical», solo directamente en una rejilla", [vertical([]), vertical(["grid"]), vertical(["group", "grid"]), vertical(["grid", "group"])], [false, true, true, false]);
+	optionsOf(g, { parents: ["grid"] }).row("Contenido en vertical").dropdown?.change("spread");
+	t("12a: repartido", g.vertical, "spread");
 }
 
 // ---------- Plantillas ----------

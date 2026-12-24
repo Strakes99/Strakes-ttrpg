@@ -62,7 +62,7 @@ export const isOriginSection = (f: string): f is OriginType => (ORIGIN_TYPES as 
  *   «Texto grande», el valor con su propio estilo (`appearance.large`; sin él, el del encabezado 2 del tema; hasta el 2026-12-06, el del título) y, debajo, pequeño, el
  *   texto de detrás: el VD de una tarjeta; hasta el 2026-12-04 se llamaba `corner`, iba siempre al final de su fila y llevaba una raya a la
  *   izquierda, que ahora es el bloque `vline`) y `align` (`end`: un cuadro ocupa lo que queda de la fila, alineado a
- *   la derecha; un texto grande se va al final de la fila; en línea, desde el 2026-12-04, a la derecha, suelta o al final
+ *   la derecha; `center`, centrada, desde el paso 12a de la 1.10; un texto grande se va al final de la fila; en línea, desde el 2026-12-04, a la derecha, suelta o al final
  *   de su fila, y en una rejilla, a la derecha de su casilla);
  * - de Habilidades: `all` (todas las habilidades, en su tabla; del primer bloque del campo; hasta el 2026-12-04 era la
  *   propiedad `all_skills` de la nota) y `allColumns` (`1`: la tabla en una columna, Habilidad | Mod; por defecto, dos);
@@ -70,7 +70,7 @@ export const isOriginSection = (f: string): f is OriginType => (ORIGIN_TYPES as 
  *   tablas, `marks` (paso 11c.5): delante de cada nombre, ○ sin competencia, ● con competencia y ◉ con pericia; por defecto, no.
  * Las opciones de sí o no que no se escriben valen «sí», salvo `lineBefore` y `lineAfter` («no»).
  */
-export interface PropertyBlock {
+export interface PropertyBlock extends CellShape {
 	type: "property";
 	field: AnyFieldId;
 	passive?: boolean;
@@ -85,9 +85,24 @@ export interface PropertyBlock {
 	/** 2026-12-06: una línea separadora delante (como `lineAfter`, detrás). */
 	lineBefore?: boolean;
 	lineAfter?: boolean;
-	/** `check` (1.8, paso 4b), «Casilla»: la letra («R», «C»; con etiquetas largas, la palabra) y debajo un círculo, relleno si el conjuro es ritual o de concentración. Solo Ritual y Concentración. */
-	style?: "line" | "box" | "value" | "large" | "check" | "row";
-	align?: "start" | "end";
+	/**
+	 * Un dibujo propio de su campo; sin él, el de `CellShape`. `check` (1.8, paso 4b), «Casilla»: la letra («R», «C»; con
+	 * etiquetas largas, la palabra) y debajo un círculo, relleno si el conjuro es ritual o de concentración; solo Ritual y
+	 * Concentración. `row` (1.10, paso 11c.7c), «Fila, con su marca»; solo la Iniciativa.
+	 */
+	style?: "check" | "row";
+	/** Sin ella, a la izquierda. Mueve juntos la etiqueta y el valor. */
+	align?: "center" | "end";
+	/**
+	 * «Texto secundario» (1.10, paso 12a), el de detrás del valor (la nota de la CA, la fórmula de los PG…): sin él, al lado y
+	 * entre paréntesis; `below`, debajo de todo. `subDim`: con el estilo «Atenuado». Ningún otro control los cambia.
+	 */
+	subAt?: "below";
+	subDim?: boolean;
+	/** Dados de golpe y salvaciones contra la muerte (1.10, paso 12a), «Mostrar como»; sin él, lo de la plantilla («Usos»). */
+	usesDisplay?: "boxes" | "counter";
+	/** Salvaciones contra la muerte (paso 12a), «Distribución: En columnas»: «E» y «F» y, debajo, sus casillas en vertical. */
+	saveColumns?: boolean;
 	all?: boolean;
 	allColumns?: 1 | 2;
 	marks?: boolean;
@@ -185,6 +200,12 @@ export interface SectionBlock {
 	atBottom?: boolean;
 	/** Paso 4b: cada entrada como su propia tarjeta (nombre arriba, con sus casillas e icono, y el texto debajo). */
 	cards?: boolean;
+	/**
+	 * «Entradas plegables» (1.10, paso 12a): cada entrada con nombre, desplegada (`open`) o plegada (`closed`) al abrir la nota,
+	 * como `fold` de la tabla de conjuros. Una entrada que ya lo dice («Plegable» del formulario) sigue a lo suyo. No en la de
+	 * lanzamiento de conjuros: bajo su título, sus bloques no llevan nombre.
+	 */
+	fold?: "open" | "closed";
 	/** Paso 4c: sin título (los rasgos de 2014 van detrás de las líneas, sin «Rasgos»). */
 	showTitle?: boolean;
 	/**
@@ -236,12 +257,43 @@ export interface SectionBlock {
 }
 
 /**
- * «Datos en grande» (1.10, paso 7c) y el estilo de cada celda (pedido al probar el 9b, como los de las propiedades): `line`,
- * en línea («Formas 6»); `box`, cuadro con la etiqueta encima; `value`, solo el valor; `large`, el valor en «Texto grande»,
- * sin etiqueta; `above`, igual con la etiqueta encima; `true`, con la etiqueta debajo (la de siempre).
+ * Cómo se ve un valor con su etiqueta (1.10, paso 12a; hasta entonces, una sola lista, «Forma»): el de una propiedad y el de
+ * las celdas de la fila de datos de una tarjeta. `labelAt`: dónde va la etiqueta (sin él, delante, «**CA** 17»); `large`, el
+ * valor con «Texto grande»; `inBox`, el valor en un cuadro.
  */
-export type BigData = boolean | "line" | "box" | "value" | "large" | "above";
-export const BIG_DATA_STYLES = ["line", "box", "value", "large", "above"] as const;
+export interface CellShape {
+	labelAt?: "above" | "below" | "none";
+	large?: boolean;
+	inBox?: boolean;
+}
+/** «Fila de datos» (1.10, paso 7c): `true`, el valor en «Texto grande» con la etiqueta debajo; si no, su `CellShape`. */
+export type BigData = true | CellShape;
+export const BIG_DATA_SHAPE: Readonly<CellShape> = { labelAt: "below", large: true };
+export const bigDataShape = (v: BigData): CellShape => (v === true ? BIG_DATA_SHAPE : v);
+
+/** Lo escrito de un `CellShape`, sin lo que es como por defecto. */
+function readShape(raw: Record<string, unknown>): CellShape {
+	const labelAt = oneOf(raw.labelAt, ["above", "below", "none"] as const);
+	return { ...(labelAt ? { labelAt } : {}), ...(raw.large === true ? { large: true } : {}), ...(raw.inBox === true ? { inBox: true } : {}) };
+}
+/**
+ * Las formas de antes del paso 12a de la 1.10 (`style` de una propiedad, desde la 1.6; `bigData` de una tarjeta), en los
+ * controles de ahora: se convierten al leer la plantilla, guardada o importada, y se ven igual.
+ */
+const OLD_SHAPES: ReadonlyMap<unknown, CellShape> = new Map<unknown, CellShape>([
+	["line", {}],
+	["box", { labelAt: "above", inBox: true }],
+	["value", { labelAt: "none" }],
+	["large", { labelAt: "none", large: true }],
+	["above", { labelAt: "above", large: true }],
+]);
+/** La fila de datos de una sección o de una entrada, leída: `true`, su forma o nada. */
+function readBigData(v: unknown): { bigData?: BigData } {
+	if (v === true) return { bigData: true };
+	const shape = isObj(v) ? readShape(v) : OLD_SHAPES.get(v);
+	if (!shape) return {};
+	return { bigData: shape.labelAt === "below" && shape.large && !shape.inBox ? true : { ...shape } };
+}
 
 /**
  * Cómo se escribe el alcance de un conjuro con su área (1.10, paso 11c.3i3d), con todo explícito: «Área» (`area`: nunca,
@@ -454,13 +506,14 @@ export type CompoundPart = { field: AnyFieldId; label?: boolean } | { text: stri
  *   texto de nivel superior con su título (`title` y `cantripTitle`, el de los trucos; vacíos, los del idioma).
  * - `spellTable`: la tabla de conjuros (`SpellTableBlock`, 1.10, paso 11a); `weaponTable`, la de armas (`WeaponTableBlock`, paso 11b).
  * Un grupo con `labelColumn` (1.8, paso 2) pone las etiquetas de sus propiedades en una columna, con los valores al
- * lado (la Compacta de conjuros, como la ficha del arma). Con `boxed` (1.8, paso 4b, «En recuadro»; también en
+ * lado (la Compacta de conjuros, como la ficha del arma). `vertical` (1.10, paso 12a), «Contenido en vertical», en una casilla
+ * de rejilla, cuyo alto llena: `center`, junto en el medio; `spread`, lo primero arriba, lo último abajo y lo demás repartido. Con `boxed` (1.8, paso 4b, «En recuadro»; también en
  * statblocks), un marco redondeado alrededor, con el fondo de los cuadros. La descripción, con `lineAfter` (paso 4b),
  * lleva una línea detrás; con `lineBefore` (2026-12-06), delante; con `indent` (2026-12-06, «Sangría»; la Tarjeta, sí), la primera línea de cada párrafo va sangrada, `indentSize`
  * veces la letra del texto (por defecto, 1). El nivel superior admite las dos.
  */
 export type Block = (
-	| { type: "group"; keepTogether?: boolean; labelColumn?: boolean; boxed?: boolean; blocks: Block[] }
+	| { type: "group"; keepTogether?: boolean; labelColumn?: boolean; boxed?: boolean; vertical?: "center" | "spread"; blocks: Block[] }
 	| { type: "grid"; columns: number; columnLines?: boolean; widths?: GridWidth[]; stack?: boolean; blocks: Block[] }
 	| { type: "inline"; blocks: Block[] }
 	| { type: "title"; field: "name" }
@@ -566,6 +619,14 @@ export const hasCheckStyle = (field: AnyFieldId): boolean => field === "ritual" 
 export const hasRowStyle = (field: AnyFieldId): boolean => field === "initiative";
 
 /** Una propiedad dibujada como «Casilla»; con otro campo, ese estilo no vale y va «En línea» (1.10, paso 11c.3a, C5). */
+/** Los campos con texto secundario (los que tienen `LabelValue.parts`). */
+const SUB_FIELDS: ReadonlySet<AnyFieldId> = new Set<AnyFieldId>(["ac", "hp", "initiative", "challenge", "components"]);
+/** ¿Enseña este bloque un texto secundario, si la nota lo tiene? (Para ofrecer sus opciones.) */
+export function showsSub(b: PropertyBlock): boolean {
+	if (b.field === "challenge") return b.cr !== false && b.xp !== false;
+	if (b.field === "components") return b.withCircles === true && b.withMaterials !== false;
+	return SUB_FIELDS.has(b.field) && b.detail !== false;
+}
 export const isCheck = (b: Block): boolean => b.type === "property" && b.style === "check" && hasCheckStyle(b.field);
 
 export type FeetStyle = "word" | "ft" | "symbol";
@@ -751,11 +812,11 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
 			type: "group",
 			keepTogether: true,
 			blocks: [
-				{ type: "inline", blocks: [{ type: "title", field: "name" }, { type: "vline" }, prop("challenge", { style: "large", align: "end", xp: false, xpLair: false, hideEmpty: false })] },
+				{ type: "inline", blocks: [{ type: "title", field: "name" }, { type: "vline" }, prop("challenge", { labelAt: "none", large: true, subAt: "below", subDim: true, align: "end", xp: false, xpLair: false, hideEmpty: false })] },
 				{ type: "line" },
 				{ type: "abilities", rowLabels: false, saves: false },
 				// 2026-12-06: la cabecera, siempre igual (sin «Ocultar si está vacío»; lo vacío, «—»).
-				{ type: "inline", blocks: [prop("ac", { style: "box", hideEmpty: false }), prop("size", { style: "box", hideEmpty: false }), prop("speed", { style: "box", align: "end", hideEmpty: false })] },
+				{ type: "inline", blocks: [prop("ac", { labelAt: "above", inBox: true, subAt: "below", subDim: true, hideEmpty: false }), prop("size", { labelAt: "above", inBox: true, hideEmpty: false }), prop("speed", { labelAt: "above", inBox: true, align: "end", hideEmpty: false })] },
 			],
 		},
 		{ type: "line" },
@@ -884,7 +945,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 			// Ancho de columna 40 (pedido del desarrollador el 2026-12-06).
 			appearance: { ...base.appearance, columnWidth: 40 },
 			blocks: [
-				{ type: "group", keepTogether: true, blocks: [{ type: "inline", blocks: [title, prop("book", { style: "value", align: "end" })] }, { type: "levelLine" }] },
+				{ type: "group", keepTogether: true, blocks: [{ type: "inline", blocks: [title, prop("book", { labelAt: "none", align: "end" })] }, { type: "levelLine" }] },
 				{ type: "line" },
 				{ type: "group", labelColumn: true, blocks: [prop("castingTime", { withRitual: true }), prop("range"), prop("components"), prop("duration")] },
 				{ type: "line" },
@@ -907,7 +968,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 					type: "group",
 					keepTogether: true,
 					blocks: [
-						{ type: "inline", blocks: [title, { type: "vline" }, prop("level", { style: "large", align: "end", hideEmpty: false })] },
+						{ type: "inline", blocks: [title, { type: "vline" }, prop("level", { labelAt: "none", large: true, align: "end", hideEmpty: false })] },
 						{ type: "line" },
 						{
 							type: "grid",
@@ -916,11 +977,11 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 							widths: [2, 3, "auto"],
 							blocks: [
 								// 2026-12-06: la cabecera, siempre igual (sin «Ocultar si está vacío»; lo vacío, «—»).
-								prop("range", { style: "box", rangeArea: "always", areaJoin: "space", shortArea: true, withoutSelf: true, hideEmpty: false }),
-								prop("castingTime", { style: "box", withTrigger: false, withIcon: true, hideEmpty: false }),
+								prop("range", { labelAt: "above", inBox: true, rangeArea: "always", areaJoin: "space", shortArea: true, withoutSelf: true, hideEmpty: false }),
+								prop("castingTime", { labelAt: "above", inBox: true, withTrigger: false, withIcon: true, hideEmpty: false }),
 								prop("ritual", { style: "check", hideEmpty: false }),
-								prop("components", { style: "box", withMaterials: false, withCircles: true, hideEmpty: false }),
-								prop("duration", { style: "box", withoutConcentration: true, hideEmpty: false }),
+								prop("components", { labelAt: "above", inBox: true, subAt: "below", subDim: true, withMaterials: false, withCircles: true, hideEmpty: false }),
+								prop("duration", { labelAt: "above", inBox: true, withoutConcentration: true, hideEmpty: false }),
 								prop("concentration", { style: "check", hideEmpty: false }),
 							],
 						},
@@ -1125,7 +1186,7 @@ function normalizeBlock(raw: unknown): Block | null {
 	if (!isObj(raw)) return null;
 	switch (raw.type) {
 		case "group":
-			return pick<Block>(raw, { type: "group", blocks: normalizeBlocks(raw.blocks) }, { bools: ["keepTogether", "labelColumn", "boxed"] });
+			return pick<Block>(raw, { type: "group", blocks: normalizeBlocks(raw.blocks) }, { bools: ["keepTogether", "labelColumn", "boxed"], enums: { vertical: ["center", "spread"] } });
 		case "grid": {
 			const columns = typeof raw.columns === "number" && Number.isInteger(raw.columns) && raw.columns >= 1 && raw.columns <= 6 ? raw.columns : 1;
 			const g = pick<Extract<Block, { type: "grid" }>>(raw, { type: "grid", columns, blocks: normalizeBlocks(raw.blocks) }, { bools: ["columnLines", "stack"] });
@@ -1144,10 +1205,16 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim"],
 				strings: ["ifMissing", "label"],
-				enums: { style: ["line", "box", "value", "large", "check", "row"], align: ["start", "end"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
+				enums: { style: ["check", "row"], align: ["center", "end"], subAt: ["below"], usesDisplay: ["boxes", "counter"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});
+			// La forma: la de ahora o, en una plantilla de antes, la de su `style` (la «Celda de datos» del 2026-12-24 iba centrada).
+			const old = raw.style === "cell" ? (OLD_SHAPES.get(raw.cell) ?? BIG_DATA_SHAPE) : OLD_SHAPES.get(raw.style);
+			Object.assign(b, old, readShape(raw));
+			// En cuadro y en grande, el texto secundario iba debajo y atenuado.
+			if ((old?.inBox || old?.large) && SUB_FIELDS.has(field)) Object.assign(b, { subAt: "below", subDim: true });
+			if (raw.style === "cell" && raw.align === undefined) b.align = "center";
 			if (raw.allColumns === 1 || raw.allColumns === 2) b.allColumns = raw.allColumns;
 			// Paso 11c.3i1 (C3): sin «texto de detrás» en el Desafío; apagado, era lo mismo que sin los PX.
 			if (field === "challenge" && b.detail === false) {
@@ -1187,14 +1254,14 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS) ?? oneOf(raw.field, ORIGIN_TYPES);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData", "abilityLine", "spellList", "spellRestList", "spells"], strings: ["label"], enums: { spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], bigData: BIG_DATA_STYLES, optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "section", field, ...readBigData(raw.bigData) }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "abilityLine", "spellList", "spellRestList", "spells"], strings: ["label"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
 		case "entry": {
 			const section = oneOf(raw.section, SECTION_IDS);
 			if (!section || typeof raw.name !== "string") return null;
-			return pick<Block>(raw, { type: "entry", section, name: raw.name }, { bools: ["card", "centerTitle", "bigData", "abilityLine"], enums: { bigData: BIG_DATA_STYLES, slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "entry", section, name: raw.name, ...readBigData(raw.bigData) }, { bools: ["card", "centerTitle", "abilityLine"], enums: { slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "levelLine":
 			return pick<Block>(raw, { type: "levelLine" }, { bools: ["ordinal", "withRitual"] });

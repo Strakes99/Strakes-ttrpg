@@ -430,6 +430,9 @@ export interface AttackRoll {
 /** Cómo empieza una entrada plegable. */
 export const FOLD_MODES = ["closed", "open"] as const;
 export type FoldMode = (typeof FOLD_MODES)[number];
+/** «Plegable» en la nota (1.10, paso 12a): sin nada, como su sección; `never`, «No», aunque la sección pliegue sus entradas. */
+export const FOLD_CHOICES = [...FOLD_MODES, "never"] as const;
+export type FoldChoice = (typeof FOLD_CHOICES)[number];
 
 export interface StatEntry {
 	name: string;
@@ -467,7 +470,7 @@ export interface StatEntry {
 	 */
 	intro?: boolean;
 	/** Plegable (1.9.3), cerrada o abierta al dibujarla: se ve su nombre con sus usos y, dentro, lo demás. */
-	collapsible?: FoldMode;
+	collapsible?: FoldChoice;
 	/** De dónde viene (1.10, paso 6; maqueta 5.1): su clase, subclase, especie, trasfondo o dote. */
 	origin?: EntryOrigin;
 	/** La lista de la nota de la que viene: `entries` o, en las notas de antes, la de su sección (`actions`…). */
@@ -555,7 +558,7 @@ export interface SpellcastingBlock {
 	prepared_max?: number;
 	footer: string;
 	/** Plegable (1.9.3), como las entradas: se ve su nombre con sus usos y, dentro, lo demás. */
-	collapsible?: FoldMode;
+	collapsible?: FoldChoice;
 	/** De dónde sale, en un PJ (1.10, paso 11c.7e; maqueta del 11c.7, §8): como el de las entradas. */
 	origin?: EntryOrigin;
 }
@@ -1013,7 +1016,7 @@ function readEntries(v: unknown, list: string, kind?: EntrySection): StatEntry[]
 		const e: StatEntry = { name: str(x.name), text: typeof x.text === "string" ? x.text : str(x.text), loose: kind ? false : bool(x.loose), list, recovery: [], used: 0, index };
 		const k = kind ?? pick(x.kind, ENTRY_SECTIONS);
 		if (k) e.kind = k;
-		const fold = pick(x.collapsible, FOLD_MODES);
+		const fold = pick(x.collapsible, FOLD_CHOICES);
 		if (fold) e.collapsible = fold;
 		const origin = readOrigin(x.origin);
 		if (origin) e.origin = origin;
@@ -1089,7 +1092,7 @@ function readSpellcasting(v: unknown): SpellcastingBlock[] {
 				prepared_max: preparedMax !== undefined && preparedMax > 0 ? preparedMax : undefined,
 				name: str(x.name),
 				ability: pick(x.ability, ABILITIES),
-				collapsible: pick(x.collapsible, FOLD_MODES),
+				collapsible: pick(x.collapsible, FOLD_CHOICES),
 				text: typeof x.text === "string" ? x.text : "",
 				dc: dc !== undefined && dc > 0 ? dc : undefined,
 				attack,

@@ -8,7 +8,7 @@ const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
 import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
-import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { dimToHtml } from "./highlight";
 import { UseRef } from "./uses";
@@ -200,7 +200,15 @@ export async function renderStatblock(
 					if (p.damage) el.createSpan({ cls: damageClass(p.damage), text: p.text });
 					else el.appendText(p.text);
 				}
-				else el.appendChild(renderBoxes(p.boxes, onUse));
+				else if ("columns" in p) {
+					// Las salvaciones contra la muerte en columnas (1.10, paso 12a): «E» y «F», con su nombre al pasar el ratón.
+					const cols = el.createSpan("strakes-stat-save-columns");
+					for (const c of p.columns) {
+						const col = cols.createSpan("strakes-stat-slot-column");
+						col.createSpan({ cls: "strakes-stat-as-boxLabel", text: c.label, attr: { "aria-label": c.name } });
+						col.appendChild(renderBoxes(c.boxes, onUse));
+					}
+				} else el.appendChild(renderBoxes(p.boxes, onUse));
 			}
 		} else withNoteLinks(el, main ? (v.parts?.main ?? v.value) : v.value);
 		if (v.field && DAMAGE_FIELDS.has(v.field)) damageLines.push(el);
@@ -211,16 +219,36 @@ export async function renderStatblock(
 			setIcon(icon, ACTION_ICONS[sp.castIcon.key]);
 		}
 	};
+	/** ¿Va el texto secundario tal cual detrás del valor, «17 (armadura natural)», con su misma letra? */
+	const plainSub = (b: PropertyBlock | undefined, v: LabelValue) => !v.parts?.sub || (b?.subAt !== "below" && !b?.subDim && !b?.large);
+	/**
+	 * El valor en `el` y, si va al lado, su texto secundario entre paréntesis (1.10, paso 12a): atenuado o con la letra de los
+	 * valores, sin crecer con «Texto grande». `main`: cómo se escribe lo principal, si no es con `fillValue`.
+	 */
+	const fillWithSub = (el: HTMLElement, b: PropertyBlock | undefined, v: LabelValue, main = () => fillValue(el, b, v, true)) => {
+		if (plainSub(b, v)) return v.parts?.sub ? fillValue(el, b, v) : main();
+		main();
+		if (b?.subAt === "below") return;
+		el.appendText(" ");
+		withNoteLinks(el.createSpan({ cls: b?.subDim ? "strakes-stat-as-recovery" : "strakes-stat-as-value" }), `(${v.parts?.sub ?? ""})`);
+	};
+	/** El texto secundario debajo; en cuadro, a la altura de lo que lleva dentro. */
+	const subBelow = (host: HTMLElement, b: PropertyBlock | undefined, v: LabelValue) => {
+		if (!v.parts?.sub || b?.subAt !== "below") return;
+		const cls = b.subDim ? (b.inBox ? "strakes-stat-boxed-sub" : "strakes-stat-large-sub") : `strakes-stat-as-value strakes-stat-sub${b.inBox ? " is-padded" : ""}`;
+		withNoteLinks(host.createDiv({ cls }), v.parts.sub);
+	};
 	/** «**CA** 17». En un grupo con las etiquetas en columna (1.8, paso 2), el valor en su propio span, para su columna. */
 	const pair = (el: HTMLElement, lv: LabelValue, column = false, b?: PropertyBlock) => {
 		mark(el, lv.field);
 		el.createSpan({ cls: "strakes-stat-key", text: lv.label });
-		if (column) fillValue(el.createSpan({ cls: "strakes-stat-value" }), b, lv);
-		else {
-			el.appendText(" ");
-			fillValue(el, b, lv);
-		}
+		const value = column ? el.createSpan({ cls: "strakes-stat-value" }) : el;
+		if (!column) el.appendText(" ");
+		fillWithSub(value, b, lv);
+		subBelow(value, b, lv);
 	};
+	/** Las clases de una propiedad con su alineación: centrada o a la derecha (a la izquierda, ninguna). */
+	const aligned = (cls: string, b: PropertyBlock) => (b.align ? `${cls} is-${b.align}` : cls);
 	/**
 	 * Una propiedad con su estilo (paso 4): `line`, «**CA** 17»; `box`, la etiqueta pequeña encima y el valor en un
 	 * cuadro (`align: "end"`: ocupa lo que queda de la fila, a la derecha); `large`, el valor grande y el texto de detrás
@@ -231,7 +259,7 @@ export async function renderStatblock(
 		// «○ V +2 Iniciativa».
 		if (b.style === "row" && hasRowStyle(b.field) && layout.initiativeRow) {
 			const r = layout.initiativeRow;
-			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-ability-row strakes-stat-row-style is-end" : "strakes-stat-ability-row strakes-stat-row-style"), v.field);
+			const el = mark(host.createDiv(aligned("strakes-stat-ability-row strakes-stat-row-style", b)), v.field);
 			el.createSpan({ cls: "strakes-stat-mark-symbol is-prof", text: PROF_MARKS[r.prof] });
 			if (r.adv) advLetter(el, r.adv);
 			el.createSpan({ cls: "strakes-stat-ability-value", text: r.value });
@@ -240,32 +268,46 @@ export async function renderStatblock(
 		}
 		if (isCheck(b)) {
 			// «Casilla» (1.8, paso 4b): la letra arriba, con el estilo de las etiquetas de cuadro, y el círculo debajo.
-			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-check is-end" : "strakes-stat-check"), v.field);
+			const el = mark(host.createDiv(aligned("strakes-stat-check", b)), v.field);
 			el.createDiv({ cls: "strakes-stat-boxed-label", text: v.label });
 			flagMark(el, flagOf(b.field)?.on === true);
 			return el;
 		}
-		if (b.style === "box") {
-			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-boxed is-end" : "strakes-stat-boxed"), v.field);
+		const shape = shapeName(b);
+		if (shape === "box") {
+			const el = mark(host.createDiv(aligned("strakes-stat-boxed", b)), v.field);
 			el.createDiv({ cls: "strakes-stat-boxed-label", text: v.label });
-			// Con partes (paso 4b), lo principal en el cuadro y lo de detrás debajo, pequeño: «17» y «armadura natural».
-			fillValue(el.createDiv({ cls: "strakes-stat-boxed-value" }), b, v, true);
-			if (v.parts?.sub) el.createDiv({ cls: "strakes-stat-boxed-sub", text: v.parts.sub });
+			fillWithSub(el.createDiv({ cls: "strakes-stat-boxed-value" }), b, v);
+			subBelow(el, b, v);
+			return el;
+		}
+		// Las demás combinaciones de etiqueta, texto grande y cuadro (1.10, paso 12a), con la pieza de las celdas de la fila de
+		// datos.
+		if (shape === "other") {
+			const el = mark(host.createDiv(aligned("strakes-stat-cell", b)), v.field);
+			const value = bigCell(el, b, v.label);
+			if (b.inBox && !b.large) value.addClass("strakes-stat-as-value");
+			if (v.pieces?.some((p) => !("text" in p))) value.addClass("is-boxes");
+			fillWithSub(value, b, v);
+			subBelow(el, b, v);
 			return el;
 		}
 		// «Solo valor» (2026-12-04): el valor sin etiqueta, con el estilo de los valores (`detail: false` le quita lo de detrás).
-		if (b.style === "value") {
-			const el = mark(host.createDiv({ cls: b.align === "end" ? "strakes-stat-line is-value is-end" : "strakes-stat-line is-value" }), v.field);
-			fillValue(el, b, v);
+		if (shape === "value") {
+			const el = mark(host.createDiv({ cls: aligned("strakes-stat-line is-value", b) }), v.field);
+			fillWithSub(el, b, v);
+			subBelow(el, b, v);
 			return el;
 		}
-		if (b.style === "large") {
-			// Lo principal grande y, si tiene texto de detrás (y no se quitó con `detail: false`), debajo, pequeño.
-			const el = mark(host.createDiv({ cls: b.align === "end" ? "strakes-stat-large is-end" : "strakes-stat-large" }), v.field);
+		if (shape === "large") {
+			const el = mark(host.createDiv({ cls: aligned("strakes-stat-large", b) }), v.field);
 			// Con los enlaces de nota (paso 11c.7d; visto al revisar las rejillas, 2026-12-22).
-			advBefore(el, v);
-			withNoteLinks(el, v.parts?.main ?? v.value);
-			if (v.parts?.sub) el.createDiv({ cls: "strakes-stat-large-sub", text: v.parts.sub });
+			fillWithSub(el, b, v, () => {
+				if (v.pieces) return fillValue(el, b, v, true);
+				advBefore(el, v);
+				withNoteLinks(el, v.parts?.main ?? v.value);
+			});
+			subBelow(el, b, v);
 			return el;
 		}
 		// En campos (1.10, paso 11c.7d; las clases, maqueta del 11c.7, §9): la etiqueta en la primera fila y cada celda en su
@@ -293,17 +335,17 @@ export async function renderStatblock(
 			// En un grupo con «Etiquetas en columna» (visto al revisar las rejillas, 2026-12-22): la etiqueta en la columna de
 			// las etiquetas y los campos, en su rejilla, en la de los valores.
 			if (open?.column === true && open.el === host) {
-				const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-line is-end" : "strakes-stat-line"), v.field);
+				const el = mark(host.createDiv(aligned("strakes-stat-line", b)), v.field);
 				el.createSpan({ cls: "strakes-stat-key", text: v.label });
 				rows(el.createSpan("strakes-stat-value strakes-stat-fields"), false);
 				return el;
 			}
-			const el = mark(host.createDiv(b.align === "end" ? "strakes-stat-line strakes-stat-fields is-end" : "strakes-stat-line strakes-stat-fields"), v.field);
+			const el = mark(host.createDiv(aligned("strakes-stat-line strakes-stat-fields", b)), v.field);
 			rows(el, true);
 			return el;
 		}
 		// `align: "end"` (2026-12-04): a la derecha, suelta o al final de su fila.
-		const el = host.createDiv(b.align === "end" ? "strakes-stat-line is-end" : "strakes-stat-line");
+		const el = host.createDiv(aligned("strakes-stat-line", b));
 		pair(el, v, open?.column === true && open.el === host, b);
 		return el;
 	};
@@ -321,6 +363,11 @@ export async function renderStatblock(
 		let v = layout.valueOf ? layout.valueOf(b) : layout.values[b.field];
 		if (!v) return null;
 		// Sin el texto de detrás (`detail: false`): solo lo principal («17», no «17 (armadura natural)»).
+		if (v.grid) {
+			const fields = classFields(v, v.grid);
+			if (!fields && b.hideEmpty !== false) return null;
+			v = fields ?? { label: v.grid[0]?.[0]?.label ?? v.label, field: v.field, value: b.ifMissing || "—" };
+		}
 		if (b.detail === false && v.parts) v = { ...v, value: v.parts.main, parts: { main: v.parts.main } };
 		return b.label ? { ...v, label: b.label } : v;
 	};
@@ -625,6 +672,8 @@ export async function renderStatblock(
 		}
 		// «Lanzamiento de conjuros» bajo el título de su sección sobra (1.9.3): solo su texto y sus listas.
 		const bare = (e: LayoutEntry): LayoutEntry => {
+			// «Entradas plegables» (1.10, paso 12a): las que tienen nombre y no dicen ya lo suyo.
+			if (b?.fold && s.key !== "spellcasting" && e.name && !e.collapsible && !e.neverFold) e = { ...e, collapsible: b.fold };
 			if (b?.noSlotCount && e.spell) e = { ...e, spell: { ...e.spell, lines: e.spell.lines.map((l) => (l.bareLabel ? { ...l, label: l.bareLabel } : l)) } };
 			if (b && e.spell) e = { ...e, spell: sectionSpells(e.spell, b) };
 			// Solo bajo «Lanzamiento de conjuros»: en una de origen (paso 12a), con su nombre.
@@ -666,7 +715,7 @@ export async function renderStatblock(
 		// Usados en la fila; entonces sus casillas no se repiten junto al nombre.
 		const highlights = look.bigData ? (e.highlights ?? []) : [];
 		// Cómo es cada celda (pedido al probar el 9b: como los estilos de las propiedades).
-		const cellStyle = bigStyle(look.bigData);
+		const cellStyle = look.bigData ? bigDataShape(look.bigData) : {};
 		const usesInRow = look.bigData && e.boxes && !e.boxes.recharge ? e.boxes : undefined;
 		// Los contadores con usos (no solo una recarga), también en la fila: una celda cada uno (pedido al probar el 7c, opción A).
 		const countersInRow = look.bigData ? (e.counters ?? []).filter((c) => c.boxes && !c.boxes.recharge) : [];
@@ -724,7 +773,7 @@ export async function renderStatblock(
 									spell: look.bigData
 										? {
 												...e.spell,
-												card: { ...(look.slotsLayout ? { slots: look.slotsLayout } : {}), ...(look.slotsLayout && look.slotsRecovery ? { recovery: look.slotsRecovery } : {}), ability: look.abilityLine !== false, ...(typeof look.bigData === "string" ? { style: look.bigData } : {}) },
+												card: { ...(look.slotsLayout ? { slots: look.slotsLayout } : {}), ...(look.slotsLayout && look.slotsRecovery ? { recovery: look.slotsRecovery } : {}), ability: look.abilityLine !== false, shape: cellStyle },
 											}
 										: e.spell,
 								}
@@ -801,6 +850,8 @@ export async function renderStatblock(
 	const drawCell = (cell: HTMLElement, b: Block): boolean => {
 		if (b.type === "space") return false;
 		if (b.type !== "property" || allTable(b)) {
+			// Un recuadro llena el alto de su casilla, como los de al lado; también un grupo que reparte su contenido (1.10, paso 12a).
+			if (b.type === "group" && (b.boxed || b.vertical)) cell.addClass("is-filled");
 			block(cell, b);
 			return cell.hasChildNodes();
 		}
@@ -812,11 +863,11 @@ export async function renderStatblock(
 		if (b.lineAfter) cell.addClass("has-line-after");
 		// «Línea antes» (2026-12-06): igual, encima de su casilla.
 		if (b.lineBefore) cell.addClass("has-rule-before");
-		if (b.align === "end") cell.addClass("is-end");
+		if (b.align) cell.addClass(`is-${b.align}`);
 		// Con estilo de cuadro o de esquina, el de la propiedad (antes la rejilla lo ignoraba: lo vio el desarrollador
 		// el 2026-12-04 con una copia de «D&D 2024»); en línea, como siempre.
 		// En campos (las clases, paso 11c.7d), también: lo dibuja `property` (visto al probarlo: en una rejilla salía sin separar).
-		if ((b.style && b.style !== "line") || v.grid) property(cell, b, v);
+		if (b.style || shapeName(b) !== "line" || v.grid) property(cell, b, v);
 		else pair(cell, v, false, b);
 		return true;
 	};
@@ -824,7 +875,7 @@ export async function renderStatblock(
 	 * La última capa de grupo abierta: un grupo del mismo tipo que va justo detrás, sin nada dibujado entre medias,
 	 * sigue en ella (como cuando las partes seguidas de la cabecera o de las líneas iban juntas, antes de las plantillas).
 	 */
-	let open: { parent: HTMLElement; together: boolean; column: boolean; boxed: boolean; full: boolean; el: HTMLElement } | null = null;
+	let open: { parent: HTMLElement; together: boolean; column: boolean; boxed: boolean; vertical: string; full: boolean; el: HTMLElement } | null = null;
 	/**
 	 * Un grupo: su capa se crea con lo primero que se dibuja (un grupo sin nada no deja capa). La tabla de todas las
 	 * habilidades va suelta, fuera de la capa de las líneas, y lo de después sigue en una capa nueva.
@@ -835,11 +886,13 @@ export async function renderStatblock(
 		const column = !!g.labelColumn;
 		// «En recuadro» (paso 4b): un marco alrededor; un grupo con otro marco no sigue en la misma capa.
 		const boxed = !!g.boxed;
+		// «Contenido en vertical» (1.10, paso 12a): solo se nota en una casilla de rejilla, cuyo alto llena.
+		const vertical = g.vertical ?? "";
 		// «Ancho completo» (1.10, paso 6b): un bloque así va en su propia capa, y es la capa la que ocupa todo el ancho.
 		const host = (full: boolean) => {
-			if (open?.parent !== parentEl || open.together !== together || open.column !== column || open.boxed !== boxed || open.full !== full) {
-				const cls = `${together ? "strakes-stat-head" : "strakes-stat-lines"}${column ? " is-label-column" : ""}${boxed ? " is-boxed" : ""}${full ? " is-full-width" : ""}`;
-				open = { parent: parentEl, together, column, boxed, full, el: tag(parentEl.createDiv(cls), g) };
+			if (open?.parent !== parentEl || open.together !== together || open.column !== column || open.boxed !== boxed || open.vertical !== vertical || open.full !== full) {
+				const cls = `${together ? "strakes-stat-head" : "strakes-stat-lines"}${column ? " is-label-column" : ""}${boxed ? " is-boxed" : ""}${vertical ? ` is-vertical-${vertical}` : ""}${full ? " is-full-width" : ""}`;
+				open = { parent: parentEl, together, column, boxed, vertical, full, el: tag(parentEl.createDiv(cls), g) };
 			}
 			return open.el;
 		};
@@ -1740,10 +1793,10 @@ async function renderOptions(
  * - **en contador**: «Usos» (el total) y «Usados» (lo gastado; en blanco con 0, para marcarlo a lápiz) o, si la plantilla
  *   cuenta lo que queda, «Restantes»; se cambian escribiendo, como el contador. En un contador, su nombre encima de las
  *   dos celdas.
- * Cada celda, con el estilo de «Datos en grande» (`BigStyle`). Los valores conservan sus marcas de enlace, que `linkify`
+ * Cada celda, con el estilo de «Datos en grande» (`CellShape`). Los valores conservan sus marcas de enlace, que `linkify`
  * convierte al final.
  */
-function bigNumbers(host: HTMLElement, pieces: BigPiece[], onUse?: (ref: UseRef, used: number) => void, style: BigStyle = "below"): void {
+function bigNumbers(host: HTMLElement, pieces: BigPiece[], onUse: ((ref: UseRef, used: number) => void) | undefined, style: CellShape): void {
 	// «Salto de fila» (1.10, paso 11c.7b; maqueta del 11c.7, §3): tras una pieza con salto, lo que sigue va en otra fila.
 	let row: ReturnType<typeof bigRow> | undefined;
 	let next = true;
@@ -1781,40 +1834,74 @@ function optionsCells(row: OptionsDataRow, o: NonNullable<LayoutEntry["optionsDa
 }
 
 /**
+ * Las clases en campos, como se dibujan (1.10, paso 12a; visto por el desarrollador con solo la subclase: «Clase Subclase
+ * Origen…»): sin «Clase», la etiqueta es la del primer campo («Subclase»); las clases sin nada que mostrar, fuera; y con un
+ * solo dato, una propiedad normal, que se parte si no cabe. Sin ningún dato, null.
+ */
+function classFields(v: LabelValue, all: NonNullable<LabelValue["grid"]>): LabelValue | null {
+	const grid = all.filter((r) => r.some((c) => c.value));
+	if (!grid.length) return null;
+	const { grid: _grid, ...plain } = v;
+	const label = grid[0][0].label ?? v.label;
+	if (grid.length === 1 && grid[0].length === 1) return { ...plain, label, value: grid[0][0].value };
+	return { ...plain, label, grid: grid.map(([first, ...rest]) => [{ value: first.value }, ...rest]) };
+}
+
+/**
+ * El nombre de una forma (`CellShape`): las cuatro con dibujo propio de siempre (`line`, «**CA** 17»; `box`, cuadro con la
+ * etiqueta encima; `value`, solo el valor; `large`, el valor en «Texto grande») o `other`, las demás combinaciones.
+ */
+function shapeName(s: CellShape): "line" | "box" | "value" | "large" | "other" {
+	const at = s.labelAt ?? "before";
+	if (s.inBox) return at === "above" && !s.large ? "box" : "other";
+	if (at === "none") return s.large ? "large" : "value";
+	return at === "before" && !s.large ? "line" : "other";
+}
+
+/** Las clases de una fila de datos: la de su forma; `is-box`, sin las líneas entre celdas, e `is-line`, cada una en su línea. */
+function rowClasses(s: CellShape): string {
+	const name = shapeName(s);
+	if (name !== "other") return `is-${name}`;
+	return [s.inBox ? "is-box" : "", s.labelAt ? `is-${s.labelAt}` : "is-line"].filter(Boolean).join(" ");
+}
+
+/**
+ * Lo de dentro de una celda de datos, en `c`: su etiqueta, donde diga su forma, y el sitio del valor, que devuelve.
+ * `counter`: la etiqueta es el nombre de un contador, con «Contador» (1.10, paso 11c.3d, E4). También la de una propiedad
+ * (paso 12a).
+ */
+function bigCell(c: HTMLElement, s: CellShape, label: string, counter = false): HTMLElement {
+	const own = (cls: string) => `strakes-stat-bignum-label ${counter ? "strakes-stat-as-counter" : cls}`;
+	// El valor en un cuadro lleva la letra de su sitio, salvo en «Texto grande».
+	const value = `strakes-stat-bignum-value${s.inBox ? " strakes-stat-boxed-value" : ""}${s.large ? " strakes-stat-as-large" : s.inBox ? "" : " strakes-stat-as-value"}`;
+	// Delante: «Formas 6», la etiqueta con «Etiquetas» y el valor con «Valores», como los datos en línea (17.3).
+	if (!s.labelAt) {
+		c.createSpan({ cls: own("strakes-stat-key"), text: label });
+		c.appendText(" ");
+		return c.createSpan(value);
+	}
+	// Encima o debajo, con «Etiquetas de cuadro»; con cuadro, a la altura de su texto.
+	const labelDiv = () => c.createDiv({ cls: own(s.inBox ? "strakes-stat-boxed-label" : "strakes-stat-as-boxLabel"), text: label });
+	if (s.labelAt === "above") labelDiv();
+	const el = c.createDiv(value);
+	if (s.labelAt === "below") labelDiv();
+	return el;
+}
+
+/**
  * Una fila de celdas de «Datos en grande» (1.10, paso 7c; para la tarjeta de conjuros, paso 9b): `cell` pone una celda con
  * su etiqueta y devuelve dónde va el número; `uses`, los usos de una fila con su estilo (ver `bigNumbers`). `style`: cómo
- * es cada celda (`BigStyle`, como los estilos de las propiedades; pedido al probar el 9b).
+ * es cada celda (`CellShape`, como los estilos de las propiedades; pedido al probar el 9b).
  */
 function bigRow(
 	host: HTMLElement,
-	onUse?: (ref: UseRef, used: number) => void,
-	style: BigStyle = "below",
+	onUse: ((ref: UseRef, used: number) => void) | undefined,
+	style: CellShape,
 ): { row: HTMLElement; cell: (label: string, parent?: HTMLElement, counter?: boolean) => HTMLElement; uses: (b: Boxes, name?: string) => void } {
-	const row = host.createDiv(`strakes-stat-bignums is-${style}`);
+	const row = host.createDiv(`strakes-stat-bignums ${rowClasses(style)}`);
 	// «Solo valor» y «Texto grande» van sin etiquetas (tampoco el nombre de un contador).
-	const labeled = style !== "value" && style !== "large";
-	/** `counter`: la etiqueta es el nombre de un contador, con «Contador» (1.10, paso 11c.3d, E4). */
-	const cell = (label: string, parent: HTMLElement = row, counter = false): HTMLElement => {
-		const c = parent.createDiv("strakes-stat-bignum");
-		const own = (cls: string) => `strakes-stat-bignum-label ${counter ? "strakes-stat-as-counter" : cls}`;
-		// En línea: «Formas 6», la etiqueta con «Etiquetas» y el valor con «Valores», como los datos en línea (17.3).
-		if (style === "line") {
-			c.createSpan({ cls: own("strakes-stat-key"), text: label });
-			c.appendText(" ");
-			return c.createSpan("strakes-stat-bignum-value strakes-stat-as-value");
-		}
-		// Cuadro: la etiqueta encima y el valor en su cuadro, como una propiedad «Cuadro, con la etiqueta encima».
-		if (style === "box") {
-			c.createDiv({ cls: own("strakes-stat-boxed-label"), text: label });
-			return c.createDiv("strakes-stat-bignum-value strakes-stat-boxed-value");
-		}
-		if (style === "value") return c.createDiv("strakes-stat-bignum-value strakes-stat-as-value");
-		const labelDiv = () => c.createDiv({ cls: own("strakes-stat-as-boxLabel"), text: label });
-		if (style === "above") labelDiv();
-		const value = c.createDiv("strakes-stat-bignum-value strakes-stat-as-large");
-		if (style === "below") labelDiv();
-		return value;
-	};
+	const labeled = style.labelAt !== "none";
+	const cell = (label: string, parent: HTMLElement = row, counter = false): HTMLElement => bigCell(parent.createDiv("strakes-stat-bignum"), style, label, counter);
 	/**
 	 * Lo gastado (`countUsed`; en blanco con 0) o lo que queda, que se cambia escribiendo, como el contador. Se guarda
 	 * siempre lo gastado.
@@ -1859,14 +1946,6 @@ function bigRow(
 }
 
 /**
- * Cómo es cada celda de «Datos en grande» (pedido al probar el 9b, como los estilos de las propiedades): en línea («Formas
- * 6»), cuadro con la etiqueta encima, solo el valor, o el valor en «Texto grande», sin etiqueta o con ella encima o debajo
- * (`below`, la de siempre, con `bigData: true`).
- */
-type BigStyle = Exclude<BigData, boolean> | "below";
-const bigStyle = (v: BigData | undefined): BigStyle => (typeof v === "string" ? v : "below");
-
-/**
  * La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5), tras el nombre y el texto del bloque y antes de las
  * listas: «Trucos conocidos | Conjuros preparados» en celdas grandes (los máximos escritos); con los espacios aparte,
  * «Espacios de conjuro» y los niveles de `slots` en una columna cada uno (el número arriba y las casillas apiladas) o en una
@@ -1884,7 +1963,7 @@ function spellCard(
 	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
 ): void {
 	const card = spell.card;
-	const cellStyle = bigStyle(card?.style);
+	const cellStyle = card?.shape ?? bigDataShape(true);
 	if (counts.length) {
 		const { row, cell } = bigRow(host, onUse, cellStyle);
 		mark(row, `${target}:stats`);
@@ -1981,11 +2060,12 @@ function renderBoxes(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void):
  */
 function renderCount(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void): HTMLElement {
 	const span = createSpan("strakes-stat-boxes strakes-stat-count");
-	const used = boxes.countUsed === true;
+	// Lo conseguido (las salvaciones contra la muerte): lo marcado, sin «usados».
+	const used = boxes.countUsed === true || boxes.gained !== undefined;
 	const left = span.createEl("input", {
 		type: "number",
 		cls: "strakes-stat-count-input",
-		attr: { min: "0", max: String(boxes.total), "aria-label": TC(used ? "statblock.usedLabel" : "statblock.usesLeft") },
+		attr: { min: "0", max: String(boxes.total), "aria-label": boxes.gained ?? TC(used ? "statblock.usedLabel" : "statblock.usesLeft") },
 	});
 	left.value = String(used ? boxes.used : boxes.total - boxes.used);
 	if (!onUse) left.disabled = true;
@@ -1995,7 +2075,7 @@ function renderCount(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void):
 		left.value = String(n);
 		onUse?.(boxes.ref, used ? n : boxes.total - n);
 	});
-	if (used) span.createSpan({ cls: "strakes-stat-as-text", text: TC("statblock.usedOfTotal", { count: boxes.total }) });
+	if (used && boxes.gained === undefined) span.createSpan({ cls: "strakes-stat-as-text", text: TC("statblock.usedOfTotal", { count: boxes.total }) });
 	else span.appendText(` / ${boxes.total}`);
 	return span;
 }

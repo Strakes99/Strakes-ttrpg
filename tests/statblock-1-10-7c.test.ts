@@ -44,8 +44,8 @@ void (async () => {
 	// La plantilla guarda las dos opciones de las secciones y de las entradas sueltas.
 	const tpl = normalizeTemplate({ name: "P", blocks: [{ type: "section", field: "traits", cards: true, centerTitle: true, bigData: true }, { type: "entry", section: "traits", name: "A", card: true, bigData: true }] });
 	t("plantilla: las opciones se leen", tpl?.blocks, [
-		{ type: "section", field: "traits", cards: true, centerTitle: true, bigData: true },
-		{ type: "entry", section: "traits", name: "A", card: true, bigData: true },
+		{ type: "section", field: "traits", bigData: true, cards: true, centerTitle: true },
+		{ type: "entry", section: "traits", name: "A", bigData: true, card: true },
 	]);
 
 	// Con «Datos en grande»: los datos y luego los usos, con su estilo (pedido al probar el 7c). En casillas (automático,

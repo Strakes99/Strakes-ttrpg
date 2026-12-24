@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, gridCells, hasCheckStyle, hasRowStyle, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems } from "./template";
+import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { ORIGIN_TYPES } from "./data";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
@@ -123,6 +123,10 @@ export const FIELD_LABELS: Record<AnyFieldId, TranslationKey> = {
 
 /** Las etiquetas cortas del plugin (las de un bloque sin etiqueta propia), para el texto de ejemplo del campo. */
 const SHORT_LABELS: Partial<Record<AnyFieldId, TranslationKey>> = { typeBase: "statblock.typeField", name: "statblock.nameField", ac: "statblock.ac", hp: "statblock.hp", pb: "statblock.pb", saves: "statblock.saves", challenge: "statblock.cr" };
+
+/** Las clases en campos sin «Clase»: su etiqueta es la del primer campo encendido (1.10, paso 12a). */
+const splitLabel = (b: PropertyBlock): TranslationKey | undefined =>
+	b.field !== "classes" || !b.split || b.splitClass !== false ? undefined : b.splitLevel !== false ? "statblock.pcLevel" : b.splitSubclass !== false ? "statblock.subclass" : undefined;
 
 export const sectionName = (id: SectionField): string => T(`statblock.section.${id}` as TranslationKey);
 
@@ -445,15 +449,69 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 	const textStyle = (def: TextPart) =>
 		dropdown(opt("textStyle"), "style", [def, ...partsOfKind(ctx.kind).filter((p) => p !== def)].map((p): [string, string] => [p, partName(p, ctx.kind)]));
 	/**
+	 * Lo que se pliega (la tabla de conjuros, por nivel; las entradas de una sección, paso 12a), con `fold` (`open` o `closed`): el
+	 * interruptor y, debajo, si va plegado al abrir la nota. Al apagarlo y encenderlo, vuelve como estaba.
+	 */
+	const foldRows = (target: { fold?: "open" | "closed" }, name: string, collapsed: string) => {
+		const fold = target.fold;
+		row(opt(name)).addToggle((t) =>
+			t
+				.setValue(fold !== undefined)
+				.setDisabled(readOnly)
+				.onChange((on) =>
+					ctx.commit(() => {
+						if (!on) keep(target, "fold", fold);
+						put(target, "fold", on ? (kept.get(target)?.fold ?? "open") : undefined);
+					}),
+				),
+		);
+		if (fold)
+			under(() =>
+				row(opt(collapsed)).addToggle((t) =>
+					t
+						.setValue(fold === "closed")
+						.setDisabled(readOnly)
+						.onChange((v) => ctx.commit(() => (target.fold = v ? "closed" : "open"))),
+				),
+			);
+	};
+	/**
+	 * Cómo se ve un valor con su etiqueta (`CellShape`; 1.10, paso 12a), igual en una propiedad y en la fila de datos de una
+	 * tarjeta: «Etiqueta» (dónde va), «Texto grande» y «En cuadro». `def`: la forma por defecto; `ownLabel`: lo que va debajo de
+	 * «Etiqueta» cuando hay etiqueta (su texto, en una propiedad).
+	 */
+	const shapeRows = (now: CellShape, def: Readonly<CellShape>, store: (s: CellShape) => void, ownLabel?: () => void) => {
+		const set = (change: CellShape) =>
+			ctx.commit(() => {
+				const s = { labelAt: now.labelAt, large: now.large, inBox: now.inBox, ...change };
+				store({ ...(s.labelAt ? { labelAt: s.labelAt } : {}), ...(s.large ? { large: true } : {}), ...(s.inBox ? { inBox: true } : {}) });
+			});
+		const at = (v: string) => set({ labelAt: v === "before" ? undefined : (v as CellShape["labelAt"]) });
+		const label = row(opt("label")).addDropdown((d) => {
+			for (const v of ["before", "above", "below", "none"]) d.addOption(v, opt(`labelAt.${v}`));
+			d.setValue(now.labelAt ?? "before")
+				.setDisabled(readOnly)
+				.onChange(at);
+		});
+		resetArrow(label, now.labelAt === def.labelAt, readOnly, () => set({ labelAt: def.labelAt }));
+		if (now.labelAt !== "none" && ownLabel) under(ownLabel);
+		for (const key of ["large", "inBox"] as const)
+			row(opt(key)).addToggle((t) =>
+				t
+					.setValue(now[key] === true)
+					.setDisabled(readOnly)
+					.onChange((on) => set({ [key]: on })),
+			);
+	};
+	/**
 	 * Las opciones de tarjeta (1.10, paso 7c), en las secciones con tarjetas y en las entradas sueltas como tarjeta.
 	 * `afterSlots`: lo que va justo detrás de «Espacios en la tarjeta» (el número de espacios); devuelve si lo ha puesto.
 	 */
 	const cardLook = (afterSlots?: () => void): boolean => {
 		toggle(opt("centerTitle"), "centerTitle", false);
-		// «Campos», en tres controles desde el paso 11c.3i1 (C17), con los valores de siempre en `bigData`: «Fila de datos»
-		// (sin ella, en línea), «Forma de las celdas» y, con Texto grande, «Etiqueta» (debajo, `true`; encima, `above`;
-		// sin etiqueta, `large`). Al encender la fila, Texto grande con la etiqueta debajo.
-		const card = b as { bigData?: true | string };
+		// «Fila de datos» (sin ella, en línea) y, con ella, la forma de sus celdas (`bigData`); al encenderla, Texto grande con la
+		// etiqueta debajo.
+		const card = b as { bigData?: BigData };
 		const now = card.bigData;
 		row(opt("dataRow"), opt("dataRowDesc")).addToggle((t) =>
 			t
@@ -469,43 +527,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		if (now === undefined) return false;
 		// Lo que depende de la fila de datos, debajo de ella (S24).
 		return under(() => {
-			const large = now === true || now === "above" || now === "large";
-			/** `def`: el valor por defecto (el de al encender la fila: Texto grande con la etiqueta debajo). */
-			const pick = (name: string, options: [string, string][], value: string, set: (v: string) => true | string, def: string) => {
-				const s = row(name).addDropdown((d) => {
-					for (const [v, label] of options) d.addOption(v, label);
-					d.setValue(value)
-						.setDisabled(readOnly)
-						.onChange((v) => ctx.commit(() => (card.bigData = set(v))));
-				});
-				resetArrow(s, value === def, readOnly, () => ctx.commit(() => (card.bigData = set(def))));
-			};
-			pick(
-				opt("cellShape"),
-				[
-					["line", opt("bigDataLine")],
-					["box", opt("bigDataBox")],
-					["value", opt("bigDataValue")],
-					["large", opt("bigDataLarge")],
-				],
-				large ? "large" : String(now),
-				(v) => (v === "large" ? true : v),
-				"large",
-			);
-			if (large)
-				under(() =>
-					pick(
-						opt("label"),
-						[
-							["below", opt("bigDataBelow")],
-							["above", opt("bigDataAbove")],
-							["none", opt("bigDataNoLabel")],
-						],
-						now === true ? "below" : now === "above" ? "above" : "none",
-						(v) => (v === "below" ? true : v === "above" ? "above" : "large"),
-						"below",
-					),
-				);
+			shapeRows(bigDataShape(now), BIG_DATA_SHAPE, (s) => (card.bigData = s.labelAt === "below" && s.large && !s.inBox ? true : s));
 			const section = b.type === "section" ? b.field : b.type === "entry" ? b.section : undefined;
 			// «Opciones elegidas» (1.10, paso 11c.7b; maqueta del 11c.7, §2): las opciones de cada entrada en la fila de datos. No
 			// en la de lanzamiento de conjuros, que no tiene opciones de clase (no hacía nada; visto al probar el 11c.10).
@@ -557,6 +579,13 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			into("look");
 			toggle(opt("labelColumn"), "labelColumn", false, opt("labelColumnDesc"));
 			toggle(opt("boxed"), "boxed", false, opt("boxedDesc"));
+			// Solo en una casilla de rejilla, cuyo alto llena (1.10, paso 12a).
+			if (ctx.parents?.[ctx.parents.length - 1] === "grid")
+				dropdown(opt("vertical"), "vertical", [
+					["", opt("verticalTop")],
+					["center", opt("alignCenter")],
+					["spread", opt("verticalSpread")],
+				]).setDesc(opt("verticalDesc"));
 			into("more");
 			toggle(opt("keepTogether"), "keepTogether", false, opt("keepTogetherDesc"));
 			return;
@@ -724,24 +753,59 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				if (b.hideEmpty === false) under(() => text(opt("emptyText"), "ifMissing", "—"));
 			}
 			into("look");
-			const style = dropdown(opt("style"), "style", [
-				["line", opt("styleLine")],
-				["box", opt("styleBox")],
-				["value", opt("styleValue")],
-				["large", opt("styleLarge")],
-				// «Casilla» (1.8, paso 4b): solo Ritual y Concentración.
-				...(hasCheckStyle(b.field) ? [["check", opt("styleCheck")] as [string, string]] : []),
-				// «Fila, con su marca» (1.10, paso 11c.7c; maqueta del 11c.7, §5): solo la Iniciativa, «○ V +2 Iniciativa».
-				...(hasRowStyle(b.field) ? [["row", opt("styleRow")] as [string, string]] : []),
-			]);
-			// De dónde sale su aspecto (C29): «Forma de las casillas», en General (Ritual y Concentración son de conjuro).
-			if (b.style === "check") style.setDesc(opt("styleCheckDesc"));
-			// La etiqueta, sin efecto con Solo valor y Texto grande (C4): oculta, justo detrás del estilo.
-			if (b.style !== "value" && b.style !== "large") under(() => text(opt("label"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field])));
+			// «Forma», solo en los campos con un dibujo propio: «Casilla» (1.8, paso 4b), en Ritual y Concentración, y «Fila, con su
+			// marca» (1.10, paso 11c.7c), en la Iniciativa. Con él, ni «Etiqueta», ni «Texto grande» ni «En cuadro» (S6).
+			const special = hasCheckStyle(b.field) ? "check" : hasRowStyle(b.field) ? "row" : undefined;
+			if (special) {
+				const style = dropdown(opt("style"), "style", [
+					["", opt("styleNormal")],
+					[special, opt(special === "check" ? "styleCheck" : "styleRow")],
+				]);
+				// De dónde sale su aspecto (C29): «Forma de las casillas», en General (Ritual y Concentración son de conjuro).
+				if (b.style === "check") style.setDesc(opt("styleCheckDesc"));
+			}
+			const labelText = () => void text(opt("labelText"), "label", T(splitLabel(b) ?? SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]));
+			if (b.style) under(labelText);
+			else
+				shapeRows(
+					b,
+					{},
+					(s) => {
+						for (const k of ["labelAt", "large", "inBox"] as const) put(b, k, s[k]);
+					},
+					labelText,
+				);
+			// El texto secundario (la nota de la CA, la fórmula de los PG…): dónde va y su letra, aparte de la forma del valor.
+			if (!b.style && showsSub(b)) {
+				dropdown(opt("sub"), "subAt", [
+					["", opt("subBeside")],
+					["below", opt("labelAt.below")],
+				]);
+				under(() => toggle(T("templateEditor.look.part.recovery"), "subDim", false));
+			}
 			dropdown(opt("align"), "align", [
-				["start", opt("alignStart")],
+				["", opt("alignStart")],
+				["center", opt("alignCenter")],
 				["end", opt("alignEnd")],
 			]);
+			// Los dados de golpe y las salvaciones contra la muerte (1.10, paso 12a): en casillas o en contador, como las entradas, y,
+			// las salvaciones, en línea o en columnas.
+			if (b.field === "hitDice" || b.field === "deathSaves")
+				dropdown(T("sbForm.usesDisplay"), "usesDisplay", [
+					["", T("sbForm.usesDisplayTemplate")],
+					["boxes", T("sbForm.usesDisplayBoxes")],
+					["counter", T("sbForm.usesDisplayCounter")],
+				]);
+			if (b.field === "deathSaves")
+				dropdown(
+					opt("savesLayout"),
+					"saveColumns",
+					[
+						["", opt("savesInline")],
+						["true", opt("savesColumns")],
+					],
+					() => true,
+				);
 			// «Casilla en cada letra», de cómo se ve: en «Aspecto» (paso 11c.3i3a).
 			if (b.field === "components") toggle(opt("withCircles"), "withCircles", false, opt("withCirclesDesc"));
 			lines();
@@ -901,6 +965,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			};
 			// Con tarjetas (1.10, paso 7c; maqueta 17.2): el nombre centrado y la fila de datos en grande.
 			if (!(b.cards && under(() => cardLook(slotCount)))) slotCount();
+			// «Entradas plegables» (1.10, paso 12a). No en la de lanzamiento de conjuros: sus bloques no llevan nombre bajo su título.
+			if (!spells) foldRows(b, "entriesFold", "entriesCollapsed");
 			lines();
 			// Dentro de un plegable, una fila o una rejilla no puede bajar al pie (C30).
 			if (!ctx.parents?.some((p) => p === "collapsible" || p === "inline" || p === "grid")) toggle(opt("atBottom"), "atBottom", false, opt("atBottomDesc"));
@@ -1062,28 +1128,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			}
 			into("look");
 			titleRow("title", TC("statblock.spellTable.title"));
-			// «Plegable por nivel» y, con él, «Plegado al abrir la nota» (C18), con `fold`: `open` o `closed`.
-			const fold = b.fold;
-			row(opt("spellTableFold")).addToggle((t) =>
-				t
-					.setValue(fold !== undefined)
-					.setDisabled(readOnly)
-					.onChange((on) =>
-						ctx.commit(() => {
-							if (!on) keep(b, "fold", fold);
-							put(b, "fold", on ? (kept.get(b)?.fold ?? "open") : undefined);
-						}),
-					),
-			);
-			if (fold)
-				under(() =>
-					row(opt("collapsed")).addToggle((t) =>
-						t
-							.setValue(fold === "closed")
-							.setDisabled(readOnly)
-							.onChange((v) => ctx.commit(() => (b.fold = v ? "closed" : "open"))),
-					),
-				);
+			// «Plegable por nivel» y, con él, «Plegado al abrir la nota» (C18).
+			foldRows(b, "spellTableFold", "collapsed");
 			lines();
 			return;
 		}

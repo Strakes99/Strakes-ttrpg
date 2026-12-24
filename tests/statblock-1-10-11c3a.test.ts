@@ -75,7 +75,7 @@ void (async () => {
 t("C5: al leer la plantilla, «Casilla» solo en Ritual y Concentración", normalizeTemplate({ name: "T", blocks: [{ type: "property", field: "ac", style: "check" }, { type: "property", field: "ritual", style: "check" }, { type: "property", field: "ac", style: "box" }] })?.blocks, [
 	{ type: "property", field: "ac" },
 	{ type: "property", field: "ritual", style: "check" },
-	{ type: "property", field: "ac", style: "box" },
+	{ type: "property", field: "ac", labelAt: "above", inBox: true, subAt: "below", subDim: true },
 ]);
 t("C5: isCheck", [isCheck({ type: "property", field: "concentration", style: "check" }), isCheck({ type: "property", field: "range", style: "check" }), isCheck({ type: "space" })], [true, false, false]);
 void (async () => {

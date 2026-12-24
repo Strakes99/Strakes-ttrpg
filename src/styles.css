@@ -2521,7 +2521,8 @@ input[type="number"].strakes-fog-size-number {
 }
 /* Lo de detrás de un valor en cuadro (paso 4b, valores en partes): «armadura natural» bajo «17». Su letra, la de
    «Recuperación y origen» (1.10, paso 11c.3d, E6). */
-.strakes-stat-boxed-sub {
+.strakes-stat-boxed-sub,
+.strakes-stat-sub.is-padded {
 	padding: 0 var(--size-4-2);
 }
 /* Entradas como tarjetas (paso 4b): un recuadro con las líneas del tema (o de la plantilla), el nombre arriba con sus
@@ -2976,6 +2977,15 @@ details.strakes-stat-spell-level > summary {
 	width: var(--checkbox-size);
 	height: var(--checkbox-size);
 	margin: 0;
+}
+/* Las salvaciones contra la muerte en columnas (1.10, paso 12a): «E» y «F», cada una con sus casillas debajo. */
+.strakes-stat-save-columns {
+	display: inline-flex;
+	gap: var(--size-4-3);
+	vertical-align: top;
+}
+.strakes-stat-save-columns .strakes-stat-slot-column .strakes-stat-count {
+	flex-direction: row;
 }
 .strakes-stat-spell-slots > .strakes-stat-bignums {
 	margin-bottom: var(--size-4-2);
@@ -3568,9 +3578,12 @@ details.strakes-stat-spell-level > summary {
 	border-radius: var(--radius-s);
 	background-color: var(--sb-box-background, var(--background-secondary));
 }
-/* Una casilla no se ensancha con lo de dentro (paso 11c.4: una sección o una tabla en una casilla). */
+/* Una casilla no se ensancha con lo de dentro (paso 11c.4: una sección o una tabla en una casilla). Y una rejilla dentro de
+   otra no toma sus columnas ni sus anchos (1.10, paso 12a: heredaba las variables y los campos se pisaban). */
 .strakes-stat-top-cell {
 	min-width: 0;
+	--sb-grid-columns: initial;
+	--sb-grid-template: initial;
 }
 /* «Apilar con poco sitio» (paso 11c.4): la rejilla mide su ancho y, con menos de 12 em por columna (y el hueco entre
    ellas, 1 em), pone las casillas una debajo de otra, sin las líneas entre columnas. */
@@ -3628,11 +3641,73 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-inline > .strakes-stat-line.is-end {
 	margin-inline-start: auto;
 }
+/* Centrada (`align: "center"`; 1.10, paso 12a): en su casilla o su columna; en una fila, en lo que queda de ella. */
+.strakes-stat-top-cell.is-center,
+.strakes-stat-line.is-center,
+.strakes-stat-boxed.is-center,
+.strakes-stat-large.is-center {
+	text-align: center;
+}
+.strakes-stat-inline > .is-center {
+	margin-inline: auto;
+}
+.strakes-stat-row-style.is-center,
+.strakes-stat-fields.is-center {
+	justify-content: center;
+}
+/* Una propiedad con otra combinación de etiqueta, texto grande y cuadro (1.10, paso 12a): la etiqueta y el valor, alineados al
+   mismo lado. Delante y en cuadro, el cuadro va en la misma línea. */
+.strakes-stat-cell {
+	min-width: 0;
+	overflow-wrap: break-word;
+	break-inside: avoid;
+}
+.strakes-stat-cell.is-center {
+	text-align: center;
+}
+.strakes-stat-cell.is-end {
+	text-align: end;
+}
+.strakes-stat-inline > .strakes-stat-cell.is-end {
+	margin-inline-start: auto;
+}
+span.strakes-stat-bignum-value.strakes-stat-boxed-value {
+	display: inline-block;
+}
+.is-label-column > .strakes-stat-cell {
+	grid-column: 1 / -1;
+}
+/* Un recuadro llena el alto de su casilla de rejilla, y también un grupo con «Contenido en vertical» (1.10, paso 12a): junto en
+   el medio o lo primero arriba, lo último abajo y lo demás repartido. */
+.strakes-stat-top-cell.is-filled {
+	display: flex;
+	flex-direction: column;
+}
+.strakes-stat-top-cell.is-filled > :is(.strakes-stat-lines, .strakes-stat-head) {
+	flex: 1 1 auto;
+}
+.strakes-stat-top-cell.is-filled > :is(.is-vertical-center, .is-vertical-spread):not(.is-label-column) {
+	display: flex;
+	flex-direction: column;
+}
+.strakes-stat-top-cell.is-filled > .is-vertical-center {
+	justify-content: center;
+	align-content: center;
+}
+.strakes-stat-top-cell.is-filled > .is-vertical-spread {
+	justify-content: space-between;
+	align-content: space-between;
+}
+.strakes-stat-top-cell.is-filled > .is-label-column {
+	justify-content: normal;
+}
 /* En campos (1.10, paso 11c.7d; las clases, maqueta del 11c.7, §9): la etiqueta y cada campo en su columna, alineados
    de una clase a la siguiente; de la etiqueta al primer campo, lo de un espacio. */
 .strakes-stat-fields {
 	display: grid;
-	grid-template-columns: repeat(var(--strakes-fields-cols), max-content);
+	/* `auto` y no `max-content` (paso 12a): sin sitio, el texto pasa a otra línea en vez de salirse. */
+	grid-template-columns: repeat(var(--strakes-fields-cols), auto);
+	align-items: baseline;
 	column-gap: 1em;
 	justify-content: start;
 }
@@ -3829,6 +3904,8 @@ details.strakes-stat-spell-level > summary {
    la guarida, más tenues y con borde discontinuo. */
 .strakes-stat-boxes {
 	display: inline-flex;
+	/* Si no caben en su sitio, bajan a otra fila (1.10, paso 12a). */
+	flex-wrap: wrap;
 	gap: var(--size-2-1);
 	margin-inline: var(--size-2-2);
 	vertical-align: middle;
@@ -3842,6 +3919,8 @@ details.strakes-stat-spell-level > summary {
 }
 /* Un contador en vez de casillas (1.10, paso 7; maqueta 5.3): «[ 3 ] / 5» o «Usados [ 2 ] / 5». */
 .strakes-stat-count {
+	flex-wrap: nowrap;
+	white-space: nowrap;
 	align-items: center;
 	gap: var(--size-2-2);
 }
@@ -3866,6 +3945,7 @@ details.strakes-stat-spell-level > summary {
 	color: var(--sb-text-color);
 	text-transform: none;
 	letter-spacing: normal;
+	white-space: normal;
 }
 .strakes-stat-boxes .strakes-stat-count-input {
 	width: 3.5em;

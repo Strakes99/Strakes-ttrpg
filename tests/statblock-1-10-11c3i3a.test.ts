@@ -130,7 +130,7 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		groups(prop("ac")),
 		[
 			[content, [opt("field"), opt("detailAc"), opt("visibleEmpty")]],
-			[look, [opt("style"), opt("label"), opt("align")]],
+			[look, [opt("label"), opt("labelText"), opt("large"), opt("inBox"), opt("sub"), "Atenuado", opt("align")]],
 			[more, [opt("lineBefore"), opt("lineAfter")]],
 		],
 	);
@@ -235,7 +235,7 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 	// Y detrás, «Recuperación de los espacios» (paso 11c.7e, al probarlo), que solo sale con ellos aparte.
 	t("con los espacios aparte, sin el número (C10)", groups(spells({ cards: true, bigData: true, slotsLayout: "rows" }))[1][1].slice(-3), [opt("slotsLayout"), opt("slotsRecovery"), opt("abilityLine")]);
 	t("con tarjetas sin la fila de datos, al final", groups(spells({ cards: true }))[1][1].slice(-2), [opt("dataRow"), opt("slotCount")]);
-	t("otra sección: sin número de espacios", groups({ type: "section", field: "actions" })[1][1], [opt("title"), opt("cards")]);
+	t("otra sección: sin número de espacios", groups({ type: "section", field: "actions" })[1][1], [opt("title"), opt("cards"), opt("entriesFold")]);
 }
 
 // ---------- T1: la fila «Título» ----------

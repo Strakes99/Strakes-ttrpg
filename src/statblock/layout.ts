@@ -9,7 +9,7 @@ import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import type { SpellDamagePart } from "../spells/data";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, RangeLook, SectionId, DISTANCE_UNITS, DistanceUnit, Units, unitsOf, sectionBlock, sectionBlocks, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
+import { AnyFieldId, Block, CellShape, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, RangeLook, SectionId, DISTANCE_UNITS, DistanceUnit, Units, unitsOf, sectionBlock, sectionBlocks, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { ammoName, Weapon, WEAPON_IDS } from "./weapons";
@@ -24,6 +24,7 @@ import {
 	defensePhrase,
 	TOOLS,
 	ARMOR_TRAINING,
+	FoldChoice,
 	FoldMode,
 	WEAPON_TRAINING,
 	HABITATS,
@@ -542,7 +543,7 @@ export interface LabelValue {
 	 * dibuja así en lugar de `value`, que queda para los textos compuestos. `damage` (paso 10a): un trozo con el color de
 	 * ese daño (los campos «Daño» y «Curación» de los conjuros).
 	 */
-	pieces?: ({ text: string; damage?: DamageColorKey } | { boxes: Boxes })[];
+	pieces?: ({ text: string; damage?: DamageColorKey } | { boxes: Boxes } | { columns: { label: string; name: string; boxes: Boxes }[] })[];
 	/**
 	 * En campos (1.10, paso 11c.7d; las clases separadas, maqueta del 11c.7, §9): una fila por clase y, en cada una, sus
 	 * celdas alineadas en columnas, con su etiqueta delante si la tienen («Nivel 5»). Una celda vacía no se escribe.
@@ -610,6 +611,8 @@ export interface Boxes {
 	counter?: boolean;
 	/** El contador cuenta lo gastado («Usados [ 2 ] / 5»; opción «Contador» de la plantilla). */
 	countUsed?: boolean;
+	/** No se gastan, se consiguen (las salvaciones contra la muerte; 1.10, paso 12a): su contador, siempre «[ 1 ] / 3». */
+	gained?: string;
 	ref: UseRef;
 }
 
@@ -779,6 +782,8 @@ export interface LayoutEntry {
 	boxes?: Boxes;
 	/** Plegable (1.9.3): su nombre con sus usos y casillas y, dentro, el texto. Solo con nombre. */
 	collapsible?: FoldMode;
+	/** «Plegable: No» (1.10, paso 12a): no se pliega aunque su sección pliegue sus entradas. */
+	neverFold?: boolean;
 	/** El nombre es el que pone el plugin («Lanzamiento de conjuros»): sobra bajo el título de su sección (1.9.3). */
 	defaultName?: boolean;
 	/** Bloques de conjuros: la CD y el ataque, las listas y el texto final (Markdown). */
@@ -804,7 +809,7 @@ export interface LayoutEntry {
 		dc?: string;
 		attack?: string;
 		/** `recovery`: «Recuperación de los espacios» (paso 11c.7e, al probarlo); con `title`, `slotsRecovery` debajo del título. */
-		card?: { slots?: "columns" | "rows"; recovery?: "title"; ability: boolean; style?: Exclude<BigData, boolean> };
+		card?: { slots?: "columns" | "rows"; recovery?: "title"; ability: boolean; shape?: CellShape };
 		preparedOnly?: boolean;
 		/** «Conjuros en lista» y «Conjuros sin preparar en lista» (maqueta de las opciones en la hoja, versión 3): los niveles, un conjuro por línea. Los pone el dibujo. */
 		list?: boolean;
@@ -1184,28 +1189,32 @@ function pcFieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, label:
 		const slots = [...attuned, ...Array.from({ length: Math.max(0, limit - attuned.length) }, () => "____________")];
 		out.attunement = lv("statblock.attunement", slots.join(" · "), "gear");
 	} else out.attunement = lv("statblock.attunement", attuned.join(", "), "gear");
+	// En casillas o en contador, según «Mostrar como» de su bloque o «Usos» de la plantilla (1.10, paso 12a).
+	const shown = (field: FieldId, boxes: Boxes): Boxes =>
+		shownAs(boxes, blockOf(field)?.usesDisplay ?? opts.template?.usesDisplay ?? "auto", { countUsed: opts.template?.counterShows === "used" }) ?? boxes;
 	// «Dados de golpe 3d10 ☐☐☐ + 2d10 ☐☐»: los de cada clase con nivel y dado.
 	const dice = sb.classes.filter((c) => c.level !== undefined && c.hit_die !== undefined);
 	if (has("hitDice") && dice.length) {
 		const pieces: NonNullable<LabelValue["pieces"]> = [];
 		dice.forEach((c, i) => {
 			pieces.push({ text: `${i ? " + " : ""}${c.level}d${c.hit_die} ` });
-			pieces.push({ boxes: { total: c.level ?? 0, used: sb.pc_used.hitDice[c.index] ?? 0, ref: { kind: "hitDice", index: c.index } } });
+			pieces.push({ boxes: shown("hitDice", { total: c.level ?? 0, used: sb.pc_used.hitDice[c.index] ?? 0, ref: { kind: "hitDice", index: c.index } }) });
 		});
 		out.hitDice = { label: label("statblock.hitDice"), value: dice.map((c) => `${c.level}d${c.hit_die}`).join(" + "), field: "classes", pieces };
 	}
 	if (has("inspiration")) out.inspiration = { label: label("statblock.inspiration"), value: "", pieces: [{ boxes: { total: 1, used: sb.pc_used.inspiration, ref: { kind: "inspiration" } } }] };
-	if (has("deathSaves"))
+	if (has("deathSaves")) {
+		const [good, bad] = [tk("statblock.deathSuccesses"), tk("statblock.deathFailures")];
+		const boxes = (failure: boolean) => shown("deathSaves", { total: 3, used: failure ? sb.pc_used.failures : sb.pc_used.successes, gained: failure ? bad : good, ref: { kind: "deathSaves", failure } });
 		out.deathSaves = {
 			label: label("statblock.deathSaves"),
 			value: "",
-			pieces: [
-				{ text: `${tk("statblock.deathSuccesses")} ` },
-				{ boxes: { total: 3, used: sb.pc_used.successes, ref: { kind: "deathSaves", failure: false } } },
-				{ text: ` ${tk("statblock.deathFailures")} ` },
-				{ boxes: { total: 3, used: sb.pc_used.failures, ref: { kind: "deathSaves", failure: true } } },
-			],
+			// «En columnas» (1.10, paso 12a): la inicial encima y sus casillas debajo, en vertical.
+			pieces: blockOf("deathSaves")?.saveColumns
+				? [{ columns: [{ label: tk("statblock.deathSuccessShort"), name: good, boxes: boxes(false) }, { label: tk("statblock.deathFailureShort"), name: bad, boxes: boxes(true) }] }]
+				: [{ text: `${good} ` }, { boxes: boxes(false) }, { text: ` ${bad} ` }, { boxes: boxes(true) }],
 		};
+	}
 	return out;
 }
 
@@ -1336,6 +1345,9 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 }
 
 // ---------------------------------------------------------------- rasgos y acciones
+
+/** «Plegable» de una entrada o de un bloque de conjuros, para dibujarla (1.10, paso 12a). */
+const foldOf = (v: FoldChoice | undefined): { collapsible?: FoldMode; neverFold?: boolean } => (v === "never" ? { neverFold: true } : v ? { collapsible: v } : {});
 
 /** Separa el paréntesis propio del nombre («Fell Glare (Fiend Only)» → «Fell Glare», «Fiend Only»). */
 function splitName(name: string): { base: string; own: string } {
@@ -1612,7 +1624,7 @@ function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?:
 		...(name ? { name } : {}),
 		body: hardBreaks(body),
 		...(boxes ? { boxes } : {}),
-		...(name && e.collapsible ? { collapsible: e.collapsible } : {}),
+		...(name ? foldOf(e.collapsible) : {}),
 		...(o.origin ? { origin: o.origin } : {}),
 		...(recovery.length ? { recovery } : {}),
 		...(counters.length ? { counters } : {}),
@@ -2029,7 +2041,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 	const footer = keepLinks(b.footer).trim();
 	const name = entryHeading(blockName, extra);
 	// Plegable, hace falta: es lo que se pulsa.
-	const defaultName = !b.name.trim() && !own.some(Boolean) && !b.collapsible;
+	const defaultName = !b.name.trim() && !own.some(Boolean) && !foldOf(b.collapsible).collapsible;
 	// Para la tarjeta (1.10, paso 9b): la característica con su nombre entero, y la CD y el ataque sin etiqueta.
 	const card = {
 		...(b.ability ? { ability: tk(`sbAttack.ability.${b.ability}`) } : {}),
@@ -2041,7 +2053,7 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		markdown,
 		name,
 		...(defaultName ? { defaultName } : {}),
-		...(b.collapsible ? { collapsible: b.collapsible } : {}),
+		...foldOf(b.collapsible),
 		body: hardBreaks(bodyText ? bodyText.split("\n") : []),
 		...(boxes ? { boxes } : {}),
 		...(recovery.length ? { recovery } : {}),
