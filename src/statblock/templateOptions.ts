@@ -1101,14 +1101,15 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				});
 			// «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): solo los preparados, plegable por nivel y qué columnas.
 			explain("spellTableDesc");
-			// «No preparados» (C22), con `preparedOnly`; sin «Aparte, plegados».
+			// «No preparados» (C22), con `preparedOnly`; «Aparte», desde el paso 12a, como en las listas.
 			const unprepared = row(opt("unprepared")).addDropdown((d) =>
 				d
 					.addOption("", opt("unpreparedWith"))
+					.addOption("folded", opt("unpreparedApart"))
 					.addOption("hidden", opt("unpreparedHidden"))
-					.setValue(b.preparedOnly ? "hidden" : "")
+					.setValue(b.preparedOnly === "folded" ? "folded" : b.preparedOnly ? "hidden" : "")
 					.setDisabled(readOnly)
-					.onChange((v) => ctx.commit(() => put(b, "preparedOnly", v === "hidden" || undefined))),
+					.onChange((v) => ctx.commit(() => put(b, "preparedOnly", v === "hidden" ? true : v === "folded" ? "folded" : undefined))),
 			);
 			resetArrow(unprepared, !b.preparedOnly, readOnly, () => ctx.commit(() => put(b, "preparedOnly", undefined)));
 			pc(unprepared);

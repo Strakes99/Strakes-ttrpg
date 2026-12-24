@@ -9,7 +9,7 @@ import { readSpell } from "../src/spells/data";
 import { spellLayout } from "../src/spells/layout";
 import { spellTemplateUsage } from "../src/statblock/formVisibility";
 import { sectionToEntries } from "../src/statblock/templateEdit";
-import { Block, BUILTIN_TEMPLATES, builtinSpellTemplates, innerBlocks, normalizeTemplate, PropertyBlock, StatblockTemplate, BUILTIN_TEMPLATE } from "../src/statblock/template";
+import { Block, builtinTemplates, builtinSpellTemplates, innerBlocks, normalizeTemplate, PropertyBlock, StatblockTemplate, BUILTIN_TEMPLATE } from "../src/statblock/template";
 import { OptionsContext, renderBlockOptions } from "../src/statblock/templateOptions";
 import { LookContext, renderAppearance, renderEntries, renderGeneral } from "../src/statblock/templateLook";
 import { setLocale, t } from "./helpers";
@@ -172,7 +172,7 @@ const tpl = (blocks: Block[], extra: Partial<StatblockTemplate> = {}) => normali
 	);
 	const props = (blocks: readonly Block[]): PropertyBlock[] => blocks.flatMap((b) => (b.type === "property" ? [b] : props(innerBlocks(b))));
 	const differ: string[] = [];
-	for (const template of BUILTIN_TEMPLATES) {
+	for (const template of builtinTemplates()) {
 		const l = statblockLayout(rich, { template, catalog });
 		for (const b of props(template.blocks)) if (JSON.stringify(l.valueOf?.(b)) !== JSON.stringify(l.values[b.field])) differ.push(`${template.name}: ${b.field}`);
 	}

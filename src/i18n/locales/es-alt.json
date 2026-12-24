@@ -115,6 +115,7 @@
 	"spell.higherLevelTitle": "Usar un espacio de hechizo de nivel superior",
 	"spell.higher.slot": "{{what}} aumenta en {{dice}} por cada nivel de espacio de hechizo por encima de {{level}}.",
 	"spell.higher.every": "{{what}} aumenta en {{dice}} por cada {{n}} niveles de espacio de hechizo por encima de {{level}}.",
+	"statblock.sheetSpells": "Trucos y hechizos preparados",
 	"spell.cardHigherLevel": "Hechizo de Nivel Superior",
 	"spell.noData": "Esta nota no tiene propiedades de hechizo. Añádelas o, mejor, usa el comando «Crear hechizo».",
 	"spell.unsupportedSystem": "Este sistema de hechizos aún no se admite: {{system}}.",

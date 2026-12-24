@@ -10,7 +10,7 @@ import { TEXT_PARTS } from "../src/statblock/appearance";
 import { readStatblock } from "../src/statblock/data";
 import { statblockLayout, StatblockLayout } from "../src/statblock/layout";
 import { firstFont, hexColor, LOOK_SELECTORS, lookGroupAt, textGroupOf } from "../src/statblock/lookPick";
-import { BUILTIN_TEMPLATES, builtinSpellTemplates, StatblockTemplate } from "../src/statblock/template";
+import { builtinTemplates, builtinSpellTemplates, StatblockTemplate } from "../src/statblock/template";
 import { setLocale, t } from "./helpers";
 
 const { renderStatblock } = require("../src/statblock/render") as typeof import("../src/statblock/render");
@@ -149,7 +149,7 @@ async function texts(layout: StatblockLayout, template: StatblockTemplate): Prom
 }
 
 void (async () => {
-	for (const template of BUILTIN_TEMPLATES as StatblockTemplate[]) {
+	for (const template of builtinTemplates()) {
 		const layout = statblockLayout(readStatblock(statblock, "Archisacerdote"), { template, catalog });
 		t(`clic de Apariencia: todos los textos de «${template.name}» tienen grupo`, await texts(layout, template), []);
 	}

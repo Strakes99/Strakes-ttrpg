@@ -570,7 +570,12 @@ export async function renderStatblock(
 	};
 	const spellTable = (parentEl: HTMLElement, b: SpellTableBlock) => {
 		const n = spellTables++;
-		const levels = (layout.spellTable ?? []).map((t) => (b.preparedOnly ? { ...t, rows: t.rows.filter((r) => r.state !== "unprepared") } : t)).filter((t) => t.rows.length);
+		const all = layout.spellTable ?? [];
+		const only = (unprepared: boolean) => all.map((t) => ({ ...t, rows: t.rows.filter((r) => (r.state === "unprepared") === unprepared) })).filter((t) => t.rows.length);
+		const main = b.preparedOnly ? only(false) : all.filter((t) => t.rows.length);
+		// «Conjuros sin preparar: Aparte» (paso 12a): las mismas tablas, en un desplegable cerrado al final.
+		const rest = b.preparedOnly === "folded" ? only(true) : [];
+		const levels = [...main, ...rest];
 		if (!levels.length) return;
 		const hide = new Set(b.hide ?? []);
 		const withP = levels.some((t) => t.rows.some((r) => r.state));
@@ -584,85 +589,92 @@ export async function renderStatblock(
 		const dot = (on: boolean) => (on ? "●" : "");
 		// «Título» (pedido al probarlo): como el de una sección; los niveles van por debajo.
 		const wrap = tableWrap(parentEl, "strakes-stat-spell-tables", b, TC("statblock.spellTable.title"));
-		for (const t of levels) {
-			const details = b.fold ? wrap.createEl("details", { cls: "strakes-stat-spell-level" }) : null;
-			const level = details ?? wrap.createDiv("strakes-stat-spell-level");
-			// Cada nivel, con «Nombres de entrada», fijo (pedido al probarlo): un nivel menos que el título de su sección.
-			const title = mark(level.createEl(details ? "summary" : "div", { cls: "strakes-stat-spell-level-title" }), t.target);
-			title.createSpan({ cls: "strakes-stat-entry-name", text: t.label });
-			if (details) {
-				remember(details, title, `spellTable:${n}:${t.level}:${b.fold}`, b.fold === "open");
-				// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
-				if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) title.addEventListener(ev, (x) => x.stopPropagation());
-			}
-			const body = dataTable(
-				level,
-				"strakes-stat-spell-table",
-				t.target,
-				order.map((c) => ({
-					key: c,
-					label: TC(`statblock.spellTable.col.${c}` as TranslationKey),
-					...(c === "prepared" || c === "ritual" || c === "concentration" ? { full: TC(`statblock.spellTable.colFull.${c}` as TranslationKey) } : {}),
-				})),
-			);
-			for (const r of t.rows) {
-				const tr = body.createEl("tr");
-				const d = r.data;
-				for (const c of order) {
-					const td = tr.createEl("td", { cls: `is-${c}` });
-					switch (c) {
-						case "prepared": {
-							if (!r.state) break;
-							// Pulsar el símbolo (maqueta 6.4; desde el 11c.3c, un botón que se alcanza con el teclado) lo prepara o lo quita.
-							const prep = r.prep;
-							spellSymbol(td, r.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, r.state !== "prepared") } : undefined, true, t.level === 0);
-							break;
-						}
-						case "name":
-							// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro.
-							td.setText(r.link ?? r.name);
-							if (r.note) td.appendText(r.note);
-							break;
-						case "origin":
-							// Sin origen, «—» (J8).
-							td.setText(r.origin || none);
-							break;
-						case "ritual":
-							td.setText(d ? dot(d.ritual) : none);
-							break;
-						case "concentration":
-							td.setText(d ? dot(d.concentration) : none);
-							break;
-						case "time":
-							// Solo con los iconos de acción de la plantilla (11c.6, punto 1 de la lista del 11d).
-							if (d?.icon && layout.appearance?.icons) setIcon(td.createSpan({ cls: `strakes-stat-icon is-${d.icon.key.replace(/_/g, "-")}`, attr: { "aria-label": d.icon.label } }), ACTION_ICONS[d.icon.key]);
-							td.appendText(d?.time || none);
-							break;
-						case "range":
-							// Con las opciones de su tabla (paso 11c.3i3d, pedido al probarlo).
-							td.setText((d && rangeWithArea(d.rangeParts, range)) || none);
-							break;
-						case "save": {
-							// La salvación y, si no hay, «Ataque» si es de ataque (con los datos de la tabla; paso 11c.3i3d), con «/».
-							const text = (d ? cell(b, "save", d).map((p) => p.map((x) => x.text).join("")).join("/") : "") || none;
-							// Puede partir después de cada «/» («Fuerza/Destreza»), para que la tabla quepa (tras probar el paso 11c.3d).
-							const parts = text.split("/");
-							parts.forEach((p, i) => {
-								td.appendText(i < parts.length - 1 ? `${p}/` : p);
-								if (i < parts.length - 1) td.createEl("wbr");
-							});
-							break;
-						}
-						case "effect": {
-							// Los datos de la tabla, en su orden, con comas (paso 11c.3i3d).
-							const shown = d ? cell(b, "effect", d) : [];
-							if (!shown.length) td.setText(none);
-							else damagePieces(td, shown.flatMap((p, i) => (i ? [{ text: ", " }, ...p] : p)));
-							break;
+		const draw = (host: HTMLElement, list: typeof levels, key: string) => {
+			for (const t of list) {
+				const details = b.fold ? host.createEl("details", { cls: "strakes-stat-spell-level" }) : null;
+				const level = details ?? host.createDiv("strakes-stat-spell-level");
+				// Cada nivel, con «Nombres de entrada», fijo (pedido al probarlo): un nivel menos que el título de su sección.
+				const title = mark(level.createEl(details ? "summary" : "div", { cls: "strakes-stat-spell-level-title" }), t.target);
+				title.createSpan({ cls: "strakes-stat-entry-name", text: t.label });
+				if (details) {
+					remember(details, title, `${key}:${t.level}:${b.fold}`, b.fold === "open");
+					// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
+					if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) title.addEventListener(ev, (x) => x.stopPropagation());
+				}
+				const body = dataTable(
+					level,
+					"strakes-stat-spell-table",
+					t.target,
+					order.map((c) => ({
+						key: c,
+						label: TC(`statblock.spellTable.col.${c}` as TranslationKey),
+						...(c === "prepared" || c === "ritual" || c === "concentration" ? { full: TC(`statblock.spellTable.colFull.${c}` as TranslationKey) } : {}),
+					})),
+				);
+				for (const r of t.rows) {
+					const tr = body.createEl("tr");
+					const d = r.data;
+					for (const c of order) {
+						const td = tr.createEl("td", { cls: `is-${c}` });
+						switch (c) {
+							case "prepared": {
+								if (!r.state) break;
+								// Pulsar el símbolo (maqueta 6.4; desde el 11c.3c, un botón que se alcanza con el teclado) lo prepara o lo quita.
+								const prep = r.prep;
+								spellSymbol(td, r.state, prep && onMark ? { cantrip: prep.cantrip, run: () => onMark(prep.ref, r.state !== "prepared") } : undefined, true, t.level === 0);
+								break;
+							}
+							case "name":
+								// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro.
+								td.setText(r.link ?? r.name);
+								if (r.note) td.appendText(r.note);
+								break;
+							case "origin":
+								// Sin origen, «—» (J8).
+								td.setText(r.origin || none);
+								break;
+							case "ritual":
+								td.setText(d ? dot(d.ritual) : none);
+								break;
+							case "concentration":
+								td.setText(d ? dot(d.concentration) : none);
+								break;
+							case "time":
+								// Solo con los iconos de acción de la plantilla (11c.6, punto 1 de la lista del 11d).
+								if (d?.icon && layout.appearance?.icons) setIcon(td.createSpan({ cls: `strakes-stat-icon is-${d.icon.key.replace(/_/g, "-")}`, attr: { "aria-label": d.icon.label } }), ACTION_ICONS[d.icon.key]);
+								td.appendText(d?.time || none);
+								break;
+							case "range":
+								// Con las opciones de su tabla (paso 11c.3i3d, pedido al probarlo).
+								td.setText((d && rangeWithArea(d.rangeParts, range)) || none);
+								break;
+							case "save": {
+								// La salvación y, si no hay, «Ataque» si es de ataque (con los datos de la tabla; paso 11c.3i3d), con «/».
+								const text = (d ? cell(b, "save", d).map((p) => p.map((x) => x.text).join("")).join("/") : "") || none;
+								// Puede partir después de cada «/» («Fuerza/Destreza»), para que la tabla quepa (tras probar el paso 11c.3d).
+								const parts = text.split("/");
+								parts.forEach((p, i) => {
+									td.appendText(i < parts.length - 1 ? `${p}/` : p);
+									if (i < parts.length - 1) td.createEl("wbr");
+								});
+								break;
+							}
+							case "effect": {
+								// Los datos de la tabla, en su orden, con comas (paso 11c.3i3d).
+								const shown = d ? cell(b, "effect", d) : [];
+								if (!shown.length) td.setText(none);
+								else damagePieces(td, shown.flatMap((p, i) => (i ? [{ text: ", " }, ...p] : p)));
+								break;
+							}
 						}
 					}
 				}
 			}
+		};
+		draw(wrap, main, `spellTable:${n}`);
+		if (rest.length) {
+			const count = rest.reduce((sum, t) => sum + t.rows.length, 0);
+			draw(restFold(wrap, "strakes-stat-spell-rest", TC("statblock.unpreparedFold", { count }), `spellTable:${n}:rest`, fold), rest, `spellTable:${n}:rest`);
 		}
 	};
 	const section = (parentEl: HTMLElement, s: LayoutSection, b?: SectionBlock) => {

@@ -211,6 +211,8 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	t("C18: plegable, abierto", b.fold, "open");
 	optionsOf(b).row("Plegado al abrir la nota").toggle?.change(true);
 	t("C18: plegado", b.fold, "closed");
+	optionsOf(b).row("Conjuros sin preparar").dropdown?.change("folded");
+	t("12a: «Aparte»", b.preparedOnly, "folded");
 	optionsOf(b).row("Conjuros sin preparar").dropdown?.change("hidden");
 	t("C22: «No preparados: Ocultos» es preparedOnly", b.preparedOnly, true);
 	o = optionsOf(b);

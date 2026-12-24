@@ -163,7 +163,7 @@ t("plantilla de conjuro leída: tipo, bloques y opciones nuevas", mine, {
 const s = settings([mine, { id: "t2", name: "D&D 2024", columns: 1, blocks: [] }]);
 t("las de conjuro y las de statblock, por separado", [allSpellTemplates(s).map((x) => x.name), allTemplates(s).map((x) => x.name)], [
 	["D&D 2024", "D&D 2014", "Compacta", "Tarjeta", "Mía"],
-	["D&D 2024", "D&D 2014", "Tarjeta", "D&D 2024"],
+	["D&D 2024", "D&D 2014", "Tarjeta", "Hoja de personaje 2024", "D&D 2024"],
 ]);
 t("la de un conjuro: por nombre entre las de conjuro (la Tarjeta de conjuro, no la de statblock); si no, la de por defecto", [spellTemplateFor(s, "mía").id, spellTemplateFor(s, "Tarjeta").id, spellTemplateFor(settings([], "spell-compact"), undefined).id, spellTemplateFor(settings([], "nada"), undefined).id], [
 	"t1",

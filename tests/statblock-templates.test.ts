@@ -94,7 +94,7 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 {
 	const compact = own({});
 	const s = settings([compact], "c");
-	t("lista: las de serie primero, luego las del usuario", allTemplates(s).map((x) => x.name), ["D&D 2024", "D&D 2014", "Tarjeta", "Compacta"]);
+	t("lista: las de serie primero, luego las del usuario", allTemplates(s).map((x) => x.name), ["D&D 2024", "D&D 2014", "Tarjeta", "Hoja de personaje 2024", "Compacta"]);
 	t("de serie: solo las tres del plugin", [isBuiltinTemplate("dnd5e-2024"), isBuiltinTemplate("card"), isBuiltinTemplate("c")], [true, true, false]);
 	t("plantilla de la nota por nombre (sin distinguir mayúsculas)", [templateFor(s, "compacta").id, templateFor(s, " tarjeta ").id], ["c", "card"]);
 	t("sin plantilla en la nota, o una que ya no existe: la general", [templateFor(s, "").id, templateFor(s, undefined).id, templateFor(s, "Borrada").id], ["c", "c", "c"]);
@@ -133,7 +133,7 @@ t("columnas: las del statblock mandan; si no, las de la plantilla", [statblockCo
 	t("copia de una de conjuro: sigue siendo de conjuro, con nombre libre entre las de conjuro", [copy.kind, copy.name], ["spell", "D&D 2024 (2)"]);
 	const imported = importTemplate(s, exportTemplate(spellOwn));
 	t("exportar e importar con el tipo", [imported?.kind, imported?.name], ["spell", "Compacta (2)"]);
-	t("todas, agrupadas: statblocks y luego conjuros", [templatesOfKind(s, "spell").map((x) => x.name), everyTemplate(s).length], [["D&D 2024", "D&D 2014", "Compacta", "Tarjeta", "Compacta"], 9]);
+	t("todas, agrupadas: statblocks y luego conjuros", [templatesOfKind(s, "spell").map((x) => x.name), everyTemplate(s).length], [["D&D 2024", "D&D 2014", "Compacta", "Tarjeta", "Compacta"], 10]);
 }
 
 // ---------- Leer (ajustes e «Importar») ----------

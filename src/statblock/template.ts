@@ -10,8 +10,8 @@ export type { Columns };
  * de los campos los calcula `layout.ts` (el catálogo: `FIELD_IDS` y `fieldValues`) y `render.ts` los dibuja
  * recorriendo el árbol.
  *
- * Paso 5 (2026-12-04): las plantillas de serie (`BUILTIN_TEMPLATES`: «D&D 2024», «D&D 2014» y «Tarjeta») vienen con
- * el plugin y solo se duplican; las del usuario se guardan en los ajustes (`statblockTemplates`) y se hacen en el
+ * Paso 5 (2026-12-04): las plantillas de serie (`builtinTemplates`: «D&D 2024», «D&D 2014», «Tarjeta» y, desde la
+ * 1.10, «Hoja de personaje 2024») vienen con el plugin y solo se duplican; las del usuario se guardan en los ajustes (`statblockTemplates`) y se hacen en el
  * editor de plantillas (`TemplateEditorView.ts`). Los presets de la 1.4 se quitaron sin convertirlos (decidido el
  * 2026-11-29: se rehacen a mano).
  */
@@ -382,7 +382,8 @@ export interface SpellTableBlock {
 	/** Vacío, «Conjuros» (paso 11c.3i3a, T1); con `showTitle: false`, sin título. */
 	title?: string;
 	showTitle?: boolean;
-	preparedOnly?: boolean;
+	/** «Conjuros sin preparar» de un PJ: `true`, ocultos; `folded` (paso 12a), aparte, en un desplegable cerrado al final. */
+	preparedOnly?: true | "folded";
 	hide?: SpellTableColumn[];
 	fold?: "open" | "closed";
 	/**
@@ -908,6 +909,122 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 	],
 };
 
+const SHEET_TEMPLATE_ID = "sheet-dnd5e-2024";
+/**
+ * Plantilla de serie «Hoja de personaje 2024» (1.10, paso 12a; la versión 5, ajustada y dada por buena por el desarrollador el
+ * 2026-12-24): la hoja de personaje oficial de 2024 con los datos que tiene el plugin, sin su columna derecha de la segunda
+ * página ni sus marcos. Se hace al pedirla porque lleva títulos propios, que salen del idioma del contenido (como las de
+ * conjuro).
+ */
+export function sheetTemplate(): StatblockTemplate {
+	return {
+		id: SHEET_TEMPLATE_ID,
+		name: "Hoja de personaje 2024",
+		columns: 1,
+		feet: "ft",
+		optionsShow: "folded",
+		optionsUnchosen: "folded",
+		appearance: {
+			title: { size: 1.6, weight: 700 },
+			heading: { size: 0.85, weight: 700, smallCaps: true, color: "text", lineBelow: true },
+			label: { size: 0.9, weight: 700, smallCaps: true },
+			boxLabel: { size: 0.9, weight: 700, smallCaps: true, color: "text" },
+			large: { weight: 400, color: "text" },
+			lines: { color: "muted", width: 1 },
+			columnWidth: 56,
+			counters: "circle",
+		},
+		blocks: [
+			{
+				type: "grid", columns: 5, widths: [3.4, 1, 1.5, 3.6, 1.7],
+				blocks: [
+					{
+						type: "group", boxed: true, vertical: "spread",
+						blocks: [
+							{ type: "title", field: "name" },
+							{
+								type: "grid", columns: 2,
+								blocks: [
+									prop("background", { labelAt: "above" }),
+									prop("classes", { split: true, splitLevel: false, splitSubclass: false, labelAt: "above" }),
+									prop("species", { labelAt: "above" }),
+									prop("classes", { split: true, splitClass: false, splitLevel: false, labelAt: "above" }),
+								],
+							},
+						],
+					},
+					{
+						type: "group", boxed: true, vertical: "spread",
+						blocks: [
+							prop("level", { hideEmpty: false, align: "center", labelAt: "above", large: true }),
+							prop("experience", { hideEmpty: false, label: TC("statblock.xp"), align: "center", labelAt: "above" }),
+						],
+					},
+					{ type: "group", boxed: true, blocks: [prop("ac", { hideEmpty: false, subDim: true, align: "center", subAt: "below", labelAt: "above", large: true })] },
+					{
+						type: "group", boxed: true, vertical: "spread",
+						blocks: [
+							prop("hp", { hideEmpty: false, detail: false, subDim: true, currentHp: true, hpColumns: true, align: "center", subAt: "below", labelAt: "above", large: true }),
+							prop("hitDice", { hideEmpty: false, align: "center", labelAt: "above" }),
+						],
+					},
+					{ type: "group", boxed: true, vertical: "spread", blocks: [prop("deathSaves", { hideEmpty: false, align: "center", labelAt: "above" })] },
+				],
+			},
+			{
+				type: "grid", columns: 2, widths: [1.2, 3],
+				blocks: [
+					{
+						type: "group",
+						blocks: [
+							{ type: "group", boxed: true, blocks: [prop("pb", { hideEmpty: false, align: "center", labelAt: "above", large: true })] },
+							{ type: "abilitySkills", initiative: false, concentration: false },
+							{ type: "group", boxed: true, blocks: [prop("inspiration", { hideEmpty: false, align: "center", labelAt: "above", large: true })] },
+							{
+								type: "group", boxed: true,
+								blocks: [
+									{ type: "text", text: TC("statblock.sheetTraining"), style: "heading" },
+									prop("armorProficiencies", { hideEmpty: false }),
+									prop("weaponProficiencies", { hideEmpty: false }),
+									prop("tools", { hideEmpty: false }),
+								],
+							},
+						],
+					},
+					{
+						type: "group",
+						blocks: [
+							{
+								type: "grid", columns: 4, widths: [1, 1, 1, 1.9],
+								blocks: [
+									{ type: "group", boxed: true, blocks: [prop("initiative", { hideEmpty: false, subDim: true, align: "center", subAt: "below", labelAt: "above", large: true })] },
+									{ type: "group", boxed: true, blocks: [prop("speed", { hideEmpty: false, align: "center", labelAt: "above", large: true })] },
+									{ type: "group", boxed: true, blocks: [prop("size", { hideEmpty: false, align: "center", labelAt: "above", large: true })] },
+									{ type: "group", boxed: true, blocks: [prop("senses", { hideEmpty: false, align: "center", labelAt: "above" })] },
+								],
+							},
+							{ type: "weaponTable", cantrips: true, title: TC("statblock.sheetWeapons"), notes: [{ key: "before", show: "never" }, { key: "altBonus", show: "never" }, { key: "distance", show: "never" }, { key: "targets", show: "never" }, { key: "save", show: "never" }, { key: "and", show: "never" }, { key: "properties", show: "always" }, { key: "text", show: "never" }] },
+							{ type: "section", field: "class", fold: "closed" },
+							{ type: "section", field: "subclass", fold: "closed" },
+							{
+								type: "grid", columns: 2,
+								blocks: [
+									{ type: "group", blocks: [{ type: "section", field: "species", fold: "closed" }] },
+									{ type: "group", blocks: [{ type: "section", field: "feat", fold: "closed" }, { type: "section", field: "background", showTitle: false, fold: "open" }] },
+								],
+							},
+							{ type: "section", field: "loose", label: TC("statblock.sheetOther"), fold: "closed" },
+						],
+					},
+				],
+			},
+			{ type: "line" },
+			{ type: "section", field: "spellcasting", bigData: { labelAt: "above", large: true, inBox: true }, cards: true, noSlotCount: true, spellLists: "none", statsInRow: true },
+			{ type: "spellTable", preparedOnly: "folded", title: TC("statblock.sheetSpells") },
+		],
+	};
+}
+
 /** La plantilla de conjuro por defecto (1.8, paso 2). */
 export const SPELL_TEMPLATE_2024 = "spell-dnd5e-2024";
 const SPELL_TEMPLATE_IDS: readonly string[] = [SPELL_TEMPLATE_2024, "spell-dnd5e-2014", "spell-compact", "spell-card"];
@@ -1049,7 +1166,8 @@ export function sectionBlock(blocks: readonly Block[], field: SectionId): Sectio
 // ---------------------------------------------------------------- la lista de plantillas (paso 5)
 
 /** Las plantillas de serie, en el orden del selector. No se editan ni se eliminan: se duplican (decidido el 2026-12-02). */
-export const BUILTIN_TEMPLATES: readonly Readonly<StatblockTemplate>[] = [BUILTIN_TEMPLATE, DND2014_TEMPLATE, CARD_TEMPLATE];
+export const builtinTemplates = (): StatblockTemplate[] => [BUILTIN_TEMPLATE, DND2014_TEMPLATE, CARD_TEMPLATE, sheetTemplate()];
+const BUILTIN_IDS: readonly string[] = [BUILTIN_TEMPLATE.id, DND2014_TEMPLATE.id, CARD_TEMPLATE.id, SHEET_TEMPLATE_ID, ...SPELL_TEMPLATE_IDS];
 
 /**
  * Lo que los ajustes necesitan tener para las plantillas: la general (por id) y las del usuario (de statblock y, desde
@@ -1066,11 +1184,11 @@ export interface SpellTemplateSettings extends TemplateSettings {
 }
 
 /** ¿Es una plantilla de serie (de statblock o de conjuro)? */
-export const isBuiltinTemplate = (id: string): boolean => BUILTIN_TEMPLATES.some((t) => t.id === id) || SPELL_TEMPLATE_IDS.includes(id);
+export const isBuiltinTemplate = (id: string): boolean => BUILTIN_IDS.includes(id);
 
 /** Las de statblock: las de serie y las del usuario, por este orden. */
 export function allTemplates(s: TemplateSettings): StatblockTemplate[] {
-	return [...BUILTIN_TEMPLATES, ...s.statblockTemplates.filter((t) => t.kind !== "spell")];
+	return [...builtinTemplates(), ...s.statblockTemplates.filter((t) => t.kind !== "spell")];
 }
 
 /** Las de conjuro (1.8, paso 2): las de serie y las del usuario, por este orden. */
@@ -1288,7 +1406,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "higherLevel":
 			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
 		case "spellTable": {
-			const t = pick<SpellTableBlock>(raw, { type: "spellTable" }, { bools: ["preparedOnly", "showTitle", "origin"], strings: ["title"], enums: { fold: ["open", "closed"] } });
+			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin"], strings: ["title"], enums: { fold: ["open", "closed"] } });
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
 			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
 			if (hide.length) t.hide = hide;

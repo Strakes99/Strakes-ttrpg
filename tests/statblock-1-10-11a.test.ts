@@ -136,6 +136,17 @@ void (async () => {
 		["★", "Palabra Sanadora", "AA", "", "60 pies"],
 		["●", "Detectar Magia", "A", "", "Emanación 30 pies"],
 	]);
+	// «Aparte» (paso 12a): los demás, en las mismas tablas, en un desplegable cerrado al final.
+	const apart = await draw(true, { preparedOnly: "folded" }, () => {});
+	const restEl = apart.querySelector(".strakes-stat-spell-tables > details.strakes-stat-rest") as HTMLDetailsElement;
+	const count = (el: Element, sel: string) => el.querySelectorAll(sel).length;
+	t("aparte: el desplegable, cerrado, con la cuenta", [restEl.open, text(restEl.querySelector("summary")), restEl.nextElementSibling], [false, "Sin preparar (3)", null]);
+	t("aparte: arriba los preparados y dentro los demás", [count(apart, ":scope .strakes-stat-spell-tables > .strakes-stat-spell-level tbody tr"), count(restEl, "tbody tr"), Array.from(restEl.querySelectorAll("td.is-prepared")).every((x) => text(x) === "○")], [5, 3, true]);
+	t("aparte: se preparan pulsándolos", count(restEl, "td.is-prepared .is-action"), 3);
+	(restEl.querySelector("summary") as HTMLElement).click();
+	t("aparte: al redibujar, sigue abierto", ((await draw(true, { preparedOnly: "folded" })).querySelector("details.strakes-stat-rest") as HTMLDetailsElement).open, true);
+	t("aparte: se lee de la plantilla", normalizeTemplate({ name: "T", blocks: ["folded", true, "x"].map((preparedOnly) => ({ type: "spellTable", preparedOnly })) })?.blocks, [{ type: "spellTable", preparedOnly: "folded" }, { type: "spellTable", preparedOnly: true }, { type: "spellTable" }]);
+	t("aparte: en una criatura, sin desplegable", (await draw(false, { preparedOnly: "folded" })).querySelector("details"), null);
 	const creature = await draw(false);
 	t("criatura: sin la columna P", Array.from(creature.querySelector(".strakes-stat-spell-table")?.querySelectorAll("th") ?? []).map(text)[0], "Conjuro");
 	const folded = await draw(true, { fold: "closed" });
