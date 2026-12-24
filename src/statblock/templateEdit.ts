@@ -1,6 +1,6 @@
 import { TranslationKey } from "../i18n";
 import { ENTRY_SECTIONS } from "./data";
-import { AnyFieldId, Block, FIELD_IDS, SectionId, SPELL_FIELD_IDS, TemplateKind } from "./template";
+import { AnyFieldId, Block, FIELD_IDS, isOriginSection, SectionField, SectionId, SPELL_FIELD_IDS, TemplateKind } from "./template";
 
 /**
  * Cambios en el árbol de bloques de una plantilla (1.6, paso 5b), sin DOM: los usa el editor de plantillas
@@ -159,7 +159,9 @@ export function unwrapBlock(root: Block[], path: Path): boolean {
 export function sectionToEntries(root: Block[], path: Path, names: readonly string[]): Block[] | null {
 	const b = blockAt(root, path);
 	const list = listAt(root, path.slice(0, -1));
-	if (!b || b.type !== "section" || !list || !names.length) return null;
+	// No en una de origen (paso 12a): un bloque «entrada» se elige en una sección de un tipo.
+	if (!b || b.type !== "section" || isOriginSection(b.field) || !list || !names.length) return null;
+	const section = b.field;
 	// Con tarjetas, cada entrada con las opciones de tarjeta de la sección (1.10, paso 11c.3i2, C28).
 	const look = b.cards
 		? {
@@ -173,7 +175,7 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 				...(b.optionsData ? { optionsData: b.optionsData } : {}),
 			}
 		: {};
-	const entries: Block[] = names.map((name) => ({ type: "entry", section: b.field, name, ...look }));
+	const entries: Block[] = names.map((name) => ({ type: "entry", section, name, ...look }));
 	list.splice(path[path.length - 1], 1, ...entries);
 	return entries;
 }
@@ -188,7 +190,7 @@ export function usedFields(blocks: readonly Block[], out = new Set<AnyFieldId>()
 }
 
 /** Las secciones que ya tienen un bloque en la plantilla. */
-function usedSections(blocks: readonly Block[], out = new Set<SectionId>()): Set<SectionId> {
+export function usedSections(blocks: readonly Block[], out = new Set<SectionField>()): Set<SectionField> {
 	for (const b of blocks) {
 		if (b.type === "section") out.add(b.field);
 		if (isContainer(b)) usedSections(b.blocks, out);

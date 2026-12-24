@@ -9,7 +9,7 @@ import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import type { SpellDamagePart } from "../spells/data";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, RangeLook, SectionId, DISTANCE_UNITS, DistanceUnit, Units, unitsOf, sectionBlock, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
+import { AnyFieldId, BigData, Block, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, RangeLook, SectionId, DISTANCE_UNITS, DistanceUnit, Units, unitsOf, sectionBlock, sectionBlocks, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { ammoName, Weapon, WEAPON_IDS } from "./weapons";
@@ -29,6 +29,7 @@ import {
 	HABITATS,
 	TREASURES,
 	EntryOrigin,
+	ORIGIN_TYPES,
 	EntrySection,
 	NumOrText,
 	PcClass,
@@ -915,6 +916,8 @@ export interface LayoutSection {
 	/** La entrada «Introducción» de la sección (paso 11c.3h), para llevar a ella desde la vista previa. */
 	introTarget?: string;
 	entries: LayoutEntry[];
+	/** En una de origen (paso 12a): sus bloques de lanzamiento de conjuros, que solo salen si la sección los incluye. */
+	spells?: LayoutEntry[];
 	/** Casillas tras el título: los usos de su introducción (los de acción legendaria). */
 	boxes?: Boxes;
 }
@@ -2216,7 +2219,10 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	};
 	// Paso 6: cada sección se queda con las entradas de su tipo que no estén fuera de su sección, en el orden de la lista.
 	// Las que están fuera, las que no tienen tipo y las de un tipo sin su sección en la plantilla van a «Otras entradas».
+	// Las de un origen con su sección en la plantilla (paso 12a) no van a «Otras entradas»: ya salen en ella.
 	const inSection = (e: StatEntry): e is StatEntry & { kind: EntrySection } => !e.loose && !!e.kind && !!sectionBlock(template.blocks, e.kind);
+	const originSections = ORIGIN_TYPES.filter((o) => sectionBlocks(template.blocks, o).length);
+	const inOrigin = (o: EntryOrigin | undefined) => !!o && originSections.includes(o.type);
 	/**
 	 * Una sección, si tiene entradas, con su introducción (1.10, paso 11c.3h): la primera entrada «Introducción» de esa
 	 * sección. Su texto va al principio (el del libro en las legendarias, sin escribir; sin él, si la plantilla lo apaga con
@@ -2255,16 +2261,15 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			...(template.optionsUnchosenCards ? { optionsUnchosenCards: true } : {}),
 		});
 		if (sb.pc && e.attack?.mastery) le.masteryMark = { on: e.attack.mastery_ready === true, ref: { kind: "mastery", list: e.list, entry: e.index } };
-		const home: SectionId = inSection(e) ? e.kind : "loose";
-		const sections: SectionId[] = e.kind && e.kind !== home ? [e.kind, home] : [home];
-		return pick(sections, e.name, le) || inTable(e) ? [] : [{ le, home }];
+		// Sin `home`, solo en la sección de su origen.
+		const home: SectionId | undefined = inSection(e) ? e.kind : inOrigin(e.origin) ? undefined : "loose";
+		const sections: SectionId[] = [...(e.kind && e.kind !== home ? [e.kind] : []), ...(home ? [home] : [])];
+		return pick(sections, e.name, le) || inTable(e) ? [] : [{ le, home, origin: e.origin?.type }];
 	});
 	const entries = (s: SectionId) => laid.filter((x) => x.home === s).map((x) => x.le);
 	section("statblock.section.traits", entries("traits"));
 	const statsShown = new Set<Ability>();
-	section(
-		"statblock.section.spellcasting",
-		sb.spellcasting.flatMap((b) => {
+	const casting = sb.spellcasting.flatMap((b) => {
 			// La CD y el ataque calculados, en el primer bloque de cada característica (paso 7a).
 			const first = !!b.ability && !statsShown.has(b.ability);
 			if (b.ability) statsShown.add(b.ability);
@@ -2276,15 +2281,22 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			// Su origen, como el de las entradas, con «Mostrar el origen» (paso 11c.7e; visto al probarlo).
 			const origin = template.showOrigin ? originText(b.origin, sb, b.name) : "";
 			if (origin) le.origin = origin;
-			return pick(["spellcasting"], b.name || tk("statblock.spellcastingName"), le) ? [] : [le];
-		}),
-	);
+			return pick(["spellcasting"], b.name || tk("statblock.spellcastingName"), le) ? [] : [{ le, origin: b.origin?.type }];
+	});
+	section("statblock.section.spellcasting", casting.map((x) => x.le));
 	section("statblock.section.actions", entries("actions"));
 	section("statblock.section.bonus_actions", entries("bonus_actions"));
 	section("statblock.section.reactions", entries("reactions"));
 	section("statblock.section.legendary_actions", entries("legendary_actions"));
 	section("statblock.section.lair_actions", entries("lair_actions"));
 	section("statblock.section.loose", entries("loose"));
+	// Las de origen (paso 12a): todas las entradas de ese origen, en el orden de la nota, también si salen en la sección de su
+	// tipo; aparte, sus bloques de lanzamiento de conjuros (el dibujo los pone delante si la sección los incluye).
+	for (const o of originSections) {
+		const own = laid.filter((x) => x.origin === o).map((x) => x.le);
+		const spells = casting.filter((x) => x.origin === o).map((x) => x.le);
+		if (own.length || spells.length) sections.push({ key: o, title: tk(`statblock.section.${o}`), entries: own, ...(spells.length ? { spells } : {}) });
+	}
 	const spellTable = hasSpellTable(template.blocks) ? spellTableLevels(sb, d, template, opts.spellRow) : [];
 	const values = fieldValues(sb, d, opts, undefined, lineD);
 	return {

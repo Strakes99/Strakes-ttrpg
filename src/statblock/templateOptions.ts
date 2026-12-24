@@ -1,7 +1,8 @@
 import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, Block, CompoundPart, GridWidth, gridCells, hasCheckStyle, hasRowStyle, isCheck, isPcField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems } from "./template";
+import { AnyFieldId, Block, CompoundPart, GridWidth, gridCells, hasCheckStyle, hasRowStyle, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
+import { ORIGIN_TYPES } from "./data";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
 import { OptionSuggest, SuggestOption } from "./formKit";
 
@@ -37,6 +38,8 @@ export interface OptionsContext {
 	spanByGroup?: boolean;
 	/** Los campos que ya tienen una propiedad en la plantilla (paso 11c.3i3c): en «Campo», con `check` delante. */
 	used?: ReadonlySet<AnyFieldId>;
+	/** Las secciones que ya tienen un bloque en la plantilla (paso 12a): en «Sección», con `check` delante. */
+	usedSections?: ReadonlySet<SectionField>;
 	/**
 	 * El valor de un campo en la vista previa, en texto (paso 11c.3i3c: en «Campo», en gris a la derecha); `""`, vacío;
 	 * sin vista previa, `undefined`. `previewName`: el nombre de lo que se ve («Vacío en Goblin»). Se piden al buscar: la
@@ -121,7 +124,7 @@ export const FIELD_LABELS: Record<AnyFieldId, TranslationKey> = {
 /** Las etiquetas cortas del plugin (las de un bloque sin etiqueta propia), para el texto de ejemplo del campo. */
 const SHORT_LABELS: Partial<Record<AnyFieldId, TranslationKey>> = { typeBase: "statblock.typeField", name: "statblock.nameField", ac: "statblock.ac", hp: "statblock.hp", pb: "statblock.pb", saves: "statblock.saves", challenge: "statblock.cr" };
 
-export const sectionName = (id: SectionId): string => T(`statblock.section.${id}` as TranslationKey);
+export const sectionName = (id: SectionField): string => T(`statblock.section.${id}` as TranslationKey);
 
 /** Pone una opción en un bloque; `undefined` la borra (su valor por defecto). */
 function put(o: object, key: string, value: unknown): void {
@@ -841,12 +844,10 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			return;
 		case "section": {
 			explain("sectionHint");
-			row(opt("section")).addDropdown((d) => {
-				for (const s of SECTION_IDS) d.addOption(s, sectionName(s));
-				d.setValue(b.field)
-					.setDisabled(readOnly)
-					.onChange((v) => ctx.commit(() => (b.field = v as SectionId)));
-			});
+			// Con el buscador de «Campo» (paso 12a, decidido el 2026-12-24): las secciones y, en un PJ, los orígenes.
+			row(opt("section")).addText((c) => sectionPicker(c.inputEl, b.field, ctx, (f) => ctx.commit(() => (b.field = f))));
+			// Una de origen (paso 12a): también sus bloques de lanzamiento de conjuros, si se quiere.
+			if (isOriginSection(b.field)) toggle(opt("originSpells"), "spells", false).setDesc(opt("originSpellsDesc"));
 			if (b.field === "legendary_actions") toggle(opt("intro"), "intro", true);
 			const spells = b.field === "spellcasting";
 			if (spells) {
@@ -1150,7 +1151,38 @@ const FIELD_VALUE_MAX = 40;
  * en la vista previa (o «Vacío en …»). Al salir sin elegir, vuelve a enseñar el elegido.
  */
 function fieldPicker(input: HTMLInputElement, now: AnyFieldId, ctx: OptionsContext, pick: (f: AnyFieldId) => void): void {
-	const label = T(FIELD_LABELS[now]);
+	pickerInput(input, T(FIELD_LABELS[now]), ctx, () => fieldOptions(ctx), (v) => pick(v as AnyFieldId));
+}
+
+/**
+ * «Sección» de un bloque sección (1.10, paso 12a; decidido el 2026-12-24): el buscador de «Campo», con «Entradas Sueltas»
+ * arriba, sin grupo, y debajo los grupos «Secciones» y «Orígenes» (con «PJ»).
+ */
+function sectionPicker(input: HTMLInputElement, now: SectionField, ctx: OptionsContext, pick: (f: SectionField) => void): void {
+	pickerInput(input, sectionName(now), ctx, () => sectionOptions(ctx), (v) => pick(v as SectionField));
+}
+
+/** Las opciones de «Sección» (paso 12a): ver `sectionPicker`. */
+export function sectionOptions(ctx: Pick<OptionsContext, "usedSections">): SuggestOption[] {
+	const option = (s: SectionField, group?: string): SuggestOption => ({
+		value: s,
+		label: sectionName(s),
+		...(group ? { group } : {}),
+		icon: ctx.usedSections?.has(s) ? "check" : "",
+		...(isOriginSection(s) ? { tag: { text: T("templateEditor.pcTag"), tooltip: T("templateEditor.pcTagDesc") } } : {}),
+	});
+	return [
+		option("loose"),
+		...SECTION_IDS.filter((s) => s !== "loose").map((s) => option(s, opt("sectionGroups"))),
+		...ORIGIN_TYPES.map((s) => option(s, opt("originGroups"))),
+	];
+}
+
+/**
+ * Un campo con buscador (`OptionSuggest`, el de los formularios; «Campo», paso 11c.3i3c, y «Sección», paso 12a): enseña lo
+ * elegido; al entrar, se vacía (con ello en gris) y salen todas las opciones; al salir sin elegir, vuelve a enseñarlo.
+ */
+function pickerInput(input: HTMLInputElement, label: string, ctx: OptionsContext, options: () => SuggestOption[], pick: (value: string) => void): void {
 	input.value = label;
 	input.addClass("strakes-tpl-field-pick");
 	input.disabled = ctx.readOnly;
@@ -1164,7 +1196,7 @@ function fieldPicker(input: HTMLInputElement, now: AnyFieldId, ctx: OptionsConte
 		input.value = label;
 		input.placeholder = "";
 	});
-	new OptionSuggest(ctx.app, input, () => fieldOptions(ctx), (value) => pick(value as AnyFieldId)).compact = true;
+	new OptionSuggest(ctx.app, input, options, pick).compact = true;
 }
 
 /** Las opciones de «Campo» (paso 11c.3i3c), por grupos: ver `fieldPicker`. */

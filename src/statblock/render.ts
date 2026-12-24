@@ -8,7 +8,7 @@ const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
 import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
-import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { AbilitySkillsBlock, BigData, Block, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { dimToHtml } from "./highlight";
 import { UseRef } from "./uses";
@@ -588,6 +588,8 @@ export async function renderStatblock(
 		// «Entradas sueltas» (paso 6) se parte entre las columnas, como entradas seguidas; cada una lleva el icono de su tipo.
 		const loose = s.key === "loose";
 		if (loose) sec.addClass("is-loose");
+		// Una de origen (paso 12a) mezcla tipos, como las sueltas: cada entrada, con el icono de su tipo.
+		const mixed = loose || isOriginSection(s.key);
 		// Pegar al pie (paso 4): el statblock pasa a columna flexible y la sección baja hasta el pie.
 		if (b?.atBottom) {
 			sec.addClass("is-bottom");
@@ -625,13 +627,14 @@ export async function renderStatblock(
 		const bare = (e: LayoutEntry): LayoutEntry => {
 			if (b?.noSlotCount && e.spell) e = { ...e, spell: { ...e.spell, lines: e.spell.lines.map((l) => (l.bareLabel ? { ...l, label: l.bareLabel } : l)) } };
 			if (b && e.spell) e = { ...e, spell: sectionSpells(e.spell, b) };
-			if (!e.defaultName || b?.showTitle === false) return e;
+			// Solo bajo «Lanzamiento de conjuros»: en una de origen (paso 12a), con su nombre.
+			if (!e.defaultName || b?.showTitle === false || s.key !== "spellcasting") return e;
 			const { name: _name, ...rest } = e;
 			return { ...rest, markdown: e.body };
 		};
 		for (const e of s.entries.map(bare)) {
-			if (b?.cards) card(sec, e, loose ? e.kind?.id : s.key, loose ? e.kind?.title : s.title, b);
-			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark, loose && e.kind ? iconFor(e.kind.id, e.kind.title) : undefined, fold, onMark));
+			if (b?.cards) card(sec, e, mixed ? e.kind?.id : s.key, mixed ? e.kind?.title : s.title, b);
+			else renders.push(renderEntry(mark(sec.createDiv("strakes-stat-entry"), e.target), e, markdown, onUse, mark, mixed && e.kind ? iconFor(e.kind.id, e.kind.title) : undefined, fold, onMark));
 		}
 		return sec;
 	};
@@ -946,8 +949,11 @@ export async function renderStatblock(
 				if (b.text.trim()) renders.push(markdown(tag(host().createDiv(b.style && b.style !== "text" ? `strakes-stat-text strakes-stat-as-${b.style}` : "strakes-stat-text"), b), b.text));
 				return;
 			case "section": {
-				const sec = layout.sections.find((x) => x.key === b.field);
-				if (!sec) return;
+				const found = layout.sections.find((x) => x.key === b.field);
+				if (!found) return;
+				// Una de origen (paso 12a): sus bloques de lanzamiento de conjuros, delante, si los incluye; sin nada, no se dibuja.
+				const sec = b.spells && found.spells ? { ...found, entries: [...found.spells, ...found.entries] } : found;
+				if (!sec.entries.length) return;
 				open = null;
 				const el = host();
 				if (b.lineBefore) rule(el);

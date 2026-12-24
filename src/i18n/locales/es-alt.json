@@ -165,6 +165,8 @@
 	"statblock.spellSlotsCard": "Espacios de hechizo",
 	"templateEditor.opt.spellLists": "Listas de hechizos por nivel",
 	"templateEditor.opt.spellListsDesc": "Las listas al día se ven siempre; apágala si los hechizos van en una tabla.",
+	"templateEditor.opt.originSpells": "Lanzamiento de hechizos",
+	"templateEditor.opt.originSpellsDesc": "También los bloques de lanzamiento de hechizos de este origen, delante.",
 	"templateEditor.block.spellTable": "Tabla de hechizos",
 	"templateEditor.opt.spellTableDesc": "Una tabla por nivel con los datos de la nota de cada hechizo; apaga «Listas de hechizos por nivel» para no repetirlos.",
 	"templateEditor.opt.spellTableColumns": "Las columnas que se ven. El nombre del hechizo se ve siempre.",

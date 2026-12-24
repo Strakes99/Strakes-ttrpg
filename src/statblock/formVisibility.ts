@@ -1,4 +1,4 @@
-import { AnyFieldId, Block, innerBlocks, PropertyBlock, propertyBlocks, SectionId, StatblockTemplate } from "./template";
+import { AnyFieldId, Block, innerBlocks, isOriginSection, PropertyBlock, propertyBlocks, SectionId, StatblockTemplate } from "./template";
 
 /**
  * Qué campos del formulario muestra una plantilla (1.6, paso 7; maqueta final del formulario, regla 6): los que la
@@ -30,7 +30,11 @@ export function templateUsage(template: Pick<StatblockTemplate, "blocks">): Temp
 				u.typeLine.type ||= b.withType !== false;
 				u.typeLine.subtype ||= b.withSubtype !== false;
 				u.typeLine.alignment ||= b.withAlignment !== false;
-			} else if (b.type === "section") u.sections.add(b.field);
+			} else if (b.type === "section") {
+				// Una de origen (paso 12a) solo cuenta por los bloques de lanzamiento de conjuros, si los incluye.
+				if (!isOriginSection(b.field)) u.sections.add(b.field);
+				else if (b.spells) u.sections.add("spellcasting");
+			}
 			else if (b.type === "entry") u.sections.add(b.section);
 			// La tabla de conjuros (1.10, paso 11a) dibuja los conjuros de los bloques de lanzamiento.
 			else if (b.type === "spellTable" || (b.type === "weaponTable" && b.cantrips)) u.sections.add("spellcasting");

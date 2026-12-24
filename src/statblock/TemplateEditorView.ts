@@ -28,6 +28,7 @@ import {
 	importTemplate,
 	inGrid,
 	isBuiltinTemplate,
+	isOriginSection,
 	isPcField,
 	newTemplate,
 	SectionId,
@@ -58,6 +59,7 @@ import {
 	shiftBlock,
 	unwrapBlock,
 	usedFields,
+	usedSections,
 	wrapBlock,
 } from "./templateEdit";
 import { FIELD_LABELS, pcTag, renderBlockOptions, sectionName } from "./templateOptions";
@@ -726,7 +728,7 @@ export class TemplateEditorView extends ItemView {
 				.setDisabled(path.length < 2 || (!fits && blockAt(root, path.slice(0, -2))?.type === "grid"))
 				.onClick(() => this.editBlocks((r) => void unwrapBlock(r, path))),
 		);
-		if (b?.type === "section") {
+		if (b?.type === "section" && !isOriginSection(b.field)) {
 			// Las entradas que la sección tiene en el statblock de la vista previa (no las ya colocadas sueltas).
 			const names = this.sectionEntryNames(b.field);
 			menu.addItem((item) =>
@@ -983,6 +985,7 @@ export class TemplateEditorView extends ItemView {
 			canSpan: this.canSpan(b),
 			...this.ancestors(b),
 			used: usedFields(this.template().blocks),
+			usedSections: usedSections(this.template().blocks),
 			fieldValue: (f) => this.fieldValue(f),
 			previewName: () => this.previewName,
 		});

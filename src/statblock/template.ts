@@ -1,6 +1,6 @@
 import { TC } from "../i18n";
 import { normalizeAppearance, TemplateAppearance, TEXT_PARTS, TextPart } from "./appearance";
-import { Columns, ENTRY_SECTIONS, EntrySection, OPTIONS_DATA_ROWS, OptionsDataRow, readColumns } from "./data";
+import { Columns, ENTRY_SECTIONS, EntrySection, OPTIONS_DATA_ROWS, OptionsDataRow, ORIGIN_TYPES, OriginType, readColumns } from "./data";
 
 export type { Columns };
 
@@ -41,6 +41,13 @@ export type TemplateKind = "statblock" | "spell";
  * las entradas fuera de su sección, las que no tienen tipo y las de un tipo cuya sección no está en la plantilla.
  */
 export type SectionId = EntrySection | "spellcasting" | "loose";
+/**
+ * Lo que muestra un bloque «sección» (1.10, paso 12a): las entradas de un tipo (`SectionId`) o, en un PJ, las de un origen
+ * (`OriginType`: clase, subclase, especie, trasfondo o dote).
+ */
+export type SectionField = SectionId | OriginType;
+/** Si una sección es de un origen (paso 12a). */
+export const isOriginSection = (f: string): f is OriginType => (ORIGIN_TYPES as readonly string[]).includes(f);
 
 /**
  * Un campo con su etiqueta: «**CA** 17 (armadura natural)». Opciones (1.6, pasos 1 y 2):
@@ -164,7 +171,13 @@ export interface PropertyBlock {
  */
 export interface SectionBlock {
 	type: "section";
-	field: SectionId;
+	/**
+	 * Un tipo de entradas o, desde el paso 12a (pedido para la hoja de personaje de 2024, decidido el 2026-12-24), un origen:
+	 * todas las entradas de ese origen, de cualquier tipo y en el orden de la nota, también si salen en la sección de su tipo.
+	 */
+	field: SectionField;
+	/** En una sección de origen (paso 12a): también los bloques de lanzamiento de conjuros de ese origen, delante. */
+	spells?: boolean;
 	intro?: boolean;
 	label?: string;
 	lineBefore?: boolean;
@@ -942,6 +955,11 @@ export function entryBlocks(blocks: readonly Block[]): EntryBlock[] {
 	return blocks.flatMap((b) => (b.type === "entry" ? [b] : entryBlocks(innerBlocks(b))));
 }
 
+/** Todos los bloques de una sección, en orden (una sección de origen puede ir más de una vez; paso 12a). */
+export function sectionBlocks(blocks: readonly Block[], field: SectionField): SectionBlock[] {
+	return blocks.flatMap((b) => (b.type === "section" && b.field === field ? [b] : sectionBlocks(innerBlocks(b), field)));
+}
+
 /** El bloque de una sección, si la plantilla la tiene. */
 export function sectionBlock(blocks: readonly Block[], field: SectionId): SectionBlock | undefined {
 	for (const b of blocks) {
@@ -1167,9 +1185,9 @@ function normalizeBlock(raw: unknown): Block | null {
 			return b;
 		}
 		case "section": {
-			const field = oneOf(raw.field, SECTION_IDS);
+			const field = oneOf(raw.field, SECTION_IDS) ?? oneOf(raw.field, ORIGIN_TYPES);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData", "abilityLine", "spellList", "spellRestList"], strings: ["label"], enums: { spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], bigData: BIG_DATA_STYLES, optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData", "abilityLine", "spellList", "spellRestList", "spells"], strings: ["label"], enums: { spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], bigData: BIG_DATA_STYLES, optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
