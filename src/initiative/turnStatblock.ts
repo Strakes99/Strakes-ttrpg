@@ -56,6 +56,8 @@ export class TurnStatblock {
 	private file: TFile | null = null;
 	/** Si lo que se ve depende de las notas de los conjuros (una tabla de la plantilla). */
 	private readsSpells = false;
+	/** Si se ven sus PG actuales y temporales (1.10, paso 12a): entonces, también se mira si cambian. */
+	private readsHp = false;
 	/** El cuerpo dibujado y de quién es: al redibujar el mismo statblock, se queda a la misma altura. */
 	private body: { el: HTMLElement; of: string } | null = null;
 	private last: { mode: TurnStatblockMode; panel: HTMLElement; tracker: HTMLElement } | null = null;
@@ -115,13 +117,14 @@ export class TurnStatblock {
 		if (this.hiddenFor && this.hiddenFor !== c?.id) this.hiddenFor = null;
 		const src = c ? combatantStatblockSource(this.plugin, c) : null;
 		const path = src?.file.path ?? "";
-		const cheap = JSON.stringify([mode, c?.id, c?.name, path, c?.used ?? null, this.hiddenFor, mode === "panel" ? (this.plugin.settings.panelColumns[path] ?? null) : tracker.win.innerWidth]);
+		const cheap = JSON.stringify([mode, c?.id, c?.name, path, c?.used ?? null, this.readsHp && c ? [c.hp, c.tempHp, c.maxHp] : null, this.hiddenFor, mode === "panel" ? (this.plugin.settings.panelColumns[path] ?? null) : tracker.win.innerWidth]);
 		if (cheap === this.cheapKey && !this.stale) return;
 		this.cheapKey = cheap;
 		this.stale = false;
 		const view = c && src ? readCombatantStatblock(this.plugin, c, src) : null;
 		this.file = src?.file ?? null;
 		this.readsSpells = view?.readsSpells ?? false;
+		this.readsHp = view?.readsHp ?? false;
 		const columns = !view ? 1 : mode === "panel" ? (this.plugin.settings.panelColumns[path] ?? view.columns) : popoverFit(this.plugin, view.file, tracker).columns;
 		const key = JSON.stringify([mode, c?.id, c?.name, path, view?.layout, this.hiddenFor, columns]);
 		if (key === this.lastKey) return;

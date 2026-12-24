@@ -99,6 +99,12 @@ export interface PropertyBlock extends CellShape {
 	 */
 	subAt?: "below";
 	subDim?: boolean;
+	/**
+	 * Puntos de golpe (1.10, paso 12a), «Actuales y temporales»: en los PJ y las criaturas con «Nombre propio», los del tracker
+	 * o, sin ellos, un hueco. `hpColumns`, «Distribución: En columnas»: cada dato con su nombre encima.
+	 */
+	currentHp?: boolean;
+	hpColumns?: boolean;
 	/** Dados de golpe y salvaciones contra la muerte (1.10, paso 12a), «Mostrar como»; sin él, lo de la plantilla («Usos»). */
 	usesDisplay?: "boxes" | "counter";
 	/** Salvaciones contra la muerte (paso 12a), «Distribución: En columnas»: «E» y «F» y, debajo, sus casillas en vertical. */
@@ -1011,6 +1017,9 @@ export function propertyBlocks(blocks: readonly Block[], field: AnyFieldId): Pro
 	return blocks.flatMap((b) => (b.type === "property" && b.field === field ? [b] : propertyBlocks(innerBlocks(b), field)));
 }
 
+/** ¿Enseña la plantilla los PG actuales y temporales, que cambian con el tracker? (1.10, paso 12a). */
+export const showsCurrentHp = (blocks: readonly Block[]): boolean => propertyBlocks(blocks, "hp").some((b) => b.currentHp === true);
+
 /** Los bloques «entrada» de una plantilla, en orden. */
 export function entryBlocks(blocks: readonly Block[]): EntryBlock[] {
 	return blocks.flatMap((b) => (b.type === "entry" ? [b] : entryBlocks(innerBlocks(b))));
@@ -1205,7 +1214,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["check", "row"], align: ["center", "end"], subAt: ["below"], usesDisplay: ["boxes", "counter"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});

@@ -1,4 +1,5 @@
 import { App, ButtonComponent, Component, DropdownComponent, ItemView, Menu, Modal, setIcon, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
+import { trackerHp } from "../initiative/combatantStatblock";
 import { T, TC, TranslationKey } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { notify } from "../ui/notify";
@@ -1136,7 +1137,7 @@ export class TemplateEditorView extends ItemView {
 			if (!/^dnd5e(-|$)/i.test(sb.system)) return hint(T("statblock.unsupportedSystem", { system: sb.system }));
 			applyUsed(sb, await readUsed(this.app, file));
 			if (run !== this.previewRun) return;
-			layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells, s) });
+			layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells, s), hpNow: trackerHp(this.plugin, file.path) });
 			name = sb.name;
 		}
 		const component = new Component();

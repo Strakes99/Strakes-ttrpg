@@ -49,7 +49,7 @@ P.setCssStyles = function (this: HTMLElement, s: Record<string, string>) { Objec
 // ---------- R3: la hoja ----------
 {
 	const processor = readFileSync("src/statblock/processor.ts", "utf8");
-	t("R3: el combate solo rehace la hoja si cambian las condiciones", processor.includes('if (conditionsKey(this.plugin.settings) !== this.conditions) void this.render();'), true);
+	t("R3: el combate solo rehace la hoja si cambian las condiciones (o sus PG, si se ven; 12a)", processor.includes('if (conditionsKey(this.plugin.settings) !== this.conditions || (this.readsHp && this.hpKey() !== this.hp)) void this.render();'), true);
 
 	// Lo leído de una nota de conjuro, guardado hasta que la nota cambie.
 	const file = { path: "Conjuros/SP-Bendición.md", basename: "SP-Bendición" };

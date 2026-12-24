@@ -625,11 +625,27 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					// «Fila, con su marca» es solo de la Iniciativa (paso 11c.7c).
 					if (b.style === "row" && !hasRowStyle(b.field)) delete b.style;
 				});
+			/** «Distribución: En línea · En columnas» (1.10, paso 12a), de las salvaciones contra la muerte y de los PG. */
+			const columnsLayout = (key: "saveColumns" | "hpColumns") =>
+				dropdown(
+					opt("savesLayout"),
+					key,
+					[
+						["", opt("savesInline")],
+						["true", opt("savesColumns")],
+					],
+					() => true,
+				);
 			const field = row(opt("field"), b.field === "challenge" ? opt("challengeDesc") : undefined).addText((c) => fieldPicker(c.inputEl, b.field, ctx, setField));
 			if (isPcField(b.field)) pc(field);
 			// «Con el texto de detrás», con el nombre de su dato (paso 11c.3i1); en el Desafío ya no está: lo hacen los PX.
 			if (b.field === "ac") toggle(opt("detailAc"), "detail", true);
-			if (b.field === "hp") toggle(opt("detailHp"), "detail", true);
+			if (b.field === "hp") {
+				toggle(opt("detailHp"), "detail", true);
+				// Los del tracker o un hueco (1.10, paso 12a), y cómo se reparten, con el mismo control que las salvaciones.
+				toggle(opt("currentHp"), "currentHp", false, opt("currentHpDesc"));
+				if (b.currentHp) under(() => columnsLayout("hpColumns"));
+			}
 			if (b.field === "initiative") toggle(opt("detailInitiative"), "detail", true);
 			if (b.field === "senses") toggle(opt("passive"), "passive", true);
 			if (b.field === "senses" && b.passive !== false) under(() => toggle(opt("passiveEmpty"), "passiveEmpty", false, opt("passiveEmptyDesc")));
@@ -797,15 +813,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					["counter", T("sbForm.usesDisplayCounter")],
 				]);
 			if (b.field === "deathSaves")
-				dropdown(
-					opt("savesLayout"),
-					"saveColumns",
-					[
-						["", opt("savesInline")],
-						["true", opt("savesColumns")],
-					],
-					() => true,
-				);
+				columnsLayout("saveColumns");
 			// «Casilla en cada letra», de cómo se ve: en «Aspecto» (paso 11c.3i3a).
 			if (b.field === "components") toggle(opt("withCircles"), "withCircles", false, opt("withCirclesDesc"));
 			lines();

@@ -256,6 +256,11 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	optionsOf(saves).row("Distribución").dropdown?.change("true");
 	t("12a: salvaciones contra la muerte: contador y en columnas", [saves.usesDisplay, saves.saveColumns], ["counter", true]);
 	t("12a: dados de golpe: «Mostrar como», sin «Distribución»; la CA, ninguna", [prop("hitDice"), prop("ac")].map((p) => ["Mostrar como", "Distribución"].map((n) => optionsOf(p).names().includes(n))), [[true, false], [false, false]]);
+	const hp = prop("hp");
+	t("12a: PG: «Actuales y temporales», sin «Distribución» hasta encenderlo", [optionsOf(hp).names().includes("Distribución"), prop("ac")].map((x) => (typeof x === "boolean" ? x : optionsOf(x).names().includes("Actuales y temporales"))), [false, false]);
+	optionsOf(hp).row("Actuales y temporales").toggle?.change(true);
+	optionsOf(hp).row("Distribución").dropdown?.change("true");
+	t("12a: PG en columnas", hp, { type: "property", field: "hp", currentHp: true, hpColumns: true });
 	const g = { type: "group", blocks: [] } as Extract<Block, { type: "group" }>;
 	const vertical = (parents: Block["type"][]) => optionsOf(g, { parents }).names().includes("Contenido en vertical");
 	t("12a: «Contenido en vertical», solo directamente en una rejilla", [vertical([]), vertical(["grid"]), vertical(["group", "grid"]), vertical(["grid", "group"])], [false, true, true, false]);

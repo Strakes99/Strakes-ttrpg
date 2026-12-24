@@ -10,7 +10,8 @@ import { hasBoxes, statblockLayout } from "./layout";
 import { applyUsed, parseUsed, resetUses, setUsed, UseRef } from "./uses";
 import { MarkRef, saveMark } from "./prepare";
 import { renderStatblock, statblockColumns } from "./render";
-import { templateFor, usesSpellNotes } from "./template";
+import { showsCurrentHp, templateFor, usesSpellNotes } from "./template";
+import { trackerHp } from "../initiative/combatantStatblock";
 import { linkifyElement } from "../links/linkify";
 import { forgetClosedFolds } from "../links/linkPopover";
 import type { ConditionCatalog } from "../initiative/conditions";
@@ -65,6 +66,9 @@ function copyDrawing(from: HTMLElement, to: HTMLElement): void {
 class StatblockRender extends BlockRender {
 	/** Su plantilla tiene una tabla con datos de las notas de los conjuros (`usesSpellNotes`). */
 	private readsSpells = false;
+	/** Su plantilla enseña los PG actuales y temporales (1.10, paso 12a), y con cuáles se dibujó. */
+	private readsHp = false;
+	private hp = "";
 	/** Las condiciones con las que se dibujó (`conditionsKey`). */
 	private conditions = "";
 	/** Si se dibujó sin marcar (dentro de la vista previa flotante de Obsidian). */
@@ -90,10 +94,11 @@ class StatblockRender extends BlockRender {
 		);
 		this.registerEvent(this.plugin.events.on("settings", () => void this.render()));
 		// El combate (1.10, paso 11c.3e, R3): el statblock solo depende de él por los nombres de las condiciones (las
-		// inmunidades), que cambian con el mismo evento; lo demás (PG, turnos, retratos) no lo rehace.
+		// inmunidades), que cambian con el mismo evento, y por los PG de su combatiente si la plantilla los enseña (paso 12a);
+		// lo demás (los PG de otros, turnos, retratos) no lo rehace.
 		this.registerEvent(
 			this.plugin.events.on("combat", () => {
-				if (conditionsKey(this.plugin.settings) !== this.conditions) void this.render();
+				if (conditionsKey(this.plugin.settings) !== this.conditions || (this.readsHp && this.hpKey() !== this.hp)) void this.render();
 			}),
 		);
 		const previous = drawnBlocks.get(this.blockKey);
@@ -118,6 +123,10 @@ class StatblockRender extends BlockRender {
 		}, 2000);
 	}
 
+	private hpKey(): string {
+		return JSON.stringify(trackerHp(this.plugin, this.ctx.sourcePath) ?? null);
+	}
+
 	/** Dentro de la vista previa flotante de Obsidian: se ve, pero no se marca (D2). */
 	private isReadOnly(): boolean {
 		return !!this.containerEl.closest(".hover-popover");
@@ -139,7 +148,9 @@ class StatblockRender extends BlockRender {
 		this.conditions = conditionsKey(settings);
 		const template = templateFor(settings, sb?.layout);
 		this.readsSpells = usesSpellNotes(template.blocks);
-		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings) }) : null;
+		this.readsHp = showsCurrentHp(template.blocks);
+		this.hp = this.hpKey();
+		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings), hpNow: trackerHp(this.plugin, this.ctx.sourcePath) }) : null;
 		const columns = sb ? statblockColumns(sb, template.columns) : 1;
 		// Se marca en la nota y en las notas que la incrustan; en la vista previa flotante de Obsidian, no (1.10, paso 11c.3c, D2).
 		const readOnly = this.isReadOnly();

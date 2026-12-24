@@ -9,7 +9,7 @@ import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import type { SpellDamagePart } from "../spells/data";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, Block, CellShape, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, RangeLook, SectionId, DISTANCE_UNITS, DistanceUnit, Units, unitsOf, sectionBlock, sectionBlocks, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
+import { AnyFieldId, Block, CellShape, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, showsCurrentHp, RangeLook, SectionId, DISTANCE_UNITS, DistanceUnit, Units, unitsOf, sectionBlock, sectionBlocks, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { ammoName, Weapon, WEAPON_IDS } from "./weapons";
@@ -74,7 +74,18 @@ export interface StatblockOptions {
 	 * `level`, el nivel del personaje: lo que sube con él, subido (paso 11c.3i4).
 	 */
 	spellRow?: (name: string, source: string | undefined, template: StatblockTemplate, level?: number) => SpellRowData | undefined;
+	/** Los PG de su combatiente del tracker (1.10, paso 12a), para «Actuales y temporales»; sin él, huecos. */
+	hpNow?: HpNow;
 }
+
+/** Los PG de un combatiente; null, sin escribir. */
+export interface HpNow {
+	current: number | null;
+	temp: number | null;
+	max: number | null;
+}
+/** Lo que se escribe a mano en la hoja impresa. */
+const HP_BLANK = "____";
 
 /** Textos de contenido: en el idioma del contenido (ajuste «Traducir el contenido»). */
 const tk = (key: string, vars?: Record<string, string | number | null | undefined>) => TC(key as TranslationKey, vars);
@@ -554,6 +565,8 @@ export interface LabelValue {
 	 * del número con la misma pieza que en las tablas (con el nombre entero al pasar el ratón); no va en `value`.
 	 */
 	adv?: Adv;
+	/** Los PG con «Actuales y temporales» (1.10, paso 12a): el máximo es lo principal del valor; aquí, los otros dos y los nombres. */
+	hp?: { current: string; temp: string; labels: { current: string; temp: string; max: string }; columns: boolean };
 }
 
 /** Una característica: abreviatura, puntuación, modificador y salvación («—» si falta). */
@@ -950,6 +963,8 @@ export interface StatblockLayout {
 	 * de su campo; en los demás, calculado con las suyas.
 	 */
 	valueOf?: (b: PropertyBlock) => LabelValue | undefined;
+	/** Los PG del tracker con los que se hizo, si la plantilla los enseña: así cuentan al mirar si hay algo nuevo que dibujar. */
+	hpNow?: HpNow;
 	abilities: AbilityCell[] | null;
 	/** Con «Mostrar todas las habilidades», la tabla de las 18 (si no, null y van en una línea). */
 	allSkills: TableRow[] | null;
@@ -1259,6 +1274,23 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 	const ac = sb.ac ?? geared.ac;
 	const computedNote = [...(geared.unarmored ? [tk("statblock.unarmoredDefense")] : []), ...geared.armors.filter((a) => !geared.unarmored || a.armor.adds).map((a) => a.mark)].join(", ");
 	const acNote = sb.ac_note ? knownPhrases(sb.ac_note, ARMOR, "statblock.armor") : sb.ac === undefined ? computedNote || undefined : undefined;
+	// Los PG actuales y temporales (1.10, paso 12a), solo en quien es único; en el tracker, el máximo es el del combatiente.
+	const hpBlock = blockOf("hp");
+	const showHp = hpBlock?.currentHp === true && (sb.pc === true || sb.named === true);
+	const maxHp = (showHp ? opts.hpNow?.max : undefined) ?? d.hp;
+	const withCurrentHp = (v: LabelValue | undefined): LabelValue | undefined => {
+		if (!v || !showHp) return v;
+		const { current = null, temp = null } = opts.hpNow ?? {};
+		return {
+			...v,
+			hp: {
+				current: current === null ? HP_BLANK : fmt(current),
+				temp: temp ? fmt(temp) : HP_BLANK,
+				labels: { current: tk("statblock.hpCurrent"), temp: tk("statblock.hpTemp"), max: tk("statblock.hpMax") },
+				columns: hpBlock.hpColumns === true,
+			},
+		};
+	};
 	const values: Record<FieldId, LabelValue | undefined> = {
 		ac: ac !== undefined ? lvParts("statblock.ac", val(ac), acNote) : undefined,
 		initiative:
@@ -1271,7 +1303,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 						? lvParts("statblock.initiative", signed(d.initiative), String(10 + d.initiative))
 						: lv("statblock.initiative", d.initiative),
 			),
-		hp: lvParts("statblock.hp", d.hp !== undefined ? val(d.hp) : undefined, sb.hp_formula || undefined),
+		hp: withCurrentHp(lvParts("statblock.hp", maxHp !== undefined ? val(maxHp) : undefined, sb.hp_formula || undefined)),
 		pb: lv("statblock.pb", d.pb !== undefined ? signedValue(d.pb) : undefined),
 		speed: lv("statblock.speed", speedLine(sb, u, blockOf("speed")?.walkLabel === true)),
 		// «Tamaño Mediano» (1.6, paso 4; la tarjeta): el tamaño de la línea de tipo, en masculino (concuerda con «tamaño»,
@@ -2317,6 +2349,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		subtitleWith: (parts) => headerLine(sb, parts),
 		values,
 		valueOf: blockValues(values, template.blocks, (b) => fieldValues(sb, d, opts, b, lineD)),
+		...(opts.hpNow && showsCurrentHp(template.blocks) ? { hpNow: opts.hpNow } : {}),
 		abilities: abilityCells(sb, d),
 		allSkills: allSkills ? allSkillRows(sb, d, propertyBlocks(template.blocks, "skills").find((b) => b.all === true)?.initiative === true) : null,
 		...(propertyBlocks(template.blocks, "saves").some((b) => b.all === true) ? { allSaves: allSaveRows(sb, d, propertyBlocks(template.blocks, "saves").find((b) => b.all === true)?.concentration === true) } : {}),

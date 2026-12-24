@@ -202,7 +202,7 @@ export async function renderStatblock(
 				}
 				else if ("columns" in p) {
 					// Las salvaciones contra la muerte en columnas (1.10, paso 12a): «E» y «F», con su nombre al pasar el ratón.
-					const cols = el.createSpan("strakes-stat-save-columns");
+					const cols = el.createSpan(b?.large ? "strakes-stat-save-columns strakes-stat-as-value" : "strakes-stat-save-columns");
 					for (const c of p.columns) {
 						const col = cols.createSpan("strakes-stat-slot-column");
 						col.createSpan({ cls: "strakes-stat-as-boxLabel", text: c.label, attr: { "aria-label": c.name } });
@@ -226,6 +226,35 @@ export async function renderStatblock(
 	 * valores, sin crecer con «Texto grande». `main`: cómo se escribe lo principal, si no es con `fillValue`.
 	 */
 	const fillWithSub = (el: HTMLElement, b: PropertyBlock | undefined, v: LabelValue, main = () => fillValue(el, b, v, true)) => {
+		if (v.hp?.columns) return hpColumns(el, b, v, v.hp);
+		fillMain(el, b, v, main);
+		if (!v.hp) return;
+		// «44 (8d8 + 8) · Actuales 31 · Temporales ____» (1.10, paso 12a); con «Texto grande», solo crecen los números.
+		for (const [label, value] of [[v.hp.labels.current, v.hp.current], [v.hp.labels.temp, v.hp.temp]]) {
+			const sep = b?.large ? el.createSpan({ cls: "strakes-stat-as-value" }) : el;
+			sep.appendText(" · ");
+			const part = el.createSpan("strakes-stat-hp-part");
+			if (b?.large) part.createSpan({ cls: "strakes-stat-as-value", text: label });
+			else part.appendText(label);
+			part.appendText(` ${value}`);
+		}
+	};
+	/** Los PG en columnas (1.10, paso 12a): actuales, temporales y máximos, cada uno con su nombre encima. */
+	const hpColumns = (el: HTMLElement, b: PropertyBlock | undefined, v: LabelValue, hp: NonNullable<LabelValue["hp"]>) => {
+		const cols = el.createSpan(b?.large ? "strakes-stat-hp-columns strakes-stat-as-value" : "strakes-stat-hp-columns");
+		const column = (label: string) => {
+			const col = cols.createSpan("strakes-stat-slot-column");
+			col.createSpan({ cls: "strakes-stat-as-boxLabel", text: label });
+			// «Texto grande», solo en el número: los nombres miden según lo que los contiene.
+			return col.createSpan(b?.large ? "strakes-stat-as-large" : undefined);
+		};
+		column(hp.labels.current).appendText(hp.current);
+		column(hp.labels.temp).appendText(hp.temp);
+		const max = column(hp.labels.max);
+		fillMain(max, b, v, () => fillValue(max, b, v, true));
+	};
+	/** Lo principal del valor y, si va al lado, su texto secundario. */
+	const fillMain = (el: HTMLElement, b: PropertyBlock | undefined, v: LabelValue, main: () => void) => {
 		if (plainSub(b, v)) return v.parts?.sub ? fillValue(el, b, v) : main();
 		main();
 		if (b?.subAt === "below") return;

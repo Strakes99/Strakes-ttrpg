@@ -54,6 +54,7 @@
 	"srd.condition.concentration.3.text": "Si recibes daño, debes tener éxito en una tirada de salvación de Constitución para mantener la Concentración. La Dificultad es igual a 10 o la mitad del daño recibido (redondeando hacia abajo), el número que sea mayor, hasta una Dificultad máxima de 30.",
 	"settings.initiativePageDesc": "Tarjetas, lista y los PV que ven los jugadores.",
 	"statblock.ac": "A",
+	"sbForm.namedHint": "El texto lo llama por su nombre, sin artículo (p. ej. «Strahd»). También dice que es único: su hoja puede mostrar sus PV del tracker.",
 	"statblock.hp": "PV",
 	"statblock.hitDice": "Dados de Vida",
 	"statblock.inspiration": "Inspiración",

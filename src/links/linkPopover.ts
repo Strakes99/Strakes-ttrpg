@@ -18,13 +18,13 @@ import { allMasteries, allProperties, allWeapons, findArmor, findRule, findWeapo
 import { rangeText } from "../statblock/layout";
 import { defaultTemplate } from "../statblock/template";
 import { fitInWindow, makeDraggable, makeResizableHeight } from "../ui/draggable";
-import { combatantStatblockSource, drawCombatantStatblock, readCombatantStatblock } from "../initiative/combatantStatblock";
+import { combatantStatblockSource, drawCombatantStatblock, readCombatantStatblock, trackerHp } from "../initiative/combatantStatblock";
 import type { InitiativeTracker } from "../initiative/tracker";
 import type { Combatant } from "../types";
 import { noticeHistory } from "../ui/notify";
 import { isSpell, readSpell } from "../spells/data";
 import { spellLayout, spellRowFor } from "../spells/layout";
-import { spellTemplateFor, usesSpellNotes } from "../statblock/template";
+import { spellTemplateFor, showsCurrentHp, usesSpellNotes } from "../statblock/template";
 
 /**
  * Ficha flotante de un enlace (1.4, paso 6; §12): la ficha de una condición, el statblock de una criatura o (1.8, paso 6)
@@ -462,6 +462,10 @@ class LinkPopover {
 		// Lo gastado se ve como en su nota, pero aquí no se marca (1.10, paso 11c.3c, D2): solo en la nota.
 		const block = this.liveBlock(body);
 		let readsSpells = false;
+		/** Los PG del tracker (1.10, paso 12a), si su plantilla los enseña. */
+		let readsHp = false;
+		let hp = "";
+		const hpKey = () => JSON.stringify(trackerHp(this.plugin, file.path) ?? null);
 		let turn = 0;
 		const draw = async () => {
 			const mine = ++turn;
@@ -475,7 +479,9 @@ class LinkPopover {
 				applyUsed(sb, used);
 				const template = templateFor(settings, sb.layout);
 				readsSpells = usesSpellNotes(template.blocks);
-				const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings) });
+				readsHp = showsCurrentHp(template.blocks);
+				hp = hpKey();
+				const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings), hpNow: trackerHp(this.plugin, file.path) });
 				const { columns } = popoverFit(this.plugin, file, this.el);
 				await block.update(JSON.stringify({ layout, columns }), async (host, component) => {
 					await renderStatblock(app, host, layout, file.path, component, columns, undefined, false, (el) => linkifyElement(this.plugin, el));
@@ -485,6 +491,10 @@ class LinkPopover {
 		};
 		void draw();
 		this.followNote(file, () => void draw(), () => readsSpells);
+		const combat = this.plugin.events.on("combat", () => {
+			if (readsHp && hpKey() !== hp) void draw();
+		});
+		this.cleanup.push(() => this.plugin.events.offref(combat));
 	}
 
 	/**
@@ -588,19 +598,21 @@ class LinkPopover {
 		});
 		let readsSpells = false;
 		/**
-		 * Lo que el combate cambia del dibujo: sus casillas y si se puede marcar (1.10, paso 11c.8a, L2). Con lo mismo, otro
-		 * cambio del combate (PG, turnos) no lee la nota ni maqueta la hoja; la nota, los ajustes y la ventana sí redibujan.
+		 * Lo que el combate cambia del dibujo: sus casillas, sus PG si se ven y si se puede marcar (1.10, paso 11c.8a, L2). Con lo mismo, otro
+		 * cambio del combate (turnos, iniciativas) no lee la nota ni maqueta la hoja; la nota, los ajustes y la ventana sí redibujan.
 		 */
-		const combatKey = (x: Combatant) => JSON.stringify([x.used ?? null, readonly?.() === true]);
+		let readsHp = false;
+		const combatKey = (x: Combatant) => JSON.stringify([x.used ?? null, readsHp ? [x.hp, x.tempHp, x.maxHp] : null, readonly?.() === true]);
 		let drawnFor = "";
 		/** Sin nada nuevo (otro cambio del combate), no se vuelve a dibujar. */
 		const draw = async () => {
 			const current = find();
 			if (!current) return this.close();
-			drawnFor = combatKey(current);
 			// La nota se vuelve a leer: si se editó, se ve lo nuevo.
 			const view = readCombatantStatblock(this.plugin, current, combatantStatblockSource(this.plugin, current) ?? src);
 			readsSpells = view.readsSpells;
+			readsHp = view.readsHp;
+			drawnFor = combatKey(current);
 			const columns = popoverFit(this.plugin, view.file, this.el).columns;
 			const locked = readonly?.() === true;
 			await block.update(JSON.stringify({ layout: view.layout, columns, locked }), async (host, component) => {

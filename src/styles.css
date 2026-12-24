@@ -2984,6 +2984,27 @@ details.strakes-stat-spell-level > summary {
 	gap: var(--size-4-3);
 	vertical-align: top;
 }
+/* Los puntos de golpe en columnas (1.10, paso 12a); sin sitio, bajan a otra fila. */
+.strakes-stat-hp-columns {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 0 var(--size-4-3);
+	vertical-align: top;
+}
+.is-center > .strakes-stat-hp-columns,
+.is-center > * > .strakes-stat-hp-columns {
+	justify-content: center;
+}
+.is-end > .strakes-stat-hp-columns,
+.is-end > * > .strakes-stat-hp-columns {
+	justify-content: end;
+}
+.strakes-stat-hp-columns > .strakes-stat-slot-column {
+	gap: 0;
+}
+.strakes-stat-hp-part {
+	white-space: nowrap;
+}
 .strakes-stat-save-columns .strakes-stat-slot-column .strakes-stat-count {
 	flex-direction: row;
 }

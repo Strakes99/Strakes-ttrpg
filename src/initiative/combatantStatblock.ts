@@ -4,8 +4,8 @@ import type StrakesTTRPG from "../main";
 import { linkifyElement } from "../links/linkify";
 import { Columns, isStatblock, nameFromNote, readStatblock, Statblock } from "../statblock/data";
 import { statblockLayout } from "../statblock/layout";
-import type { StatblockLayout } from "../statblock/layout";
-import { templateFor, usesSpellNotes } from "../statblock/template";
+import type { HpNow, StatblockLayout } from "../statblock/layout";
+import { showsCurrentHp, templateFor, usesSpellNotes } from "../statblock/template";
 import { renderStatblock, statblockColumns } from "../statblock/render";
 import { applyUsed, isPerRound, UseRef, useKey } from "../statblock/uses";
 import { Combatant } from "../types";
@@ -25,6 +25,14 @@ export function combatantStatblockSource(plugin: StrakesTTRPG, c: Combatant): { 
 	return isStatblock(fm) ? { file, fm: fm as Record<string, unknown> } : null;
 }
 
+const hpOf = (c: Combatant): HpNow => ({ current: c.hp, temp: c.tempHp, max: c.maxHp });
+
+/** Los PG que enseña la hoja de una nota (1.10, paso 12a): los de su combatiente, si está una sola vez en el combate. */
+export function trackerHp(plugin: StrakesTTRPG, path: string): HpNow | undefined {
+	const own = plugin.settings.combat.combatants.filter((c) => c.statblock === path);
+	return own.length === 1 ? hpOf(own[0]) : undefined;
+}
+
 /** El statblock de un combatiente, listo para dibujar: con él se sabe también si hay algo nuevo que dibujar. */
 export interface CombatantStatblock {
 	file: TFile;
@@ -34,6 +42,8 @@ export interface CombatantStatblock {
 	columns: Columns;
 	/** Su plantilla saca datos de las notas de los conjuros. */
 	readsSpells: boolean;
+	/** Su plantilla enseña los PG actuales y temporales. */
+	readsHp: boolean;
 }
 
 /** Lee el statblock de `c` de su nota, con **sus** casillas gastadas. */
@@ -42,8 +52,8 @@ export function readCombatantStatblock(plugin: StrakesTTRPG, c: Combatant, src: 
 	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
 	applyUsed(sb, new Map(Object.entries(c.used ?? {})));
 	const template = templateFor(settings, sb.layout);
-	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells, settings) });
-	return { file: src.file, sb, layout, columns: statblockColumns(sb, template.columns), readsSpells: usesSpellNotes(template.blocks) };
+	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells, settings), hpNow: hpOf(c) });
+	return { file: src.file, sb, layout, columns: statblockColumns(sb, template.columns), readsSpells: usesSpellNotes(template.blocks), readsHp: showsCurrentHp(template.blocks) };
 }
 
 /**

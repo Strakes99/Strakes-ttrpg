@@ -1,4 +1,5 @@
 import { spellRowFor } from "../spells/layout";
+import { trackerHp } from "../initiative/combatantStatblock";
 import { Component, PaneType, TFile, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
@@ -118,7 +119,7 @@ export class StatblockEditorView extends NoteFormView {
 		const used = this.file ? await readUsed(this.app, this.file) : new Map<string, number>();
 		applyUsed(sb, this.pendingKeys.size ? renameKeys(used, this.pendingKeys) : used);
 		const template = templateFor(s, sb.layout);
-		const layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells, s) });
+		const layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells, s), hpNow: trackerHp(this.plugin, path) });
 		const columns = statblockColumns(sb, template.columns);
 		return async (el, component) => {
 			this.fit = { columns, ...(template.appearance?.columnWidth !== undefined ? { columnWidth: template.appearance.columnWidth } : {}) };
