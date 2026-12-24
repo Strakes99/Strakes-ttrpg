@@ -62,6 +62,8 @@ export interface Combatant {
 	roundUses?: string[];
 	/** Copia de un PJ o una criatura con «Nombre propio» que lleva sus propios PG y usos, no los de su nota (1.10, paso 12a). */
 	ownUses?: boolean;
+	/** Cómo estaba la nota de su statblock antes de cambiar a él (casillas y PG): deshacer el cambio la deja así (1.10, paso 12a). */
+	noteBefore?: Record<string, number>;
 }
 
 /**
@@ -493,8 +495,6 @@ export interface StrakesSettings {
 	panelColumns: Record<string, 1 | 2>;
 	/** Al arrastrar una ficha flotante de enlace o de statblock, se fija (2026-11-28). */
 	pinPopoverOnDrag: boolean;
-	/** Tracker (1.5): al cambiar el statblock de un combatiente, sus PG pasan a los medios del nuevo. */
-	statblockChangeHp: boolean;
 	/** Tracker (1.5.1): los botones + − T detrás del campo rápido de PG (sin ellos, solo el campo). */
 	hpButtons: boolean;
 	/** Statblocks (1.6, paso 5): id de la plantilla general («dnd5e-2024» = «D&D 2024», la de serie). */
@@ -614,7 +614,6 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockPopoverHeight: 0,
 	panelColumns: {},
 	pinPopoverOnDrag: false,
-	statblockChangeHp: true,
 	hpButtons: false,
 	statblockTemplate: "dnd5e-2024",
 	statblockTemplates: [],

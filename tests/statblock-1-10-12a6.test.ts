@@ -1,10 +1,11 @@
 // 1.10, paso 12a, punto 6: los usos de un PJ o de una criatura con «Nombre propio», una sola cuenta en su nota.
 import { dom } from "./jsdom-dom";
 import { readFileSync } from "fs";
-import { TFile } from "obsidian";
+import { Modal, TFile } from "obsidian";
 import { trackerHp } from "../src/initiative/combatantStatblock";
 import { encounterCombatants, EncounterLoadOptions } from "../src/initiative/encounters";
 import { NoteUses } from "../src/initiative/noteUses";
+import { changeCombatantStatblock } from "../src/initiative/changeStatblock";
 import { InitiativeTracker } from "../src/initiative/tracker";
 import type StrakesTTRPG from "../src/main";
 import { readStatblock } from "../src/statblock/data";
@@ -35,7 +36,7 @@ const emitter = () => {
 
 function setup(notes: Record<string, { fm: object; text: string }>, combat: Partial<Combatant>[] = []) {
 	const plugin = fakePlugin() as unknown as Record<string, unknown> & StrakesTTRPG;
-	const files = new Map(Object.keys(notes).map((path) => [path, Object.assign(new TFile(), { path })]));
+	const files = new Map(Object.keys(notes).map((path) => [path, Object.assign(new TFile(), { path, basename: path })]));
 	const events = emitter();
 	const vault = emitter();
 	const meta = emitter();
@@ -56,8 +57,10 @@ function setup(notes: Record<string, { fm: object; text: string }>, combat: Part
 			workspace: { onLayoutReady: (f: () => void) => f(), getLeavesOfType: () => [] },
 		},
 	});
+	Object.assign(plugin.settings, { statblockPrefix: "", pcPrefix: "", statblockSuffix: "" });
 	combat.forEach((c, i) => plugin.settings.combat.combatants.push({ id: `c${i}`, name: "X", initiative: 10 - i, hp: null, maxHp: null, tempHp: null, isPlayer: false, hidden: false, conditions: [], ...c }));
 	const tr = new InitiativeTracker(plugin);
+	tr.stepped = (back, was, now) => plugin.noteUses.stepped(back, was, now);
 	tr.arrive = (list) => plugin.noteUses.arrive(list);
 	tr.statblockOf = (c) => (c.statblock && notes[c.statblock] ? readStatblock(notes[c.statblock].fm as Record<string, unknown>, "X") : null);
 	const uses = new NoteUses(plugin);
@@ -283,6 +286,71 @@ void (async () => {
 		const s2 = setup({ "m.md": { fm: { ...pg }, text: block("entries.0: 1") } }, [{ ...full, hp: 9 }]);
 		await settle();
 		t("combate en curso al actualizar: los del tracker pasan a la nota", [hpOf(s2), lines(s2)], [[[9, null, 44]], "entries.0: 1 hp: 9"]);
+	}
+	// Cambiar de statblock (punto 7): la ventana, las dos notas y deshacer.
+	{
+		type Win = { title: string; rows: { name: string; options: Record<string, string>; value: string; set: (v: string) => void }[]; accept: () => void };
+		const opened: Win[] = [];
+		Modal.prototype.open = function (this: unknown) {
+			opened.push(this as Win);
+		} as never;
+		const beast = { ...pc, name: "Bestia", hp: 60, entries: [entries[1], entries[0]] };
+		const s = setup({ "m.md": { fm: { ...pg }, text: block() }, "b.md": { fm: beast, text: block("entries.0: 1 \nhp: 12") }, "g.md": { fm: { ...pg, pc: undefined }, text: block() } });
+		const c = s.tr.add({ ...full });
+		await settle();
+		s.tr.damage(c.id, 14);
+		await settle();
+		s.tr.setUsed(c.id, "entries.0", 2, false);
+		s.tr.addCondition(c.id, "prone");
+		await settle();
+		const before = [s.body("m.md"), s.body("b.md")];
+		await changeCombatantStatblock(s.plugin, s.tr, c.id, "b.md");
+		const w = opened[0];
+		t("ventana: título y filas", [w.title, w.rows.map((r) => [r.name, r.value, Object.values(r.options)])], [
+			"Cambiar a «Bestia»",
+			[
+				["Puntos de golpe", "keep", ["Conservar (30/44)", "Los de la nueva forma (60)", "Los guardados en su nota (12/60)"]],
+				["Usos", "keep", ["Conservar los gastados", "Todos disponibles"]],
+				["Condiciones", "keep", ["Conservar", "Quitar todas"]],
+			],
+		]);
+		t("sin aceptar, nada cambia", [s.tr.combatants[0].statblock, s.body("b.md")], ["m.md", before[1]]);
+		w.accept();
+		await settle();
+		const lines = (path: string) => s.body(path)?.split("\n").sort().join(" ");
+		t("conservar: va a la nota nueva; la de antes, como estaba", [lines("b.md"), s.body("m.md")], ["entries.1: 2 hp: 30 hp_max: 44", before[0]]);
+		s.tr.damage(c.id, 5);
+		await settle();
+		s.tr.undo();
+		await settle();
+		s.tr.undo();
+		await settle();
+		t("deshacer: la forma de antes, y la nota nueva como estaba", [s.tr.combatants[0].statblock, s.tr.combatants[0].hp, s.tr.combatants[0].used, s.body("m.md"), lines("b.md")], ["m.md", 30, { "entries.0": 2 }, before[0], "entries.0: 1 hp: 12"]);
+		s.tr.redo();
+		await settle();
+		t("rehacer: otra vez lo elegido", [s.tr.combatants[0].statblock, s.tr.combatants[0].hp, lines("b.md")], ["b.md", 30, "entries.1: 2 hp: 30 hp_max: 44"]);
+		s.tr.damage(c.id, 30);
+		await settle();
+		await changeCombatantStatblock(s.plugin, s.tr, c.id, "m.md");
+		t("a 0 PG: la nueva forma entera", opened[1].rows.map((r) => r.value), ["new", "full", "keep"]);
+		taken();
+		opened[1].accept();
+		await settle();
+		const now = s.tr.combatants[0];
+		t("segunda fase: todos sus PG y usos, con sus condiciones", [now.hp, now.maxHp, now.used ?? null, now.conditions.map((x) => x.id), s.body("m.md"), lines("b.md")], [44, 44, null, ["prone"], "hp: 44", "entries.1: 2 hp: 0 hp_max: 44"]);
+		opened.length = 0;
+		await changeCombatantStatblock(s.plugin, s.tr, c.id, "m.md");
+		t("el mismo statblock: nada", opened.length, 0);
+		const g = s.tr.add({ name: "Otro", initiative: 1, hp: 9, maxHp: 20 });
+		const h = s.tr.add({ name: "Vacío", initiative: 1 });
+		await changeCombatantStatblock(s.plugin, s.tr, g.id, "g.md");
+		await changeCombatantStatblock(s.plugin, s.tr, h.id, "g.md");
+		await settle();
+		t("el primer statblock: sin ventana; PG, solo a quien no tenía", [opened.length, ...[g, h].map((x) => s.tr.combatants.find((y) => y.id === x.id)!).map((x) => [x.hp, x.maxHp])], [0, [9, 20], [44, 44]]);
+		s.tr.update(c.id, { hp: 0 });
+		s.tr.update(c.id, { isPlayer: true, conditions: [] });
+		s.tr.changeStatblock(c.id, "b.md", { hp: 60, maxHp: 60 });
+		t("de 0 a otros PG: Inconsciente se va sin dejar Derribado", s.tr.combatants.find((x) => x.id === c.id)!.conditions, []);
 	}
 	t("savedHp: 0 y negativos, sí; sin nada, undefined", [savedHp(parseUsed("hp: 0")), savedHp(parseUsed("hp: -3\nhp_temp: 0\nhp:")), savedHp(parseUsed("entries.0: 1")) ?? null], [{ current: 0, temp: null, max: null }, { current: -3, temp: null, max: null }, null]);
 	{

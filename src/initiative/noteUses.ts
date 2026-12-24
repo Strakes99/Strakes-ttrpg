@@ -45,6 +45,8 @@ export class NoteUses {
 	private sheets = new Map<string, number | undefined>();
 	/** Los que entraron con unos PG escritos: valen ellos, no los de la nota. */
 	private typed = new Set<string>();
+	/** Los que cambian de statblock con lo suyo decidido: en la nota nueva vale lo de ellos («all») o solo sus PG («hp»). */
+	private given = new Map<string, "all" | "hp">();
 	private writing = new Map<string, { count: number; last: Promise<void> }>();
 	private reads = new Map<string, number>();
 	/** Las primeras lecturas en curso. */
@@ -190,10 +192,12 @@ export class NoteUses {
 			this.linked.set(path, c.id);
 			this.sheets.set(path, this.sheetHp(c));
 			const typed = this.typed.delete(c.id);
-			if (!same(note, this.usesOf(c))) {
+			const given = this.given.get(c.id);
+			this.given.delete(c.id);
+			if (given !== "all" && !same(note, this.usesOf(c))) {
 				this.rewriteOnly(path, c.id, (x, live) => {
 					this.put(x, note);
-					if (live) this.putHp(x, note, typed);
+					if (live && !given) this.putHp(x, note, typed);
 				});
 				changed = true;
 			}
@@ -253,6 +257,37 @@ export class NoteUses {
 	/** Este combatiente entra con unos PG escritos a mano. */
 	keepHp(id: string): void {
 		this.typed.add(id);
+	}
+
+	/** Lo que hay en la nota de la forma a la que va a cambiar `id`; null, si no va a llevar su cuenta. */
+	async formNote(path: string, id: string): Promise<Uses | null> {
+		if (this.unique(path) !== true) return null;
+		if (!this.notes.has(path)) await this.first(path);
+		if (this.combatants.some((c) => c.id !== id && c.statblock === path && !c.ownUses)) return null;
+		return this.notes.get(path) ?? null;
+	}
+
+	/** Cambia de statblock: qué vale en la nota nueva, si no es lo de ella. */
+	give(id: string, what: "all" | "hp" | null): void {
+		if (what) this.given.set(id, what);
+		else this.given.delete(id);
+	}
+
+	/**
+	 * Al deshacer un cambio de statblock, la nota de la forma que se deja vuelve a como estaba (`noteBefore`); al rehacerlo,
+	 * vale lo que se eligió, que está en el combatiente.
+	 */
+	stepped(back: boolean, was: readonly Combatant[], now: readonly Combatant[]): void {
+		for (const c of was) {
+			const path = c.statblock;
+			const next = now.find((x) => x.id === c.id);
+			if (!next || next.statblock === path) continue;
+			this.give(c.id, back || !next.noteBefore ? null : "all");
+			const note = path ? this.notes.get(path) : null;
+			if (!back || !path || !note || !c.noteBefore || this.linked.get(path) !== c.id) continue;
+			const before = new Map(Object.entries(c.noteBefore));
+			if (!same(note, before)) this.write(path, diff(note, before), before);
+		}
 	}
 
 	/** Cambiar los PG desde la nota: los de su combatiente, como en el tracker, o, sin él, los de la nota. */

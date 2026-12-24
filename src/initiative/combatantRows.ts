@@ -10,6 +10,7 @@ import { InitiativeTracker, parseInitiative, parseQuickHp } from "./tracker";
 import { showCombatantStatblock, showStatblockFile } from "../links/linkPopover";
 import { openStatblockEditor } from "../statblock/StatblockEditorView";
 import { initiativeInput, signedMod, StatblockStats, statblockStats } from "./statblockLink";
+import { changeCombatantStatblock } from "./changeStatblock";
 import { StatblockChoice, StatblockPickerModal, StatblockSuggest } from "./statblockPicker";
 import { nameFromNote } from "../statblock/data";
 
@@ -244,12 +245,7 @@ export function linkedStatblockMenu(plugin: StrakesTTRPG, evt: MouseEvent, ancho
 /** Elegir o cambiar el statblock de un combatiente (su menú, o el pergamino atenuado de una fila sin statblock). */
 function chooseStatblock(ctx: RowsContext, c: Combatant): void {
 	const { plugin, tracker } = ctx;
-	new StatblockPickerModal(plugin.app, plugin, (choice) => {
-		const stats = statblockStatsAt(plugin, choice.file.path);
-		// En un encuentro, sin PG puestos siguen sin ponerse: al cargarlo salen los medios del nuevo.
-		const keepDefault = tracker.isEncounter && c.hp === null;
-		tracker.changeStatblock(c.id, choice.file.path, plugin.settings.statblockChangeHp && !keepDefault ? stats?.hp : undefined);
-	}).open();
+	new StatblockPickerModal(plugin.app, plugin, (choice) => void changeCombatantStatblock(plugin, tracker, c.id, choice.file.path)).open();
 }
 
 /** El menú ⋮ de una fila (también en la tabla del editor de encuentros). */

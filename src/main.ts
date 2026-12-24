@@ -135,6 +135,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.tracker.statblockOf = (c) => (c.statblock ? statblockAt(this, c.statblock) : null);
 		this.noteUses = new NoteUses(this);
 		this.tracker.arrive = (list) => this.noteUses.arrive(list);
+		this.tracker.stepped = (back, was, now) => this.noteUses.stepped(back, was, now);
 		this.noteUses.start();
 
 		// Iconos SVG personalizados (carpeta icons/ dentro del plugin). Se leen cuando

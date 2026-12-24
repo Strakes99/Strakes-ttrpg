@@ -5,6 +5,7 @@ import type StrakesTTRPG from "../main";
 import { ActiveCondition, allConditions, combatantConditions, concentrationDC, conditionById, ConditionInfo, isDefeatedEnemy } from "./conditions";
 import { CasterRef, Combatant, CombatState, ConditionEntry, EntryDuration, EntrySave, Portrait, uid } from "../types";
 import { memoryKey, portraitKeys, recalledPortrait, rememberPortrait, splitName } from "./portrait";
+import type { FormChange } from "./formChange";
 import { damageTraits, isImmuneToCondition, useNames } from "./statblockLink";
 import type { Statblock } from "../statblock/data";
 
@@ -196,6 +197,9 @@ export class InitiativeTracker {
 	/** Los que entran en el combate (o cambian de statblock), en orden: dice cuáles son copias (`NoteUses.arrive`, desde `main.ts`). */
 	arrive: (list: readonly Combatant[]) => void = () => {};
 
+	/** Al deshacer o rehacer: los combatientes de antes y los de ahora (`NoteUses.stepped`, desde `main.ts`). */
+	stepped: (back: boolean, was: readonly Combatant[], now: readonly Combatant[]) => void = () => {};
+
 	// ---------- Deshacer / rehacer todo (2026-11-28; solo el combate, en memoria) ----------
 
 	/**
@@ -297,6 +301,7 @@ export class InitiativeTracker {
 		(back ? h.redo : h.undo).push(h.last);
 		const snap = JSON.parse(json) as CombatState;
 		const s = this.state;
+		if (!this.store) this.stepped(back, s.combatants, snap.combatants);
 		s.combatants = snap.combatants;
 		s.round = snap.round;
 		s.currentId = snap.currentId;
@@ -425,26 +430,25 @@ export class InitiativeTracker {
 	}
 
 	/**
-	 * Cambia el statblock de un combatiente en pleno combate (1.5; enemigos con dos fases). Decidido por el
-	 * desarrollador el 2026-11-27: **las condiciones se conservan** y **las casillas empiezan vacías** (en quien comparte sus usos con
-	 * su nota, con lo de la nueva: `noteUses.ts`); los PG
-	 * pasan a `hp` (los medios del nuevo) si se dan (ajuste «Al cambiar el statblock, cambiar los PG»), como
-	 * un cambio natural (las automáticas siguen sus reglas), sin contar como daño ni curación.
+	 * Cambia el statblock de un combatiente en pleno combate (1.5; enemigos con dos fases, transformaciones). `change`
+	 * (`formChange`; 1.10, paso 12a) dice qué se lleva: los PG, las casillas (sin él, vacías) y si se quitan las condiciones.
+	 * Los PG nuevos no son curación: lo que ponía estar a 0 (Inconsciente) se va sin dejar nada (Derribado).
 	 */
-	changeStatblock(id: string, path: string, hp?: number): void {
+	changeStatblock(id: string, path: string, change: FormChange = {}): void {
 		const c = this.combatants.find((x) => x.id === id);
 		if (!c) return;
 		const before = this.autoConditions(c);
 		c.statblock = path;
-		delete c.used;
-		delete c.roundUses;
-		delete c.ownUses;
+		for (const key of ["used", "roundUses", "ownUses", "noteBefore"] as const) delete c[key];
 		if (!this.store) this.arrive([c]);
-		if (hp !== undefined) {
-			c.hp = hp;
-			c.maxHp = hp;
-		}
-		this.followAutoChanges(c, before, true);
+		if (change.used && Object.keys(change.used).length) c.used = { ...change.used };
+		if (change.roundUses?.length) c.roundUses = [...change.roundUses];
+		if (change.noteBefore && !c.ownUses) c.noteBefore = change.noteBefore;
+		if (change.hp !== undefined) c.hp = change.hp;
+		if (change.maxHp !== undefined) c.maxHp = change.maxHp;
+		if (change.tempHp === null) c.tempHp = null;
+		if (change.clearConditions) c.conditions = [];
+		this.followAutoChanges(c, before, false);
 		this.checkEndings(c);
 		this.changed();
 	}

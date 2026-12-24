@@ -41,7 +41,7 @@ import { fakePlugin, t } from "./helpers";
 	t("¿por ronda?: entradas y bloques de conjuros con uses_per round", [isPerRound(sb, { kind: "entry", list: "actions", index: 0 }), isPerRound(sb, { kind: "entry", list: "actions", index: 1 }), isPerRound(sb, { kind: "block", block: 0 }), isPerRound(sb, { kind: "legendary" })], [true, false, true, false]);
 }
 
-// Cambiar el statblock en pleno combate (1.5, paso 4): condiciones se conservan, casillas vacías, PG según el ajuste.
+// Cambiar el statblock en pleno combate (1.5, paso 4): condiciones se conservan, casillas vacías, PG si se dan.
 {
 	const tr = new InitiativeTracker(fakePlugin());
 	const V = tr.add({ name: "Strahd", initiative: 18, hp: 30, maxHp: 144, statblock: "S/ST-Vampire.md" });
@@ -49,7 +49,7 @@ import { fakePlugin, t } from "./helpers";
 	tr.addCondition(V.id, "grappled");
 	tr.setUsed(V.id, "traits.0", 2, false);
 	tr.setUsed(V.id, "reactions.0", 1, true);
-	tr.changeStatblock(V.id, "S/ST-Vampire Mist.md", 90);
+	tr.changeStatblock(V.id, "S/ST-Vampire Mist.md", { hp: 90, maxHp: 90 });
 	t("cambiar statblock: nueva ruta, PG a los medios, condiciones conservadas, casillas vacías", [v().statblock, v().hp, v().maxHp, v().conditions.map((e) => e.id), v().used, v().roundUses], [
 		"S/ST-Vampire Mist.md",
 		90,
@@ -59,5 +59,5 @@ import { fakePlugin, t } from "./helpers";
 		undefined,
 	]);
 	tr.changeStatblock(V.id, "S/ST-Vampire.md");
-	t("cambiar statblock: sin PG (ajuste desactivado), se quedan", [v().statblock, v().hp, v().maxHp], ["S/ST-Vampire.md", 90, 90]);
+	t("cambiar statblock: sin PG, se quedan", [v().statblock, v().hp, v().maxHp], ["S/ST-Vampire.md", 90, 90]);
 }
