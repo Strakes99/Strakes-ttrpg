@@ -171,6 +171,7 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 				...(b.slotsLayout ? { slotsLayout: b.slotsLayout } : {}),
 				...(b.slotsRecovery ? { slotsRecovery: b.slotsRecovery } : {}),
 				...(b.abilityLine === false ? { abilityLine: false } : {}),
+				...(b.statsInRow ? { statsInRow: true } : {}),
 				// «Opciones elegidas» (paso 11c.7b), que también es una opción de tarjeta (1.10, paso 11c.8a, U10: se perdía).
 				...(b.optionsData ? { optionsData: b.optionsData } : {}),
 			}

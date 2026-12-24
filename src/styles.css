@@ -2879,6 +2879,16 @@ details.strakes-stat-spell-level > summary {
 	display: flex;
 	flex: 1;
 }
+/* «Datos en una fila» de la tarjeta de conjuros (1.10, paso 12a): dos celdas que van siempre juntas; si las cuatro no caben con
+   sus etiquetas en una línea, dos y dos. */
+.strakes-stat-bignum-pair {
+	display: flex;
+	flex: 2 1 0;
+	min-width: min(100%, 22em);
+}
+.strakes-stat-bignums.is-box .strakes-stat-bignum-pair {
+	gap: var(--size-4-2);
+}
 .strakes-stat-bignum-value {
 	min-height: 1.2em;
 	line-height: 1.2;

@@ -541,6 +541,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): con la fila de datos. Igual en la sección y en una
 			// entrada suelta (paso 11c.3i2, C28).
 			if (section !== "spellcasting") return false;
+			// «Datos en una fila» (paso 12a), lo primero: es de la fila de datos.
+			toggle(opt("statsInRow"), "statsInRow", false, opt("statsInRowDesc"));
 			dropdown(
 				opt("slotsLayout"),
 				"slotsLayout",

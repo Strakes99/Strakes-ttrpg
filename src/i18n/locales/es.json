@@ -1991,6 +1991,8 @@
 	"templateEditor.opt.slotsRecoveryLevels": "En cada nivel",
 	"templateEditor.opt.slotsRecoveryTitle": "Debajo del título",
 	"templateEditor.opt.slotsRecoveryDesc": "Debajo del título, todas, también el descanso largo, y juntos los niveles que se recuperan igual.",
+	"templateEditor.opt.statsInRow": "Datos en una fila",
+	"templateEditor.opt.statsInRowDesc": "Trucos, preparados, ataque y dificultad de salvación en la misma fila; los espacios, debajo.",
 	"templateEditor.opt.abilityLine": "Característica de lanzamiento",
 	"templateEditor.opt.abilityLineDesc": "En la tarjeta, la línea «Característica de lanzamiento: Sabiduría».",
 	"templateEditor.opt.optionsData": "Opciones elegidas",

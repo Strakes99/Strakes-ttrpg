@@ -1991,6 +1991,8 @@
 	"templateEditor.opt.slotsRecoveryLevels": "On each level",
 	"templateEditor.opt.slotsRecoveryTitle": "Below the title",
 	"templateEditor.opt.slotsRecoveryDesc": "Below the title: all of them, long rest included, with levels that recover the same way together.",
+	"templateEditor.opt.statsInRow": "Data on one row",
+	"templateEditor.opt.statsInRowDesc": "Cantrips, prepared spells, attack and save DC on the same row; the slots, below.",
 	"templateEditor.opt.abilityLine": "Spellcasting ability",
 	"templateEditor.opt.abilityLineDesc": "On the card, the line “Spellcasting Ability: Wisdom”.",
 	"templateEditor.opt.optionsData": "Chosen options",

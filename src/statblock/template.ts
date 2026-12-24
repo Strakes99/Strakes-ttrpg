@@ -255,6 +255,11 @@ export interface SectionBlock {
 	/** La de lanzamiento de conjuros en la tarjeta (pedido al probar el 9b): con `false`, sin «Característica de lanzamiento». */
 	abilityLine?: boolean;
 	/**
+	 * La de lanzamiento de conjuros en la tarjeta, «Datos en una fila» (1.10, paso 12a, pedido al probar la plantilla v4): las
+	 * cuentas, el ataque y la dificultad en la misma fila; debajo, la característica y los espacios.
+	 */
+	statsInRow?: boolean;
+	/**
 	 * Con `bigData` (1.10, paso 11c.7b; maqueta del 11c.7, §2), «Opciones elegidas»: las opciones de cada entrada en la fila
 	 * de datos, detrás de los datos destacados y antes de los usos (`OptionsDataRow`). Sin ella, no. Cada entrada puede
 	 * cambiarlo («En la fila de datos»).
@@ -429,7 +434,7 @@ export const WEAPON_NOTE_ITEMS: readonly CellItem[] = WEAPON_NOTES.map((key) => 
 export const weaponNoteItems = (b: Pick<WeaponTableBlock, "notes">): readonly CellItem[] => b.notes ?? WEAPON_NOTE_ITEMS;
 
 /** Las opciones de tarjeta de una sección o de una entrada suelta (1.10, paso 7c; las de conjuros, paso 9b). */
-export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData" | "slotsLayout" | "slotsRecovery" | "abilityLine" | "optionsData">;
+export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData" | "slotsLayout" | "slotsRecovery" | "abilityLine" | "statsInRow" | "optionsData">;
 
 /**
  * Una sola entrada (paso 4b), elegida por su nombre en una sección (sin distinguir mayúsculas; vale el nombre sin su
@@ -447,6 +452,7 @@ export interface EntryBlock {
 	slotsLayout?: "columns" | "rows";
 	slotsRecovery?: "title";
 	abilityLine?: boolean;
+	statsInRow?: boolean;
 	/** «Opciones elegidas» (paso 11c.7b), como en la sección. */
 	optionsData?: OptionsDataRow;
 }
@@ -1263,14 +1269,14 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS) ?? oneOf(raw.field, ORIGIN_TYPES);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field, ...readBigData(raw.bigData) }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "abilityLine", "spellList", "spellRestList", "spells"], strings: ["label"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "section", field, ...readBigData(raw.bigData) }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "abilityLine", "statsInRow", "spellList", "spellRestList", "spells"], strings: ["label"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
 		case "entry": {
 			const section = oneOf(raw.section, SECTION_IDS);
 			if (!section || typeof raw.name !== "string") return null;
-			return pick<Block>(raw, { type: "entry", section, name: raw.name, ...readBigData(raw.bigData) }, { bools: ["card", "centerTitle", "abilityLine"], enums: { slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "entry", section, name: raw.name, ...readBigData(raw.bigData) }, { bools: ["card", "centerTitle", "abilityLine", "statsInRow"], enums: { slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "levelLine":
 			return pick<Block>(raw, { type: "levelLine" }, { bools: ["ordinal", "withRitual"] });

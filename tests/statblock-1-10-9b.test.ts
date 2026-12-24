@@ -174,6 +174,19 @@ void (async () => {
 	t("filas: un nivel en contador, en celdas", [cells(rowsPact), (rowsPact?.querySelector("input") as HTMLInputElement).value], [["3 Nivel", "2 Usos", "Restantes"], "2"]);
 	const noAbility = await draw({ ...card, abilityLine: false });
 	t("sin la característica: lo demás sigue", [noAbility.querySelector(".strakes-stat-spell-ability"), noAbility.querySelectorAll(".strakes-stat-entry > .strakes-stat-bignums").length], [null, 2]);
+	// «Datos en una fila» (paso 12a).
+	const pieces = (el: HTMLElement) =>
+		Array.from(el.querySelectorAll(".strakes-stat-entry > :is(.strakes-stat-bignums, .strakes-stat-spell-ability, .strakes-stat-spell-slots, .strakes-stat-spell-line)")).map((x) => x.className.split(" ")[0]);
+	const one = await draw({ ...card, statsInRow: true, slotsLayout: "rows" });
+	t("en una fila: los cuatro datos, de dos en dos", Array.from(one.querySelectorAll(".strakes-stat-entry > .strakes-stat-bignums > .strakes-stat-bignum-pair")).map(cells), [["3 Trucos conocidos", "2 Conjuros preparados"], ["+6 Bonificador de ataque", "14 Dificultad de salvación"]]);
+	t("en una fila: debajo, la característica y los espacios", pieces(one).slice(0, 3), ["strakes-stat-bignums", "strakes-stat-spell-ability", "strakes-stat-spell-slots"]);
+	t("en una fila: con los espacios en las líneas, debajo", pieces(await draw({ ...card, statsInRow: true, slotsLayout: undefined })).slice(0, 3), ["strakes-stat-bignums", "strakes-stat-spell-ability", "strakes-stat-spell-line"]);
+	t("sin la opción, dos filas sin parejas", [pieces(rowsEl).slice(0, 4), rowsEl.querySelector(".strakes-stat-bignum-pair")], [["strakes-stat-bignums", "strakes-stat-spell-slots", "strakes-stat-spell-ability", "strakes-stat-bignums"], null]);
+	t(
+		"en una fila: se lee de la plantilla, en la sección y en una entrada",
+		normalizeTemplate({ name: "P", blocks: [{ type: "section", field: "spellcasting", statsInRow: true }, { type: "entry", section: "spellcasting", name: "A", statsInRow: true }] })?.blocks.map((b) => (b as { statsInRow?: boolean }).statsInRow),
+		[true, true],
+	);
 	const above = await draw({ ...card, bigData: { labelAt: "above", large: true } });
 	t(
 		"etiqueta encima: en todas las celdas de la tarjeta",

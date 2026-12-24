@@ -808,7 +808,7 @@ export async function renderStatblock(
 									spell: look.bigData
 										? {
 												...e.spell,
-												card: { ...(look.slotsLayout ? { slots: look.slotsLayout } : {}), ...(look.slotsLayout && look.slotsRecovery ? { recovery: look.slotsRecovery } : {}), ability: look.abilityLine !== false, shape: cellStyle },
+												card: { ...(look.slotsLayout ? { slots: look.slotsLayout } : {}), ...(look.slotsLayout && look.slotsRecovery ? { recovery: look.slotsRecovery } : {}), ability: look.abilityLine !== false, ...(look.statsInRow ? { inRow: true } : {}), shape: cellStyle },
 											}
 										: e.spell,
 								}
@@ -1986,7 +1986,9 @@ function bigRow(
  * «Espacios de conjuro» y los niveles de `slots` en una columna cada uno (el número arriba y las casillas apiladas) o en una
  * línea cada uno («Nivel 1: ☐☐☐☐», pedido al probar el 9b); un nivel en contador, en celdas Nivel | Usos | Usados;
  * «Característica de lanzamiento: Sabiduría» (si la plantilla no la quita); y «Bonificador de ataque | Dificultad de
- * salvación» en celdas grandes. Las celdas, con el estilo de «Datos en grande».
+ * salvación» en celdas grandes. Las celdas, con el estilo de «Datos en grande». Con «Datos en una fila» (paso 12a), las
+ * cuatro celdas en la primera fila, de dos en dos para que en una nota estrecha queden dos y dos; debajo, la característica y
+ * los espacios.
  */
 function spellCard(
 	host: HTMLElement,
@@ -1999,12 +2001,23 @@ function spellCard(
 ): void {
 	const card = spell.card;
 	const cellStyle = card?.shape ?? bigDataShape(true);
-	if (counts.length) {
+	const attack: LabelValue[] = [
+		...(spell.attack !== undefined ? [{ label: TC("statblock.spellAttackCard"), value: spell.attack }] : []),
+		...(spell.dc !== undefined ? [{ label: TC("statblock.spellSaveDcCard"), value: spell.dc }] : []),
+	];
+	/** Una fila con las celdas de cada grupo; con varios grupos, los de dos celdas no se parten. */
+	const stats = (...groups: LabelValue[][]) => {
+		const filled = groups.filter((g) => g.length);
+		if (!filled.length) return;
 		const { row, cell } = bigRow(host, onUse, cellStyle);
 		mark(row, `${target}:stats`);
-		for (const c of counts) cell(c.label).appendText(c.value);
-	}
-	if (slots.length) {
+		for (const g of filled) {
+			const parent = filled.length > 1 && g.length > 1 ? row.createDiv("strakes-stat-bignum-pair") : row;
+			for (const c of g) cell(c.label, parent).appendText(c.value);
+		}
+	};
+	const drawSlots = () => {
+		if (!slots.length) return;
 		const wrap = host.createDiv("strakes-stat-spell-slots");
 		wrap.createDiv({ cls: "strakes-stat-spell-card-heading strakes-stat-as-boxLabel", text: TC("statblock.spellSlotsCard") });
 		// «Recuperación de los espacios: Debajo del título» (paso 11c.7e, al probarlo): toda aquí, y los niveles sin ella.
@@ -2037,19 +2050,24 @@ function spellCard(
 			// Su recuperación debajo, como la de las entradas con los usos en la fila (paso 11c.7e, al probarlo con Damien).
 			for (const r of own(l)) wrap.createDiv({ cls: "strakes-stat-recovery", text: r });
 		}
-	}
-	if (spell.ability && card?.ability !== false) {
+	};
+	const drawAbility = () => {
+		if (!spell.ability || card?.ability === false) return;
 		const line = mark(host.createDiv("strakes-stat-spell-ability"), `${target}:stats`);
 		line.createSpan({ cls: "strakes-stat-as-label", text: `${TC("statblock.spellAbilityCard")}:` });
 		line.appendText(" ");
 		line.createSpan({ cls: "strakes-stat-as-text", text: spell.ability });
+	};
+	if (card?.inRow) {
+		stats(counts, attack);
+		drawAbility();
+		drawSlots();
+		return;
 	}
-	if (spell.attack !== undefined || spell.dc !== undefined) {
-		const { row, cell } = bigRow(host, onUse, cellStyle);
-		mark(row, `${target}:stats`);
-		if (spell.attack !== undefined) cell(TC("statblock.spellAttackCard")).appendText(spell.attack);
-		if (spell.dc !== undefined) cell(TC("statblock.spellSaveDcCard")).appendText(spell.dc);
-	}
+	stats(counts);
+	drawSlots();
+	drawAbility();
+	stats(attack);
 }
 
 /** El origen de una entrada (1.10, paso 6; maqueta 4.4): en pequeño y en gris. */

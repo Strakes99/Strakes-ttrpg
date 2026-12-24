@@ -220,10 +220,10 @@ const tpl = (blocks: Block[], extra: Partial<StatblockTemplate> = {}) => normali
 	t("C28: en la sección", card.filter((n) => section.includes(n)), card);
 	t("C28: en una entrada suelta, las mismas", card.filter((n) => entry.includes(n)), card);
 	t("C28: en otra sección, sin las de lanzamiento", blockOptions({ type: "entry", section: "traits", name: "X", card: true, bigData: true } as Block).includes("Espacios en la tarjeta"), false);
-	const root: Block[] = [{ type: "section", field: "spellcasting", cards: true, centerTitle: true, bigData: { labelAt: "above", inBox: true }, slotsLayout: "rows", abilityLine: false }];
+	const root: Block[] = [{ type: "section", field: "spellcasting", cards: true, centerTitle: true, bigData: { labelAt: "above", inBox: true }, slotsLayout: "rows", abilityLine: false, statsInRow: true }];
 	sectionToEntries(root, [0], ["Conjuros"]);
-	t("C28: «Convertir en entradas» las conserva todas", root, [{ type: "entry", section: "spellcasting", name: "Conjuros", card: true, centerTitle: true, bigData: { labelAt: "above", inBox: true }, slotsLayout: "rows", abilityLine: false }]);
-	t("C28: se leen de la plantilla", tpl(root).blocks[0], { type: "entry", section: "spellcasting", name: "Conjuros", bigData: { labelAt: "above", inBox: true }, card: true, centerTitle: true, abilityLine: false, slotsLayout: "rows" });
+	t("C28: «Convertir en entradas» las conserva todas", root, [{ type: "entry", section: "spellcasting", name: "Conjuros", card: true, centerTitle: true, bigData: { labelAt: "above", inBox: true }, slotsLayout: "rows", abilityLine: false, statsInRow: true }]);
+	t("C28: se leen de la plantilla", tpl(root).blocks[0], { type: "entry", section: "spellcasting", name: "Conjuros", bigData: { labelAt: "above", inBox: true }, card: true, centerTitle: true, abilityLine: false, statsInRow: true, slotsLayout: "rows" });
 }
 
 // ---------- C14: los usos del bloque de lanzamiento de conjuros siguen «Usos y recuperación» ----------

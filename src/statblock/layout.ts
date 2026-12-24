@@ -822,7 +822,7 @@ export interface LayoutEntry {
 		dc?: string;
 		attack?: string;
 		/** `recovery`: «Recuperación de los espacios» (paso 11c.7e, al probarlo); con `title`, `slotsRecovery` debajo del título. */
-		card?: { slots?: "columns" | "rows"; recovery?: "title"; ability: boolean; shape?: CellShape };
+		card?: { slots?: "columns" | "rows"; recovery?: "title"; ability: boolean; inRow?: boolean; shape?: CellShape };
 		preparedOnly?: boolean;
 		/** «Conjuros en lista» y «Conjuros sin preparar en lista» (maqueta de las opciones en la hoja, versión 3): los niveles, un conjuro por línea. Los pone el dibujo. */
 		list?: boolean;
