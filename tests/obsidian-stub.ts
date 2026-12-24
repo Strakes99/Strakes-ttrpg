@@ -98,3 +98,7 @@ export const setIcon = (): void => {};
 export const getIconIds = (): string[] => [];
 export const getLinkpath = (link: string): string => link.split("#")[0];
 export const Keymap = { isModEvent: (): boolean => false, isModifier: (): boolean => false };
+// Lo que usan las fichas flotantes y el selector de iconos (para probar `linkify`, 11c.9).
+export const setTooltip = (): void => {};
+export class ColorComponent {}
+export const debounce = <A extends unknown[]>(fn: (...args: A) => unknown): ((...args: A) => void) & { cancel: () => void } => Object.assign((...args: A) => void fn(...args), { cancel: () => {} });

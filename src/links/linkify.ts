@@ -1,7 +1,8 @@
 import { Keymap } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
-import { showLinkPopover } from "./linkPopover";
+import { showLinkPopover, showOptionCard } from "./linkPopover";
+import { optionCardOf } from "../statblock/render";
 import { findCondition } from "./linkResolve";
 import { findArmor, findRule, findWeapon, weaponLinkName } from "../statblock/equipment";
 import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
@@ -110,6 +111,53 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 	return el;
 }
 
+/** Los nombres de opción ya conectados a su ficha (se puede pasar dos veces por el mismo elemento). */
+const withCard = new WeakSet<HTMLElement>();
+
+/**
+ * El nombre de una opción que se ve solo con su nombre (maqueta de las opciones en la hoja, versión 3): abre su ficha como un
+ * enlace (`createLinkEl`): con Ctrl o Cmd y el ratón encima (o al pulsarlo con el ratón ya encima) o, fijada, con un clic o
+ * Intro.
+ */
+function connectOptionCard(plugin: StrakesTTRPG, el: HTMLElement): void {
+	const card = optionCardOf(el);
+	if (!card || withCard.has(el)) return;
+	withCard.add(el);
+	el.setAttr("tabindex", "0");
+	el.setAttr("role", "button");
+	let over = false;
+	const onKey = (e: KeyboardEvent) => {
+		if (!el.isConnected) {
+			over = false;
+			el.doc.removeEventListener("keydown", onKey);
+			return;
+		}
+		if (over && !e.repeat && (e.key === "Control" || e.key === "Meta")) showOptionCard(plugin, el, card, false);
+	};
+	el.addEventListener("mouseenter", (e) => {
+		over = true;
+		el.doc.addEventListener("keydown", onKey);
+		if (Keymap.isModifier(e, "Mod")) showOptionCard(plugin, el, card, false);
+	});
+	el.addEventListener("mouseleave", () => {
+		over = false;
+		el.doc.removeEventListener("keydown", onKey);
+	});
+	// En Live Preview y en un bloque de código dibujado, un clic o una tecla entrarían a editar: se paran.
+	el.addEventListener("mousedown", (e) => e.stopPropagation());
+	el.addEventListener("click", (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		showOptionCard(plugin, el, card, true);
+	});
+	el.addEventListener("keydown", (e) => {
+		if (e.key !== "Enter" && e.key !== " ") return;
+		e.preventDefault();
+		e.stopPropagation();
+		showOptionCard(plugin, el, card, true);
+	});
+}
+
 /** Elementos donde no se buscan marcas (código, campos, enlaces ya hechos). */
 const SKIP = "code, pre, a, input, textarea, .strakes-link, .strakes-link-spell, .cm-editor";
 
@@ -132,4 +180,5 @@ export function linkifyElement(plugin: StrakesTTRPG, root: HTMLElement): void {
 		}
 		text.replaceWith(frag);
 	}
+	for (const el of Array.from(root.querySelectorAll<HTMLElement>(".strakes-stat-option-card"))) connectOptionCard(plugin, el);
 }

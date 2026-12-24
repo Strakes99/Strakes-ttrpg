@@ -223,11 +223,14 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		"sin tarjetas",
 		groups(spells()),
 		[
-			[content, [opt("section"), opt("spellLists"), opt("unprepared"), opt("spellCounts")]],
+			[content, [opt("section"), opt("spellLists"), opt("unprepared"), opt("spellList"), opt("spellCounts")]],
 			[look, [opt("title"), opt("cards"), opt("slotCount")]],
 			[more, [opt("lineBefore"), opt("lineAfter"), opt("atBottom")]],
 		],
 	);
+	// «Conjuros sin preparar en lista» (maqueta de las opciones en la hoja, versión 3): solo con los no preparados aparte.
+	t("con «Aparte», «Conjuros sin preparar en lista» detrás de «Conjuros en lista»", groups(spells({ spellLists: "folded" }))[0][1].slice(2, 5), [opt("unprepared"), opt("spellList"), opt("spellRestList")]);
+	t("sin listas, ninguna de las dos", groups(spells({ spellLists: "none" }))[0][1], [opt("section"), opt("spellLists"), opt("spellCounts")]);
 	t("con la fila de datos: detrás de los espacios", groups(spells({ cards: true, bigData: true }))[1][1].slice(-3), [opt("slotsLayout"), opt("slotCount"), opt("abilityLine")]);
 	// Y detrás, «Recuperación de los espacios» (paso 11c.7e, al probarlo), que solo sale con ellos aparte.
 	t("con los espacios aparte, sin el número (C10)", groups(spells({ cards: true, bigData: true, slotsLayout: "rows" }))[1][1].slice(-3), [opt("slotsLayout"), opt("slotsRecovery"), opt("abilityLine")]);

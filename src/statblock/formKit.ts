@@ -5,7 +5,7 @@ import { DAMAGE_TYPES } from "./data";
 import { wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems, LINK_ICONS, LINK_NAME_ICON, MENU_LINK_KINDS, MenuLinkKind } from "../links/linkMenu";
 import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSuggest";
-import { toggleHighlight } from "./highlight";
+import { TextMark, toggleHighlight } from "./highlight";
 import { IndexMove, removeMove, swapMove } from "./uses";
 import { addFoldIcon } from "../ui/fold";
 import { keepScroll } from "../ui/keepScroll";
@@ -201,6 +201,7 @@ function textTools(el: HTMLTextAreaElement, head: HTMLElement, withName: boolean
 	head.addClass("strakes-f-text-head");
 	const tools = head.createDiv("strakes-sb-textarea-tools");
 	highlightButton(tools, el);
+	highlightButton(tools, el, "--");
 	linkButton(tools, el, withName);
 	const inside = (n: EventTarget | null) => n === el || tools.contains(n as Node | null);
 	const show = () => tools.addClass("is-shown");
@@ -248,6 +249,7 @@ function textMenu(el: HTMLTextAreaElement, withName: boolean): void {
 		const s = textSelection(el);
 		const menu = new Menu();
 		menu.addItem((i) => i.setTitle(T("sbForm.highlightMenu")).setIcon("highlighter").setDisabled(!s.selected.trim()).onClick(() => highlightSelection(el)));
+		menu.addItem((i) => i.setTitle(T("sbForm.dimMenu")).setIcon("sun-dim").setDisabled(!s.selected.trim()).onClick(() => highlightSelection(el, "--")));
 		menu.addSeparator();
 		addLinkAsItems(menu, s.selected.trim() !== "", (kind) => s.insert(wrapLinkTag(s.selected, kind)));
 		if (withName) menu.addItem((i) => i.setTitle(T("sbForm.linkName")).setIcon(LINK_NAME_ICON).onClick(() => s.insert(nameTagFor(s))));
@@ -257,22 +259,23 @@ function textMenu(el: HTMLTextAreaElement, withName: boolean): void {
 
 /**
  * Botón de resaltar de un cuadro de texto (1.9.3): pone `==…==` a lo seleccionado o, si ya está resaltado, se lo quita
- * (`highlight.ts`). Lo cambiado queda seleccionado, para poder deshacerlo con otro clic.
+ * (`highlight.ts`). Con `--`, el de atenuar (1.10; maqueta de las opciones en la hoja, versión 3): `--…--`. Lo cambiado
+ * queda seleccionado, para poder deshacerlo con otro clic.
  */
-function highlightButton(tools: HTMLElement, el: HTMLTextAreaElement): void {
-	const b = tools.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.highlight") } });
-	setIcon(b, "highlighter");
+function highlightButton(tools: HTMLElement, el: HTMLTextAreaElement, mark: TextMark = "=="): void {
+	const b = tools.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T(mark === "--" ? "sbForm.dim" : "sbForm.highlight") } });
+	setIcon(b, mark === "--" ? "sun-dim" : "highlighter");
 	b.addEventListener("click", (evt) => {
 		evt.preventDefault();
-		highlightSelection(el);
+		highlightSelection(el, mark);
 	});
 }
 
-/** Resalta lo seleccionado o le quita el resaltado (el botón y el clic derecho). */
-function highlightSelection(el: HTMLTextAreaElement): void {
-	const edit = toggleHighlight(el.value, el.selectionStart, el.selectionEnd);
+/** Resalta (o atenúa) lo seleccionado o le quita la marca (el botón y el clic derecho). */
+function highlightSelection(el: HTMLTextAreaElement, mark: TextMark = "=="): void {
+	const edit = toggleHighlight(el.value, el.selectionStart, el.selectionEnd, mark);
 	if (!edit) {
-		notify(T("sbForm.selectToHighlight"));
+		notify(T(mark === "--" ? "sbForm.selectToDim" : "sbForm.selectToHighlight"));
 		return;
 	}
 	el.setRangeText(edit.insert, edit.from, edit.to, "select");
@@ -789,9 +792,10 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	 * Un texto libre de una línea que crece hacia abajo si no cabe (regla 10): un cuadro de una línea, sin saltos (Intro
 	 * no hace nada) y que se alarga con lo escrito. `links`: las marcas de enlace al escribir `{@` y el clic derecho;
 	 * `"buttons"`, también los botones de resaltar y enlazar de los cuadros de texto (Q1 del 11d, regla P11: los que suelen
-	 * llevar un texto largo), sobre el nombre del campo o, sin él, sobre `head` (la cabecera de su columna).
+	 * llevar un texto largo), sobre el nombre del campo o, sin él, sobre `head` (la cabecera de su columna). `lines` (el texto
+	 * de una opción; maqueta de las opciones en la hoja, versión 3): con saltos, Intro pone uno.
 	 */
-	const growText = (parent: HTMLElement, obj: Obj, key: string, placeholderText = "", links: boolean | "buttons" = false, head?: HTMLElement): HTMLTextAreaElement => {
+	const growText = (parent: HTMLElement, obj: Obj, key: string, placeholderText = "", links: boolean | "buttons" = false, head?: HTMLElement, lines = false): HTMLTextAreaElement => {
 		const el = parent.createEl("textarea", { cls: "strakes-sb-input strakes-f-growtext", attr: { rows: "1" } });
 		el.value = display(obj[key]);
 		if (placeholderText) el.placeholder = placeholderText;
@@ -806,12 +810,13 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			}
 			restore();
 		};
+		// Con `lines` (el texto de una opción; maqueta de las opciones en la hoja, versión 3), Intro pone un salto de línea.
 		el.addEventListener("keydown", (e) => {
-			if (e.key === "Enter") e.preventDefault();
+			if (e.key === "Enter" && !lines) e.preventDefault();
 		});
 		el.addEventListener("input", () => {
-			// Lo pegado con saltos de línea, en una línea.
-			if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, " ");
+			// Lo pegado con saltos de línea, en una línea (con `lines`, como se pegó).
+			if (!lines && /[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, " ");
 			if (el.value.trim()) obj[key] = el.value;
 			else delete obj[key];
 			fit();

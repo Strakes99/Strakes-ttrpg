@@ -194,8 +194,8 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	t("C10: «Número de espacios», encendido", optionsOf(s).row("Número de espacios").toggle?.value, true);
 	const apart = { type: "section", field: "spellcasting", cards: true, bigData: true, slotsLayout: "columns" } as Extract<Block, { type: "section" }>;
 	t("C10: con los espacios aparte, oculto", optionsOf(apart).names().includes("Número de espacios"), false);
-	// C30: «Pegada al pie», no dentro de un plegable, una fila ni una rejilla.
-	t("C30: suelta, sí; en un plegable, no", [optionsOf(s).names().includes("Pegada al pie"), optionsOf(s, { parents: ["collapsible"] }).names().includes("Pegada al pie")], [true, false]);
+	// C30: «Pegar al pie», no dentro de un plegable, una fila ni una rejilla.
+	t("C30: suelta, sí; en un plegable, no", [optionsOf(s).names().includes("Pegar al pie"), optionsOf(s, { parents: ["collapsible"] }).names().includes("Pegar al pie")], [true, false]);
 	t("C27: dentro de un grupo a ancho completo, la línea", optionsOf(s, { canSpan: true, spanByGroup: true }).names().includes("Ancho completo"), false);
 }
 {

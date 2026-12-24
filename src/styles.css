@@ -2249,8 +2249,10 @@ input[type="number"].strakes-fog-size-number {
    y no toma nada del texto que lo rodea; la única dependencia es «Igual a Texto». La plantilla los cambia con las mismas
    variables en el statblock (`appearanceCss`, en línea: mandan sobre estas), y las reglas de cada texto solo usan la
    variable. Así el editor de plantillas mide siempre lo mismo como «por defecto» (E10). «Texto grande», con el tamaño de
-   los títulos de sección (D11). */
-.strakes-statblock {
+   los títulos de sección (D11). También en la ficha flotante de una opción (maqueta de las opciones en la hoja, versión 3),
+   que se abre fuera de la hoja y toma sus cambios en línea. */
+.strakes-statblock,
+.strakes-option-card {
 	--sb-title-font: var(--h2-font);
 	--sb-title-size: var(--h2-size);
 	--sb-title-weight: var(--h2-weight);
@@ -2642,6 +2644,37 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-options-line {
 	margin-block: var(--size-2-2);
 }
+/* Las opciones en tarjetas (maqueta de las opciones en la hoja, T1–T4): un recuadro fino con las líneas de la plantilla, sin
+   la sangría de las opciones y separadas; desplegada, el nombre arriba y el texto debajo; plegada, una barra por fila. */
+.strakes-stat-option.is-card {
+	break-inside: avoid;
+	padding: var(--size-2-1) var(--size-4-2);
+	border: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
+	border-radius: var(--radius-s);
+	margin-block: var(--size-2-2);
+}
+.strakes-stat-option.is-card > summary {
+	margin-block: 0;
+}
+/* El nombre de una opción que se ve sola, con su ficha flotante (versión 3, N1): con su letra, subrayado al pasar el ratón y
+   el cursor de enlace; con el teclado, Intro la abre. */
+.strakes-stat-option-card {
+	cursor: var(--cursor-link);
+}
+.strakes-stat-option-card:hover {
+	text-decoration: underline;
+}
+.strakes-stat-option-card:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+	border-radius: var(--radius-s);
+}
+.strakes-option-card {
+	--sb-base-size: 1em;
+}
+.strakes-option-card > .strakes-stat-text > p {
+	margin-block: var(--size-2-1);
+}
 /* Los conjuros de un PJ (1.10, paso 9; maqueta 6.3): desde el 11c.3c, con ○ ● ★ delante y los no preparados en gris (arriba). */
 /* «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): una tabla por nivel bajo su título, a todo el ancho de su columna.
    Con el estilo de las tablas de Obsidian (pedido al probarlo): sus variables `--table-*`, las mismas reglas que
@@ -2657,6 +2690,20 @@ input[type="number"].strakes-fog-size-number {
 .strakes-stat-spell-level {
 	break-inside: avoid;
 	margin-block: var(--size-2-2);
+}
+/* «Conjuros en lista» (maqueta de las opciones en la hoja, versión 3; S1): la etiqueta del nivel delante del primer conjuro y
+   los demás, uno por línea, alineados debajo de él. */
+.strakes-stat-spell-line.is-list {
+	display: grid;
+	grid-template-columns: fit-content(50%) 1fr;
+	column-gap: 0.3em;
+}
+.strakes-stat-spell-list-label {
+	grid-column: 1;
+	grid-row: 1;
+}
+.strakes-stat-spell-list-item {
+	grid-column: 2;
 }
 .strakes-stat-spell-level-title {
 	margin-block-end: var(--size-2-2);
@@ -3037,9 +3084,11 @@ details.strakes-stat-spell-level > summary {
 }
 /* Lo resaltado de los ataques y salvaciones con campos (1.5.2): bono, daño, CD, característica, área. Por defecto, el
    color de acento (decidido por el desarrollador el 2026-12-01); la plantilla elige cómo (paso 3). */
-/* «Recuperación y origen» (1.10, paso 6; nombre y alcance desde el paso 11c.3d, E3 y E6): la recuperación debajo del
-   nombre de una entrada, su origen, y lo de detrás de un valor grande o en cuadro («armadura natural»). Sin cambiar,
-   como el texto, en gris. Una sola regla, también para el estilo elegido en un bloque. */
+/* «Atenuado» (1.10, paso 6, «Recuperación y origen»; nombre y alcance desde el paso 11c.3d, E3 y E6, y desde la maqueta de
+   las opciones en la hoja, versión 3): la recuperación debajo del nombre de una entrada, su origen, lo de detrás de un valor
+   grande o en cuadro («armadura natural») y el texto atenuado a mano (`--texto--`, `highlight.ts`). Sin cambiar, como el
+   texto, en gris. Una sola regla, también para el estilo elegido en un bloque. */
+.strakes-stat-dim,
 .strakes-stat-recovery,
 .strakes-stat-origin,
 .strakes-stat-large-sub,

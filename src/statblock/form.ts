@@ -2118,7 +2118,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const box = check(grid.createDiv("strakes-f-cell is-center"), "", () => x.chosen === true, (v) => (v ? (x.chosen = true) : delete x.chosen), recount);
 			box.setAttr("aria-label", T("sbForm.optionChosen"));
 			input(grid, x, "name", { links: true });
-			growText(grid, x, "text", "", "buttons", textHead);
+			growText(grid, x, "text", "", "buttons", textHead, true);
 			const buttons = grid.createDiv("strakes-f-cell");
 			if (!hasUses(x)) {
 				const add = buttons.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.addUses") } });

@@ -5,7 +5,7 @@ import type StrakesTTRPG from "../main";
 import { isStatblock, nameFromNote, readStatblock } from "../statblock/data";
 import { statblockLayout } from "../statblock/layout";
 import { templateFor, unitsOf } from "../statblock/template";
-import { forgetFolds, renderStatblock } from "../statblock/render";
+import { forgetFolds, OptionCard, renderStatblock } from "../statblock/render";
 import { LiveBlock } from "../statblock/blockRender";
 import { noteColumns, popoverColumns, popoverFit, STATBLOCK_WIDTH } from "./popoverColumns";
 import { applyUsed, readUsed } from "../statblock/uses";
@@ -56,7 +56,7 @@ import { spellTemplateFor, usesSpellNotes } from "../statblock/template";
  * `tracker`, el de sus filas (el del combate o el de un encuentro guardado, 1.5 paso 7); `readonly`, las casillas
  * solo se ven (la ventana de cargar un encuentro).
  */
-type PopoverContent = { kind: "tag"; tag: LinkTag } | { kind: "combatant"; id: string; tracker?: InitiativeTracker; readonly?: () => boolean } | { kind: "notices" };
+type PopoverContent = { kind: "tag"; tag: LinkTag } | { kind: "option"; card: OptionCard } | { kind: "combatant"; id: string; tracker?: InitiativeTracker; readonly?: () => boolean } | { kind: "notices" };
 
 const HIDE_DELAY_MS = 300;
 
@@ -210,6 +210,7 @@ class LinkPopover {
 
 		if (content.kind === "combatant") this.renderCombatant(title, body, content.id, content.tracker ?? this.plugin.tracker, content.readonly);
 		else if (content.kind === "notices") this.renderNotices(title, body);
+		else if (content.kind === "option") this.renderOption(title, body, content.card);
 		else if (content.tag.kind === "condition") this.renderCondition(title, body, content.tag);
 		else if (content.tag.kind === "weapon") this.renderWeapon(title, body, content.tag);
 		else if (content.tag.kind === "armor") this.renderArmor(title, body, content.tag);
@@ -330,6 +331,19 @@ class LinkPopover {
 				this.place();
 			});
 		else text.setText(T("conditionUi.noDescription"));
+	}
+
+	/**
+	 * La de una opción que se ve solo con su nombre (maqueta de las opciones en la hoja, versión 3): su nombre y, debajo, su
+	 * recuperación y su texto, como los dibuja la hoja (con su letra y su Markdown), con sus enlaces.
+	 */
+	private renderOption(title: HTMLElement, body: HTMLElement, card: OptionCard): void {
+		body.addClass("markdown-rendered");
+		void Promise.all([card.title(title.createSpan()), card.body(body.createDiv())]).then(() => {
+			linkifyElement(this.plugin, title);
+			linkifyElement(this.plugin, body);
+			this.place();
+		});
 	}
 
 	/** Cabecera de una ficha: su icono y su nombre. */
@@ -728,6 +742,26 @@ export function showLinkPopover(plugin: StrakesTTRPG, anchor: HTMLElement, tag: 
 	}
 	const p = new LinkPopover(plugin, anchor, { kind: "tag", tag }, pinned);
 	if (tag.kind === "creature" || tag.kind === "spell") p.markWide();
+	if (pinned) return;
+	if (host) {
+		p.parent = host;
+		host.child = p;
+	} else hovering = p;
+}
+
+/**
+ * Abre la ficha flotante del nombre de una opción (maqueta de las opciones en la hoja, versión 3): como la de un enlace
+ * (`showLinkPopover`), dentro de otra ficha, su hija; si no, sustituye a la que hubiera sin fijar.
+ */
+export function showOptionCard(plugin: StrakesTTRPG, anchor: HTMLElement, card: OptionCard, pinned: boolean): void {
+	const hostEl = anchor.closest<HTMLElement>(".strakes-link-popover");
+	const host = hostEl ? popoverOf.get(hostEl) : undefined;
+	if (!anchor.isConnected || (host && !openPopovers.has(host))) return;
+	if (!pinned) {
+		if (host) host.child?.close();
+		else hovering?.close();
+	}
+	const p = new LinkPopover(plugin, anchor, { kind: "option", card }, pinned);
 	if (pinned) return;
 	if (host) {
 		p.parent = host;

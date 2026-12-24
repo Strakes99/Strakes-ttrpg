@@ -805,6 +805,9 @@ export interface LayoutEntry {
 		/** `recovery`: «Recuperación de los espacios» (paso 11c.7e, al probarlo); con `title`, `slotsRecovery` debajo del título. */
 		card?: { slots?: "columns" | "rows"; recovery?: "title"; ability: boolean; style?: Exclude<BigData, boolean> };
 		preparedOnly?: boolean;
+		/** «Conjuros en lista» y «Conjuros sin preparar en lista» (maqueta de las opciones en la hoja, versión 3): los niveles, un conjuro por línea. Los pone el dibujo. */
+		list?: boolean;
+		restList?: boolean;
 		/**
 		 * La recuperación de los espacios de los niveles, para «Debajo del título» (paso 11c.7e, al probarlo): también el
 		 * descanso largo; si todos se recuperan igual, una vez; si no, los niveles iguales juntos («Niveles 1, 2 y 4: …»).
@@ -861,6 +864,14 @@ export interface LayoutOptions {
 	items: LayoutOption[];
 	/** «Las elegidas y las demás plegadas» (1.10, paso 9a, al probarlo): las no elegidas, aparte y plegadas. */
 	rest?: boolean;
+	/** «Forma de las opciones sin elegir» (1.10, paso 11c.9): la de las no elegidas, si no es la de las elegidas (`look`). */
+	unchosenLook?: OptionsLook;
+	/** Con «Solo los nombres», uno por línea: las elegidas (`list`) y las sin elegir aparte (`unchosenList`; pedido al probar el 11c.9). */
+	list?: boolean;
+	unchosenList?: boolean;
+	/** En tarjetas (maqueta de las opciones en la hoja, T1–T4): las elegidas (`cards`) y las sin elegir (`unchosenCards`); nunca con «Solo los nombres». */
+	cards?: boolean;
+	unchosenCards?: boolean;
 }
 
 /** Cómo se dibujan las opciones de clase: desplegadas, plegadas (el nombre y, al pulsar, su texto) o solo los nombres. */
@@ -1523,7 +1534,7 @@ function entryCounters(e: StatEntry, o: { short: boolean; below?: boolean } & Us
  * Las opciones de clase de una entrada (1.10, paso 8; maqueta 5.4): las elegidas o, con `all`, todas. Sin ninguna que
  * ver, nada. La cuenta va en el título solo con máximo: «Maniobras (3/3)».
  */
-function entryOptions(e: StatEntry, o: { short: boolean; below?: boolean; optionsShow?: "all" | "folded"; optionsLook?: OptionsLook } & UsesLook): LayoutOptions | undefined {
+function entryOptions(e: StatEntry, o: { short: boolean; below?: boolean; optionsShow?: "all" | "folded"; optionsLook?: OptionsLook; optionsUnchosen?: "folded" | "names"; optionsList?: boolean; optionsUnchosenList?: boolean; optionsCards?: boolean; optionsUnchosenCards?: boolean } & UsesLook): LayoutOptions | undefined {
 	const list = e.options;
 	if (!list) return undefined;
 	const shown = list.items.filter((x) => o.optionsShow || x.chosen);
@@ -1538,7 +1549,17 @@ function entryOptions(e: StatEntry, o: { short: boolean; below?: boolean; option
 		const ref: MarkRef = { kind: "option", list: e.list, entry: e.index, option: x.index };
 		return { name, text: text ? hardBreaks(text.split("\n")) : "", chosen: x.chosen, ...(boxes ? { boxes } : {}), ...(recovery.length ? { recovery } : {}), ref };
 	});
-	return { title: list.max ? `${title} (${chosen}/${list.max})` : title, look: o.optionsLook ?? "open", items, ...(o.optionsShow === "folded" ? { rest: true } : {}) };
+	return { title: list.max ? `${title} (${chosen}/${list.max})` : title, look: o.optionsLook ?? "open", items, ...(o.optionsShow === "folded" ? { rest: true } : {}), ...(o.optionsShow && o.optionsUnchosen ? { unchosenLook: o.optionsUnchosen } : {}), ...(o.optionsList ? { list: true } : {}), ...((o.optionsUnchosen ? o.optionsUnchosenList : o.optionsList) ? { unchosenList: true } : {}), ...cards(o) };
+}
+
+/**
+ * «Opciones en tarjetas» y «Opciones sin elegir en tarjetas» (maqueta de las opciones en la hoja, T1–T4): las elegidas,
+ * desplegadas o plegadas; las sin elegir, con su forma «Plegadas» o, con «Como las elegidas», como las elegidas.
+ */
+function cards(o: { optionsShow?: "all" | "folded"; optionsLook?: OptionsLook; optionsUnchosen?: "folded" | "names"; optionsCards?: boolean; optionsUnchosenCards?: boolean }): Pick<LayoutOptions, "cards" | "unchosenCards"> {
+	const chosen = !!o.optionsCards && o.optionsLook !== "names";
+	const unchosen = !!o.optionsShow && (o.optionsUnchosen ? o.optionsUnchosen === "folded" && !!o.optionsUnchosenCards : chosen);
+	return { ...(chosen ? { cards: true } : {}), ...(unchosen ? { unchosenCards: true } : {}) };
 }
 
 /** Las opciones de una entrada para la fila de «Datos en grande» (paso 11c.7b; `LayoutEntry.optionsData`). */
@@ -1556,7 +1577,7 @@ function optionsDataOf(list: EntryOptions): NonNullable<LayoutEntry["optionsData
  * Una entrada. `below` (1.10, paso 6): los usos y la recuperación debajo del nombre (`recovery`), que va solo, en su
  * línea y sin los dos puntos. `origin`: el texto de su origen, si la plantilla lo muestra.
  */
-function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string; inline?: boolean; optionsShow?: "all" | "folded"; optionsLook?: OptionsLook } & UsesLook): LayoutEntry {
+function entryBlock(e: StatEntry, o: { short: boolean; below?: boolean; origin?: string; inline?: boolean; optionsShow?: "all" | "folded"; optionsLook?: OptionsLook; optionsUnchosen?: "folded" | "names"; optionsList?: boolean; optionsUnchosenList?: boolean; optionsCards?: boolean; optionsUnchosenCards?: boolean } & UsesLook): LayoutEntry {
 	const boxes = entryBoxes(e, o);
 	const options = entryOptions(e, o);
 	// Sin nombre (y sin usos ni recarga, que van en el paréntesis del nombre): solo el texto. En las
@@ -2227,6 +2248,11 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 			...(template.highlights !== "hidden" ? { inline: true } : {}),
 			...(template.optionsShow ? { optionsShow: template.optionsShow } : {}),
 			...(template.optionsLook ? { optionsLook: template.optionsLook } : {}),
+			...(template.optionsUnchosen ? { optionsUnchosen: template.optionsUnchosen } : {}),
+			...(template.optionsList ? { optionsList: true } : {}),
+			...(template.optionsUnchosenList ? { optionsUnchosenList: true } : {}),
+			...(template.optionsCards ? { optionsCards: true } : {}),
+			...(template.optionsUnchosenCards ? { optionsUnchosenCards: true } : {}),
 		});
 		if (sb.pc && e.attack?.mastery) le.masteryMark = { on: e.attack.mastery_ready === true, ref: { kind: "mastery", list: e.list, entry: e.index } };
 		const home: SectionId = inSection(e) ? e.kind : "loose";

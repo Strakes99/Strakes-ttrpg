@@ -39,7 +39,8 @@ const text = (el: Element | null | undefined) => el?.textContent?.replace(/[\s\u
 {
 	const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 	const KEYS = ["font", "size", "weight", "variant", "style", "color"];
-	const defaults = /\.strakes-statblock \{([^{}]*--sb-title-font[^{}]*)\}/.exec(css)?.[1] ?? "";
+	// Desde la versión 3 de la maqueta de las opciones, también para la ficha flotante de una opción (`.strakes-option-card`).
+	const defaults = /\.strakes-statblock,\s*\.strakes-option-card \{([^{}]*--sb-title-font[^{}]*)\}/.exec(css)?.[1] ?? "";
 	t(
 		"E1: cada parte de cada estilo, con su valor por defecto",
 		TEXT_PARTS.flatMap((p) => KEYS.filter((k) => !new RegExp(`--sb-${p}-${k}:`).test(defaults)).map((k) => `${p}-${k}`)),

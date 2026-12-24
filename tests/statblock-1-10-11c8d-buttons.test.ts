@@ -54,11 +54,12 @@ const titles = () => (Menu.last ? (Menu.last as Menu & { items: { title: string 
 	const label = el.closest(".strakes-f-field")?.querySelector(".strakes-f-label");
 	const tools = label?.querySelector(".strakes-sb-textarea-tools") as HTMLElement;
 	t("cuadro de texto: los botones van en la fila de su nombre (sin envolverla)", [!!tools, label?.hasClass("strakes-f-text-head"), label?.firstChild?.textContent], [true, true, "Descripción"]);
-	t("dos botones: resaltar y enlazar", Array.from(tools.querySelectorAll("button")).map((b) => b.getAttribute("aria-label")), ["Resaltar el texto seleccionado", "Enlazar el texto seleccionado…"]);
+	// Desde la versión 3 de la maqueta de las opciones, también «Atenuar» (`--texto--`).
+	t("tres botones: resaltar, atenuar y enlazar", Array.from(tools.querySelectorAll("button")).map((b) => b.getAttribute("aria-label")), ["Resaltar el texto seleccionado", "Atenuar el texto seleccionado", "Enlazar el texto seleccionado…"]);
 	t("sin foco, no se ven", tools.hasClass("is-shown"), false);
 	focus(el, "focusin");
 	t("al escribir en el campo, se ven", tools.hasClass("is-shown"), true);
-	const link = tools.querySelectorAll("button")[1];
+	const link = tools.querySelectorAll("button")[2];
 	focus(el, "focusout", link);
 	t("al pasar a uno de sus botones (Mayús+Tab), siguen", tools.hasClass("is-shown"), true);
 	focus(link, "focusin");
@@ -72,7 +73,7 @@ const titles = () => (Menu.last ? (Menu.last as Menu & { items: { title: string 
 	// El menú del botón de enlazar: con el ratón, junto a él; con el teclado, bajo el botón (G4).
 	const { kit, container } = kitFor();
 	const el = kit.textarea(kit.field(container, "Texto", "is-grow"), {} as Obj, "text");
-	const link = el.closest(".strakes-f-field")?.querySelectorAll(".strakes-sb-textarea-tools button")[1] as HTMLElement;
+	const link = el.closest(".strakes-f-field")?.querySelectorAll(".strakes-sb-textarea-tools button")[2] as HTMLElement;
 	Menu.last = null;
 	shownAt = null;
 	link.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
@@ -89,7 +90,7 @@ const titles = () => (Menu.last ? (Menu.last as Menu & { items: { title: string 
 	const { kit, container } = kitFor();
 	const el = kit.growText(kit.field(container, "Y además", "is-grow"), {} as Obj, "and", "", "buttons");
 	const tools = el.closest(".strakes-f-field")?.querySelector(".strakes-f-label > .strakes-sb-textarea-tools") as HTMLElement | null;
-	t("campo que crece con botones: en la fila de su nombre, escondidos", [!!tools, tools?.hasClass("is-shown"), tools?.querySelectorAll("button").length], [true, false, 2]);
+	t("campo que crece con botones: en la fila de su nombre, escondidos", [!!tools, tools?.hasClass("is-shown"), tools?.querySelectorAll("button").length], [true, false, 3]);
 	focus(el, "focusin");
 	t("y se ven al escribir", tools?.hasClass("is-shown"), true);
 	const plain = kit.growText(kit.field(container, "Especial", "is-grow"), {} as Obj, "text", "", true);
@@ -111,7 +112,7 @@ const titles = () => (Menu.last ? (Menu.last as Menu & { items: { title: string 
 	t("Q1.1–Q1.6: con botones", (form.match(/growText\([^\n]*"buttons"/g) ?? []).length, 6);
 	// El área es una pieza común desde G5 (paso 11c.8d), en formArea.ts.
 	t("Q1.7: el área «Especial», sin ellos", /shape === "special"\)[^\n]*growText\([^\n]*, true\) \}\);/.test(readFileSync("src/statblock/formArea.ts", "utf8")), true);
-	t("Q1.3: los de las opciones, sobre la cabecera de su columna", form.includes('growText(grid, x, "text", "", "buttons", textHead);'), true);
+	t("Q1.3: los de las opciones, sobre la cabecera de su columna", form.includes('growText(grid, x, "text", "", "buttons", textHead, true);'), true);
 }
 
 // ---------- G3: la × de las etiquetas, un botón ----------

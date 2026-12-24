@@ -261,21 +261,20 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
 	const { readOnly } = ctx;
 	/** Un desplegable cuyo primer valor (`""`) no se escribe. */
-	const pick = (key: "recovery" | "usesDisplay" | "counterShows" | "highlights" | "optionsShow" | "optionsLook", options: [string, string][]) => {
-		const s = new Setting(el)
-			.setName(L(key))
-			.setDesc(L(`${key}Desc`))
-			.addDropdown((d) => {
-				for (const [v, label] of options) d.addOption(v, label);
-				d.setValue((t[key] as string | undefined) ?? "")
-					.setDisabled(readOnly)
-					.onChange((v) =>
-						ctx.commit(() => {
-							if (v) (t as unknown as Record<string, unknown>)[key] = v;
-							else delete t[key];
-						}),
-					);
-			});
+	const pick = (key: "recovery" | "usesDisplay" | "counterShows" | "highlights" | "optionsShow" | "optionsLook" | "optionsUnchosen", options: [string, string][], desc = true) => {
+		const s = new Setting(el).setName(L(key));
+		if (desc) s.setDesc(L(`${key}Desc`));
+		s.addDropdown((d) => {
+			for (const [v, label] of options) d.addOption(v, label);
+			d.setValue((t[key] as string | undefined) ?? "")
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v) (t as unknown as Record<string, unknown>)[key] = v;
+						else delete t[key];
+					}),
+				);
+		});
 		resetArrow(s, t[key] === undefined, readOnly, () => ctx.commit(() => delete t[key]));
 		return s;
 	};
@@ -321,16 +320,30 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 		["used", L("counterUsed")],
 	]);
 	boxShape(el, t, ctx);
-	// Las opciones de las entradas (1.10, paso 8; maqueta 5.4): su forma y, desde el paso 11c.3i2 (C20), como «No
-	// preparados», las no elegidas con las demás, aparte y plegadas u ocultas (por defecto, como siempre). Los valores
-	// guardados, los de antes. Al probarlo (2026-12-19), primero la forma y sin «de clase», como en el formulario.
+	// Las opciones de las entradas (1.10, paso 8; maqueta 5.4): qué se ve, cómo se ven las elegidas y cómo las sin elegir
+	// (maqueta de las opciones en la hoja, versión 3, aprobada el 2026-12-23; antes, primero la forma). Los valores guardados,
+	// los de antes.
 	heading("entriesOptions");
-	pick("optionsLook", [
-		["", L("optionsOpen")],
-		["folded", L("optionsFolded")],
-		["names", L("optionsNames")],
-	]);
-	// Solo en un PJ: con la etiqueta «PJ» (paso 11c.3i3a, D6).
+	/** Una fila con escalón (S24), `depth` niveles. */
+	const stepped = (s: Setting, depth: number) => {
+		s.settingEl.addClass("strakes-tpl-sub");
+		s.settingEl.setCssProps({ "--strakes-tpl-depth": String(depth) });
+		return s;
+	};
+	/** Una casilla que se escribe solo encendida (pedido al probar el 11c.9: los nombres, en lista; y las tarjetas). */
+	const flag = (key: "optionsList" | "optionsUnchosenList" | "optionsCards" | "optionsUnchosenCards") =>
+		new Setting(el).setName(L(key)).addToggle((c) =>
+			c
+				.setValue(!!t[key])
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v) t[key] = true;
+						else delete t[key];
+					}),
+				),
+		);
+	// Qué se ve. Solo en un PJ: con la etiqueta «PJ» (paso 11c.3i3a, D6).
 	pcTag(
 		pick("optionsShow", [
 			["all", L("optionsWith")],
@@ -338,6 +351,32 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 			["", L("optionsHidden")],
 		]).nameEl,
 	);
+	// Cómo se ven las elegidas y, debajo, su casilla: con «Solo los nombres», uno por línea; si no, en tarjetas.
+	pick("optionsLook", [
+		["", L("optionsOpen")],
+		["folded", L("optionsFolded")],
+		["names", L("optionsNames")],
+	]);
+	stepped(flag(t.optionsLook === "names" ? "optionsList" : "optionsCards"), 1);
+	// «Forma de las opciones sin elegir» (1.10, paso 11c.9; maqueta de las opciones en la hoja, O1 y O6): con «Ocultas», no
+	// sale. Depende de dos filas («Opciones sin elegir» y «Forma de las opciones», que copia con «Como las elegidas»): detrás
+	// de la última y sin escalón (S24). Por defecto, como las elegidas.
+	if (t.optionsShow) {
+		const s = pick(
+			"optionsUnchosen",
+			[
+				["", L("optionsSame")],
+				["folded", L("optionsFolded")],
+				["names", L("optionsNames")],
+			],
+			false,
+		);
+		pcTag(s.nameEl);
+		// Su casilla: aparte y con «Solo los nombres», en lista (con «Con las demás» van intercaladas y manda «Opciones en
+		// lista»); «Plegadas», en tarjetas.
+		if (t.optionsShow === "folded" && t.optionsUnchosen === "names") pcTag(stepped(flag("optionsUnchosenList"), 1).nameEl);
+		if (t.optionsUnchosen === "folded") pcTag(stepped(flag("optionsUnchosenCards"), 1).nameEl);
+	}
 }
 
 /** Hay marco (fondo, borde o barra): con él se notan el margen interior y las líneas de borde a borde (C13). */

@@ -277,8 +277,10 @@ void (async () => {
 		"Contador de usos",
 		"Forma de las casillas",
 		"Opciones",
-		"Forma de las opciones",
+		// Desde la versión 3 de la maqueta de las opciones en la hoja: qué se ve, la forma y su casilla.
 		"Opciones sin elegir",
+		"Forma de las opciones",
+		"Opciones en tarjetas",
 	]);
 	rows = [];
 	look(renderEntries, plain);

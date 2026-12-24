@@ -185,6 +185,12 @@ export interface SectionBlock {
 	 * preparados de un PJ en gris.
 	 */
 	spellLists?: "prepared" | "folded" | "none";
+	/**
+	 * «Conjuros en lista» y «Conjuros sin preparar en lista» (maqueta de las opciones en la hoja, versión 3; S1): en los
+	 * niveles, un conjuro por línea, con la etiqueta del nivel delante del primero. La segunda, para los no preparados aparte.
+	 */
+	spellList?: boolean;
+	spellRestList?: boolean;
 	/** «Trucos y preparados» (1.10, paso 9; maqueta 6.5): `marked`, «3 / 4» (los marcados y el máximo). Sin ella, el máximo. */
 	spellCounts?: "marked";
 	/** Con `cards` (1.10, paso 7c; maqueta 17.2): el nombre de cada tarjeta, centrado. */
@@ -634,6 +640,26 @@ export interface StatblockTemplate {
 	 * (paso 9a, al probarlo), las no elegidas aparte y plegadas. Sin ella, solo las elegidas.
 	 */
 	optionsShow?: "all" | "folded";
+	/**
+	 * «Forma de las opciones sin elegir» (1.10, paso 11c.9; maqueta de las opciones en la hoja, O1): las no elegidas, plegadas o solo
+	 * los nombres, con las elegidas como diga `optionsLook`. Sin ella, como las elegidas (O6). Solo con `optionsShow`.
+	 */
+	optionsUnchosen?: "folded" | "names";
+	/**
+	 * «Opciones en lista» y «Opciones sin elegir en lista» (pedido al probar el 11c.9): con «Solo los nombres», uno por línea
+	 * en vez de seguidos. La primera, para las elegidas (y las sin elegir con «Como las elegidas»); la segunda, para las sin
+	 * elegir con su propia forma y «Aparte».
+	 */
+	optionsList?: true;
+	optionsUnchosenList?: true;
+	/**
+	 * «Opciones en tarjetas» y «Opciones sin elegir en tarjetas» (maqueta de las opciones en la hoja, T1–T4): cada opción en un
+	 * recuadro con las líneas de la plantilla, desplegada (el nombre arriba y el texto debajo) o plegada (una barra). La
+	 * primera, con «Desplegadas» o «Plegadas» (y las sin elegir con «Como las elegidas»); la segunda, con las sin elegir
+	 * «Plegadas».
+	 */
+	optionsCards?: true;
+	optionsUnchosenCards?: true;
 	/** Cómo se dibujan las opciones de clase (1.10, paso 8): plegadas o solo los nombres en una línea. Sin ella, desplegadas. */
 	optionsLook?: "folded" | "names";
 	blocks: Block[];
@@ -1143,7 +1169,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData", "abilityLine"], strings: ["label"], enums: { spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], bigData: BIG_DATA_STYLES, optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "section", field }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "bigData", "abilityLine", "spellList", "spellRestList"], strings: ["label"], enums: { spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], bigData: BIG_DATA_STYLES, optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
@@ -1230,6 +1256,11 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (raw.highlights === "hidden") out.highlights = "hidden";
 	if (raw.optionsShow === "all" || raw.optionsShow === "folded") out.optionsShow = raw.optionsShow;
 	if (raw.optionsLook === "folded" || raw.optionsLook === "names") out.optionsLook = raw.optionsLook;
+	if (raw.optionsUnchosen === "folded" || raw.optionsUnchosen === "names") out.optionsUnchosen = raw.optionsUnchosen;
+	if (raw.optionsList === true) out.optionsList = true;
+	if (raw.optionsUnchosenList === true) out.optionsUnchosenList = true;
+	if (raw.optionsCards === true) out.optionsCards = true;
+	if (raw.optionsUnchosenCards === true) out.optionsUnchosenCards = true;
 	const appearance = normalizeAppearance(raw.appearance);
 	if (appearance) out.appearance = appearance;
 	return out;

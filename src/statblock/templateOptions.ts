@@ -29,7 +29,7 @@ export interface OptionsContext {
 	 */
 	canSpan?: boolean;
 	/**
-	 * Los tipos de los bloques que lo contienen, del de fuera al de dentro (paso 11c.3i1): «Pegada al pie» no sale dentro de
+	 * Los tipos de los bloques que lo contienen, del de fuera al de dentro (paso 11c.3i1): «Pegar al pie» no sale dentro de
 	 * un plegable, una fila ni una rejilla (C30).
 	 */
 	parents?: Block["type"][];
@@ -862,16 +862,20 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 							}),
 						),
 				);
+				// Debajo, en el orden de las opciones (maqueta de las opciones en la hoja, versión 3): qué se ve, «Conjuros en
+				// lista» y, con los no preparados aparte, «Conjuros sin preparar en lista» (depende de dos filas: sin más escalón, S24).
 				if (lists !== "none")
-					under(() =>
+					under(() => {
 						pc(
 							dropdown(opt("unprepared"), "spellLists", [
 								["", opt("unpreparedWith")],
 								["folded", opt("unpreparedApart")],
 								["prepared", opt("unpreparedHidden")],
 							]),
-						),
-					);
+						);
+						toggle(opt("spellList"), "spellList", false);
+						if (lists === "folded") pc(toggle(opt("spellRestList"), "spellRestList", false));
+					});
 				pc(
 					dropdown(
 						opt("spellCounts"),
