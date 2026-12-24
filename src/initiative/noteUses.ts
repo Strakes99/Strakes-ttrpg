@@ -1,41 +1,50 @@
 import { TFile } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
+import { derive } from "../statblock/compute";
 import { isStatblock, isUnique } from "../statblock/data";
-import { changeUsed, findStatblockBlock, isPerRound, parseUsed, useRef } from "../statblock/uses";
+import { changeUsed, findStatblockBlock, HP_KEYS, isHpKey, isPerRound, parseUsed, useRef } from "../statblock/uses";
 import { Combatant, CombatState } from "../types";
 import { notify } from "../ui/notify";
 
 /**
- * Los usos en la nota (1.10, paso 12a, punto 6): un PJ o una criatura con «Nombre propio» que está **una sola vez** en el
- * tracker lleva una sola cuenta de sus casillas, la de su nota (el bloque `strakes-statblock`; nunca las propiedades).
+ * Los usos y los PG en la nota (1.10, paso 12a, punto 6): un PJ o una criatura con «Nombre propio» que está en el
+ * tracker lleva una sola cuenta de sus casillas y de sus PG (actuales, temporales y, si no es el de su ficha, el
+ * máximo), la de su nota (el bloque `strakes-statblock`; nunca las propiedades).
  *
  * `Combatant.used` sigue siendo lo que leen las fichas, el panel del turno y las copias de deshacer; aquí se mantiene
  * igual que la nota, comparando los dos con lo último que se sabe de ella (`notes`):
  * - si cambió el combatiente (una casilla, los usos por ronda, deshacer), se escribe la diferencia en la nota;
  * - si cambió la nota (sus casillas, «Restablecer usos», el formulario), la diferencia pasa al combatiente y a sus copias
- *   de deshacer, sin contar como un paso.
+ *   de deshacer, sin contar como un paso. Los PG, solo al combatiente y como un cambio normal, que se puede deshacer: en
+ *   las copias, borraría el daño que se quiere deshacer.
  *
- * Con dos copias o más, cada una lleva la suya y la nota no cambia; al quedar una, manda otra vez la nota. Sin bloque en la
+ * Con varias copias (decidido el 2026-12-24), la nota sigue con la primera que entró; las demás llevan su cuenta
+ * (`Combatant.ownUses`), también si se quita la primera: entonces la nota se queda con lo último de ella. Sin bloque en la
  * nota no hay dónde guardar: el combatiente lleva su cuenta.
  */
 
 type Uses = ReadonlyMap<string, number>;
 
-const usesOf = (c: Combatant): Uses => new Map(Object.entries(c.used ?? {}));
 const same = (a: Uses, b: Uses) => a.size === b.size && [...a].every(([k, n]) => b.get(k) === n);
-/** Lo que cambia de `from` a `to`: el valor nuevo de cada clave (0, ya no está). */
-const diff = (from: Uses, to: Uses): Uses => new Map([...new Set([...from.keys(), ...to.keys()])].filter((k) => from.get(k) !== to.get(k)).map((k) => [k, to.get(k) ?? 0]));
+/** Lo que cambia de `from` a `to`: el valor nuevo de cada clave (null, ya no está). */
+const diff = (from: Uses, to: Uses): Map<string, number | null> => new Map([...new Set([...from.keys(), ...to.keys()])].filter((k) => from.get(k) !== to.get(k)).map((k) => [k, to.get(k) ?? null]));
+const boxes = (uses: Uses): Uses => new Map([...uses].filter(([k]) => !isHpKey(k)));
+const hasHp = (uses: Uses): boolean => [...uses.keys()].some(isHpKey);
 
 export class NoteUses {
 	/** Lo gastado de cada nota leída, con lo que se está escribiendo; null, sin bloque. */
 	private notes = new Map<string, Uses | null>();
 	/** El combatiente que comparte la cuenta con cada nota. */
 	private linked = new Map<string, string>();
-	/** Las notas con dos copias o más en el tracker. */
-	private split = new Set<string>();
+	/** Las copias con su propia cuenta de las que ya se avisó. */
+	private announced = new Set<string>();
 	/** Las que ya estaban en el combate al arrancar: sin avisos. */
 	private quiet = new Set<string>();
+	/** Los PG de la ficha de cada nota: si cambian (sube de nivel), el máximo del combatiente también. */
+	private sheets = new Map<string, number | undefined>();
+	/** Los que entraron con unos PG escritos: valen ellos, no los de la nota. */
+	private typed = new Set<string>();
 	private writing = new Map<string, { count: number; last: Promise<void> }>();
 	private reads = new Map<string, number>();
 	/** Las primeras lecturas en curso. */
@@ -69,14 +78,14 @@ export class NoteUses {
 		return this.plugin.settings.combat.combatants;
 	}
 
-	/** La nota cambia de ruta: lo que se sabe de ella, también (si no, se avisaría otra vez de sus copias). */
+	/** La nota cambia de ruta: lo que se sabe de ella, también. */
 	private rename(from: string, to: string): void {
-		for (const map of [this.notes, this.linked] as Map<string, unknown>[])
+		for (const map of [this.notes, this.linked, this.sheets] as Map<string, unknown>[])
 			if (map.has(from)) {
 				map.set(to, map.get(from));
 				map.delete(from);
 			}
-		for (const set of [this.split, this.quiet]) if (set.delete(from)) set.add(to);
+		if (this.quiet.delete(from)) this.quiet.add(to);
 	}
 
 	/** Al terminar la acción en curso: después de que el tracker la apunte para deshacer. */
@@ -103,12 +112,25 @@ export class NoteUses {
 	}
 
 	/**
-	 * ¿Están en su nota los usos de `c`, uno de `list` (los de un encuentro guardado)? Con más de uno, no: cada uno lleva los
-	 * suyos. Sin haberla leído aún se supone que sí, y se avisa con «combat» si resulta que no tiene bloque.
+	 * Entran en el combate (o cambian de statblock), en este orden: si su nota ya tiene combatiente, son copias con su propia
+	 * cuenta. Lo llama el tracker antes de apuntar el paso de deshacer.
+	 */
+	arrive(list: readonly Combatant[]): void {
+		const taken = new Set(this.combatants.filter((c) => !list.includes(c) && !c.ownUses).map((c) => c.statblock));
+		for (const c of list) {
+			if (!c.statblock || c.ownUses || this.unique(c.statblock) !== true || this.notes.get(c.statblock) === null) continue;
+			if (taken.has(c.statblock)) c.ownUses = true;
+			else taken.add(c.statblock);
+		}
+	}
+
+	/**
+	 * ¿Están en su nota los usos de `c`, uno de `list` (los de un encuentro guardado)? Con varios, solo los del primero; con
+	 * cantidad, no. Sin haberla leído aún se supone que sí, y se avisa con «combat» si resulta que no tiene bloque.
 	 */
 	inNote(c: Combatant, list: readonly Combatant[]): boolean {
 		const path = c.statblock;
-		if (!path || (c.count ?? 1) > 1 || list.filter((x) => x.statblock === path).length > 1 || this.unique(path) !== true) return false;
+		if (!path || (c.count ?? 1) > 1 || c.ownUses || (list.find((x) => x.statblock === path && !x.ownUses) ?? c).id !== c.id || this.unique(path) !== true) return false;
 		if (!this.notes.has(path))
 			void this.first(path).then(() => {
 				if (this.notes.get(path) === null) this.plugin.events.trigger("combat");
@@ -128,7 +150,7 @@ export class NoteUses {
 		const groups = new Map<string, Combatant[]>();
 		for (const c of this.combatants) if (c.statblock) groups.set(c.statblock, [...(groups.get(c.statblock) ?? []), c]);
 		let changed = false;
-		for (const path of new Set([...groups.keys(), ...this.linked.keys(), ...this.split])) {
+		for (const path of new Set([...groups.keys(), ...this.linked.keys()])) {
 			const list = groups.get(path) ?? [];
 			const unique = list.length ? this.unique(path) : false;
 			if (unique === null) continue;
@@ -139,44 +161,105 @@ export class NoteUses {
 			const note = unique ? this.notes.get(path) : null;
 			if (!note) {
 				this.linked.delete(path);
-				this.split.delete(path);
 				continue;
+			}
+			// La que ya estaba; si no, la primera (las que entran juntas ya vienen marcadas por `arrive`).
+			const free = list.filter((x) => !x.ownUses).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+			const c = free.find((x) => x.id === this.linked.get(path)) ?? free[0];
+			const extra = new Set(free.filter((x) => x !== c).map((x) => x.id));
+			if (extra.size) {
+				this.rewrite(path, (s) => {
+					for (const x of s.combatants) if (extra.has(x.id)) x.ownUses = true;
+				});
+				changed = true;
 			}
 			const quiet = this.quiet.delete(path);
-			const [c] = list;
-			if (list.length > 1) {
-				if (this.split.has(path)) continue;
-				this.split.add(path);
-				const wasLinked = this.linked.delete(path);
-				if (quiet) continue;
-				// Entran juntas y sin nada gastado: la primera empieza con lo de la nota.
-				if (!wasLinked && note.size && list.every((x) => !x.used)) {
-					this.rewrite(path, (s) => {
-						const x = s.combatants.find((y) => y.id === c.id);
-						if (x && !x.used) this.put(x, note);
-					});
-					changed = true;
-				}
-				notify(T("tracker.usesSplit", { name: this.nameOf(c) }), 8000);
+			const copies = list.filter((x) => x.ownUses && !this.announced.has(x.id));
+			for (const x of copies) this.announced.add(x.id);
+			if (!c) {
+				this.linked.delete(path);
 				continue;
 			}
-			const now = usesOf(c);
+			if (copies.length && !quiet) notify(T("tracker.usesSplit", { name: c.name, list: copies.map((x) => x.name).join(", ") }), 8000);
 			if (this.linked.get(path) === c.id) {
-				if (!same(note, now)) this.write(path, diff(note, now), now);
+				if (this.followSheet(path, c)) changed = true;
+				this.writeChanges(path, note, c);
 				continue;
 			}
-			// Recién llegado, o el que queda de varios: manda la nota.
+			// Recién llegado: manda la nota.
 			this.linked.set(path, c.id);
-			if (this.split.delete(path)) notify(T("tracker.usesBack", { name: c.name }), 8000);
-			if (same(note, now)) continue;
-			this.rewriteOnly(path, c.id, (x) => this.put(x, note));
-			changed = true;
+			this.sheets.set(path, this.sheetHp(c));
+			const typed = this.typed.delete(c.id);
+			if (!same(note, this.usesOf(c))) {
+				this.rewriteOnly(path, c.id, (x, live) => {
+					this.put(x, note);
+					if (live) this.putHp(x, note, typed);
+				});
+				changed = true;
+			}
+			// Sin PG en la nota (o con otros escritos al añadirlo), los suyos pasan a ella.
+			this.writeChanges(path, note, c);
 		}
 		if (changed) this.saved();
 	}
 
-	private nameOf(c: Combatant): string {
-		return this.plugin.tracker.statblockOf(c)?.name ?? c.name;
+	/** Lo que un combatiente tiene que decir en su nota: sus casillas y sus PG. */
+	private usesOf(c: Combatant): Uses {
+		const out = new Map(Object.entries(c.used ?? {}));
+		if (c.hp !== null) out.set(HP_KEYS.current, c.hp);
+		if (c.tempHp) out.set(HP_KEYS.temp, c.tempHp);
+		if (c.maxHp !== null && c.maxHp > 0 && c.maxHp !== this.sheetHp(c)) out.set(HP_KEYS.max, c.maxHp);
+		return out;
+	}
+
+	private writeChanges(path: string, note: Uses, c: Combatant): void {
+		const now = this.usesOf(c);
+		if (!same(note, now)) this.write(path, diff(note, now), now);
+	}
+
+	/** Los PG de su ficha, si son un número. */
+	private sheetHp(c: Combatant): number | undefined {
+		const sb = this.plugin.tracker.statblockOf(c);
+		const hp = sb ? derive(sb).hp : undefined;
+		return typeof hp === "number" ? hp : undefined;
+	}
+
+	/** Si cambiaron los PG de la ficha y el combatiente tenía ese máximo, el nuevo (también al deshacer). */
+	private followSheet(path: string, c: Combatant): boolean {
+		const old = this.sheets.get(path);
+		const now = this.sheetHp(c);
+		this.sheets.set(path, now);
+		if (old === undefined || now === undefined || old === now || c.maxHp !== old) return false;
+		this.rewriteOnly(path, c.id, (x) => {
+			if (x.maxHp === old) x.maxHp = now;
+		});
+		return true;
+	}
+
+	/** Los PG de la nota en su combatiente; si no tiene, o con unos escritos al añadirlo (`typed`), se quedan los suyos. */
+	private putHp(c: Combatant, note: Uses, typed = false): void {
+		const sheet = this.sheetHp(c);
+		if (typed) {
+			// 31 escritos en quien tiene 44: 31 de 44.
+			if (c.hp !== null && sheet !== undefined && c.hp < sheet) c.maxHp = sheet;
+		} else if (hasHp(note)) Object.assign(c, this.hpFrom(c, note));
+	}
+
+	private hpFrom(c: Combatant, note: Uses): Pick<Combatant, "hp" | "maxHp" | "tempHp"> {
+		const maxHp = note.get(HP_KEYS.max) ?? this.sheetHp(c) ?? c.maxHp;
+		return { hp: note.get(HP_KEYS.current) ?? null, maxHp, tempHp: note.get(HP_KEYS.temp) ?? null };
+	}
+
+	/** Este combatiente entra con unos PG escritos a mano. */
+	keepHp(id: string): void {
+		this.typed.add(id);
+	}
+
+	/** Cambiar los PG desde la nota: los de su combatiente, como en el tracker, o, sin él, los de la nota. */
+	async setHp(file: TFile, key: "hp" | "tempHp", n: number | null): Promise<void> {
+		const id = this.linked.get(file.path);
+		if (id !== undefined && this.combatants.some((c) => c.id === id)) this.plugin.tracker.update(id, key === "hp" ? { hp: n } : { tempHp: n || null });
+		else await changeUsed(this.plugin.app, file, new Map([[key === "hp" ? HP_KEYS.current : HP_KEYS.temp, n]]));
 	}
 
 	private saved(): void {
@@ -186,7 +269,7 @@ export class NoteUses {
 
 	/** Lo gastado de un combatiente, con las casillas por ronda apuntadas (se vacían al empezar su turno). */
 	private put(c: Combatant, uses: Uses): void {
-		const used = [...uses].filter(([, n]) => n > 0);
+		const used = [...boxes(uses)].filter(([, n]) => n > 0);
 		if (used.length) c.used = Object.fromEntries(used);
 		else delete c.used;
 		const sb = this.plugin.tracker.statblockOf(c);
@@ -200,16 +283,16 @@ export class NoteUses {
 		this.plugin.tracker.rewriteHistory(fn, JSON.stringify(path));
 	}
 
-	/** Igual, solo donde `id` es la única copia: con varias, cada una llevaba su cuenta. */
-	private rewriteOnly(path: string, id: string, fn: (c: Combatant) => void): void {
+	/** Igual, solo en `id`, donde comparte la cuenta con su nota. `live`: el del combate, no una copia. */
+	private rewriteOnly(path: string, id: string, fn: (c: Combatant, live: boolean) => void): void {
 		this.rewrite(path, (s) => {
-			const own = s.combatants.filter((x) => x.statblock === path);
-			if (own.length === 1 && own[0].id === id) fn(own[0]);
+			const c = s.combatants.find((x) => x.id === id && x.statblock === path && !x.ownUses);
+			if (c) fn(c, s.combatants === this.combatants);
 		});
 	}
 
 	/** Escribe en la nota lo que cambió, detrás de lo que se esté escribiendo. */
-	private write(path: string, changes: Uses, now: Uses): void {
+	private write(path: string, changes: ReadonlyMap<string, number | null>, now: Uses): void {
 		this.notes.set(path, now);
 		const w = this.writing.get(path) ?? { count: 0, last: Promise.resolve() };
 		this.writing.set(path, w);
@@ -262,7 +345,14 @@ export class NoteUses {
 		if (!before || !read || id === undefined) return this.sync();
 		const changes = diff(before, read);
 		if (!changes.size) return;
-		this.rewriteOnly(path, id, (c) => this.put(c, new Map([...usesOf(c), ...changes])));
+		this.rewriteOnly(path, id, (c) => {
+			const uses = new Map(Object.entries(c.used ?? {}));
+			for (const [k, n] of changes) if (n === null) uses.delete(k);
+				else uses.set(k, n);
+			this.put(c, uses);
+		});
+		const c = this.combatants.find((x) => x.id === id);
+		if (c && [...changes.keys()].some(isHpKey)) this.plugin.tracker.update(id, this.hpFrom(c, read));
 		this.saved();
 	}
 }

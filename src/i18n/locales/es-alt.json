@@ -54,7 +54,7 @@
 	"srd.condition.concentration.3.text": "Si recibes daño, debes tener éxito en una tirada de salvación de Constitución para mantener la Concentración. La Dificultad es igual a 10 o la mitad del daño recibido (redondeando hacia abajo), el número que sea mayor, hasta una Dificultad máxima de 30.",
 	"settings.initiativePageDesc": "Tarjetas, lista y los PV que ven los jugadores.",
 	"statblock.ac": "A",
-	"sbForm.namedHint": "El texto lo llama por su nombre, sin artículo (p. ej. «Strahd»). También dice que es único: su hoja puede mostrar sus PV del tracker.",
+	"sbForm.namedHint": "El texto lo llama por su nombre, sin artículo (p. ej. «Strahd»). También dice que es único: sus PV y sus usos del tracker se guardan en su nota.",
 	"statblock.hp": "PV",
 	"statblock.hitDice": "Dados de Vida",
 	"statblock.inspiration": "Inspiración",
@@ -176,5 +176,9 @@
 	"templateEditor.look.countersSpellDesc": "Las casillas de Ritual, de Concentración y de los componentes.",
 	"templateEditor.look.iconsDesc": "Tras el título de Acciones, Acciones Adicionales, Reacciones, Legendarias y de Guarida.",
 	"templateEditor.opt.withIconDesc": "El icono detrás de Acción, Acción Adicional o Reacción; minutos y horas no llevan.",
-	"templateEditor.opt.weaponTableAttacksDesc": "Los marcados «En la tabla de armas» en el formulario; sin cambiarla, las armas y el Golpe sin Armas."
+	"templateEditor.opt.weaponTableAttacksDesc": "Los marcados «En la tabla de armas» en el formulario; sin cambiarla, las armas y el Golpe sin Armas.",
+	"sbForm.resetUsesHp": "Restablecer usos y PV",
+	"tracker.usesSplit": "{{name}} sigue con los PV y los usos de su nota; con los suyos propios: {{list}}",
+	"encounters.usedInNoteDesc": "Sus PV y sus usos se guardan en su nota: en un encuentro se ven, pero no se cambian",
+	"encounters.usesInNotes": "No se guardan en el encuentro los PV ni los recursos de {{list}}: están en su nota"
 }

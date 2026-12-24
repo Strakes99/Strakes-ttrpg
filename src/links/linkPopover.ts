@@ -18,7 +18,7 @@ import { allMasteries, allProperties, allWeapons, findArmor, findRule, findWeapo
 import { rangeText } from "../statblock/layout";
 import { defaultTemplate } from "../statblock/template";
 import { fitInWindow, makeDraggable, makeResizableHeight } from "../ui/draggable";
-import { combatantStatblockSource, drawCombatantStatblock, readCombatantStatblock, trackerHp } from "../initiative/combatantStatblock";
+import { combatantStatblockSource, drawCombatantStatblock, noteHp, readCombatantStatblock, trackerHp } from "../initiative/combatantStatblock";
 import type { InitiativeTracker } from "../initiative/tracker";
 import type { Combatant } from "../types";
 import { noticeHistory } from "../ui/notify";
@@ -481,7 +481,7 @@ class LinkPopover {
 				readsSpells = usesSpellNotes(template.blocks);
 				readsHp = showsCurrentHp(template.blocks);
 				hp = hpKey();
-				const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings), hpNow: trackerHp(this.plugin, file.path) });
+				const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings), hpNow: noteHp(this.plugin, file.path, used) });
 				const { columns } = popoverFit(this.plugin, file, this.el);
 				await block.update(JSON.stringify({ layout, columns }), async (host, component) => {
 					await renderStatblock(app, host, layout, file.path, component, columns, undefined, false, (el) => linkifyElement(this.plugin, el));

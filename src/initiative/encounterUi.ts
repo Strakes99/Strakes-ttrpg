@@ -6,7 +6,7 @@ import { Combatant, Encounter, EncounterColumns, EncounterLoadOptions } from "..
 import { modalFooter } from "../ui/modals";
 import { statblockStatsAt } from "./combatantRows";
 import { alreadyInCombat, draftFromCombat, encounterCombatants, EncounterFile, listEncounters, loadOptionsFor, loadsByDefault, readEncounter, sortCombatantsBy } from "./encounters";
-import { conditionsCell, EncounterTable, flagCell, nameCell, portraitCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
+import { conditionsCell, EncounterTable, flagCell, inNoteCell, nameCell, portraitCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
 import { recalledPortrait } from "./portrait";
 import { InitiativeTracker } from "./tracker";
 
@@ -314,8 +314,10 @@ class LoadEncounterModal extends Modal {
 		const stats = statblockStatsAt(this.plugin, c.statblock);
 		const use = this.opts.use;
 		const avg = stats?.hp !== undefined ? String(stats.hp) : "";
+		const noted = this.plugin.noteUses.inNote(c, this.enc.combatants);
 		const value = (key: "hp" | "maxHp" | "tempHp", v: number | null, fallback: string) => {
 			const td = row.cell(key);
+			if (noted) return inNoteCell(td);
 			if (v !== null && use[key]) td.setText(String(v));
 			else faint(td, fallback);
 		};

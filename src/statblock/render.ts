@@ -13,11 +13,14 @@ import { appearanceCss } from "./appearance";
 import { dimToHtml } from "./highlight";
 import { UseRef } from "./uses";
 import { addFoldIcons } from "../ui/fold";
+import { notify } from "../ui/notify";
 
 /** Prepara una entrada plegable (1.9.3): abierta o cerrada, y que se recuerde. */
 type Fold = (details: HTMLDetailsElement, summary: HTMLElement, e: LayoutEntry) => void;
 /** Preparar un conjuro o elegir una opción desde la hoja (1.10, paso 9a): `on`, si queda preparado o elegido. */
 type OnMark = (ref: MarkRef, on: boolean) => void;
+/** Cambiar los PG actuales o temporales desde la hoja (1.10, paso 12a); null, vacíos. */
+type OnHp = (key: "hp" | "tempHp", n: number | null) => void;
 /**
  * Lo plegable que se ha abierto o cerrado a mano, por nota: marcar una casilla o preparar un conjuro vuelve a dibujar el
  * statblock, y sin esto se cerraría. Lo comparten todas las vistas (nota, fichas flotantes, tracker y vistas previas; 1.10,
@@ -83,6 +86,8 @@ export async function renderStatblock(
 	 * de la nota lo da: lo guarda en sus propiedades (`prepare.ts`).
 	 */
 	onMark?: OnMark,
+	/** Con él, un clic en los PG actuales o temporales los cambia. */
+	onHp?: OnHp,
 ): Promise<HTMLElement> {
 	const wrap = parent.createDiv("strakes-stat-wrap");
 	const sb = wrap.createDiv({ cls: `strakes-statblock is-cols-${columns}` });
@@ -230,13 +235,14 @@ export async function renderStatblock(
 		fillMain(el, b, v, main);
 		if (!v.hp) return;
 		// «44 (8d8 + 8) · Actuales 31 · Temporales ____» (1.10, paso 12a); con «Texto grande», solo crecen los números.
-		for (const [label, value] of [[v.hp.labels.current, v.hp.current], [v.hp.labels.temp, v.hp.temp]]) {
+		for (const [key, label, value] of [["hp", v.hp.labels.current, v.hp.current], ["tempHp", v.hp.labels.temp, v.hp.temp]] as const) {
 			const sep = b?.large ? el.createSpan({ cls: "strakes-stat-as-value" }) : el;
 			sep.appendText(" · ");
 			const part = el.createSpan("strakes-stat-hp-part");
 			if (b?.large) part.createSpan({ cls: "strakes-stat-as-value", text: label });
 			else part.appendText(label);
-			part.appendText(` ${value}`);
+			part.appendText(" ");
+			hpValue(part, key, label, value, onHp);
 		}
 	};
 	/** Los PG en columnas (1.10, paso 12a): actuales, temporales y máximos, cada uno con su nombre encima. */
@@ -248,8 +254,8 @@ export async function renderStatblock(
 			// «Texto grande», solo en el número: los nombres miden según lo que los contiene.
 			return col.createSpan(b?.large ? "strakes-stat-as-large" : undefined);
 		};
-		column(hp.labels.current).appendText(hp.current);
-		column(hp.labels.temp).appendText(hp.temp);
+		hpValue(column(hp.labels.current), "hp", hp.labels.current, hp.current, onHp);
+		hpValue(column(hp.labels.temp), "tempHp", hp.labels.temp, hp.temp, onHp);
 		const max = column(hp.labels.max);
 		fillMain(max, b, v, () => fillValue(max, b, v, true));
 	};
@@ -2079,6 +2085,52 @@ function renderBoxes(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void):
 		inputs.push(cb);
 	}
 	return span;
+}
+
+/**
+ * Los PG actuales o temporales (1.10, paso 12a). Con `onHp`, un clic pone un campo en su sitio: Intro o salir de él lo
+ * guarda (vacío, sin PG) y Escape lo deja como estaba.
+ */
+function hpValue(host: HTMLElement, key: "hp" | "tempHp", label: string, text: string, onHp?: OnHp): void {
+	if (!onHp) return host.appendText(text);
+	const value = host.createSpan({ cls: "strakes-stat-hp-value", text, attr: { role: "button", tabindex: "0", "aria-label": TC("statblock.hpEdit", { label }) } });
+	const start = /^-?\d+$/.exec(text)?.[0] ?? "";
+	const edit = () => {
+		const input = host.createEl("input", { type: "text", cls: "strakes-stat-hp-input", attr: { inputmode: "numeric", "aria-label": label } });
+		input.value = start;
+		let done = false;
+		const finish = (save: boolean) => {
+			if (done) return;
+			done = true;
+			const typed = input.value.trim();
+			input.replaceWith(value);
+			if (!save || typed === start) return;
+			if (typed && !(key === "hp" ? /^-?\d+$/ : /^\d+$/).test(typed)) return void notify(T("encounters.invalidNumber"));
+			onHp(key, typed ? parseInt(typed, 10) : null);
+		};
+		for (const type of ["mousedown", "click"] as const) input.addEventListener(type, (ev) => ev.stopPropagation());
+		input.addEventListener("blur", () => finish(true));
+		input.addEventListener("keydown", (ev) => {
+			ev.stopPropagation();
+			if (ev.key !== "Enter" && ev.key !== "Escape") return;
+			ev.preventDefault();
+			finish(ev.key === "Enter");
+		});
+		value.replaceWith(input);
+		input.focus();
+		input.select();
+	};
+	value.addEventListener("mousedown", (ev) => ev.stopPropagation());
+	value.addEventListener("click", (ev) => {
+		ev.stopPropagation();
+		edit();
+	});
+	value.addEventListener("keydown", (ev) => {
+		if (ev.key !== "Enter" && ev.key !== " ") return;
+		ev.preventDefault();
+		ev.stopPropagation();
+		edit();
+	});
 }
 
 /**

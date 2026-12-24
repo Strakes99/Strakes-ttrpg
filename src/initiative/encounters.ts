@@ -167,6 +167,7 @@ export function normalizeEncounter(raw: unknown, fallbackName: string): Encounte
 			...(count !== null && count > 1 ? { count: Math.min(Math.round(count), 30) } : {}),
 			...(Object.keys(used).length ? { used } : {}),
 			...(roundUses.length ? { roundUses } : {}),
+			...(c.ownUses === true ? { ownUses: true } : {}),
 		});
 	}
 	const currentId = typeof r.currentId === "string" && combatants.some((c) => c.id === r.currentId) ? r.currentId : null;
@@ -379,7 +380,7 @@ export interface LoadHelpers {
 	statsOf: (path: string | undefined) => { hp?: number; initiative?: number } | null;
 	/** Retrato recordado (por statblock o nombre) para uno sin retrato guardado. */
 	portraitOf?: (c: Combatant) => Portrait | null;
-	/** ¿Tiene sus usos en su nota? (1.10, paso 12a): los del encuentro no se cargan. */
+	/** ¿Tiene sus usos y sus PG en su nota? (1.10, paso 12a): los del encuentro no se cargan. */
 	usesInNote?: (saved: Combatant) => boolean;
 }
 
@@ -491,6 +492,7 @@ export function encounterCombatants(encounter: Encounter, existing: readonly Com
 			continue;
 		}
 		const stats = helpers.statsOf(saved.statblock);
+		const noted = helpers.usesInNote?.(saved) === true;
 		const base = splitName(saved.name).base;
 		// Numeración: después del mayor número que ya tenga esa base (sin número cuenta como 1).
 		let start = 0;
@@ -508,14 +510,14 @@ export function encounterCombatants(encounter: Encounter, existing: readonly Com
 				initiative = r.value;
 				rolls.push(`${name}: ${r.detail}`);
 			}
-			const savedHp = use.hp ? saved.hp : null;
-			const savedMax = use.maxHp ? saved.maxHp : null;
+			const savedHp = use.hp && !noted ? saved.hp : null;
+			const savedMax = use.maxHp && !noted ? saved.maxHp : null;
 			const hp = savedHp ?? savedMax ?? stats?.hp ?? null;
 			const { count: _count, initiativeMod: _mod, ...rest } = structuredClone(saved);
 			const c: Combatant = { ...rest, id: uid(), name, initiative, hp, maxHp: savedMax ?? (savedHp !== null && stats?.hp !== undefined ? Math.max(savedHp, stats.hp) : hp) };
-			if (!use.tempHp) c.tempHp = null;
+			if (!use.tempHp || noted) c.tempHp = null;
 			if (!use.conditions) c.conditions = [];
-			if (!use.used || helpers.usesInNote?.(saved)) {
+			if (!use.used || noted) {
 				delete c.used;
 				delete c.roundUses;
 			}

@@ -2991,6 +2991,24 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-hp-part {
 	white-space: nowrap;
 }
+/* Un clic los cambia (1.10, paso 12a): se nota al pasar por encima. */
+.strakes-stat-hp-value {
+	cursor: pointer;
+	border-radius: var(--radius-s);
+}
+.strakes-stat-hp-value:hover {
+	background-color: var(--background-modifier-hover);
+}
+.strakes-stat-hp-value:focus-visible {
+	box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+.strakes-statblock input.strakes-stat-hp-input {
+	width: 4em;
+	height: auto;
+	padding: 0 var(--size-2-1);
+	font-size: inherit;
+	text-align: center;
+}
 .strakes-stat-save-columns .strakes-stat-slot-column .strakes-stat-count {
 	flex-direction: row;
 }

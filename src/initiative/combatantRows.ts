@@ -466,7 +466,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		for (let k = 1; k <= total; k++) {
 			const r = parseInitiative(initText)!;
 			if (!/^-?\d+$/.test(initText.trim())) rolls.push(`${total > 1 ? `${base} ${k}` : base}: ${r.detail}`);
-			tracker.add({
+			const added = tracker.add({
 				name: total > 1 ? `${base} ${k}` : base,
 				initiative: r.value,
 				hp: isNaN(hpN) ? null : hpN,
@@ -479,6 +479,8 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 				// salvo que se haya quitado en el formulario (null = sin retrato).
 				...(formPortrait ? { portrait: { ...formPortrait } } : portrait),
 			});
+			// Con los PG escritos valen esos, no los de su nota (1.10, paso 12a).
+			if (hp.value.trim() && !tracker.isEncounter) plugin.noteUses.keepHp(added.id);
 		}
 		// Retrato quitado en el formulario: se olvida también el recordado para ese nombre
 		// (como al quitarlo desde una fila).

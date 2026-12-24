@@ -52,7 +52,7 @@ export interface Combatant {
 	/**
 	 * Casillas de usos gastadas de su statblock (1.5): `clave: n`, con las claves de `useKey` (como el
 	 * bloque de la nota). Cada combatiente lleva las suyas y las de la nota no se tocan, salvo en un PJ o una criatura con
-	 * «Nombre propio» que esté una sola vez en el combate: son las de su nota (`noteUses.ts`; 1.10, paso 12a).
+	 * «Nombre propio» (la primera de sus copias): son las de su nota (`noteUses.ts`; 1.10, paso 12a).
 	 */
 	used?: Record<string, number>;
 	/**
@@ -60,6 +60,8 @@ export interface Combatant {
 	 * combatiente, su dueño (decidido por el desarrollador el 2026-11-28).
 	 */
 	roundUses?: string[];
+	/** Copia de un PJ o una criatura con «Nombre propio» que lleva sus propios PG y usos, no los de su nota (1.10, paso 12a). */
+	ownUses?: boolean;
 }
 
 /**

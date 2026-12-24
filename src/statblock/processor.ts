@@ -4,14 +4,15 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { copyStatblock } from "./actions";
 import { BlockRender } from "./blockRender";
-import { isStatblock, nameFromNote, readStatblock, STATBLOCK_BLOCK } from "./data";
+import { isStatblock, isUnique, nameFromNote, readStatblock, STATBLOCK_BLOCK } from "./data";
 import { isSpell } from "../spells/data";
+import { derive } from "./compute";
 import { hasBoxes, statblockLayout } from "./layout";
 import { applyUsed, parseUsed, resetUses, setUsed, UseRef } from "./uses";
 import { MarkRef, saveMark } from "./prepare";
 import { renderStatblock, statblockColumns } from "./render";
 import { showsCurrentHp, templateFor, usesSpellNotes } from "./template";
-import { trackerHp } from "../initiative/combatantStatblock";
+import { noteHp, trackerHp } from "../initiative/combatantStatblock";
 import { linkifyElement } from "../links/linkify";
 import { forgetClosedFolds } from "../links/linkPopover";
 import type { ConditionCatalog } from "../initiative/conditions";
@@ -143,19 +144,23 @@ class StatblockRender extends BlockRender {
 		const sb = file instanceof TFile && fm && isStatblock(fm) ? readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix)) : null;
 		// Lo gastado está escrito en el bloque (no en las propiedades). Se lee de su contenido, sin esperar a leer
 		// el archivo: así el statblock se dibuja de una vez y la nota no salta al marcar una casilla.
-		if (sb) applyUsed(sb, parseUsed(this.source));
+		const used = parseUsed(this.source);
+		if (sb) applyUsed(sb, used);
 		const supported = !!sb && /^dnd5e(-|$)/i.test(sb.system);
 		this.conditions = conditionsKey(settings);
 		const template = templateFor(settings, sb?.layout);
 		this.readsSpells = usesSpellNotes(template.blocks);
 		this.readsHp = showsCurrentHp(template.blocks);
 		this.hp = this.hpKey();
-		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings), hpNow: trackerHp(this.plugin, this.ctx.sourcePath) }) : null;
+		const layout = sb && supported ? statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(this.plugin.spells, settings), hpNow: noteHp(this.plugin, this.ctx.sourcePath, used) }) : null;
 		const columns = sb ? statblockColumns(sb, template.columns) : 1;
 		// Se marca en la nota y en las notas que la incrustan; en la vista previa flotante de Obsidian, no (1.10, paso 11c.3c, D2).
 		const readOnly = this.isReadOnly();
 		this.drawnReadOnly = readOnly;
-		const key = JSON.stringify({ system: sb?.system ?? null, layout, columns, readOnly });
+		// Los PG con los que se restablece quien los guarda en su nota (1.10, paso 12a).
+		const hp = sb && isUnique(fm as Record<string, unknown>) ? derive(sb).hp : undefined;
+		const fullHp = typeof hp === "number" ? hp : undefined;
+		const key = JSON.stringify({ system: sb?.system ?? null, layout, columns, readOnly, fullHp });
 		if (key === this.lastKey) return;
 		this.lastKey = key;
 		if (!sb || !layout) {
@@ -167,9 +172,10 @@ class StatblockRender extends BlockRender {
 		const onUse = target ? (ref: UseRef, used: number) => void setUsed(app, target, ref, used) : undefined;
 		// Preparar y elegir con clic derecho (1.10, paso 9a): en las propiedades de la nota.
 		const onMark = target ? (ref: MarkRef, on: boolean) => void saveMark(app, target, ref, on) : undefined;
+		const onHp = target ? (key: "hp" | "tempHp", n: number | null) => void this.plugin.noteUses.setHp(target, key, n) : undefined;
 		await this.redraw(async (host, component) => {
-			const wrap = await renderStatblock(app, host, layout, this.ctx.sourcePath, component, columns, onUse, false, (el) => linkifyElement(this.plugin, el), undefined, onMark);
-			if (file instanceof TFile) this.addActions(wrap, file, hasBoxes(layout));
+			const wrap = await renderStatblock(app, host, layout, this.ctx.sourcePath, component, columns, onUse, false, (el) => linkifyElement(this.plugin, el), undefined, onMark, onHp);
+			if (file instanceof TFile) this.addActions(wrap, file, hasBoxes(layout), fullHp);
 		});
 	}
 
@@ -178,7 +184,7 @@ class StatblockRender extends BlockRender {
 	 * un clic en el bloque entraría a editar su código: se para el evento. En un statblock incrustado en
 	 * otra nota ni en la vista previa flotante no se ven (CSS: `.internal-embed` y `.hover-popover`).
 	 */
-	private addActions(wrap: HTMLElement, file: TFile, withReset: boolean): void {
+	private addActions(wrap: HTMLElement, file: TFile, withReset: boolean, fullHp?: number): void {
 		const bar = wrap.createDiv("strakes-statblock-actions");
 		const button = (icon: string, label: string, run: (e: MouseEvent, b: HTMLElement) => void) => actionButton(bar, icon, label, run);
 		// El formulario sustituye a la nota en su pestaña (con Ctrl+clic, como en Obsidian, va a otra). Si el
@@ -186,7 +192,7 @@ class StatblockRender extends BlockRender {
 		button("pencil", T("sbForm.edit"), (e, b) => void openStatblockEditor(this.plugin, file, Keymap.isModEvent(e) || noteLeaf(this.plugin, this.ctx.sourcePath, b) || "tab"));
 		button("copy", T("sbForm.copyToNew"), () => void copyStatblock(this.plugin, file));
 		// Vacía todas las casillas (p. ej. tras un descanso largo).
-		if (withReset) button("rotate-ccw", T("sbForm.resetUses"), () => void resetUses(this.plugin.app, file));
+		if (withReset || fullHp !== undefined) button("rotate-ccw", T(fullHp !== undefined ? "sbForm.resetUsesHp" : "sbForm.resetUses"), () => void resetUses(this.plugin.app, file, fullHp));
 	}
 }
 

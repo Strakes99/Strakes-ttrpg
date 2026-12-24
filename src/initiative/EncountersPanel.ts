@@ -25,7 +25,7 @@ import {
 	renameEncounter,
 	writeEncounter,
 } from "./encounters";
-import { EncounterTable, flagCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
+import { EncounterTable, flagCell, inNoteCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
 import { checkbox, EncounterNameSuggest, encounterSummary, loadEncounterDialog, loadEncounterFrom, saveEncounterDialog } from "./encounterUi";
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { signedMod } from "./statblockLink";
@@ -323,16 +323,17 @@ export class EncountersPanel extends Component {
 		this.scheduleRender();
 	}
 
-	/** Al guardar: lo gastado de quien lo tiene en su nota no va al encuentro (1.10, paso 12a); si había algo, lo avisa. */
+	/** Al guardar: los PG y lo gastado de quien los tiene en su nota no van al encuentro (1.10, paso 12a); si había algo, lo avisa. */
 	private async withoutNoteUses(enc: Encounter): Promise<void> {
 		const { noteUses } = this.plugin;
 		await noteUses.load(enc.combatants);
-		const noted = enc.combatants.filter((c) => c.used && noteUses.inNote(c, enc.combatants));
+		const noted = enc.combatants.filter((c) => (c.used || c.hp !== null || c.maxHp !== null || c.tempHp) && noteUses.inNote(c, enc.combatants));
 		for (const c of noted) {
 			delete c.used;
 			delete c.roundUses;
+			c.hp = c.maxHp = c.tempHp = null;
 		}
-		if (noted.length && enc.marks.used) notify(T("encounters.usesInNotes", { list: noted.map((c) => c.name).join(", ") }), 8000);
+		if (noted.length) notify(T("encounters.usesInNotes", { list: noted.map((c) => c.name).join(", ") }), 8000);
 	}
 
 	/** Guarda el encuentro abierto (uno nuevo, con `saveDraft`). Devuelve si se guardó. */
@@ -790,7 +791,9 @@ export class EncountersPanel extends Component {
 		// PG, máximos y temporales: vacíos, los medios del statblock (sin temporales) al cargarlo.
 		const stats = statblockStatsAt(plugin, c.statblock);
 		const avg = stats?.hp !== undefined ? String(stats.hp) : "";
+		const noted = plugin.noteUses.inNote(c, tracker.combatants);
 		const numberField = (key: "hp" | "maxHp" | "tempHp", placeholder: string) => {
+			if (noted) return inNoteCell(row.cell(key));
 			const v = c[key];
 			const text = v === null ? "" : String(v);
 			const el = input(row.cell(key), key, text, placeholder);

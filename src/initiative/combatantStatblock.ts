@@ -7,7 +7,7 @@ import { statblockLayout } from "../statblock/layout";
 import type { HpNow, StatblockLayout } from "../statblock/layout";
 import { showsCurrentHp, templateFor, usesSpellNotes } from "../statblock/template";
 import { renderStatblock, statblockColumns } from "../statblock/render";
-import { applyUsed, isPerRound, UseRef, useKey } from "../statblock/uses";
+import { applyUsed, isPerRound, UseRef, useKey, savedHp } from "../statblock/uses";
 import { Combatant } from "../types";
 import type { InitiativeTracker } from "./tracker";
 
@@ -27,11 +27,14 @@ export function combatantStatblockSource(plugin: StrakesTTRPG, c: Combatant): { 
 
 const hpOf = (c: Combatant): HpNow => ({ current: c.hp, temp: c.tempHp, max: c.maxHp });
 
-/** Los PG que enseña la hoja de una nota (1.10, paso 12a): los de su combatiente, si está una sola vez en el combate. */
+/** Los PG que enseña la hoja de una nota (1.10, paso 12a): los de su combatiente (con varias copias, el que comparte su cuenta). */
 export function trackerHp(plugin: StrakesTTRPG, path: string): HpNow | undefined {
-	const own = plugin.settings.combat.combatants.filter((c) => c.statblock === path);
+	const own = plugin.settings.combat.combatants.filter((c) => c.statblock === path && !c.ownUses);
 	return own.length === 1 ? hpOf(own[0]) : undefined;
 }
+
+/** Los PG que enseña una nota: los de su combatiente o, sin él, los guardados en su bloque (`used`). */
+export const noteHp = (plugin: StrakesTTRPG, path: string, used: ReadonlyMap<string, number>): HpNow | undefined => trackerHp(plugin, path) ?? savedHp(used);
 
 /** El statblock de un combatiente, listo para dibujar: con él se sabe también si hay algo nuevo que dibujar. */
 export interface CombatantStatblock {
@@ -46,13 +49,13 @@ export interface CombatantStatblock {
 	readsHp: boolean;
 }
 
-/** Lee el statblock de `c` de su nota, con **sus** casillas gastadas (o `used`: en un encuentro guardado, las de su nota). */
-export function readCombatantStatblock(plugin: StrakesTTRPG, c: Combatant, src: { file: TFile; fm: Record<string, unknown> }, used = new Map(Object.entries(c.used ?? {}))): CombatantStatblock {
+/** Lee el statblock de `c` de su nota, con **sus** casillas gastadas (o `used`: en un encuentro guardado, las de su nota, y sus PG). */
+export function readCombatantStatblock(plugin: StrakesTTRPG, c: Combatant, src: { file: TFile; fm: Record<string, unknown> }, used?: ReadonlyMap<string, number>): CombatantStatblock {
 	const { settings } = plugin;
 	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
-	applyUsed(sb, used);
+	applyUsed(sb, new Map(used ?? Object.entries(c.used ?? {})));
 	const template = templateFor(settings, sb.layout);
-	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells, settings), hpNow: hpOf(c) });
+	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells, settings), hpNow: used ? savedHp(used) : hpOf(c) });
 	return { file: src.file, sb, layout, columns: statblockColumns(sb, template.columns), readsSpells: usesSpellNotes(template.blocks), readsHp: showsCurrentHp(template.blocks) };
 }
 
@@ -72,5 +75,6 @@ export function drawCombatantStatblock(
 ): Promise<HTMLElement> {
 	// Sin tracker (la ventana de cargar un encuentro), las casillas se ven pero no se marcan.
 	const onUse = tracker ? (ref: UseRef, used: number) => tracker.setUsed(c.id, useKey(ref), used, isPerRound(view.sb, ref)) : undefined;
-	return renderStatblock(plugin.app, body, view.layout, view.file.path, component, columns, onUse, false, (el) => linkifyElement(plugin, el));
+	const onHp = tracker ? (key: "hp" | "tempHp", n: number | null) => tracker.update(c.id, key === "hp" ? { hp: n } : { tempHp: n || null }) : undefined;
+	return renderStatblock(plugin.app, body, view.layout, view.file.path, component, columns, onUse, false, (el) => linkifyElement(plugin, el), undefined, undefined, onHp);
 }

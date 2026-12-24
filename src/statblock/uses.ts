@@ -11,7 +11,7 @@ import type { Recovery } from "./recovery";
  * propiedades (decisión del desarrollador, 2026-11-24, como las casillas de ITS, que solo son texto de la
  * nota): una línea por casilla con algo gastado, `clave: n`, y el bloque vacío si no hay nada. Así las
  * propiedades (y las Bases) solo tienen la criatura. Cada combatiente del tracker lleva el suyo, salvo los PJ y las criaturas
- * con «Nombre propio» que estén una sola vez: comparten este (`initiative/noteUses.ts`; 1.10, paso 12a).
+ * con «Nombre propio» (la primera de sus copias): comparten este (`initiative/noteUses.ts`; 1.10, paso 12a).
  *
  * Claves (\`useKey\`): `entries.3` (lista e índice de la entrada en la nota; en las notas de antes de la
  * 1.6, la lista de su sección: `traits.3`), `spellcasting.0`
@@ -74,21 +74,38 @@ export function useRef(key: string): UseRef | null {
 	return inner ? { kind: "option", list, index, option: Number(j) } : { kind: "entry", list, index };
 }
 
+/**
+ * Los PG de un PJ o una criatura con «Nombre propio», con lo gastado en el mismo bloque (1.10, paso 12a): actuales (pueden
+ * ser 0 o menos), temporales y el máximo, este solo si no es el de su ficha.
+ */
+export const HP_KEYS = { current: "hp", temp: "hp_temp", max: "hp_max" } as const;
+export const isHpKey = (key: string): boolean => key === HP_KEYS.current || key === HP_KEYS.temp || key === HP_KEYS.max;
+/** ¿Se escribe? Lo que está a 0 no, salvo los PG actuales. */
+const written = (key: string, n: number): boolean => n > 0 || key === HP_KEYS.current;
+
+/** Los PG guardados en el bloque; undefined, si no hay. */
+export function savedHp(used: ReadonlyMap<string, number>): { current: number | null; temp: number | null; max: number | null } | undefined {
+	const [current, temp, max] = [HP_KEYS.current, HP_KEYS.temp, HP_KEYS.max].map((k) => used.get(k) ?? null);
+	return current === null && temp === null && max === null ? undefined : { current, temp, max };
+}
+
 /** Lo gastado escrito en el bloque: `clave: n` por línea (lo que no tenga esa forma se ignora). */
 export function parseUsed(body: string): Map<string, number> {
 	const out = new Map<string, number>();
 	for (const line of body.split("\n")) {
 		const i = line.lastIndexOf(":");
 		if (i <= 0) continue;
-		const n = Number(line.slice(i + 1).trim());
-		if (Number.isInteger(n) && n > 0) out.set(line.slice(0, i).trim(), n);
+		const value = line.slice(i + 1).trim();
+		const key = line.slice(0, i).trim();
+		const n = Number(value);
+		if (value && Number.isInteger(n) && written(key, n)) out.set(key, n);
 	}
 	return out;
 }
 
 export function serializeUsed(used: Map<string, number>): string {
 	return [...used]
-		.filter(([, n]) => n > 0)
+		.filter(([k, n]) => written(k, n))
 		.map(([k, n]) => `${k}: ${n}`)
 		.join("\n");
 }
@@ -281,18 +298,18 @@ export async function setUsed(app: App, file: TFile, ref: UseRef, used: number):
 	await changeUsed(app, file, new Map([[useKey(ref), Math.round(used)]]));
 }
 
-/** Cambia varias casillas de la nota a la vez (0, sin gastar); las demás se quedan como estén. */
-export async function changeUsed(app: App, file: TFile, changes: ReadonlyMap<string, number>): Promise<void> {
+/** Cambia varias casillas (0, sin gastar) o los PG de la nota a la vez (null, fuera); lo demás se queda como esté. */
+export async function changeUsed(app: App, file: TFile, changes: ReadonlyMap<string, number | null>): Promise<void> {
 	await changeBlock(app, file, (body) => {
 		const map = parseUsed(body);
 		for (const [key, n] of changes)
-			if (n > 0) map.set(key, n);
+			if (n !== null && written(key, n)) map.set(key, n);
 			else map.delete(key);
 		return serializeUsed(map);
 	});
 }
 
-/** «Restablecer usos»: vacía el bloque. */
-export async function resetUses(app: App, file: TFile): Promise<void> {
-	await changeBlock(app, file, () => "");
+/** «Restablecer usos»: vacía el bloque. «Restablecer usos y PG» (1.10, paso 12a): con todos sus PG (`hp`), sin temporales. */
+export async function resetUses(app: App, file: TFile, hp?: number): Promise<void> {
+	await changeBlock(app, file, () => (hp !== undefined ? serializeUsed(new Map([[HP_KEYS.current, hp]])) : ""));
 }

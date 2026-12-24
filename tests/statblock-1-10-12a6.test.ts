@@ -1,12 +1,14 @@
 // 1.10, paso 12a, punto 6: los usos de un PJ o de una criatura con «Nombre propio», una sola cuenta en su nota.
+import { dom } from "./jsdom-dom";
 import { readFileSync } from "fs";
 import { TFile } from "obsidian";
+import { trackerHp } from "../src/initiative/combatantStatblock";
 import { encounterCombatants, EncounterLoadOptions } from "../src/initiative/encounters";
 import { NoteUses } from "../src/initiative/noteUses";
 import { InitiativeTracker } from "../src/initiative/tracker";
 import type StrakesTTRPG from "../src/main";
 import { readStatblock } from "../src/statblock/data";
-import { findStatblockBlock, setUsed, UseRef, useKey, useRef } from "../src/statblock/uses";
+import { findStatblockBlock, parseUsed, resetUses, savedHp, setUsed, UseRef, useKey, useRef } from "../src/statblock/uses";
 import type { Combatant } from "../src/types";
 import { fakePlugin, setLocale, t } from "./helpers";
 
@@ -56,6 +58,7 @@ function setup(notes: Record<string, { fm: object; text: string }>, combat: Part
 	});
 	combat.forEach((c, i) => plugin.settings.combat.combatants.push({ id: `c${i}`, name: "X", initiative: 10 - i, hp: null, maxHp: null, tempHp: null, isPlayer: false, hidden: false, conditions: [], ...c }));
 	const tr = new InitiativeTracker(plugin);
+	tr.arrive = (list) => plugin.noteUses.arrive(list);
 	tr.statblockOf = (c) => (c.statblock && notes[c.statblock] ? readStatblock(notes[c.statblock].fm as Record<string, unknown>, "X") : null);
 	const uses = new NoteUses(plugin);
 	Object.assign(plugin, { tracker: tr, noteUses: uses });
@@ -67,6 +70,8 @@ function setup(notes: Record<string, { fm: object; text: string }>, combat: Part
 		body: (path = "m.md") => findStatblockBlock(text(path))?.body.trim(),
 		mark: (key: string, n: number, path = "m.md") => setUsed(plugin.app, files.get(path)!, useRef(key)!, n),
 		writes: () => writes,
+		file: () => files.get("m.md")!,
+		fm: () => notes["m.md"].fm as Record<string, unknown>,
 	};
 }
 const add = (s: ReturnType<typeof setup>, statblock = "m.md", name = "Muriel") => s.tr.add({ name, initiative: 10, statblock });
@@ -156,17 +161,29 @@ void (async () => {
 		taken();
 		const b = s.tr.duplicate(a.id)!;
 		await settle();
-		t("dos copias: aviso", taken(), ["Hay varios «Muriel» en el tracker: cada uno lleva sus usos y la nota deja de cambiar"]);
+		t("dos copias: aviso", taken(), ["Muriel sigue con los PG y los usos de su nota; con los suyos propios: Muriel 2"]);
 		t("la primera sigue con lo de la nota; la otra, sin gastar", s.tr.combatants.map((x) => x.used ?? null), [{ "entries.0": 1 }, null]);
 		s.tr.setUsed(b.id, "entries.0", 3, false);
 		await s.mark("entries.0", 2);
 		await settle();
-		t("cada una por su lado", [s.tr.combatants.map((x) => x.used), s.body()], [[{ "entries.0": 1 }, { "entries.0": 3 }], "entries.0: 2"]);
+		t("la primera sigue con su nota; la copia, por su lado", [s.tr.combatants.map((x) => x.used), s.body()], [[{ "entries.0": 2 }, { "entries.0": 3 }], "entries.0: 2"]);
 		t("un solo aviso", taken(), []);
 		s.tr.remove(a.id);
 		await settle();
-		t("al quedar una, manda la nota", [s.tr.combatants[0].used, s.body()], [{ "entries.0": 2 }, "entries.0: 2"]);
-		t("con aviso", taken().filter((x) => x.includes("nota")), ["Muriel 2 vuelve a usar los usos de su nota"]);
+		s.tr.setUsed(b.id, "entries.0", 1, false);
+		await settle();
+		t("sin la primera, la copia sigue por su cuenta y la nota no cambia", [s.tr.combatants[0].used, s.body(), taken()], [{ "entries.0": 1 }, "entries.0: 2", []]);
+		s.tr.undo();
+		s.tr.undo();
+		await settle();
+		const back = s.tr.combatants.find((x) => x.id === a.id)!;
+		s.tr.setUsed(back.id, "entries.0", 3, false);
+		await settle();
+		t("deshacer: vuelve la primera, con su nota", [back.ownUses ?? false, s.body()], [false, "entries.0: 3"]);
+		s.tr.remove(a.id);
+		add(s, "m.md", "Muriel 9");
+		await settle();
+		t("otra que entra después, con la nota", s.tr.combatants.map((x) => [x.name, x.ownUses ?? false]).sort(), [["Muriel 2", true], ["Muriel 9", false]]);
 	}
 	{
 		const s = setup({ "g.md": { fm: { ...pc, pc: undefined }, text: block("entries.0: 1") }, "n.md": { fm: { ...pc, pc: undefined, named: true }, text: block("entries.0: 1") }, "s.md": { fm: pc, text: "Sin bloque" } });
@@ -187,9 +204,114 @@ void (async () => {
 	}
 	{
 		const s = setup({ "m.md": { fm: pc, text: block("entries.0: 1") } });
-		s.tr.insert([1, 2].map((i) => ({ id: `n${i}`, name: `M${i}`, initiative: 1, hp: null, maxHp: null, tempHp: null, isPlayer: false, hidden: false, conditions: [], statblock: "m.md" })), { replace: true, round: 1, currentId: null });
+		s.tr.insert([1, 2].map((i) => ({ id: `n${i}`, name: `M${i}`, initiative: i, hp: null, maxHp: null, tempHp: null, isPlayer: false, hidden: false, conditions: [], statblock: "m.md" })), { replace: true, round: 1, currentId: null });
 		await settle();
-		t("dos a la vez: la primera empieza con lo de la nota", s.tr.combatants.map((x) => x.used ?? null), [{ "entries.0": 1 }, null]);
+		t("dos a la vez: la primera que entra, no la de más iniciativa, con lo de la nota", s.tr.combatants.map((x) => [x.name, x.used ?? null]), [["M2", null], ["M1", { "entries.0": 1 }]]);
+	}
+	// Los PG, también en la nota.
+	const pg = { ...pc, hp: 44 };
+	const full = { name: "Muriel", initiative: 10, statblock: "m.md", hp: 44, maxHp: 44 };
+	const hpOf = (s: ReturnType<typeof setup>) => s.tr.combatants.map((c) => [c.hp, c.tempHp, c.maxHp]);
+	const lines = (s: ReturnType<typeof setup>) => s.body()?.split("\n").sort().join(" ");
+	{
+		const s = setup({ "m.md": { fm: { ...pg }, text: block() } });
+		const c = s.tr.add({ ...full });
+		await settle();
+		t("PG: sin guardar en la nota, los del tracker pasan a ella", s.body(), "hp: 44");
+		s.tr.damage(c.id, 13);
+		s.tr.setTempHp(c.id, 5);
+		await settle();
+		t("PG: cada cambio, en la nota", lines(s), "hp: 31 hp_temp: 5");
+		s.tr.undo();
+		await settle();
+		t("PG: deshacer, también en la nota", s.body(), "hp: 44");
+		s.tr.redo();
+		await settle();
+		s.tr.remove(c.id);
+		await settle();
+		t("PG: al quitarlo, se quedan en la nota", lines(s), "hp: 31 hp_temp: 5");
+		const again = s.tr.add({ ...full });
+		await settle();
+		t("PG: al volver, los de la nota", hpOf(s), [[31, 5, 44]]);
+		await s.uses.setHp(s.file(), "hp", 40);
+		await settle();
+		t("PG: cambiados desde la nota, en los dos", [hpOf(s), lines(s)], [[[40, 5, 44]], "hp: 40 hp_temp: 5"]);
+		s.tr.undo();
+		await settle();
+		t("PG: y se puede deshacer", [hpOf(s), lines(s)], [[[31, 5, 44]], "hp: 31 hp_temp: 5"]);
+		s.tr.damage(again.id, 36);
+		await settle();
+		t("PG: 0 se guarda", [hpOf(s), lines(s)], [[[0, null, 44]], "hp: 0"]);
+		s.tr.setUsed(again.id, "entries.0", 2, false);
+		s.tr.update(again.id, { maxHp: 50 });
+		await settle();
+		t("PG: el máximo, solo si no es el de la ficha", lines(s), "entries.0: 2 hp: 0 hp_max: 50");
+		await resetUses(s.plugin.app, s.file(), 44);
+		await settle();
+		t("restablecer: todos los PG y los usos, también en el tracker", [hpOf(s), s.tr.combatants[0].used ?? null, s.body()], [[[44, null, 44]], null, "hp: 44"]);
+		s.fm().hp = 52;
+		s.plugin.events.trigger("combat");
+		await settle();
+		t("sube de nivel: el máximo del combatiente, también, sin guardarlo aparte", [hpOf(s), s.body()], [[[44, null, 52]], "hp: 44"]);
+	}
+	{
+		const s = setup({ "m.md": { fm: { ...pg }, text: block("hp: 20") } });
+		const c = s.tr.add({ ...full, hp: 31, maxHp: 31 });
+		s.uses.keepHp(c.id);
+		await settle();
+		t("PG escritos al añadirlo: valen ellos, de los de su ficha", [hpOf(s), s.body()], [[[31, null, 44]], "hp: 31"]);
+		const b = s.tr.duplicate(c.id)!;
+		await settle();
+		s.tr.damage(b.id, 10);
+		s.tr.damage(c.id, 1);
+		await settle();
+		t("dos copias: la nota, con la primera", [s.tr.combatants.map((x) => x.hp), s.body(), trackerHp(s.plugin, "m.md")?.current], [[30, b.hp], "hp: 30", 30]);
+		const copy = s.tr.combatants[1].hp;
+		s.tr.remove(c.id);
+		await settle();
+		t("al quedar la copia, no salta nada", [s.tr.combatants[0].hp, s.body(), trackerHp(s.plugin, "m.md") ?? null], [copy, "hp: 30", null]);
+		s.tr.clearAll();
+		await settle();
+		await s.uses.setHp(s.file(), "tempHp", 7);
+		await s.uses.setHp(s.file(), "hp", null);
+		t("fuera del tracker, un clic los cambia en la nota", s.body(), "hp_temp: 7");
+	}
+	{
+		const s = setup({ "m.md": { fm: { ...pg }, text: block("hp: 20") } }, [{ ...full, hp: 9 }]);
+		await settle();
+		t("al arrancar, los de la nota", hpOf(s), [[20, null, 44]]);
+		const s2 = setup({ "m.md": { fm: { ...pg }, text: block("entries.0: 1") } }, [{ ...full, hp: 9 }]);
+		await settle();
+		t("combate en curso al actualizar: los del tracker pasan a la nota", [hpOf(s2), lines(s2)], [[[9, null, 44]], "entries.0: 1 hp: 9"]);
+	}
+	t("savedHp: 0 y negativos, sí; sin nada, undefined", [savedHp(parseUsed("hp: 0")), savedHp(parseUsed("hp: -3\nhp_temp: 0\nhp:")), savedHp(parseUsed("entries.0: 1")) ?? null], [{ current: 0, temp: null, max: null }, { current: -3, temp: null, max: null }, null]);
+	{
+		const { renderStatblock } = require("../src/statblock/render") as typeof import("../src/statblock/render");
+		const { statblockLayout } = require("../src/statblock/layout") as typeof import("../src/statblock/layout");
+		const { BUILTIN_TEMPLATE } = require("../src/statblock/template") as typeof import("../src/statblock/template");
+		const template = { ...BUILTIN_TEMPLATE, blocks: [{ type: "property" as const, field: "hp" as const, currentHp: true }] };
+		const layout = statblockLayout(readStatblock(pg, "X"), { template, catalog: { customConditions: [], conditionOverrides: {} }, hpNow: { current: 31, temp: null, max: null } });
+		const draw = async (onHp?: (k: string, n: number | null) => void) => {
+			const el = dom.window.document.body.appendChild(dom.window.document.createElement("div"));
+			await renderStatblock({} as never, el, layout, "x.md", {} as never, 1, undefined, false, undefined, undefined, undefined, onHp);
+			return el;
+		};
+		t("sin onHp, no se pueden cambiar", (await draw()).querySelector(".strakes-stat-hp-value"), null);
+		const got: unknown[] = [];
+		const el = await draw((k, n) => got.push([k, n]));
+		const type = (i: number, text: string, key: string) => {
+			el.querySelectorAll<HTMLElement>(".strakes-stat-hp-value")[i].click();
+			const input = el.querySelector<HTMLInputElement>(".strakes-stat-hp-input")!;
+			got.push(input.value);
+			input.value = text;
+			input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, bubbles: true }));
+		};
+		type(0, "38", "Enter");
+		type(1, "6", "Enter");
+		type(0, "9", "Escape");
+		type(0, "x", "Enter");
+		type(0, "", "Enter");
+		t("clic: Intro guarda, Escape no; vacío, sin PG", got, ["31", ["hp", 38], "", ["tempHp", 6], "31", "31", "31", ["hp", null]]);
 	}
 	{
 		const s = setup({ "m.md": { fm: pc, text: block("entries.0: 1") }, "s.md": { fm: pc, text: "Sin bloque" } });
@@ -197,7 +319,8 @@ void (async () => {
 		const list = [c("a", "m.md"), c("b", "s.md")];
 		await s.uses.load(list);
 		t("encuentro guardado: en la nota, si tiene bloque", list.map((x) => s.uses.inNote(x, list)), [true, false]);
-		t("con cantidad o repetido, los suyos", [s.uses.inNote(c("a", "m.md", { count: 3 }), []), s.uses.inNote(list[0], [list[0], c("d", "m.md")])], [false, false]);
+		const twice = [list[0], c("d", "m.md")];
+		t("con cantidad, los suyos; repetido, el primero en la nota", [s.uses.inNote(c("a", "m.md", { count: 3 }), []), ...twice.map((x) => s.uses.inNote(x, twice))], [false, true, false]);
 		const use = { hp: true, maxHp: true, tempHp: true, conditions: true, notes: true, initiative: true, used: true };
 		const enc = { name: "E", round: 1, currentId: null, marks: use, combatants: list };
 		const r = encounterCombatants(enc as never, [], { use, replace: true } as unknown as EncounterLoadOptions, { statsOf: () => null, usesInNote: (x) => s.uses.inNote(x, list) });

@@ -134,6 +134,7 @@ export default class StrakesTTRPG extends Plugin {
 		// Los avisos del tracker (1.5) leen el statblock de cada combatiente.
 		this.tracker.statblockOf = (c) => (c.statblock ? statblockAt(this, c.statblock) : null);
 		this.noteUses = new NoteUses(this);
+		this.tracker.arrive = (list) => this.noteUses.arrive(list);
 		this.noteUses.start();
 
 		// Iconos SVG personalizados (carpeta icons/ dentro del plugin). Se leen cuando

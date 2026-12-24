@@ -193,6 +193,9 @@ export class InitiativeTracker {
 	 */
 	statblockOf: (c: Combatant) => Statblock | null = () => null;
 
+	/** Los que entran en el combate (o cambian de statblock), en orden: dice cuáles son copias (`NoteUses.arrive`, desde `main.ts`). */
+	arrive: (list: readonly Combatant[]) => void = () => {};
+
 	// ---------- Deshacer / rehacer todo (2026-11-28; solo el combate, en memoria) ----------
 
 	/**
@@ -355,6 +358,7 @@ export class InitiativeTracker {
 		if (this.store?.editing) delete c.portrait;
 		// Avisos de las automáticas con las que ya entra (p. ej. un PJ a 0 PG: Inconsciente).
 		this.followAutoChanges(c, new Map(), true);
+		if (!this.store) this.arrive([c]);
 		this.combatants.push(c);
 		this.sortInPlace();
 		this.changed();
@@ -434,6 +438,8 @@ export class InitiativeTracker {
 		c.statblock = path;
 		delete c.used;
 		delete c.roundUses;
+		delete c.ownUses;
+		if (!this.store) this.arrive([c]);
 		if (hp !== undefined) {
 			c.hp = hp;
 			c.maxHp = hp;
@@ -743,6 +749,7 @@ export class InitiativeTracker {
 			this.state.round = opts.round ?? 1;
 			this.state.currentId = opts.currentId ?? null;
 		} else this.combatants.push(...list);
+		if (!this.store) this.arrive(list);
 		this.sortInPlace();
 		this.changed();
 	}

@@ -1,5 +1,5 @@
 import { App, ButtonComponent, Component, DropdownComponent, ItemView, Menu, Modal, setIcon, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
-import { trackerHp } from "../initiative/combatantStatblock";
+import { noteHp } from "../initiative/combatantStatblock";
 import { T, TC, TranslationKey } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { notify } from "../ui/notify";
@@ -1135,9 +1135,10 @@ export class TemplateEditorView extends ItemView {
 			if (!isStatblock(fm)) return hint(this.previewPending ? "" : T("templateEditor.notStatblock"));
 			const sb = readStatblock(fm as Record<string, unknown>, nameFromNote(file.basename, [s.statblockPrefix, s.pcPrefix], s.statblockSuffix));
 			if (!/^dnd5e(-|$)/i.test(sb.system)) return hint(T("statblock.unsupportedSystem", { system: sb.system }));
-			applyUsed(sb, await readUsed(this.app, file));
+			const used = await readUsed(this.app, file);
 			if (run !== this.previewRun) return;
-			layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells, s), hpNow: trackerHp(this.plugin, file.path) });
+			applyUsed(sb, used);
+			layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells, s), hpNow: noteHp(this.plugin, file.path, used) });
 			name = sb.name;
 		}
 		const component = new Component();
