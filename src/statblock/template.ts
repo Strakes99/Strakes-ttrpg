@@ -101,10 +101,12 @@ export interface PropertyBlock extends CellShape {
 	subDim?: boolean;
 	/**
 	 * Puntos de golpe (1.10, paso 12a), «Actuales y temporales»: en los PJ y las criaturas con «Nombre propio», los del tracker
-	 * o, sin ellos, un hueco. `hpColumns`, «Distribución: En columnas»: cada dato con su nombre encima.
+	 * o, sin ellos, un hueco. `hpColumns`, «Distribución: En columnas»: cada dato con su nombre encima;
+	 * `hpShort`, «Abreviada»: «31 / 44 (8d8 + 8) · Temp. 5», y sin temporales, solo «31 / 44 (8d8 + 8)».
 	 */
 	currentHp?: boolean;
 	hpColumns?: boolean;
+	hpShort?: boolean;
 	/** Dados de golpe y salvaciones contra la muerte (1.10, paso 12a), «Mostrar como»; sin él, lo de la plantilla («Usos»). */
 	usesDisplay?: "boxes" | "counter";
 	/** Salvaciones contra la muerte (paso 12a), «Distribución: En columnas»: «E» y «F» y, debajo, sus casillas en vertical. */
@@ -1338,7 +1340,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns", "hpShort"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["check", "row"], align: ["center", "end"], subAt: ["below"], usesDisplay: ["boxes", "counter"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});

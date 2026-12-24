@@ -46,6 +46,24 @@ void (async () => {
 	t("en columnas, la fórmula al lado del máximo", cols(await draw({ hpColumns: true }, inFight))[2], ["Máximos", "50 (8d8 + 8)"]);
 	const below = await draw({ hpColumns: true, labelAt: "above", inBox: true, subAt: "below", subDim: true }, inFight);
 	t("o debajo de todo", [cols(below), below.querySelector(".strakes-stat-boxed-sub")?.textContent, below.querySelectorAll(".strakes-stat-boxed-value").length], [data, "8d8 + 8", 1]);
+	// «Abreviada» (paso 12b).
+	const short = { hpShort: true };
+	t("abreviada: se lee de la plantilla", template(short).blocks, [{ type: "property", field: "hp", currentHp: true, hpShort: true }]);
+	t("abreviada: actuales / máximos con su fórmula y los temporales", await text(short, inFight), "PG 31 / 50 (8d8 + 8) · Temp. 5");
+	t("abreviada: sin temporales, nada", await text(short, { ...inFight, temp: 0 }), "PG 31 / 50 (8d8 + 8) ".trim());
+	t("abreviada: sin guardar, un hueco", await text({ ...short, detail: false }), "PG ____ / 44");
+	t("abreviada: a 0", await text({ ...short, detail: false }, { current: 0, temp: null, max: 44 }), "PG 0 / 44");
+	t("abreviada: las demás criaturas, como siempre", await text(short, inFight, { ...note, pc: undefined }), "PG 44 (8d8 + 8)");
+	const set: unknown[] = [];
+	const editable = dom.window.document.createElement("div");
+	await renderStatblock({} as never, editable, layoutOf(short, { ...inFight, temp: 0 }), "x.md", {} as never, 1, undefined, false, undefined, undefined, undefined, (key, n) => set.push([key, n]));
+	t("abreviada: donde se cambian, un «+» para ponerlos", [editable.querySelector(".strakes-stat-hp-part.is-add")?.textContent, editable.querySelector(".is-add .strakes-stat-hp-value")?.getAttribute("aria-label")], ["+", "Temporales: clic para cambiarlos"]);
+	(editable.querySelector(".is-add .strakes-stat-hp-value") as HTMLElement).click();
+	const input = editable.querySelector("input.strakes-stat-hp-input") as HTMLInputElement;
+	t("abreviada: el campo, vacío", input.value, "");
+	input.value = "7";
+	input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+	t("abreviada: Intro los guarda", set, [["tempHp", 7]]);
 	const large = await draw({ labelAt: "none", large: true, detail: false }, inFight);
 	t("en grande, en línea: los nombres no crecen", [...large.querySelectorAll(".strakes-stat-hp-part > .strakes-stat-as-value")].map((x) => x.textContent), ["Actuales", "Temporales"]);
 })();

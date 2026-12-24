@@ -3001,6 +3001,15 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-hp-part {
 	white-space: nowrap;
 }
+/* El «+» de los temporales en los PG abreviados (1.10, paso 12b), para ponerlos: atenuado y, al imprimir, nada. */
+.strakes-stat-hp-part.is-add {
+	color: var(--text-muted);
+}
+@media print {
+	.strakes-stat-hp-part.is-add {
+		display: none;
+	}
+}
 /* Un clic los cambia (1.10, paso 12a): se nota al pasar por encima. */
 .strakes-stat-hp-value {
 	cursor: pointer;

@@ -565,8 +565,11 @@ export interface LabelValue {
 	 * del número con la misma pieza que en las tablas (con el nombre entero al pasar el ratón); no va en `value`.
 	 */
 	adv?: Adv;
-	/** Los PG con «Actuales y temporales» (1.10, paso 12a): el máximo es lo principal del valor; aquí, los otros dos y los nombres. */
-	hp?: { current: string; temp: string; labels: { current: string; temp: string; max: string }; columns: boolean };
+	/**
+	 * Los PG con «Actuales y temporales» (1.10, paso 12a): el máximo es lo principal del valor; aquí, los otros dos y los nombres.
+	 * `short`, en la forma abreviada (paso 12b): el nombre corto de los temporales; sin ellos, `temp` va vacío.
+	 */
+	hp?: { current: string; temp: string; labels: { current: string; temp: string; max: string }; columns: boolean; short?: { temp: string } };
 }
 
 /** Una característica: abreviatura, puntuación, modificador y salvación («—» si falta). */
@@ -1281,13 +1284,15 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 	const withCurrentHp = (v: LabelValue | undefined): LabelValue | undefined => {
 		if (!v || !showHp) return v;
 		const { current = null, temp = null } = opts.hpNow ?? {};
+		const short = hpBlock.hpShort === true && hpBlock.hpColumns !== true;
 		return {
 			...v,
 			hp: {
 				current: current === null ? HP_BLANK : fmt(current),
-				temp: temp ? fmt(temp) : HP_BLANK,
+				temp: temp ? fmt(temp) : short ? "" : HP_BLANK,
 				labels: { current: tk("statblock.hpCurrent"), temp: tk("statblock.hpTemp"), max: tk("statblock.hpMax") },
 				columns: hpBlock.hpColumns === true,
+				...(short ? { short: { temp: tk("statblock.hpTempShort") } } : {}),
 			},
 		};
 	};

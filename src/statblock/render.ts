@@ -232,6 +232,7 @@ export async function renderStatblock(
 	 */
 	const fillWithSub = (el: HTMLElement, b: PropertyBlock | undefined, v: LabelValue, main = () => fillValue(el, b, v, true)) => {
 		if (v.hp?.columns) return hpColumns(el, b, v, v.hp);
+		if (v.hp?.short) return hpShort(el, b, v, v.hp, v.hp.short.temp, main);
 		fillMain(el, b, v, main);
 		if (!v.hp) return;
 		// «44 (8d8 + 8) · Actuales 31 · Temporales ____» (1.10, paso 12a); con «Texto grande», solo crecen los números.
@@ -244,6 +245,21 @@ export async function renderStatblock(
 			part.appendText(" ");
 			hpValue(part, key, label, value, onHp);
 		}
+	};
+	/**
+	 * Los PG abreviados (1.10, paso 12b): «31 / 44 (8d8 + 8) · Temp. 5». Sin temporales, nada; donde se pueden cambiar, un «+»
+	 * atenuado para ponerlos (con su nombre, la línea se partía).
+	 */
+	const hpShort = (el: HTMLElement, b: PropertyBlock | undefined, v: LabelValue, hp: NonNullable<LabelValue["hp"]>, name: string, main: () => void) => {
+		hpValue(el, "hp", hp.labels.current, hp.current, onHp);
+		el.appendText(" / ");
+		fillMain(el, b, v, main);
+		if (!hp.temp && !onHp) return;
+		const small = b?.large ? " strakes-stat-as-value" : "";
+		el.appendText(" ");
+		const part = el.createSpan(`strakes-stat-hp-part${small}${hp.temp ? "" : " is-add"}`);
+		if (hp.temp) part.appendText(`· ${name} `);
+		hpValue(part, "tempHp", hp.labels.temp, hp.temp || "+", onHp);
 	};
 	/** Los PG en columnas (1.10, paso 12a): actuales, temporales y máximos, cada uno con su nombre encima. */
 	const hpColumns = (el: HTMLElement, b: PropertyBlock | undefined, v: LabelValue, hp: NonNullable<LabelValue["hp"]>) => {
