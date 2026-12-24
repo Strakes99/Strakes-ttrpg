@@ -283,7 +283,8 @@ export class TemplateEditorView extends ItemView {
 		this.registerDomEvent(this.previewEl, "click", (evt) => {
 			const node = evt.target as Node | null;
 			let el = node?.instanceOf(HTMLElement) ? node : null;
-			if (!el || el.closest("a")) return;
+			// Los enlaces del equipo (`strakes-note-link`) sí llevan a su bloque o a su estilo (W10 revisada; Ctrl+clic los abre).
+			if (!el || el.closest("a:not(.strakes-note-link)")) return;
 			if (this.tab === "appearance") {
 				const root = this.previewEl.querySelector(".strakes-statblock");
 				const textEl = textElementAt(this.previewEl.doc, evt.clientX, evt.clientY);

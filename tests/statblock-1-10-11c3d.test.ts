@@ -72,7 +72,7 @@ t("E7: se lee de la plantilla", normalizeAppearance({ optionName: { color: "red"
 	t("Daño con el color de resaltado: se lee de la plantilla", normalizeAppearance({ damage: { colors: "highlight" } }), { damage: { colors: "highlight" } });
 	t("Daño: un modo desconocido no se lee", normalizeAppearance({ damage: { colors: "blue" } }), undefined);
 	const css = readFileSync("src/styles.css", "utf8");
-	t("Daño con el color de resaltado: el del «Resaltado»", /\.strakes-statblock\.has-damage-highlight \.strakes-dmg \{\s*color: var\(--sb-highlight-color\);/.test(css), true);
+	t("Daño con el color de resaltado: el del «Resaltado»", /\.strakes-statblock\.has-damage-highlight \.strakes-dmg,\s*\.strakes-option-card\.has-damage-highlight \.strakes-dmg \{\s*color: var\(--sb-highlight-color\);/.test(css), true);
 	const look = readFileSync("src/statblock/templateLook.ts", "utf8");
 	const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
 	t("Tablas de conjuros: las mismas columnas en toda la ficha", /table\.strakes-stat-spell-table \{\s*table-layout: fixed;/.test(plain), true);

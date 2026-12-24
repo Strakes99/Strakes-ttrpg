@@ -2111,14 +2111,15 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		grid.setCssProps({ "--strakes-f-columns": "auto minmax(6em, 1fr) minmax(8em, 2fr) auto" });
 		grid.createDiv({ cls: "strakes-f-label is-center", text: T("sbForm.optionChosen") });
 		grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.name") });
-		// Los botones de resaltar y enlazar del texto de cada opción, sobre la cabecera de su columna (Q1.3 del 11d).
-		const textHead = grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.optionText") });
+		grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.optionText") });
 		grid.createDiv();
 		items.forEach((x, j) => {
 			const box = check(grid.createDiv("strakes-f-cell is-center"), "", () => x.chosen === true, (v) => (v ? (x.chosen = true) : delete x.chosen), recount);
 			box.setAttr("aria-label", T("sbForm.optionChosen"));
 			input(grid, x, "name", { links: true });
-			growText(grid, x, "text", "", "buttons", textHead, true);
+			// Sus botones de resaltar, atenuar y enlazar, en una barrita sobre el campo (A2 de la revisión final del 11c; antes, en la
+			// cabecera de la columna: con el teclado no se llegaba y, con muchas, quedaba fuera de la vista).
+			growText(grid, x, "text", "", "buttons", "float", true);
 			const buttons = grid.createDiv("strakes-f-cell");
 			if (!hasUses(x)) {
 				const add = buttons.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.addUses") } });

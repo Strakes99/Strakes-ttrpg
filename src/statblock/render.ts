@@ -86,6 +86,10 @@ export async function renderStatblock(
 ): Promise<HTMLElement> {
 	const wrap = parent.createDiv("strakes-stat-wrap");
 	const sb = wrap.createDiv({ cls: `strakes-statblock is-cols-${columns}` });
+	// En las vistas previas (del formulario y del editor de plantillas), un clic lleva a su campo, a su bloque o a su estilo
+	// (S19): los enlaces del equipo (W10 revisada) y los nombres de opción con ficha (A3; `linkify.ts`) no lo paran.
+	const preview = targets || onBlock !== undefined;
+	if (preview) sb.setAttr("data-sb-preview", "true");
 	// La apariencia de la plantilla (1.6, paso 3): variables de CSS y clases; sin ella, nada (el HTML de antes).
 	const look = appearanceCss(layout.appearance);
 	/** Los valores de las vulnerabilidades, resistencias e inmunidades, para marcar sus tipos de daño al final. */
@@ -147,12 +151,15 @@ export async function renderStatblock(
 			el.appendText(text.slice(at, m.index));
 			at = m.index + m[0].length;
 			const target = m[1].trim();
-			const a = el.createEl("a", { cls: "internal-link", text: plainLinks(m[0]), href: target, attr: { "data-href": target } });
+			const a = el.createEl("a", { cls: "internal-link strakes-note-link", text: plainLinks(m[0]), href: target, attr: { "data-href": target } });
 			if (!app.metadataCache?.getFirstLinkpathDest(getLinkpath(target), sourcePath)) a.addClass("is-unresolved");
 			// En Live Preview, que el clic no entre a editar el bloque.
 			a.addEventListener("mousedown", (e) => e.stopPropagation());
 			a.addEventListener("click", (e) => {
 				e.preventDefault();
+				// En una vista previa, el clic sigue hasta ella (a su campo, a su bloque o a su estilo; W10 de la revisión del 11d,
+				// revisada en la final del 11c); Ctrl/Cmd+clic abre la nota en otra pestaña.
+				if (preview && !Keymap.isModEvent(e)) return;
 				e.stopPropagation();
 				void app.workspace.openLinkText(target, sourcePath, Keymap.isModEvent(e));
 			});
@@ -1677,19 +1684,24 @@ async function renderOptions(
 				continue;
 			}
 			const item = parent.createDiv(optionCls("strakes-stat-option"));
+			// Solo el nombre, en lista: como en una línea (`namesLine`), con «Nombres de opción» y sin la negrita y la cursiva
+			// del Markdown, que pondrían otro estilo encima (A1 de la revisión final del 11c); con su ficha, en un `span` propio.
+			if (look === "names") {
+				const name = item.createEl("p").createSpan("strakes-stat-option-name");
+				const label = name.createSpan();
+				await inlineMarkdown(label, x.name, markdown);
+				withCard(label, x);
+				symbol(name, x);
+				if (x.boxes) name.appendChild(renderBoxes(x.boxes, onUse));
+				menu(item, x);
+				continue;
+			}
 			// Con la recuperación debajo del nombre o en tarjeta, el nombre solo en su línea; si no, el texto detrás de él.
 			const own = look === "open" && !x.recovery?.length && !card;
 			await markdown(item, own && x.text ? `***${x.name}.*** ${x.text}` : `***${x.name}***`);
 			const first = item.querySelector("p")?.firstElementChild;
 			const title = first && (first.tagName === "STRONG" || first.tagName === "EM") ? first : null;
 			if (title) title.addClass("strakes-stat-option-name");
-			// Solo el nombre: con su ficha, en un `span` propio dentro del nombre (sin el símbolo ni las casillas).
-			if (title && look === "names") {
-				const label = createSpan();
-				label.append(...Array.from(title.childNodes));
-				title.append(label);
-				withCard(label, x);
-			}
 			symbol((title as HTMLElement | null) ?? item, x);
 			if (x.boxes) {
 				const boxes = renderBoxes(x.boxes, onUse);
@@ -1939,9 +1951,9 @@ function renderBoxes(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void):
 		cb.checked = i < boxes.used;
 		if (boxes.lairFrom !== undefined && i >= boxes.lairFrom) {
 			cb.addClass("is-lair");
-			cb.setAttr("aria-label", T("statblock.lairOnly"));
+			cb.setAttr("aria-label", TC("statblock.lairOnly"));
 		}
-		if (boxes.recharge) cb.setAttr("aria-label", T("statblock.rechargeSpent"));
+		if (boxes.recharge) cb.setAttr("aria-label", TC("statblock.rechargeSpent"));
 		if (!onUse) cb.disabled = true;
 		cb.addEventListener("mousedown", (ev) => ev.stopPropagation());
 		cb.addEventListener("click", (ev) => {
@@ -1967,7 +1979,7 @@ function renderCount(boxes: Boxes, onUse?: (ref: UseRef, used: number) => void):
 	const left = span.createEl("input", {
 		type: "number",
 		cls: "strakes-stat-count-input",
-		attr: { min: "0", max: String(boxes.total), "aria-label": T(used ? "statblock.usedLabel" : "statblock.usesLeft") },
+		attr: { min: "0", max: String(boxes.total), "aria-label": TC(used ? "statblock.usedLabel" : "statblock.usesLeft") },
 	});
 	left.value = String(used ? boxes.used : boxes.total - boxes.used);
 	if (!onUse) left.disabled = true;

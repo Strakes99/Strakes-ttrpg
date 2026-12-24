@@ -503,16 +503,18 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						"below",
 					),
 				);
-			// «Opciones elegidas» (1.10, paso 11c.7b; maqueta del 11c.7, §2): las opciones de cada entrada en la fila de datos.
-			dropdown(opt("optionsData"), "optionsData", [
-				["", opt("optionsDataNone")],
-				["max", opt("optionsDataMax")],
-				["chosen", opt("optionsDataChosen")],
-				["both", opt("optionsDataBoth")],
-			]);
+			const section = b.type === "section" ? b.field : b.type === "entry" ? b.section : undefined;
+			// «Opciones elegidas» (1.10, paso 11c.7b; maqueta del 11c.7, §2): las opciones de cada entrada en la fila de datos. No
+			// en la de lanzamiento de conjuros, que no tiene opciones de clase (no hacía nada; visto al probar el 11c.10).
+			if (section !== "spellcasting")
+				dropdown(opt("optionsData"), "optionsData", [
+					["", opt("optionsDataNone")],
+					["max", opt("optionsDataMax")],
+					["chosen", opt("optionsDataChosen")],
+					["both", opt("optionsDataBoth")],
+				]);
 			// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): con la fila de datos. Igual en la sección y en una
 			// entrada suelta (paso 11c.3i2, C28).
-			const section = b.type === "section" ? b.field : b.type === "entry" ? b.section : undefined;
 			if (section !== "spellcasting") return false;
 			dropdown(
 				opt("slotsLayout"),
@@ -863,7 +865,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						),
 				);
 				// Debajo, en el orden de las opciones (maqueta de las opciones en la hoja, versión 3): qué se ve, «Conjuros en
-				// lista» y, con los no preparados aparte, «Conjuros sin preparar en lista» (depende de dos filas: sin más escalón, S24).
+				// lista» y, con los no preparados aparte, «Conjuros sin preparar en lista», con un escalón más, como «Opciones sin elegir
+				// en lista» (A4 de la revisión final del 11c; excepción de S24: cambia cómo se ve lo que elige la fila de encima).
 				if (lists !== "none")
 					under(() => {
 						pc(
@@ -874,7 +877,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 							]),
 						);
 						toggle(opt("spellList"), "spellList", false);
-						if (lists === "folded") pc(toggle(opt("spellRestList"), "spellRestList", false));
+						if (lists === "folded") under(() => pc(toggle(opt("spellRestList"), "spellRestList", false)));
 					});
 				pc(
 					dropdown(

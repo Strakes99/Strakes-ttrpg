@@ -273,6 +273,6 @@ void (async () => {
 		single.dispatchEvent(new dom.window.Event("input"));
 		t("los demás campos que crecen, en una línea", [enter2.defaultPrevented, one.text], [true, "Uno Dos"]);
 		const form = readFileSync("src/statblock/form.ts", "utf8");
-		t("el texto de una opción, con saltos", form.includes('growText(grid, x, "text", "", "buttons", textHead, true);'), true);
+		t("el texto de una opción, con saltos", form.includes('growText(grid, x, "text", "", "buttons", "float", true);'), true);
 	}
 })();

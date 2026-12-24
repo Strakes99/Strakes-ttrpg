@@ -173,5 +173,6 @@
 	"statblock.spellTable.col.name": "Hechizo",
 	"templateEditor.look.countersSpellDesc": "Las casillas de Ritual, de Concentración y de los componentes.",
 	"templateEditor.look.iconsDesc": "Tras el título de Acciones, Acciones Adicionales, Reacciones, Legendarias y de Guarida.",
-	"templateEditor.opt.withIconDesc": "El icono detrás de Acción, Acción Adicional o Reacción; minutos y horas no llevan."
+	"templateEditor.opt.withIconDesc": "El icono detrás de Acción, Acción Adicional o Reacción; minutos y horas no llevan.",
+	"templateEditor.opt.weaponTableAttacksDesc": "Los marcados «En la tabla de armas» en el formulario; sin cambiarla, las armas y el Golpe sin Armas."
 }

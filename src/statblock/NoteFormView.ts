@@ -121,7 +121,8 @@ export abstract class NoteFormView extends ItemView {
 		this.registerDomEvent(this.previewEl, "click", (evt) => {
 			const node = evt.target as Node | null;
 			const el = node?.instanceOf(HTMLElement) ? node : null;
-			if (!el || el.closest("a")) return;
+			// Los enlaces del equipo (`strakes-note-link`) sí llevan a su campo (W10 revisada; Ctrl+clic los abre).
+			if (!el || el.closest("a:not(.strakes-note-link)")) return;
 			const target = el.closest<HTMLElement>("[data-sb-target]")?.getAttr("data-sb-target");
 			if (target) this.focusTarget(target);
 		});

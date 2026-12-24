@@ -12,7 +12,11 @@ import type { TextPart } from "./appearance";
  */
 export const LOOK_SELECTORS: readonly [TextPart, string][] = [
 	// El segundo: un daño resaltado, con la letra del «Resaltado» si no se cambia la del daño (paso 10a).
-	["highlight", ".strakes-stat-hl, .strakes-statblock .strakes-stat-hl.strakes-dmg, .strakes-statblock.has-damage-highlight .strakes-dmg"],
+	// Los de la tarjeta de una opción (J1 de la revisión final del 11c), para que sigan siendo los de `styles.css`.
+	[
+		"highlight",
+		".strakes-stat-hl, .strakes-statblock .strakes-stat-hl.strakes-dmg, .strakes-statblock.has-damage-highlight .strakes-dmg, .strakes-option-card .strakes-stat-hl.strakes-dmg, .strakes-option-card.has-damage-highlight .strakes-dmg",
+	],
 	["entryName", ".strakes-stat-entry-name"],
 	["boxLabel", ".strakes-stat-boxed-label"],
 	["label", ".strakes-stat-key, .strakes-stat-ability-label, .strakes-stat-row-label, .strakes-statblock .strakes-stat-data-table th"],
@@ -26,7 +30,7 @@ export const LOOK_SELECTORS: readonly [TextPart, string][] = [
 	],
 	["recovery", ".strakes-stat-recovery, .strakes-stat-origin, .strakes-stat-large-sub, .strakes-stat-boxed-sub, .strakes-stat-dim"],
 	["counter", ".strakes-stat-counter-name"],
-	["optionName", ".strakes-stat-options:not(.is-names) .strakes-stat-option-name"],
+	["optionName", ".strakes-stat-option-name"],
 	["text", ".strakes-stat-entry, .strakes-stat-text, .strakes-stat-rest > summary, .strakes-statblock .strakes-stat-data-table td"],
 ];
 

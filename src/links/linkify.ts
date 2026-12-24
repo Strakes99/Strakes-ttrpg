@@ -123,8 +123,13 @@ function connectOptionCard(plugin: StrakesTTRPG, el: HTMLElement): void {
 	const card = optionCardOf(el);
 	if (!card || withCard.has(el)) return;
 	withCard.add(el);
-	el.setAttr("tabindex", "0");
-	el.setAttr("role", "button");
+	// En una vista previa, solo Ctrl con el ratón encima: el clic lleva a su campo o a su estilo, como lo demás (A3 de la
+	// revisión final del 11c; S19).
+	const preview = el.closest("[data-sb-preview]") !== null;
+	if (!preview) {
+		el.setAttr("tabindex", "0");
+		el.setAttr("role", "button");
+	}
 	let over = false;
 	const onKey = (e: KeyboardEvent) => {
 		if (!el.isConnected) {
@@ -143,6 +148,7 @@ function connectOptionCard(plugin: StrakesTTRPG, el: HTMLElement): void {
 		over = false;
 		el.doc.removeEventListener("keydown", onKey);
 	});
+	if (preview) return;
 	// En Live Preview y en un bloque de código dibujado, un clic o una tecla entrarían a editar: se paran.
 	el.addEventListener("mousedown", (e) => e.stopPropagation());
 	el.addEventListener("click", (e) => {

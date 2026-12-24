@@ -175,5 +175,8 @@ const tableOf = (entries: unknown[], fm: Record<string, unknown> = {}, block: Re
 	const special = (text?: string) => sv({ ability: "dex", dc: 14, targets: { area: { shape: "special", size: 20, ...(text ? { text } : {}) } } });
 	t("especial: se lee solo con su texto", special("un radio de 10 pies").targets?.area, { shape: "special", text: "un radio de 10 pies" });
 	t("especial, es: lo escrito, resaltado", saveMarkdown(special("un radio de 10 pies alrededor"), ctx("es")).includes("cada criatura en [un radio de 10 pies alrededor]"), true);
-	t("especial sin texto: sin área", saveMarkdown(special(), ctx("es")).includes(" en "), false);
+	// K1 de la revisión final del 11c: antes, sin área.
+	// El inglés, antes: `ctx` cambia el idioma del contenido, y lo de arriba que se dibuja después lo espera en español.
+	t("especial sin texto, en: «in a special area»", saveMarkdown(special(), ctx("en")).includes(" in a [special area]"), true);
+	t("especial sin texto: «en un área especial»", saveMarkdown(special(), ctx("es")).includes("cada criatura en un [área especial]"), true);
 }

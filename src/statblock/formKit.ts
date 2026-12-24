@@ -194,12 +194,13 @@ function linkButton(tools: HTMLElement, el: HTMLTextAreaElement, withName: boole
  * campos que crecen que suelen llevar un texto largo («Texto antes», «Y además», «Texto si tiene éxito», el texto de una
  * opción). Un solo código para todos. Van arriba, a la derecha de `head` (el nombre del campo o la cabecera de su
  * columna), y solo se ven mientras se escribe en el campo o se usan sus botones: puestos encima de la fila, sin ocupar
- * sitio, así que salir o entrar no mueve nada. Con el ratón, el foco se queda en el campo (si no, se esconderían antes
+ * sitio, así que salir o entrar no mueve nada. Con `float` (el texto de una opción; A2 de la revisión final del 11c), en una
+ * barrita flotante pegada al borde de arriba del campo, detrás de él (Tab desde el campo llega a ellos). Con el ratón, el foco se queda en el campo (si no, se esconderían antes
  * del clic); con el teclado, Mayús+Tab desde el campo llega a ellos.
  */
-function textTools(el: HTMLTextAreaElement, head: HTMLElement, withName: boolean): void {
+function textTools(el: HTMLTextAreaElement, head: HTMLElement, withName: boolean, float = false): void {
 	head.addClass("strakes-f-text-head");
-	const tools = head.createDiv("strakes-sb-textarea-tools");
+	const tools = head.createDiv(float ? "strakes-sb-textarea-tools is-float" : "strakes-sb-textarea-tools");
 	highlightButton(tools, el);
 	highlightButton(tools, el, "--");
 	linkButton(tools, el, withName);
@@ -792,11 +793,14 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	 * Un texto libre de una línea que crece hacia abajo si no cabe (regla 10): un cuadro de una línea, sin saltos (Intro
 	 * no hace nada) y que se alarga con lo escrito. `links`: las marcas de enlace al escribir `{@` y el clic derecho;
 	 * `"buttons"`, también los botones de resaltar y enlazar de los cuadros de texto (Q1 del 11d, regla P11: los que suelen
-	 * llevar un texto largo), sobre el nombre del campo o, sin él, sobre `head` (la cabecera de su columna). `lines` (el texto
-	 * de una opción; maqueta de las opciones en la hoja, versión 3): con saltos, Intro pone uno.
+	 * llevar un texto largo), sobre el nombre del campo o, sin él, sobre `head` (la cabecera de su columna); con `"float"` (el
+	 * texto de una opción, A2 de la revisión final del 11c), en una barrita flotante sobre el borde de arriba del campo, que
+	 * va entonces en su propia celda. `lines` (el texto de una opción; maqueta de las opciones en la hoja, versión 3): con
+	 * saltos, Intro pone uno.
 	 */
-	const growText = (parent: HTMLElement, obj: Obj, key: string, placeholderText = "", links: boolean | "buttons" = false, head?: HTMLElement, lines = false): HTMLTextAreaElement => {
-		const el = parent.createEl("textarea", { cls: "strakes-sb-input strakes-f-growtext", attr: { rows: "1" } });
+	const growText = (parent: HTMLElement, obj: Obj, key: string, placeholderText = "", links: boolean | "buttons" = false, head?: HTMLElement | "float", lines = false): HTMLTextAreaElement => {
+		const host = head === "float" ? parent.createDiv("strakes-f-cell") : parent;
+		const el = host.createEl("textarea", { cls: "strakes-sb-input strakes-f-growtext", attr: { rows: "1" } });
 		el.value = display(obj[key]);
 		if (placeholderText) el.placeholder = placeholderText;
 		// Al escribir o si cambia el ancho: sin que el formulario se mueva mientras está a «auto» (si encoge, lo desplazado
@@ -827,8 +831,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		if (links && ctx.links) {
 			attachLinkSuggest(el, ctx.links);
 			textMenu(el, ctx.linkName === true);
-			const at = links === "buttons" ? (head ?? fieldLabel(parent)) : null;
-			if (at) textTools(el, at, ctx.linkName === true);
+			const at = links !== "buttons" ? null : head === "float" ? host : (head ?? fieldLabel(parent));
+			if (at) textTools(el, at, ctx.linkName === true, head === "float");
 		}
 		// Si cambia el ancho (no el alto, que lo pone `fit`), a su alto. Al dibujarse lo mide `fitGrowTexts`; si no se
 		// veía (una sección plegada), al abrirla.

@@ -65,7 +65,7 @@ const draw = async (entry: Record<string, unknown> = {}, section: Record<string,
 	const blocks = normalizeTemplate({ name: "T", blocks: [{ type: "section", field: "traits", cards: true, bigData: true, optionsData: "chosen" }, { type: "entry", section: "traits", name: "X", card: true, optionsData: "both" }, { type: "section", field: "actions", optionsData: "x" }] })?.blocks as { optionsData?: string }[];
 	t("plantilla: «Opciones elegidas» en la sección y en la entrada suelta; un valor desconocido, no", blocks.map((b) => b.optionsData), ["chosen", "both", undefined]);
 	const options = readFileSync("src/statblock/templateOptions.ts", "utf8");
-	t("editor: debajo de «Fila de datos», con No por defecto", options.includes('dropdown(opt("optionsData"), "optionsData", [\n\t\t\t\t["", opt("optionsDataNone")],'), true);
+	t("editor: debajo de «Fila de datos», con No por defecto", options.includes('dropdown(opt("optionsData"), "optionsData", [\n\t\t\t\t\t["", opt("optionsDataNone")],'), true);
 }
 
 // ---------- Maqueta ----------

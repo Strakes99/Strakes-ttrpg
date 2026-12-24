@@ -111,8 +111,9 @@ const titles = () => (Menu.last ? (Menu.last as Menu & { items: { title: string 
 	const form = readFileSync("src/statblock/form.ts", "utf8");
 	t("Q1.1–Q1.6: con botones", (form.match(/growText\([^\n]*"buttons"/g) ?? []).length, 6);
 	// El área es una pieza común desde G5 (paso 11c.8d), en formArea.ts.
-	t("Q1.7: el área «Especial», sin ellos", /shape === "special"\)[^\n]*growText\([^\n]*, true\) \}\);/.test(readFileSync("src/statblock/formArea.ts", "utf8")), true);
-	t("Q1.3: los de las opciones, sobre la cabecera de su columna", form.includes('growText(grid, x, "text", "", "buttons", textHead, true);'), true);
+	// K2 de la revisión final del 11c: el área «Especial», sin enlaces (antes, `{@` y el clic derecho).
+	t("K2: el área «Especial», sin enlaces", /shape === "special"\)[^\n]*growText\([^\n]*T\("spellForm\.areaSpecial"\)\) \}\);/.test(readFileSync("src/statblock/formArea.ts", "utf8")), true);
+	t("A2: los de las opciones, en una barrita sobre el campo", form.includes('growText(grid, x, "text", "", "buttons", "float", true);'), true);
 }
 
 // ---------- G3: la × de las etiquetas, un botón ----------

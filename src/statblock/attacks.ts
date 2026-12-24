@@ -174,9 +174,11 @@ export function targetsText(tg: Targets | undefined, ctx: PhraseContext, one?: (
 	}
 	if (tg.up_to && count !== "each") who = ctx.t(k("sbAttack.upTo"), { what: who });
 	let out = who;
-	// «Especial» (paso 11c.3h2): lo escrito, resaltado entero; sin texto, sin área.
+	// «Especial» (paso 11c.3h2): lo escrito, resaltado entero; sin texto, «en un área especial», como «especial» en los
+	// conjuros (K1 de la revisión final del 11c; antes, sin área). El artículo, sin resaltar, como en las formas.
 	if (tg.area?.shape === "special") {
-		if (tg.area.text) out = ctx.t(k("sbAttack.inArea"), { who, area: ctx.hl(prose(tg.area.text)) });
+		const [article, rest] = tg.area.text ? ["", prose(tg.area.text)] : ctx.t(k("sbAttack.specialArea")).split("§");
+		out = ctx.t(k("sbAttack.inArea"), { who, area: `${article}${ctx.hl(rest)}` });
 	} else if (tg.area) {
 		const a = tg.area;
 		const shaped =

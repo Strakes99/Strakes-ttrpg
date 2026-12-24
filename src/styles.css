@@ -2584,7 +2584,8 @@ input[type="number"].strakes-fog-size-number {
 	margin-block: var(--size-2-1);
 }
 /* Lo que no está activo (sin elegir, sin preparar, sin maestría; 1.10, paso 11c.3c, D1 y V10): el texto en gris, sin
-   transparencia (se sigue leyendo bien y no parece desactivado), también sus enlaces; lo distingue además su ○. */
+   transparencia (se sigue leyendo bien y no parece desactivado), también sus enlaces, su recuperación y lo atenuado (J4 de la
+   revisión final del 11c); lo distingue además su ○. */
 .strakes-stat-option.is-unchosen,
 .strakes-stat-option-name.is-unchosen,
 .strakes-stat-spell-unprepared,
@@ -2592,10 +2593,10 @@ input[type="number"].strakes-fog-size-number {
 	--link-color: var(--text-muted);
 	color: var(--text-muted);
 }
-.strakes-stat-option.is-unchosen :is(.strakes-link, a),
-.strakes-stat-option-name.is-unchosen :is(.strakes-link, a),
-.strakes-stat-spell-unprepared :is(.strakes-link, a),
-.strakes-stat-mastery-off :is(.strakes-link, a) {
+.strakes-stat-option.is-unchosen :is(.strakes-link, a, .strakes-stat-recovery, .strakes-stat-dim),
+.strakes-stat-option-name.is-unchosen :is(.strakes-link, a, .strakes-stat-recovery, .strakes-stat-dim),
+.strakes-stat-spell-unprepared :is(.strakes-link, a, .strakes-stat-recovery, .strakes-stat-dim),
+.strakes-stat-mastery-off :is(.strakes-link, a, .strakes-stat-recovery, .strakes-stat-dim) {
 	color: var(--text-muted);
 }
 /* El símbolo de lo que se marca (D1, V9): ○ ● ★ delante del nombre. En la hoja de la nota es un botón, sin aspecto de botón,
@@ -2645,23 +2646,25 @@ input[type="number"].strakes-fog-size-number {
 	margin-block: var(--size-2-2);
 }
 /* Las opciones en tarjetas (maqueta de las opciones en la hoja, T1–T4): un recuadro fino con las líneas de la plantilla, sin
-   la sangría de las opciones y separadas; desplegada, el nombre arriba y el texto debajo; plegada, una barra por fila. */
+   la sangría de las opciones y separadas; desplegada, el nombre arriba y el texto debajo; plegada, una barra por fila. Con el
+   relleno y la separación de las tarjetas de las entradas (`.strakes-stat-card`; J3 de la revisión final del 11c). */
 .strakes-stat-option.is-card {
 	break-inside: avoid;
-	padding: var(--size-2-1) var(--size-4-2);
+	padding: var(--size-4-1) var(--size-4-2);
 	border: var(--sb-lines-width, var(--hr-thickness)) solid var(--sb-lines-color, var(--hr-color));
 	border-radius: var(--radius-s);
-	margin-block: var(--size-2-2);
+	margin-block: 0 var(--size-4-2);
 }
 .strakes-stat-option.is-card > summary {
 	margin-block: 0;
 }
 /* El nombre de una opción que se ve sola, con su ficha flotante (versión 3, N1): con su letra, subrayado al pasar el ratón y
    el cursor de enlace; con el teclado, Intro la abre. */
-.strakes-stat-option-card {
+/* En las vistas previas, sin aspecto de enlace: el clic lleva a su campo o a su estilo (A3 de la revisión final del 11c). */
+.strakes-statblock:not([data-sb-preview]) .strakes-stat-option-card {
 	cursor: var(--cursor-link);
 }
-.strakes-stat-option-card:hover {
+.strakes-statblock:not([data-sb-preview]) .strakes-stat-option-card:hover {
 	text-decoration: underline;
 }
 .strakes-stat-option-card:focus-visible {
@@ -2674,6 +2677,10 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-option-card > .strakes-stat-text > p {
 	margin-block: var(--size-2-1);
+}
+/* Sin el hueco del último párrafo de la hoja (`.strakes-stat-text > p:last-child`), que gana a la regla de arriba (J3). */
+.strakes-option-card > .strakes-stat-text > p:last-child {
+	margin-bottom: 0;
 }
 /* Los conjuros de un PJ (1.10, paso 9; maqueta 6.3): desde el 11c.3c, con ○ ● ★ delante y los no preparados en gris (arriba). */
 /* «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): una tabla por nivel bajo su título, a todo el ancho de su columna.
@@ -3051,10 +3058,11 @@ details.strakes-stat-spell-level > summary {
 	font-style: var(--sb-entryName-style);
 	color: var(--sb-entryName-color);
 }
-/* «Nombres de opción» (1.10, paso 11c.3d, E7): los de las opciones de clase desplegadas y plegadas (con «Solo los
-   nombres», con «Texto»). Como el nombre de una entrada, el `strong`/`em` del Markdown lleva también el estilo. */
-.strakes-stat-options:not(.is-names) .strakes-stat-option-name,
-.strakes-stat-options:not(.is-names) .strakes-stat-option-name :is(strong, em),
+/* «Nombres de opción» (1.10, paso 11c.3d, E7): los de las opciones de clase, en todas sus formas, en línea o en lista
+   (desde A1 de la revisión final del 11c; antes, con «Solo los nombres», con «Texto»). Como el nombre de una entrada, el
+   `strong`/`em` del Markdown lleva también el estilo. */
+.strakes-stat-option-name,
+.strakes-stat-option-name :is(strong, em),
 .strakes-statblock .strakes-stat-as-optionName {
 	font-family: var(--sb-optionName-font);
 	font-size: var(--sb-optionName-size);
@@ -3127,8 +3135,10 @@ details.strakes-stat-spell-level > summary {
 /* Colores del daño (1.10, paso 10a; maqueta 13): con «Por tipo», cada tipo con el suyo (los físicos en marrón); con «Rojo y
    verde», el daño en rojo y la curación en verde; con «Color de resaltado», todo con el del «Resaltado». Desde el paso 11c.3d (D10), de los ajustes: un color por clave, con un
    tono para cada modo ajustado para leerse (`damageColorProps`, en el `body` de cada ventana). Sin la opción, nada: el daño
-   de las frases sigue con el «Resaltado». */
-.theme-light .strakes-statblock {
+   de las frases sigue con el «Resaltado». También en la tarjeta de una opción (`.strakes-option-card`, 1.10, paso 11c.10, J1),
+   que copia las clases de su statblock sin serlo. */
+.theme-light .strakes-statblock,
+.theme-light .strakes-option-card {
 	--sb-dmg-red: var(--strakes-dmg-red-light);
 	--sb-dmg-acid: var(--strakes-dmg-acid-light);
 	--sb-dmg-poison: var(--strakes-dmg-poison-light);
@@ -3144,7 +3154,8 @@ details.strakes-stat-spell-level > summary {
 	--sb-dmg-healing: var(--strakes-dmg-healing-light);
 	--sb-dmg-temp: var(--strakes-dmg-temp-light);
 }
-.theme-dark .strakes-statblock {
+.theme-dark .strakes-statblock,
+.theme-dark .strakes-option-card {
 	--sb-dmg-red: var(--strakes-dmg-red-dark);
 	--sb-dmg-acid: var(--strakes-dmg-acid-dark);
 	--sb-dmg-poison: var(--strakes-dmg-poison-dark);
@@ -3160,71 +3171,90 @@ details.strakes-stat-spell-level > summary {
 	--sb-dmg-healing: var(--strakes-dmg-healing-dark);
 	--sb-dmg-temp: var(--strakes-dmg-temp-dark);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-acid {
+.strakes-statblock.has-damage-type .strakes-dmg.is-acid,
+.strakes-option-card.has-damage-type .strakes-dmg.is-acid {
 	color: var(--sb-dmg-acid);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-poison {
+.strakes-statblock.has-damage-type .strakes-dmg.is-poison,
+.strakes-option-card.has-damage-type .strakes-dmg.is-poison {
 	color: var(--sb-dmg-poison);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-fire {
+.strakes-statblock.has-damage-type .strakes-dmg.is-fire,
+.strakes-option-card.has-damage-type .strakes-dmg.is-fire {
 	color: var(--sb-dmg-fire);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-radiant {
+.strakes-statblock.has-damage-type .strakes-dmg.is-radiant,
+.strakes-option-card.has-damage-type .strakes-dmg.is-radiant {
 	color: var(--sb-dmg-radiant);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-cold {
+.strakes-statblock.has-damage-type .strakes-dmg.is-cold,
+.strakes-option-card.has-damage-type .strakes-dmg.is-cold {
 	color: var(--sb-dmg-cold);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-lightning {
+.strakes-statblock.has-damage-type .strakes-dmg.is-lightning,
+.strakes-option-card.has-damage-type .strakes-dmg.is-lightning {
 	color: var(--sb-dmg-lightning);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-thunder {
+.strakes-statblock.has-damage-type .strakes-dmg.is-thunder,
+.strakes-option-card.has-damage-type .strakes-dmg.is-thunder {
 	color: var(--sb-dmg-thunder);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-necrotic {
+.strakes-statblock.has-damage-type .strakes-dmg.is-necrotic,
+.strakes-option-card.has-damage-type .strakes-dmg.is-necrotic {
 	color: var(--sb-dmg-necrotic);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-force {
+.strakes-statblock.has-damage-type .strakes-dmg.is-force,
+.strakes-option-card.has-damage-type .strakes-dmg.is-force {
 	color: var(--sb-dmg-force);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-psychic {
+.strakes-statblock.has-damage-type .strakes-dmg.is-psychic,
+.strakes-option-card.has-damage-type .strakes-dmg.is-psychic {
 	color: var(--sb-dmg-psychic);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-physical {
+.strakes-statblock.has-damage-type .strakes-dmg.is-physical,
+.strakes-option-card.has-damage-type .strakes-dmg.is-physical {
 	color: var(--sb-dmg-physical);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-healing {
+.strakes-statblock.has-damage-type .strakes-dmg.is-healing,
+.strakes-option-card.has-damage-type .strakes-dmg.is-healing {
 	color: var(--sb-dmg-healing);
 }
-.strakes-statblock.has-damage-type .strakes-dmg.is-temp {
+.strakes-statblock.has-damage-type .strakes-dmg.is-temp,
+.strakes-option-card.has-damage-type .strakes-dmg.is-temp {
 	color: var(--sb-dmg-temp);
 }
 /* «Daño y curación» (tras la segunda prueba del paso 10a): su letra. Sin cambiar, la del texto en el que está; en lo
    resaltado (las frases de los ataques), la del «Resaltado». */
-.strakes-statblock .strakes-dmg {
+.strakes-statblock .strakes-dmg,
+.strakes-option-card .strakes-dmg {
 	font-family: var(--sb-damage-font);
 	font-size: var(--sb-damage-size);
 	font-weight: var(--sb-damage-weight);
 	font-variant: var(--sb-damage-variant);
 	font-style: var(--sb-damage-style);
 }
-.strakes-statblock .strakes-stat-hl.strakes-dmg {
+.strakes-statblock .strakes-stat-hl.strakes-dmg,
+.strakes-option-card .strakes-stat-hl.strakes-dmg {
 	font-family: var(--sb-damage-font, var(--sb-highlight-font));
 	font-size: var(--sb-damage-size, var(--sb-highlight-size));
 	font-weight: var(--sb-damage-weight, var(--sb-highlight-weight));
 	font-variant: var(--sb-damage-variant, var(--sb-highlight-variant));
 	font-style: var(--sb-damage-style, var(--sb-highlight-style));
 }
-.strakes-statblock.has-damage-highlight .strakes-dmg {
+.strakes-statblock.has-damage-highlight .strakes-dmg,
+.strakes-option-card.has-damage-highlight .strakes-dmg {
 	color: var(--sb-highlight-color);
 }
-.strakes-statblock.has-damage-red .strakes-dmg {
+.strakes-statblock.has-damage-red .strakes-dmg,
+.strakes-option-card.has-damage-red .strakes-dmg {
 	color: var(--sb-dmg-red);
 }
-.strakes-statblock.has-damage-red .strakes-dmg.is-healing {
+.strakes-statblock.has-damage-red .strakes-dmg.is-healing,
+.strakes-option-card.has-damage-red .strakes-dmg.is-healing {
 	color: var(--sb-dmg-healing);
 }
-.strakes-statblock.has-damage-red .strakes-dmg.is-temp {
+.strakes-statblock.has-damage-red .strakes-dmg.is-temp,
+.strakes-option-card.has-damage-red .strakes-dmg.is-temp {
 	color: var(--sb-dmg-temp);
 }
 /* Lo que no se parte entre las dos columnas. Las secciones enteras, desde la 1.6 (paso 2, opción A1 del desarrollador):
@@ -3924,14 +3954,15 @@ details.strakes-stat-spell-level > summary {
 /*
  * La línea que se arrastra entre el formulario (o el panel de la plantilla) y la vista previa (1.10, paso 11c.3f;
  * `splitHandle.ts`): una franja estrecha sobre el borde, que se marca al pasar por encima. Movida, el primero mide
- * `--strakes-split` y la vista previa, el resto. Uno debajo del otro (pestaña estrecha), no está.
+ * `--strakes-split` y la vista previa, el resto. Uno debajo del otro (pestaña estrecha), no está. Sus medidas, con las
+ * variables de Obsidian (J5 de la revisión final del 11c; antes, 9 px).
  */
 .strakes-split-handle {
 	position: relative;
 	z-index: 1;
 	flex: 0 0 auto;
-	width: 9px;
-	margin: 0 -4px;
+	width: var(--size-4-2);
+	margin: 0 calc(-1 * var(--size-4-1));
 	cursor: col-resize;
 	touch-action: none;
 }
@@ -4662,11 +4693,13 @@ details.strakes-stat-spell-level > summary {
  * rotos no los llevan.
  */
 body.strakes-cond-colors-all .strakes-link.has-cond-color,
-body.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.has-cond-color {
+body.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.has-cond-color,
+body.strakes-cond-colors-statblocks .strakes-option-card .strakes-link.has-cond-color {
 	color: var(--strakes-cond-light);
 }
 body.theme-dark.strakes-cond-colors-all .strakes-link.has-cond-color,
-body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.has-cond-color {
+body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.has-cond-color,
+body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-link.has-cond-color {
 	color: var(--strakes-cond-dark);
 }
 /* Los conjuros, en cursiva (1.8, paso 6). */
@@ -5295,6 +5328,17 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-statblock .strakes-link.
 	height: auto;
 	padding: 0 var(--size-2-1);
 	--icon-size: var(--icon-xs);
+}
+/* En una barrita flotante pegada al borde de arriba del campo (el texto de una opción; A2 de la revisión final del 11c): no
+   ocupa sitio; mientras se escribe, tapa la parte de abajo de la fila de encima. */
+.strakes-sb-textarea-tools.is-float {
+	inset-block: auto 100%;
+	z-index: 1;
+	padding: var(--size-2-1);
+	background-color: var(--background-primary);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	box-shadow: var(--shadow-s);
 }
 /*
  * Ataque y Salvación (1.10, paso 11c.3h2; maqueta de formularios V2, «Ataque» y «Salvación»): sus campos, con la línea a
