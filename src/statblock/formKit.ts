@@ -35,9 +35,13 @@ export function objAt(obj: Obj, key: string): Obj {
 	return obj[key] as Obj;
 }
 
-/** La lista `obj[key]` (creándola si no lo es), solo con objetos. Un objeto suelto cuenta como lista de uno. */
+/**
+ * La lista `obj[key]` (creándola si no lo es), solo con objetos. Un objeto suelto cuenta como lista de uno. Si ya
+ * vale, la misma: una copia dejaría a los botones ya dibujados cambiando una lista que no es la del borrador.
+ */
 export function listAt(obj: Obj, key: string): Obj[] {
 	const v = obj[key];
+	if (Array.isArray(v) && (v as unknown[]).every(isObj)) return v as Obj[];
 	const list = Array.isArray(v) ? (v as unknown[]).filter(isObj) : isObj(v) ? [v] : [];
 	obj[key] = list;
 	return list;
