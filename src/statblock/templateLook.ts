@@ -5,9 +5,10 @@ import { confirmDialog } from "../ui/modals";
 import { appearanceCss, appearanceValue, cssColor, isDamageColorMode, setAppearanceValue, setSameAsText, unsetSameAsText } from "./appearance";
 import { readColumns } from "./data";
 import { Block, DISTANCE_UNITS, DistanceUnit, innerBlocks, StatblockTemplate, templateKind } from "./template";
-import { NameSuggest, pcTag, resetArrow } from "./templateOptions";
+import { NameSuggest, pcTag } from "./templateOptions";
 import { LookMeasured, LookSample, resolveColor } from "./lookPick";
 import { addFoldIcon } from "../ui/fold";
+import { resetArrow, stepRow } from "../ui/settingRows";
 
 /**
  * Las pestañas «General» y «Apariencia» del editor de plantillas (1.6, paso 5c; maqueta aprobada el 2026-12-02).
@@ -105,27 +106,26 @@ function numberSetting(
 	resetArrow(s, value === undefined, ctx.readOnly, () => ctx.commit(() => setAppearanceValue(t, path, undefined)));
 }
 
+/** Una opción de sí o no que se escribe solo encendida. */
+function flagRow(el: HTMLElement, t: StatblockTemplate, key: "shortRecharge" | "hideMeleeReach" | "optionsList" | "optionsUnchosenList" | "optionsCards" | "optionsUnchosenCards", ctx: LookContext): Setting {
+	return new Setting(el).setName(L(key)).addToggle((c) =>
+		c
+			.setValue(!!t[key])
+			.setDisabled(ctx.readOnly)
+			.onChange((v) =>
+				ctx.commit(() => {
+					if (v) t[key] = true;
+					else delete t[key];
+				}),
+			),
+	);
+}
+
 export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
 	const { readOnly } = ctx;
 	const spell = t.kind === "spell";
 	// Por secciones (1.10, paso 5; maqueta 10): Disposición, Medidas y Textos (las de conjuro, solo con lo que les sirve).
 	const heading = (key: string) => new Setting(el).setName(L(key)).setHeading();
-	/** Una opción de sí o no que, desactivada, no se escribe. */
-	const flag = (key: "shortRecharge" | "hideMeleeReach") =>
-		new Setting(el)
-			.setName(L(key))
-			.setDesc(L(`${key}Desc`))
-			.addToggle((c) =>
-				c
-					.setValue(!!t[key])
-					.setDisabled(readOnly)
-					.onChange((v) =>
-						ctx.commit(() => {
-							if (v) t[key] = true;
-							else delete t[key];
-						}),
-					),
-			);
 	heading("sectionLayout");
 	const columns = new Setting(el)
 		.setName(L("columns"))
@@ -174,10 +174,6 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 				.onChange((v) => setMain(v as DistanceUnit));
 		});
 	resetArrow(unit, main === "feet", readOnly, () => setMain("feet"));
-	const sub = (s: Setting, depth: number) => {
-		s.settingEl.addClass("strakes-tpl-sub");
-		s.settingEl.setCssProps({ "--strakes-tpl-depth": String(depth) });
-	};
 	/** Cómo se escribe una unidad: un desplegable con su flecha; la primera opción es la de por defecto (sin la clave). */
 	const style = (u: DistanceUnit, depth: number) => {
 		const key = u === "feet" ? "feet" : u === "meters" ? "meters" : "squares";
@@ -198,7 +194,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 				.setDisabled(readOnly)
 				.onChange((v) => set(v));
 		});
-		sub(s, depth);
+		stepRow(s, depth);
 		resetArrow(s, t[key] === undefined, readOnly, () => set(undefined));
 	};
 	style(main, 1);
@@ -210,11 +206,11 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 				.setDisabled(readOnly)
 				.onChange((on) => ctx.commit(() => setAlso(on ? [...(t.alsoUnits ?? []), u] : (t.alsoUnits ?? []).filter((x) => x !== u)))),
 		);
-		sub(also, 1);
+		stepRow(also, 1);
 		if (t.alsoUnits?.includes(u)) style(u, 2);
 	}
 	// Solo en las de statblock: los conjuros no tienen alcance de ataque ni recarga.
-	if (!spell) flag("hideMeleeReach");
+	if (!spell) flagRow(el, t, "hideMeleeReach", ctx).setDesc(L("hideMeleeReachDesc"));
 	heading("sectionTexts");
 	new Setting(el)
 		.setName(L("longLabels"))
@@ -233,7 +229,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	// En las de conjuro no hay pestaña «Entradas»: la forma de las casillas (Ritual, Concentración y los círculos de los
 	// componentes) va aquí (decidido el 2026-12-19).
 	if (spell) return void boxShape(el, t, ctx);
-	flag("shortRecharge");
+	flagRow(el, t, "shortRecharge", ctx).setDesc(L("shortRechargeDesc"));
 	// Las frases de los ataques y las salvaciones (1.10, paso 1): las de 2024 o las de 2014.
 	const phrases = new Setting(el)
 		.setName(L("attackPhrases"))
@@ -324,25 +320,6 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	// (maqueta de las opciones en la hoja, versión 3, aprobada el 2026-12-23; antes, primero la forma). Los valores guardados,
 	// los de antes.
 	heading("entriesOptions");
-	/** Una fila con escalón (S24), `depth` niveles. */
-	const stepped = (s: Setting, depth: number) => {
-		s.settingEl.addClass("strakes-tpl-sub");
-		s.settingEl.setCssProps({ "--strakes-tpl-depth": String(depth) });
-		return s;
-	};
-	/** Una casilla que se escribe solo encendida (pedido al probar el 11c.9: los nombres, en lista; y las tarjetas). */
-	const flag = (key: "optionsList" | "optionsUnchosenList" | "optionsCards" | "optionsUnchosenCards") =>
-		new Setting(el).setName(L(key)).addToggle((c) =>
-			c
-				.setValue(!!t[key])
-				.setDisabled(readOnly)
-				.onChange((v) =>
-					ctx.commit(() => {
-						if (v) t[key] = true;
-						else delete t[key];
-					}),
-				),
-		);
 	// Qué se ve. Solo en un PJ: con la etiqueta «PJ» (paso 11c.3i3a, D6).
 	pcTag(
 		pick("optionsShow", [
@@ -357,7 +334,7 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 		["folded", L("optionsFolded")],
 		["names", L("optionsNames")],
 	]);
-	stepped(flag(t.optionsLook === "names" ? "optionsList" : "optionsCards"), 1);
+	stepRow(flagRow(el, t, t.optionsLook === "names" ? "optionsList" : "optionsCards", ctx), 1);
 	// «Forma de las opciones sin elegir» (1.10, paso 11c.9; maqueta de las opciones en la hoja, O1 y O6): con «Ocultas», no
 	// sale. Depende de dos filas («Opciones sin elegir» y «Forma de las opciones», que copia con «Como las elegidas»): detrás
 	// de la última y sin escalón (S24). Por defecto, como las elegidas.
@@ -374,8 +351,8 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 		pcTag(s.nameEl);
 		// Su casilla: aparte y con «Solo los nombres», en lista (con «Con las demás» van intercaladas y manda «Opciones en
 		// lista»); «Plegadas», en tarjetas.
-		if (t.optionsShow === "folded" && t.optionsUnchosen === "names") pcTag(stepped(flag("optionsUnchosenList"), 1).nameEl);
-		if (t.optionsUnchosen === "folded") pcTag(stepped(flag("optionsUnchosenCards"), 1).nameEl);
+		if (t.optionsShow === "folded" && t.optionsUnchosen === "names") pcTag(stepRow(flagRow(el, t, "optionsUnchosenList", ctx), 1).nameEl);
+		if (t.optionsUnchosen === "folded") pcTag(stepRow(flagRow(el, t, "optionsUnchosenCards", ctx), 1).nameEl);
 	}
 }
 

@@ -465,3 +465,10 @@ export async function renameLayout(plugin: StrakesTTRPG, oldName: string, newNam
 		});
 	return files.length;
 }
+
+/** Las propiedades de una nota si son de un tipo (`is`: statblock o conjuro), o null. */
+export function frontmatterIf(plugin: StrakesTTRPG, file: TFile | null, is: (fm: unknown) => boolean): Record<string, unknown> | null {
+	if (!file || file.extension !== "md") return null;
+	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+	return is(fm) ? (fm as Record<string, unknown>) : null;
+}

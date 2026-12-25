@@ -1,4 +1,5 @@
-import { App, ColorComponent, debounce, ExtraButtonComponent, PluginSettingTab, RGB, Setting, SettingDefinitionItem, SettingDefinitionPage, SettingGroupItem, setIcon, setTooltip } from "obsidian";
+import { resetArrow } from "./ui/settingRows";
+import { App, ColorComponent, debounce, PluginSettingTab, RGB, Setting, SettingDefinitionItem, SettingDefinitionPage, SettingGroupItem, setIcon, setTooltip } from "obsidian";
 import { notify } from "./ui/notify";
 import { setTranslateContent, T, TC, TranslationKey } from "./i18n";
 import type StrakesTTRPG from "./main";
@@ -523,7 +524,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 					const colors = () => (broken ? s.linkBrokenColors : s.linkColors);
 					setting.controlEl.createSpan({ cls: "strakes-link-color-label", text: T(broken ? "settings.linkColorBroken" : "settings.linkColorNormal") });
 					let picker: ColorComponent | null = null;
-					let reset: ExtraButtonComponent | null = null;
+					let arrow = (_isDefault: boolean) => {};
 					const show = () => {
 						const value = colors()[kind];
 						if (value) picker?.setValue(value);
@@ -531,7 +532,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 							const theme = themeLinkColor(setting.settingEl.doc, broken);
 							if (theme) picker?.setValueRgb(theme);
 						}
-						reset?.setDisabled(!value);
+						arrow(!value);
 						describe();
 					};
 					setting.addColorPicker((c) => {
@@ -539,22 +540,21 @@ export class StrakesSettingTab extends PluginSettingTab {
 						c.onChange((value) => {
 							colors()[kind] = value;
 							saveColors();
-							reset?.setDisabled(false);
+							arrow(false);
 							describe();
 						});
 					});
-					setting.addExtraButton((b) => {
-						reset = b;
-						// `strakes-extra`: desactivada, se distingue (styles.css).
-						b.extraSettingsEl.addClass("strakes-extra");
-						b.setIcon("rotate-ccw")
-							.setTooltip(T("settings.resetToTheme"))
-							.onClick(() => {
-								delete colors()[kind];
-								saveColors();
-								show();
-							});
-					});
+					arrow = resetArrow(
+						setting,
+						true,
+						false,
+						() => {
+							delete colors()[kind];
+							saveColors();
+							show();
+						},
+						T("settings.resetToTheme"),
+					);
 					show();
 				};
 				addPicker(false);
@@ -617,28 +617,26 @@ export class StrakesSettingTab extends PluginSettingTab {
 		const damageRow = (k: DamageSettingKey): SettingGroupItem<string> => ({
 			name: damageName(k),
 			render: (setting: Setting) => {
-				let reset: ExtraButtonComponent | null = null;
 				setting.addColorPicker((c) => {
 					c.setValue(s.damageColors[k] ?? DAMAGE_COLOR_DEFAULTS[k]).onChange((value) => {
 						s.damageColors[k] = value;
 						this.plugin.applyLinkColors();
 						save();
-						reset?.setDisabled(false);
+						arrow(false);
 					});
-					setting.addExtraButton((b) => {
-						reset = b;
-						b.extraSettingsEl.addClass("strakes-extra");
-						b.setIcon("rotate-ccw")
-							.setTooltip(T("settings.damageColorReset"))
-							.setDisabled(s.damageColors[k] === undefined)
-							.onClick(() => {
-								delete s.damageColors[k];
-								this.plugin.applyLinkColors();
-								save();
-								c.setValue(DAMAGE_COLOR_DEFAULTS[k]);
-								b.setDisabled(true);
-							});
-					});
+					const arrow = resetArrow(
+						setting,
+						s.damageColors[k] === undefined,
+						false,
+						() => {
+							delete s.damageColors[k];
+							this.plugin.applyLinkColors();
+							save();
+							c.setValue(DAMAGE_COLOR_DEFAULTS[k]);
+							arrow(true);
+						},
+						T("settings.damageColorReset"),
+					);
 				});
 			},
 		});

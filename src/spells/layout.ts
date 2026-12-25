@@ -1,9 +1,9 @@
-import { contentLanguage, TC, TranslationKey } from "../i18n";
+import { TC, TranslationKey } from "../i18n";
 import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
-import { ABILITIES, DAMAGE_TYPES, SKILLS } from "../statblock/data";
+import { DAMAGE_TYPES } from "../statblock/data";
 import { damageOfType } from "../statblock/damageColors";
-import { areaSizeText, blockValues, milesText, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
+import { areaSizeText, blockValues, capitalize, checkLabel, fmt, listAnd, milesText, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
 import { DistanceUnit, PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE, Units, unitsOf } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
 import { characterTier, COMPONENTS, CastingTime, Duration, Healing, Material, Scaling, scaledDice, scalingOf, Spell, SpellArea, SpellDamagePart } from "./data";
@@ -17,7 +17,6 @@ import { characterTier, COMPONENTS, CastingTime, Duration, Healing, Material, Sc
  */
 
 const tk = (key: string, vars?: Record<string, string | number | null | undefined>) => TC(key as TranslationKey, vars);
-const fmt = (n: number) => n.toLocaleString(contentLanguage(), { maximumFractionDigits: 2, useGrouping: false });
 
 export interface SpellOptions {
 	template: StatblockTemplate;
@@ -34,15 +33,6 @@ export function levelLine(sp: Spell, o: { ordinal?: boolean; withRitual?: boolea
 	else if (!sp.school) line = tk("spell.levelOnly", { level: sp.level });
 	else line = o.ordinal ? tk("spell.levelLineOrdinal", { level: tk(`spell.ordinal.${sp.level}`), school }) : tk("spell.levelLine", { level: sp.level, school });
 	return o.withRitual && sp.ritual && line ? `${line} ${tk("spell.ritualNote")}` : line;
-}
-
-/**
- * Una salvación o prueba (paso 11c.3f): una característica con su nombre («Destreza»; en la tabla de conjuros, abreviada,
- * «DES», hasta el paso 11c.3i3d), una habilidad con el suyo («Historia») y otro texto, tal cual.
- */
-function checkName(x: string): string {
-	if ((ABILITIES as readonly string[]).includes(x)) return tk(`sbAttack.ability.${x}`);
-	return x in SKILLS ? tk(`statblock.skill.${x}`) : x;
 }
 
 /** Un tiempo especial (paso 11c.3f): lo escrito o, sin texto, «Especial». */
@@ -105,8 +95,6 @@ function shortAreaText(a: SpellArea, u: Units): string {
 function specialArea(a: SpellArea, u: Units): string {
 	return a.text ? keepLinks(distancesIn(a.text, u)) : tk("spell.area.special");
 }
-
-const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage()) + s.slice(1);
 
 /** El alcance sin el área: «Personal», «Toque», «150 pies»; «Especial» con su texto, lo escrito. */
 function rangeOnly(r: NonNullable<Spell["range"]>, u: Units): string {
@@ -204,11 +192,6 @@ const effectPart = (p: SpellDamagePart | Healing) => {
 	if ("count" in p && p.count && roll) roll = `${p.count} × ${bonus || p.mod ? `(${roll})` : roll}`;
 	return [roll, "type" in p && p.type ? damageType(p.type) : ""].filter(Boolean).join(" ");
 };
-
-type ListFormatCtor = new (lang: string, o: { type: "conjunction" }) => { format(items: string[]): string };
-const ListFormat = (Intl as unknown as { ListFormat?: ListFormatCtor }).ListFormat;
-/** «5, 11 y 17», «5, 11, and 17». */
-const listAnd = (items: string[]) => (ListFormat ? new ListFormat(contentLanguage(), { type: "conjunction" }).format(items) : items.join(", "));
 
 /**
  * Lo que sube, para `withPerLevel` (paso 4b), según cuándo sube (paso 11c.3i4): «+1d6 por nivel», «+1d8 cada 2 niveles»,
@@ -333,7 +316,7 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 		duration: lv("duration", durationValue(sp.duration, block("duration"))),
 		concentration: lv("concentration", yes(sp.duration?.concentration === true)),
 		attack: lv("attack", sp.attack ? tk(`sbForm.kind.${sp.attack}`) : ""),
-		save: lv("save", sp.save.length ? listOr(sp.save.map((x) => checkName(x))) : ""),
+		save: lv("save", sp.save.length ? listOr(sp.save.map((x) => checkLabel(x))) : ""),
 		damage: damageLv(),
 		healing: withPieces(
 			lv("healing", sp.healing ? effectWithLevel(sp.healing, block("healing")?.withPerLevel === true, scaling) : ""),
@@ -397,7 +380,7 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 		...(iconKey ? { icon: { key: iconKey, label: tk(`spell.cast.${first.unit}`) } } : {}),
 		range: rangeWithArea(range, TABLE_RANGE),
 		rangeParts: range,
-		save: sp.save.map((x) => checkName(x)).join("/"),
+		save: sp.save.map((x) => checkLabel(x)).join("/"),
 		damage,
 		healing,
 		// Para «Efecto» (paso 11c.3i3d): sin daño ni curación, las condiciones y el efecto breve.

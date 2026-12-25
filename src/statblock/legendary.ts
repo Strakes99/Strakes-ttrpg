@@ -1,3 +1,4 @@
+import { isObj } from "./readers";
 /**
  * Las introducciones de sección (1.10, paso 11c.3h; maqueta de formularios V2, «Introducción»). Antes, las acciones
  * legendarias tenían sus usos y su introducción en propiedades propias (`legendary_uses`, `legendary_uses_lair`,
@@ -16,7 +17,6 @@ export const DEFAULT_LEGENDARY_USES = 3;
 export const LEGACY_INTRO_KEYS = ["legendary_uses", "legendary_uses_lair", "legendary_header", "lair_actions_header"] as const;
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const count = (v: unknown): number | undefined => {
 	const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+\s*$/.test(v) ? Number(v) : undefined;

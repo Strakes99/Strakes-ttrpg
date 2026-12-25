@@ -1,3 +1,4 @@
+import { isObj } from "./readers";
 
 /**
  * Apariencia de una plantilla (1.6, paso 3; aprobada por el desarrollador el 2026-12-02): fuentes, tamaños, grosor,
@@ -326,7 +327,6 @@ export function normalizeAppearance(raw: unknown): TemplateAppearance | undefine
 }
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 const STYLE_KEYS = ["font", "size", "weight", "smallCaps", "italic", "color"] as const;
 

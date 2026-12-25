@@ -2,6 +2,7 @@ import { AbstractInputSuggest, App, Menu, setIcon } from "obsidian";
 import { notify } from "../ui/notify";
 import { currentLanguage, T, TC, TranslationKey } from "../i18n";
 import { DAMAGE_TYPES } from "./data";
+import { isObj } from "./readers";
 import { wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems, LINK_ICONS, LINK_NAME_ICON, MENU_LINK_KINDS, MenuLinkKind } from "../links/linkMenu";
 import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSuggest";
@@ -26,7 +27,7 @@ export type Obj = Record<string, unknown>;
 /** Valores del contenido (tipos de daño, condiciones…), en el idioma del contenido. */
 export const tk = (key: string, vars?: Record<string, string | number>) => TC(key as TranslationKey, vars);
 
-export const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+export { isObj } from "./readers";
 
 /** El objeto `obj[key]`, creándolo si no lo es (p. ej. `speed`). */
 export function objAt(obj: Obj, key: string): Obj {
@@ -322,6 +323,9 @@ export interface Slot<V extends string = string> {
 	target?: string;
 }
 
+/** De los pies (o las millas) de la nota a lo que se escribe: 5 pies son 1,5 m o una casilla; una milla, 1,6 km. */
+export const distanceFactor = (system: "feet" | "meters" | "squares", miles = false): number => (system === "meters" ? (miles ? 1.6 : 0.3) : system === "squares" && !miles ? 0.2 : 1);
+
 /** Dónde se dibuja una sección: en su sitio o, con los campos que la plantilla no muestra, en «No se muestran». */
 export interface Host<V extends string = string> {
 	/** Una fila de huecos; los que no son de esta parte del formulario se dibujan invisibles. Sin ninguno que sí, no hay fila. */
@@ -522,6 +526,16 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	};
 	const boolCheck = (parent: HTMLElement, label: string, obj: Obj, key: string, after?: () => void) =>
 		check(parent, label, () => obj[key] === true, (v) => (v ? (obj[key] = true) : delete obj[key]), after);
+	/** La casilla «+ Característica» de la tabla de daño o de curación (`mod`), con su nombre para los lectores de pantalla (G10, paso 11c.8d). */
+	const plusAbility = () => ({ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c: HTMLElement, p: Obj) => void boolCheck(c, "", p, "mod").setAttr("aria-label", T("spellForm.plusAbility")) });
+	/** Un campo de dados («2d8»): lo que no vale (`valid`) se marca. */
+	const diceInput = (parent: HTMLElement, obj: Obj, key: string, valid: (text: string) => boolean) => {
+		const el = input(parent, obj, key, { cls: "is-tiny" });
+		const check = () => el.toggleClass("is-invalid", el.value.trim() !== "" && !valid(el.value));
+		el.addEventListener("input", check);
+		check();
+		return el;
+	};
 	const select = (parent: HTMLElement, options: [string, string][], get: () => string, set: (v: string) => void): HTMLSelectElement => {
 		const el = parent.createEl("select", { cls: "dropdown strakes-sb-select" });
 		for (const [value, label] of options) el.createEl("option", { value, text: label });
@@ -854,7 +868,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	const distanceField = (parent: HTMLElement, obj: Obj, key: string, o: { system: "feet" | "meters" | "squares"; miles?: boolean; unitKey?: string; unit?: "none"; onUnit?: () => void }) => {
 		const unitKey = o.unitKey ?? "unit";
 		const inMiles = () => o.miles === true && obj[unitKey] === "miles";
-		const factor = () => (o.system === "meters" ? (inMiles() ? 1.6 : 0.3) : o.system === "squares" && !inMiles() ? 0.2 : 1);
+		const factor = () => distanceFactor(o.system, inMiles());
 		const round = (n: number) => Math.round(n * 100) / 100;
 		const lang = currentLanguage();
 		const shown = () => (typeof obj[key] === "number" ? round((obj[key] as number) * factor()).toLocaleString(lang, { maximumFractionDigits: 2, useGrouping: false }) : display(obj[key]));
@@ -1065,6 +1079,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		textarea,
 		check,
 		boolCheck,
+		plusAbility,
+		diceInput,
 		select,
 		keySelect,
 		intField,

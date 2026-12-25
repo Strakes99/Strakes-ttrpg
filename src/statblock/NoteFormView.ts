@@ -6,6 +6,7 @@ import { revealAndFlash } from "../ui/reveal";
 import { fitGrowTexts } from "./formKit";
 import { addSplitHandle } from "../ui/splitHandle";
 import type { Columns } from "./data";
+import { addFollowAction, onResize, syncHistoryButtons } from "./previewActions";
 import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
 import type { UsedChange } from "./uses";
 import { cleanDraft, Draft, draftFromFrontmatter, writeDraft } from "./notes";
@@ -56,7 +57,6 @@ export abstract class NoteFormView extends ItemView {
 	protected fit: { columns: Columns; columnWidth?: number } | null = null;
 	/** Marca el botón de ancho activo (`addPreviewWidthActions`). */
 	private syncWidthButtons: (() => void) | null = null;
-	private followButton!: HTMLElement;
 	/** El campo del que salió la vista previa la última vez (`followField`): solo se sigue al cambiar de campo. */
 	private followed: string | null = null;
 	/** Secciones del formulario abiertas o cerradas a mano (ver `KitContext.openSections`). */
@@ -131,20 +131,11 @@ export abstract class NoteFormView extends ItemView {
 		// Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
 		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.redo());
 		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.undo());
-		this.followButton = this.addAction("locate-fixed", T("sbForm.followField"), () => {
-			const s = this.plugin.settings;
-			s.formFollowField = !s.formFollowField;
-			void this.plugin.saveSettings();
-			this.plugin.events.trigger("form-follow");
-		});
-		this.syncFollowButton();
-		this.registerEvent(this.plugin.events.on("form-follow", () => this.syncFollowButton()));
+		addFollowAction(this, this.plugin, "sbForm.followField", "sbForm.unfollowField");
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		// La nota sustituye al formulario en esta misma pestaña (con Ctrl+clic, como en Obsidian, en otra).
 		this.addAction("file-text", T("sbForm.openNote"), (evt) => void this.openNote(evt)).addClass("strakes-action-apart");
-		const observer = new ResizeObserver(() => this.fitPreview());
-		observer.observe(side);
-		this.register(() => observer.disconnect());
+		onResize(this, side, () => this.fitPreview());
 		// Escape cierra el formulario y vuelve a la nota en esta pestaña, como «Abrir la nota» (pedido del
 		// desarrollador: antes Obsidian pasaba a otra pestaña y dejaba esta abierta). Una lista de sugerencias
 		// abierta tiene su propio ámbito y se cierra primero.
@@ -182,13 +173,6 @@ export abstract class NoteFormView extends ItemView {
 		this.syncWidthButtons?.();
 		const el = this.previewEl?.querySelector<HTMLElement>(".strakes-statblock");
 		if (el && this.fit) fitPreviewWidth(el, this.previewEl.clientWidth, this.fit, this.plugin.settings.statblockPreviewWidth);
-	}
-
-	/** Encendido o no, y su texto, lo que hará el clic (P13; 11c.3j2). */
-	private syncFollowButton(): void {
-		const on = this.plugin.settings.formFollowField;
-		this.followButton.toggleClass("is-active", on);
-		this.followButton.setAttr("aria-label", T(on ? "sbForm.unfollowField" : "sbForm.followField"));
 	}
 
 	/**
@@ -295,19 +279,8 @@ export abstract class NoteFormView extends ItemView {
 		this.updateHistoryButtons();
 	}
 
-	/**
-	 * Deshacer y rehacer, desactivados sin pasos. Con `aria-disabled` además de `is-disabled` (1.10, paso 11c.3i3b; al
-	 * probarlo no se distinguían): es lo que atenúa Obsidian en sus iconos (`.clickable-icon[aria-disabled=true]`), como en
-	 * la barra del editor de plantillas.
-	 */
 	private updateHistoryButtons(): void {
-		const set = (el: HTMLElement | undefined, off: boolean) => {
-			el?.toggleClass("is-disabled", off);
-			if (off) el?.setAttr("aria-disabled", "true");
-			else el?.removeAttribute("aria-disabled");
-		};
-		set(this.undoButton, this.historyIndex <= 0);
-		set(this.redoButton, this.historyIndex >= this.history.length - 1);
+		syncHistoryButtons(this.undoButton, this.redoButton, this.historyIndex, this.history.length);
 	}
 
 	/** Tras cada cambio del formulario: vista previa enseguida, guardado y paso de deshacer al parar. */

@@ -14,6 +14,7 @@ import { spellChoices } from "../spells/notes";
 import { LabelValue, plainTags, StatblockLayout, statblockLayout } from "./layout";
 import { notesWithLayout, renameLayout } from "./notes";
 import { renderStatblock } from "./render";
+import { addFollowAction, onResize, syncHistoryButtons } from "./previewActions";
 import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
 import { applyUsed, readUsed } from "./uses";
 import {
@@ -160,8 +161,6 @@ export class TemplateEditorView extends ItemView {
 	/** Deshacer y rehacer, en la cabecera (T9, 11c.3j2). */
 	private undoButton!: HTMLElement;
 	private redoButton!: HTMLElement;
-	/** «Seguir al bloque» (11c.3j5). */
-	private followButton!: HTMLElement;
 	private sideEl!: HTMLElement;
 	private previewHeadEl!: HTMLElement;
 	private previewEl!: HTMLElement;
@@ -265,19 +264,10 @@ export class TemplateEditorView extends ItemView {
 		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.goTo(this.historyIndex + 1));
 		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.goTo(this.historyIndex - 1));
 		// El mismo ajuste que «Seguir al campo» de los formularios (como los botones de ancho, uno para todos).
-		this.followButton = this.addAction("locate-fixed", T("templateEditor.followBlock"), () => {
-			const s = this.plugin.settings;
-			s.formFollowField = !s.formFollowField;
-			void this.plugin.saveSettings();
-			this.plugin.events.trigger("form-follow");
-		});
-		this.syncFollowButton();
-		this.registerEvent(this.plugin.events.on("form-follow", () => this.syncFollowButton()));
+		addFollowAction(this, this.plugin, "templateEditor.followBlock", "templateEditor.unfollowBlock");
 		// Como en el formulario (1.10): la vista previa con el ancho de la nota o el de los botones (el mismo ajuste).
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
-		const observer = new ResizeObserver(() => this.fitPreview());
-		observer.observe(preview);
-		this.register(() => observer.disconnect());
+		onResize(this, preview, () => this.fitPreview());
 		this.history = [{ data: this.data(), selected: this.selected }];
 		this.historyIndex = 0;
 
@@ -836,18 +826,9 @@ export class TemplateEditorView extends ItemView {
 		this.updateHistoryButtons();
 	}
 
-	/**
-	 * Deshacer y rehacer, en la cabecera (T9, 11c.3j2: estaban en la barra), desactivados sin pasos; como en los
-	 * formularios, con `aria-disabled`, que es lo que atenúa Obsidian.
-	 */
+	/** Deshacer y rehacer, en la cabecera (T9, 11c.3j2: estaban en la barra). */
 	private updateHistoryButtons(): void {
-		const set = (el: HTMLElement | undefined, off: boolean) => {
-			el?.toggleClass("is-disabled", off);
-			if (off) el?.setAttr("aria-disabled", "true");
-			else el?.removeAttribute("aria-disabled");
-		};
-		set(this.undoButton, this.historyIndex <= 0);
-		set(this.redoButton, this.historyIndex >= this.history.length - 1);
+		syncHistoryButtons(this.undoButton, this.redoButton, this.historyIndex, this.history.length);
 	}
 
 	private renderSide(): void {
@@ -1075,13 +1056,6 @@ export class TemplateEditorView extends ItemView {
 	 * el de los formularios), en lugar del contorno fijo de antes, que parecía un borde. Lo visible: la vista previa, dentro
 	 * de la vista (con poco ancho, la que se desplaza es la vista entera).
 	 */
-	/** Encendido o no, y su texto, lo que hará el clic (P13). */
-	private syncFollowButton(): void {
-		const on = this.plugin.settings.formFollowField;
-		this.followButton.toggleClass("is-active", on);
-		this.followButton.setAttr("aria-label", T(on ? "templateEditor.unfollowBlock" : "templateEditor.followBlock"));
-	}
-
 	private revealBlock(): void {
 		const els = ((this.block && this.blockEls.get(this.block)) || []).filter((el) => el.isConnected && el.getClientRects().length > 0);
 		const pane = this.previewEl?.parentElement;

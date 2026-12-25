@@ -2,16 +2,16 @@ import { TFile } from "obsidian";
 import { currentLanguage, T, TranslationKey } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
-import { ABILITIES, ATTACK_KINDS, DAMAGE_TYPES, parseDice, SKILLS } from "../statblock/data";
-import { createFormKit, display, FormSection, Host, listAt, Obj, objAt, stringsAt, SuggestOption, tk } from "../statblock/formKit";
+import { ATTACK_KINDS, DAMAGE_TYPES, parseDice } from "../statblock/data";
+import { createFormKit, display, FormSection, Host, listAt, Obj, objAt, stringsAt, tk } from "../statblock/formKit";
 import { areaParts } from "../statblock/formArea";
+import { checkTags, configSlots, oneSlot, usedInNotes } from "../statblock/formShared";
 import { SpellFormVis, spellShownBy, spellTemplateUsage } from "../statblock/formVisibility";
 import { Draft } from "../statblock/notes";
 import { allSpellTemplates, defaultSpellTemplate, spellTemplateFor } from "../statblock/template";
-import { openTemplateEditor } from "../statblock/TemplateEditorView";
 import { coinsText, readCoins, storedCoins } from "./coins";
 import { autoHigherLevel } from "./layout";
-import { CANTRIP_LEVELS, CAST_UNITS, checkId, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, normalizeSpellDraft, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
+import { CANTRIP_LEVELS, CAST_UNITS, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, normalizeSpellDraft, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
 
 /**
  * Formulario de un conjuro (1.8, paso 5; rehecho en la 1.10, paso 11c.3f, con la maqueta de formularios V2). Usa las
@@ -61,24 +61,18 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		links: { plugin, file: () => ctx.file, draft: () => draft },
 	});
 	container.addClass("is-v2");
-	const { changed, rerender, input, textarea, check, boolCheck, select, keySelect, intField, tags, suggestField, addButton, iconButton, iconRemove, field, group, row, growText, distanceField, damageTable, mark } = kit;
+	const { changed, rerender, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, addButton, iconRemove, field, group, row, growText, distanceField, damageTable, mark } = kit;
 
 	const usage = spellTemplateUsage(spellTemplateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined));
 	const showAll = settings.statblockFormShowAll;
 
-	/** Una fila de un solo hueco, a todo el ancho. */
-	const one = (h: Host<SpellFormVis>, vis: SpellFormVis, target: string | undefined, build: (el: HTMLElement) => void) => h.line([{ vis, target, cls: "is-grow", build }]);
+	const one = oneSlot<SpellFormVis>;
 	/** Dados («2d8») o un número fijo; con `bonus`, también «1d4+1». Lo demás se marca. */
-	const diceField = (parent: HTMLElement, obj: Obj, key: string, bonus: boolean) => {
-		const el = input(parent, obj, key, { cls: "is-tiny" });
-		const checkDice = () => {
-			const d = parseDice(el.value);
-			el.toggleClass("is-invalid", el.value.trim() !== "" && (!d || (!bonus && d.bonus !== 0)));
-		};
-		el.addEventListener("input", checkDice);
-		checkDice();
-		return el;
-	};
+	const diceField = (parent: HTMLElement, obj: Obj, key: string, bonus: boolean) =>
+		diceInput(parent, obj, key, (text) => {
+			const d = parseDice(text);
+			return !!d && (bonus || d.bonus === 0);
+		});
 	/**
 	 * Las columnas del daño y de la curación (paso 11c.3i4: las mismas, del mismo tamaño): dados, «+ Característica», extra,
 	 * `type` (el tipo, solo en el daño), repeticiones y lo que sube (`perLevelBonus`: con bono, «1d4+1»).
@@ -86,7 +80,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 	const amountColumns = (perLevelBonus: boolean, type?: AmountColumn): AmountColumn[] => {
 		return [
 			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceField(c, p, "dice", true) },
-			{ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c, p) => void boolCheck(c, "", p, "mod").setAttr("aria-label", T("spellForm.plusAbility")) }, // Con su nombre (G10, paso 11c.8d).
+			plusAbility(),
 			{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
 			...(type ? [type] : []),
 			{ label: T("spellForm.count"), width: "auto", center: true, build: (c, p) => void input(c, p, "count", { kind: "int", cls: "is-num" }) },
@@ -94,65 +88,12 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		];
 	};
 	/** Lo que ya se usa en las demás notas de conjuro (orígenes, fuentes), para sugerirlo; se lee al usarlo. */
-	const usedElsewhere = (read: (sp: Spell) => (string | undefined)[]) => {
-		let found: SuggestOption[] | undefined;
-		return () => {
-			if (!found) {
-				const seen = new Map<string, string>();
-				for (const file of app.vault.getMarkdownFiles()) {
-					if (file === ctx.file) continue;
-					const fm: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
-					if (!isSpell(fm)) continue;
-					for (const x of read(readSpell(fm as Record<string, unknown>, ""))) if (x && !seen.has(x.toLowerCase())) seen.set(x.toLowerCase(), x);
-				}
-				found = [...seen.values()].sort((a, b) => a.localeCompare(b)).map((x) => ({ value: x, label: x }));
-			}
-			return found;
-		};
-	};
+	const usedElsewhere = (read: (sp: Spell) => (string | undefined)[]) => usedInNotes(app, ctx.file, (fm) => (isSpell(fm) ? read(readSpell(fm, "")) : []));
 
 	// ------------------------------------------------------------ Configuración
 
 	const config = (h: Host<SpellFormVis>) =>
-		h.line([
-			{
-				vis: "always",
-				build: (el) => {
-					// Plantilla (`layout`), por nombre, entre las de conjuro; una que ya no existe se sigue ofreciendo (como en los statblocks).
-					const templates = allSpellTemplates(settings).map((t): [string, string] => [t.name, t.name]);
-					const current = typeof draft.layout === "string" ? draft.layout : "";
-					if (current && !templates.some(([n]) => n === current)) templates.push([current, current]);
-					select(field(el, T("sbForm.template")), [["", T("spellForm.templateDefault", { name: defaultSpellTemplate(settings).name })], ...templates], () => display(draft.layout), (v) => (v ? (draft.layout = v) : delete draft.layout)).addEventListener(
-						"change",
-						rerender,
-					);
-				},
-			},
-			{
-				vis: "always",
-				build: (el) => {
-					select(
-						field(el, T("sbForm.columns")),
-						[
-							["", T("sbForm.columnsDefault")],
-							["1", T("settings.oneColumn")],
-							["2", T("settings.twoColumns")],
-							["3", T("settings.threeColumns")],
-							["4", T("settings.fourColumns")],
-						],
-						() => display(draft.columns),
-						(v) => (v ? (draft.columns = Number(v)) : delete draft.columns),
-					);
-				},
-			},
-			{
-				vis: "always",
-				cls: "is-end",
-				build: (el) => {
-					iconButton(el, "layout-template", T("main.openTemplateEditor"), () => void openTemplateEditor(plugin, "spell", ctx.file ? { file: ctx.file, draft } : undefined));
-				},
-			},
-		]);
+		h.line(configSlots(kit, { plugin, draft, file: ctx.file, kind: "spell", templates: allSpellTemplates(settings), byDefault: { key: "spellForm.templateDefault", template: defaultSpellTemplate(settings) } }));
 
 	// ------------------------------------------------------------ General
 
@@ -403,9 +344,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 				cls: "is-grow",
 				// Las seis características y, detrás, las habilidades; o lo que se escriba.
 				build: (el) => {
-					const checks: SuggestOption[] = [...ABILITIES.map((a) => ({ value: a, label: tk(`sbAttack.ability.${a}`) })), ...Object.keys(SKILLS).map((s) => ({ value: s, label: tk(`statblock.skill.${s}`) }))];
-					const names = new Map(checks.map((o) => [o.value, o.label]));
-					tags(field(el, T("spellForm.saveOrCheck"), "is-grow"), draft, "save", { suggest: () => checks, label: (x) => names.get(checkId(x) ?? "") ?? x });
+					tags(field(el, T("spellForm.saveOrCheck"), "is-grow"), draft, "save", checkTags());
 				},
 			},
 		]);

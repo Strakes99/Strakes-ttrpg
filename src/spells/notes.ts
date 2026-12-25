@@ -1,7 +1,7 @@
 import { TFile } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
-import { collapseProperties, ensureFolder, freeNotePath } from "../statblock/notes";
+import { collapseProperties, frontmatterIf, ensureFolder, freeNotePath } from "../statblock/notes";
 import { promptText } from "../ui/modals";
 import { DEFAULT_SPELL_SYSTEM, isSpell, readSpell, SPELL_BLOCK } from "./data";
 import type { StatblockChoice } from "../initiative/statblockPicker";
@@ -11,9 +11,7 @@ import { openSpellEditor } from "./SpellEditorView";
 
 /** Las propiedades de una nota de conjuro (con `spell`), o null si no lo es. */
 export function spellFrontmatter(plugin: StrakesTTRPG, file: TFile | null): Record<string, unknown> | null {
-	if (!file || file.extension !== "md") return null;
-	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
-	return isSpell(fm) ? (fm as Record<string, unknown>) : null;
+	return frontmatterIf(plugin, file, isSpell);
 }
 
 /**

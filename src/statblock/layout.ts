@@ -5,6 +5,7 @@ import { allConditions, ConditionCatalog, conditionById } from "../initiative/co
 import { Adv, derive, Derived, signed, signedValue } from "./compute";
 import { altBonus, attackBonus, attackDistance, attackMarkdown, mod as abilityModOf, orList, partDice, PhraseContext, saveDc, saveMarkdown, singleTarget, targetsText } from "./attacks";
 import { damageOfType } from "./damageColors";
+import { joinList } from "./joinList";
 import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import type { SpellDamagePart } from "../spells/data";
@@ -90,20 +91,20 @@ const HP_BLANK = "____";
 /** Textos de contenido: en el idioma del contenido (ajuste «Traducir el contenido»). */
 const tk = (key: string, vars?: Record<string, string | number | null | undefined>) => TC(key as TranslationKey, vars);
 /** Números del contenido: separador decimal del idioma del contenido y **sin separador de miles** («5900», «75000»; pedido del desarrollador). */
-const fmt = (n: number) => n.toLocaleString(contentLanguage(), { maximumFractionDigits: 2, useGrouping: false });
+export const fmt = (n: number) => n.toLocaleString(contentLanguage(), { maximumFractionDigits: 2, useGrouping: false });
 /** Valor a mano o calculado: un número con el formato del idioma, o el texto tal cual. */
 const val = (v: NumOrText) => (typeof v === "number" ? fmt(v) : v);
+/** Con mayúscula la primera letra, según el idioma del contenido. */
+export const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage()) + s.slice(1);
 const known = (list: readonly string[], id: string) => list.includes(id.toLowerCase());
 
-type ListFormatCtor = new (lang: string, o: { type: "conjunction" | "disjunction" }) => { format(items: string[]): string };
-const ListFormat = (Intl as unknown as { ListFormat?: ListFormatCtor }).ListFormat;
 /** «A, B o C» al estilo del idioma. */
 export function listOr(items: string[]): string {
-	return ListFormat ? new ListFormat(contentLanguage(), { type: "disjunction" }).format(items) : items.join(", ");
+	return joinList(items, contentLanguage(), "disjunction");
 }
 /** «A, B y C» al estilo del idioma. */
-function listAnd(items: string[]): string {
-	return ListFormat ? new ListFormat(contentLanguage(), { type: "conjunction" }).format(items) : items.join(", ");
+export function listAnd(items: string[]): string {
+	return joinList(items, contentLanguage(), "conjunction");
 }
 
 /** ¿Es una marca de enlace? (las demás son de los bestiarios: su texto va en la tercera parte). */
@@ -683,10 +684,9 @@ export interface RangeParts {
 export function rangeWithArea(r: RangeParts, look: RangeLook): string {
 	const area = look.short ? r.short : r.area;
 	if (!area || look.area === "none" || (look.area === "self" && !r.self)) return r.text;
-	const cap = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage()) + s.slice(1);
-	if (!r.text || (r.self && !look.self)) return cap(area);
+	if (!r.text || (r.self && !look.self)) return capitalize(area);
 	if (look.join === "comma") return `${r.text}, ${area}`;
-	if (look.join === "space") return `${r.text} ${cap(area)}`;
+	if (look.join === "space") return `${r.text} ${capitalize(area)}`;
 	return `${r.text} (${area})`;
 }
 
@@ -1896,7 +1896,7 @@ function attackRange(a: AttackRoll): string | undefined {
 const DISTANCE_PROPERTIES = ["reach", "thrown", "ammunition"];
 
 /** Una característica («Fuerza»), una habilidad («Atletismo») u otro texto, tal cual. */
-function checkLabel(c: string): string {
+export function checkLabel(c: string): string {
 	if ((ABILITIES as readonly string[]).includes(c)) return tk(`sbAttack.ability.${c}`);
 	return c in SKILLS ? tk(`statblock.skill.${c}`) : c;
 }
@@ -2141,8 +2141,6 @@ export function creatureRef(sb: Statblock): string {
 	const first = short.split(/\s+/)[0].toLowerCase();
 	return articles.includes(first) ? short : tk("statblock.theCreature", { name: short });
 }
-
-const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(contentLanguage()) + s.slice(1);
 
 /** El statblock con las marcas `{@name}`/`{@Name}` de sus textos cambiadas por `creatureRef` (`nameTags.ts`). */
 function withNames(sb: Statblock): Statblock {

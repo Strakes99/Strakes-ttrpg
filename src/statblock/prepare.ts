@@ -1,3 +1,4 @@
+import { isObj } from "./readers";
 import type { App, TFile } from "obsidian";
 
 /**
@@ -14,7 +15,6 @@ export type MarkRef =
 	| { kind: "mastery"; list: string; entry: number };
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 /** El elemento `i` de una lista (un objeto suelto cuenta como lista de uno, como al leerla). */
 const at = (v: unknown, i: number): unknown => (Array.isArray(v) ? v[i] : i === 0 ? v : undefined);
 

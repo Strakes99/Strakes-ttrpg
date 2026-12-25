@@ -1,4 +1,5 @@
-import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
+import { extraButton, moveArrows, resetArrow, stepRow } from "../ui/settingRows";
+import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
 import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
@@ -191,26 +192,6 @@ export const SPELL_TABLE_MIN_EM = 40;
 /** Lo mismo para la «Tabla de armas» (aprobado el 2026-12-17): medido en Danavar, con Maestría, unos 510 px (×32); ×35. */
 export const WEAPON_TABLE_MIN_EM = 35;
 
-/**
- * La flecha de restablecer (O5, P10; paso 11c.3i3b, T17), detrás del control: en los desplegables, colores, campos de texto
- * y deslizadores del editor de plantillas (en los interruptores no: basta otro clic). Con su texto al pasar el ratón y
- * desactivada si ya tiene el valor por defecto. Devuelve con qué cambiarla mientras se escribe (sin redibujar).
- */
-export function resetArrow(s: Setting, isDefault: boolean, readOnly: boolean, reset: () => void): (isDefault: boolean) => void {
-	let button: ExtraButtonComponent | undefined;
-	s.addExtraButton((b) => {
-		b.extraSettingsEl.addClass("strakes-extra");
-		button = b
-			.setIcon("rotate-ccw")
-			.setTooltip(T("templateEditor.look.reset"))
-			.setDisabled(readOnly || isDefault)
-			.onClick(() => {
-				if (!readOnly) reset();
-			});
-	});
-	return (now) => void button?.setDisabled(readOnly || now);
-}
-
 /** Los grupos de opciones de un bloque (paso 11c.3i3a): qué muestra, cómo se ve y lo demás. */
 type OptionGroup = "content" | "look" | "more";
 const OPTION_GROUPS: readonly OptionGroup[] = ["content", "look", "more"];
@@ -312,24 +293,13 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				list.splice(to, 0, ...list.splice(i, 1));
 				save(list);
 			};
-			s.addExtraButton((y) => {
-				y.extraSettingsEl.addClass("strakes-extra");
-				y.setIcon("arrow-up").setTooltip(T("sbForm.moveUp")).setDisabled(readOnly || i === 0).onClick(() => move(i - 1));
-			});
-			s.addExtraButton((y) => {
-				y.extraSettingsEl.addClass("strakes-extra");
-				y.setIcon("arrow-down").setTooltip(T("sbForm.moveDown")).setDisabled(readOnly || i === items.length - 1).onClick(() => move(i + 1));
-			});
+			moveArrows(s, i, items.length, readOnly, move);
 		});
 	};
 	const row = (name: string, desc?: string) => {
 		const s = new Setting(place.at()).setName(name);
 		if (desc) s.setDesc(desc);
-		if (depth) {
-			s.settingEl.addClass("strakes-tpl-sub");
-			s.settingEl.setCssProps({ "--strakes-tpl-depth": String(depth) });
-		}
-		return s;
+		return stepRow(s, depth);
 	};
 	/** Con la etiqueta «PJ» (D6). */
 	const pc = (s: Setting) => (pcTag(s.nameEl), s);
@@ -1353,15 +1323,9 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 				});
 		}
 		const move = (to: number) => ctx.commit(() => b.parts.splice(to, 0, ...b.parts.splice(i, 1)));
-		// Con `strakes-extra`, que atenúa los desactivados (T17); quitar, con «×» (P7; T12, 11c.3j2: era la papelera).
-		const extra = (icon: string, tip: string, off: boolean, run: () => void) =>
-			s.addExtraButton((x) => {
-				x.extraSettingsEl.addClass("strakes-extra");
-				x.setIcon(icon).setTooltip(tip).setDisabled(off).onClick(run);
-			});
-		extra("arrow-up", T("sbForm.moveUp"), readOnly || i === 0, () => move(i - 1));
-		extra("arrow-down", T("sbForm.moveDown"), readOnly || i === b.parts.length - 1, () => move(i + 1));
-		extra("x", T("sbForm.remove"), readOnly, () => ctx.commit(() => b.parts.splice(i, 1)));
+		moveArrows(s, i, b.parts.length, readOnly, move);
+		// Quitar, con «×» (P7; T12, 11c.3j2: era la papelera).
+		extraButton(s, "x", T("sbForm.remove"), readOnly, () => ctx.commit(() => b.parts.splice(i, 1)));
 	});
 	if (readOnly) return;
 	const add = (part: CompoundPart) => ctx.commit(() => b.parts.push(part));

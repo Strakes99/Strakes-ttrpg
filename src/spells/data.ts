@@ -1,3 +1,4 @@
+import { bool, clean, isObj, list, opt, pick, Raw, str } from "../statblock/readers";
 import { CoinAmount, readCoins } from "./coins";
 import { ABILITIES, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DAMAGE_TYPES, checkId, parseDice, readChecks, readColumns } from "../statblock/data";
 
@@ -255,10 +256,6 @@ export const SPELL_KEYS = [
 
 // ---------------------------------------------------------------- lectura
 
-type Raw = Record<string, unknown>;
-
-const isObj = (v: unknown): v is Raw => !!v && typeof v === "object" && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 /** Número finito, o undefined. Acepta un texto con un número («12», «0,5»). */
 const num = (v: unknown): number | undefined => {
 	if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
@@ -270,23 +267,11 @@ const positive = (v: unknown): number | undefined => {
 	const n = num(v);
 	return n !== undefined && n > 0 ? n : undefined;
 };
-const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : str(v) ? [str(v)] : []);
-const bool = (v: unknown): boolean => v === true || v === "true" || v === "yes";
-const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined => {
-	const s = str(v).toLowerCase();
-	return (allowed as readonly string[]).includes(s) ? (s as T) : undefined;
-};
 /** Los de `allowed` que estén en la lista, sin repetir y en su orden. */
 const picks = <T extends string>(v: unknown, allowed: readonly T[]): T[] => {
 	const have = new Set(list(v).map((x) => x.toLowerCase()));
 	return allowed.filter((x) => have.has(x));
 };
-const opt = (v: unknown): string | undefined => str(v) || undefined;
-/** Quita las claves sin valor. */
-function clean<T extends object>(o: T): T {
-	for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined) delete o[k];
-	return o;
-}
 
 /** Dados («8d6») o un número fijo («70»), sin nada sumado detrás (lo lee `parseDice`, el de los statblocks); lo demás no vale. */
 const dice = (v: unknown): string | undefined => {

@@ -128,5 +128,5 @@ void (async () => {
 	const modals = readFileSync("src/ui/modals.ts", "utf8");
 	t("F15: «Importar…» del diálogo de crear, solo a la izquierda", /new ButtonComponent\(buttons\.infoEl\)\.setButtonText\(extra\.text\)/.test(modals), true);
 	t("las partes de un compuesto, con el buscador de «Campo»", /addText\(\(c\) => fieldPicker\(c\.inputEl, p\.field/.test(options), true);
-	t("T12: las partes de un compuesto se quitan con «×»", [/extra\("x", T\("sbForm.remove"\)/.test(options), /"trash-2"\)\.setTooltip\(T\("sbForm.remove"\)/.test(options)], [true, false]);
+	t("T12: las partes de un compuesto se quitan con «×»", [/extraButton\(s, "x", T\("sbForm.remove"\)/.test(options), /"trash-2"\)\.setTooltip\(T\("sbForm.remove"\)/.test(options)], [true, false]);
 }

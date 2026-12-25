@@ -10,7 +10,6 @@ import {
 	Ability,
 	ARMOR_TRAINING,
 	ATTACK_KINDS,
-	checkId,
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
 	DEFENSE_PHRASE_IDS,
@@ -66,10 +65,10 @@ import { Draft } from "./notes";
 import { IndexMove, removeMove } from "./uses";
 import { notify } from "../ui/notify";
 import { showMenu } from "../ui/menu";
-import { createFormKit, display, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, Slot, stringsAt, SuggestOption, tagRemove, tk } from "./formKit";
+import { createFormKit, display, distanceFactor, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, Slot, stringsAt, tagRemove, tk } from "./formKit";
 import { areaParts } from "./formArea";
+import { checkTags, configSlots, oneSlot, usedInNotes } from "./formShared";
 import { allTemplates, Block, defaultTemplate, innerBlocks, templateFor } from "./template";
-import { openTemplateEditor } from "./TemplateEditorView";
 import { attackBonus, mod, partAverage, partDice, PhraseContext, saveDc } from "./attacks";
 import { FormVis, shownBy, templateUsage } from "./formVisibility";
 import { fillAttackFrom, WEAPON_IDS, weaponId } from "./weapons";
@@ -230,7 +229,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	});
 	// Las normas de la maqueta de formularios V2 (1.10, paso 11c.3g), como el de conjuros.
 	container.addClass("is-v2");
-	const { refreshers, peers, changed, rerender, mark, input, textarea, check, boolCheck, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconButton, iconRemove, field, group, row, distanceField, growText, damageTable } = kit;
+	const { refreshers, peers, changed, rerender, mark, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconRemove, field, group, row, distanceField, growText, damageTable } = kit;
 
 	/** Personaje jugador (1.10, paso 2). */
 	const pc = draft.pc === true;
@@ -377,8 +376,15 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		return f.createDiv("strakes-f-control");
 	};
 
-	/** Una fila de un solo hueco, a todo el ancho. */
-	const one = (h: Host<FormVis>, vis: FormVis, target: string | undefined, build: (el: HTMLElement) => void) => h.line([{ vis, target, cls: "is-grow", build }]);
+	const one = oneSlot<FormVis>;
+	/** El id del que se llama así en un mapa de id a nombre (maestrías, propiedades), o lo escrito. */
+	const idOf = (names: Map<string, string>) => (x: string) => [...names].find(([, n]) => n.toLowerCase() === x.trim().toLowerCase())?.[0] ?? x;
+	/** El bonificador por competencia: en Clases o en Desafío. */
+	const pbSlot: Slot<FormVis> = {
+		vis: "pb",
+		target: "pb",
+		build: (el) => void input(field(el, tk("statblock.pb")), draft, "pb", { kind: "numOrText", cls: "is-tiny", computed: (_s, d) => (d.pb !== undefined ? signedValue(d.pb) : "") }),
+	};
 
 	/** Los textos de una propiedad (un texto o una lista de textos). */
 	const textsOf = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && x.trim() !== "");
@@ -386,22 +392,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 * Lo que ya se usa en las demás notas de statblock (regla 2: subtipos, idiomas, otras velocidades, otros sentidos,
 	 * subclase y fuente), para sugerirlo. Se lee la primera vez que hace falta.
 	 */
-	const usedElsewhere = (read: (fm: Obj) => string[]) => {
-		let found: SuggestOption[] | undefined;
-		return () => {
-			if (!found) {
-				const seen = new Map<string, string>();
-				for (const file of app.vault.getMarkdownFiles()) {
-					if (file === ctx.file) continue;
-					const fm: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
-					if (!isStatblock(fm)) continue;
-					for (const x of read(fm as Obj)) if (!seen.has(x.toLowerCase())) seen.set(x.toLowerCase(), x);
-				}
-				found = [...seen.values()].sort((a, b) => a.localeCompare(b)).map((x) => ({ value: x, label: x }));
-			}
-			return found;
-		};
-	};
+	const usedElsewhere = (read: (fm: Obj) => string[]) => usedInNotes(app, ctx.file, (fm) => (isStatblock(fm) ? read(fm) : []));
 
 	/**
 	 * Listas de conjuros: lo escrito se guarda con su marca de conjuro y la nota fuera, y se ve sin marcas. Sugiere los
@@ -853,11 +844,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				target: "challenge",
 				build: (el) => void input(field(el, T("sbForm.totalLevel")), draft, "cr", { cls: "is-tiny", computed: (_s, d) => (d.level !== undefined ? display(d.level) : "") }),
 			},
-			{
-				vis: "pb",
-				target: "pb",
-				build: (el) => void input(field(el, tk("statblock.pb")), draft, "pb", { kind: "numOrText", cls: "is-tiny", computed: (_s, d) => (d.pb !== undefined ? signedValue(d.pb) : "") }),
-			},
+			pbSlot,
 			{ vis: "challenge", target: "xp", build: (el) => void input(field(el, T("sbForm.experience")), draft, "xp", { kind: "numOrText", cls: "is-short" }) },
 		]);
 	};
@@ -878,11 +865,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					});
 				},
 			},
-			{
-				vis: "pb",
-				target: "pb",
-				build: (el) => void input(field(el, tk("statblock.pb")), draft, "pb", { kind: "numOrText", cls: "is-tiny", computed: (_s, d) => (d.pb !== undefined ? signedValue(d.pb) : "") }),
-			},
+			pbSlot,
 			{
 				vis: "challenge",
 				target: "xp",
@@ -1469,12 +1452,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 */
 	const damageGroup = (parent: HTMLElement, obj: Obj, key: string, title: string, attack?: Obj) => {
 		const damageTypes = DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) }));
-		const dice = (c: HTMLElement, p: Obj) => {
-			const el = input(c, p, "dice", { cls: "is-tiny" });
-			const checkDice = () => el.toggleClass("is-invalid", el.value.trim() !== "" && !readDamagePart({ dice: el.value }));
-			el.addEventListener("input", checkDice);
-			checkDice();
-		};
 		const average = (c: HTMLElement, p: Obj) => {
 			const manual = intField(c, p, "average");
 			refreshers.push((sb) => {
@@ -1485,8 +1462,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			});
 		};
 		damageTable(group(parent, title), obj, key, [
-			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: dice },
-			...(attack ? [{ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c: HTMLElement, p: Obj) => void check(c, "", () => p.mod === true, (v) => (v ? (p.mod = true) : delete p.mod)).setAttr("aria-label", T("spellForm.plusAbility")) }] : []),
+			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceInput(c, p, "dice", (text) => !!readDamagePart({ dice: text })) },
+			...(attack ? [plusAbility()] : []),
 			{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
 			{ label: T("sbForm.average"), width: "minmax(2.5em, 3.5em)", build: average },
 			{ label: T("spellForm.damageType"), width: "minmax(4.5em, 8em)", build: (c, p) => void suggestField(c, p, "type", damageTypes, "is-grow") },
@@ -1495,7 +1472,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	};
 
 	/** Las seis características y, detrás, las habilidades (Salvación o prueba; maqueta V2). */
-	const checkOptions = (): SuggestOption[] => [...ABILITIES.map((a) => ({ value: a, label: tk(`sbAttack.ability.${a}`) })), ...Object.keys(SKILLS).map((s) => ({ value: s, label: tk(`statblock.skill.${s}`) }))];
 
 	/**
 	 * Una salvación (`obj[key]`; maqueta V2, «Salvación»), en el orden de la frase: Texto antes; Salvación o prueba (sin
@@ -1506,8 +1482,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const sv = objAt(obj, key);
 		growText(field(parent, T("sbForm.before"), "is-grow"), sv, "before", "", "buttons");
 		const r1 = row(parent);
-		const names = new Map(checkOptions().map((o) => [o.value, o.label]));
-		tags(field(r1, T("spellForm.saveOrCheck"), "is-grow"), sv, "ability", { suggest: checkOptions, label: (x) => names.get(checkId(x) ?? "") ?? x, toValue: (x) => checkId(x) ?? x });
+		tags(field(r1, T("spellForm.saveOrCheck"), "is-grow"), sv, "ability", checkTags());
 		keySelect(field(r1, T("sbForm.dcAbility")), sv, "dc_ability", abilityList("—"));
 		input(field(r1, T("sbForm.dc")), sv, "dc", {
 			kind: "int",
@@ -1580,7 +1555,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const reachEl = !ranged ? distanceAt(T("sbForm.reach"), "reach") : null;
 		// En «ambos», sin alcance escrito se guarda 5 (ver `bothDistance`); el gris, en la unidad del formulario: 1,5 m o 1
 		// casilla (G6, paso 11c.8d; como los valores de `distanceField`).
-		if (reachEl && both) reachEl.placeholder = (system === "meters" ? 1.5 : system === "squares" ? 1 : 5).toLocaleString(currentLanguage());
+		if (reachEl && both) reachEl.placeholder = (5 * distanceFactor(system)).toLocaleString(currentLanguage());
 		if (ranged || both) {
 			distanceAt(T("sbForm.range"), "normal");
 			distanceAt(T("sbForm.rangeLong"), "long");
@@ -1660,7 +1635,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			tags(field(r, T("sbForm.mastery"), "is-grow"), a, "mastery", {
 				suggest: masteries,
 				label: (x) => names.get(x) ?? x,
-				toValue: (x) => [...names].find(([, n]) => n.toLowerCase() === x.trim().toLowerCase())?.[0] ?? x,
+				toValue: idOf(names),
 			});
 			if (pc) boolCheck(r, T("sbForm.masteryReady"), a, "mastery_ready");
 			iconRemove(r, () => {
@@ -1676,7 +1651,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			tags(field(r, T("sbForm.properties"), "is-grow"), a, "properties", {
 				suggest: () => allProperties(settings).map((p) => ({ value: p.id, label: p.name })),
 				label: (x) => names.get(x) ?? x,
-				toValue: (x) => [...names].find(([, n]) => n.toLowerCase() === x.trim().toLowerCase())?.[0] ?? x,
+				toValue: idOf(names),
 			});
 			iconRemove(r, () => delete a.properties);
 		}
@@ -2260,42 +2235,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	// ------------------------------------------------------------ las secciones
 
 	const config = (h: Host<FormVis>) =>
-		h.line([
-			{
-				vis: "always",
-				build: (el) => {
-					// Plantilla (propiedad `layout`), por nombre. Una que ya no existe (borrada o renombrada) se sigue ofreciendo,
-					// para que se vea qué tiene escrito la nota; mientras, se dibuja con la general. Al cambiarla, cambia qué se ve.
-					const templates = allTemplates(settings).map((t): [string, string] => [t.name, t.name]);
-					const current = typeof draft.layout === "string" ? draft.layout : "";
-					if (current && !templates.some(([n]) => n === current)) templates.push([current, current]);
-					select(field(el, T("sbForm.template")), [["", T("sbForm.templateDefault", { name: defaultTemplate(settings).name })], ...templates], () => display(draft.layout), (v) =>
-						v ? (draft.layout = v) : delete draft.layout,
-					).addEventListener("change", rerender);
-				},
-			},
-			{
-				vis: "always",
-				build: (el) =>
-					void select(
-						field(el, T("sbForm.columns")),
-						[
-							["", T("sbForm.columnsDefault")],
-							["1", T("settings.oneColumn")],
-							["2", T("settings.twoColumns")],
-							["3", T("settings.threeColumns")],
-							["4", T("settings.fourColumns")],
-						],
-						() => display(draft.columns),
-						(v) => (v ? (draft.columns = Number(v)) : delete draft.columns),
-					),
-			},
-			{
-				vis: "always",
-				cls: "is-end",
-				build: (el) => void iconButton(el, "layout-template", T("main.openTemplateEditor"), () => void openTemplateEditor(plugin, "statblock", ctx.file ? { file: ctx.file, draft } : undefined)),
-			},
-		]);
+		h.line(configSlots(kit, { plugin, draft, file: ctx.file, kind: "statblock", templates: allTemplates(settings), byDefault: { key: "sbForm.templateDefault", template: defaultTemplate(settings) } }));
 
 	const hasValue = (...keys: string[]) => keys.some((k) => display(draft[k]).trim() !== "");
 	const listed = (k: string) => Array.isArray(draft[k]) && (draft[k] as unknown[]).length > 0;

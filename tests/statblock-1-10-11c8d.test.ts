@@ -3,9 +3,12 @@
 // Origen sin clases (G8), el gris de los niveles de los trucos (G9), el nombre de «+ Característica» (G10), el triángulo de
 // las tarjetas plegables (G11), un solo texto en las casillas de competencia (G12) y las distancias en General (G14). Lo
 // de las vistas, leyendo el código.
+import "./jsdom-dom";
 import { readFileSync } from "node:fs";
 import { setTranslateContent } from "../src/i18n";
 import { readSaveRoll, readStatblock } from "../src/statblock/data";
+import { distanceFactor } from "../src/statblock/formKit";
+import { checkTags } from "../src/statblock/formShared";
 import { areaSizeText, originText } from "../src/statblock/layout";
 import { unitsOf } from "../src/statblock/template";
 import { setLocale, t } from "./helpers";
@@ -37,7 +40,7 @@ const css = src("styles.css");
 
 // ---------- G6, G8–G12 ----------
 {
-	t("G6: el alcance por defecto, en la unidad del formulario", form.includes('reachEl.placeholder = (system === "meters" ? 1.5 : system === "squares" ? 1 : 5).toLocaleString(currentLanguage());'), true);
+	t("G6: el alcance por defecto, en la unidad del formulario", [form.includes("reachEl.placeholder = (5 * distanceFactor(system)).toLocaleString(currentLanguage());"), ...(["feet", "meters", "squares"] as const).map((u) => 5 * distanceFactor(u))], [true, 5, 1.5, 1]);
 	t("G8: sin clases en la nota, el segundo desplegable no sale", form.includes("if (!names.length) return;"), true);
 	const pc = readStatblock({ statblock: "dnd5e-2024", name: "X", pc: true }, "X");
 	t(
@@ -48,7 +51,7 @@ const css = src("styles.css");
 	const withData = readStatblock({ statblock: "dnd5e-2024", name: "X", pc: true, classes: [{ class: "Mago", level: 3 }], species: "Elfo" }, "X");
 	t("G8: con el dato, el dato", [originText({ type: "class" }, withData), originText({ type: "species" }, withData)], ["Mago", "Elfo"]);
 	t("G9: el gris de «Niveles», del valor por defecto", src("spells/form.ts").includes("placeholder: CANTRIP_LEVELS.join"), true);
-	t("G10: «+ Característica» con su nombre", [form.includes('.setAttr("aria-label", T("spellForm.plusAbility"))'), src("spells/form.ts").includes('.setAttr("aria-label", T("spellForm.plusAbility"))')], [true, true]);
+	t("G10: «+ Característica» con su nombre", [src("statblock/formKit.ts").includes('.setAttr("aria-label", T("spellForm.plusAbility"))'), form.includes("plusAbility()"), src("spells/form.ts").includes("plusAbility()")], [true, true, true]);
 	t("G11: el triángulo de Obsidian, que gira plegada", [form.includes('setIcon(toggle, "right-triangle");'), form.includes("setIcon(toggle, open ? \"chevron"), css.includes(".strakes-f-card.is-folded > .strakes-f-card-head > .strakes-f-fold svg.svg-icon")], [true, false, true]);
 	t("G12: un solo texto en las casillas de competencia (sin `title`)", [form.includes("cb.title = title;"), form.includes('return l.createEl("input", { type: "checkbox", attr: { "aria-label": title } });')], [false, true]);
 }
@@ -59,4 +62,10 @@ const css = src("styles.css");
 	t("G7: la línea, con el foco y las flechas; Inicio, a la mitad", [split.includes('tabindex: "0"'), split.includes('e.key === "Home"'), split.includes('e.key !== "ArrowLeft" && e.key !== "ArrowRight"'), css.includes(".strakes-split-handle:focus-visible::after")], [true, true, true, true]);
 	const settings = src("settings.ts");
 	t("G14: «Distancias en los formularios», en General, detrás de «Traducir el contenido»", settings.indexOf('key: "formDistanceUnit"') > settings.indexOf('key: "translateContent"'), true);
+}
+
+// Paso 14a: «Salvación o prueba», igual en los dos formularios: lo que es una característica se guarda con su id.
+{
+	const k = checkTags();
+	t("14a: salvación o prueba, con su id y su nombre", [k.toValue("DEX"), k.toValue("algo suyo"), k.label("dex"), k.label("algo suyo")], ["dex", "algo suyo", "Destreza", "algo suyo"]);
 }

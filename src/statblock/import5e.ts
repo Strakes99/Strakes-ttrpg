@@ -1,7 +1,9 @@
+import { arr, isObj, Raw as Obj, rawStr as str } from "./readers";
 import { partAverage } from "./attacks";
 import { abilityMod, averageHp, pbForCr, xpForCr } from "./compute";
 import { ABILITIES, DEFENSE_PHRASES, defensePhrase, SKILLS } from "./data";
 import { findNameRef, insertNameTags } from "./nameTags";
+import { joinList } from "./joinList";
 import { weaponId } from "./weapons";
 import { armorId } from "./armor";
 import { migrateRecovery } from "./recovery";
@@ -25,10 +27,6 @@ import { convertLegendary } from "./legendary";
  *    cuerpo de la nota; `_versions` no se importan.
  */
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
-const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 
 /** Libros de 2024 (sus criaturas son `dnd5e-2024`); el resto, `dnd5e-2014`. */
 const SOURCES_2024 = new Set(["XMM", "XPHB", "XDMG"]);
@@ -440,9 +438,7 @@ function savesAndSkills(m: Obj, pb: number | undefined): Obj {
 
 const DAMAGE = new Set(["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"]);
 
-type ListFormatCtor = new (lang: string, o: { type: "conjunction" }) => { format(items: string[]): string };
-const ListFormat = (Intl as unknown as { ListFormat?: ListFormatCtor }).ListFormat;
-const andList = (items: string[]) => (ListFormat ? new ListFormat("en", { type: "conjunction" }).format(items) : items.join(", "));
+const andList = (items: string[]) => joinList(items, "en", "conjunction");
 
 /**
  * Una frase de daño no mágico (1.6, paso 7a), con la forma con la que se guarda (la primera de `DEFENSE_PHRASES`:

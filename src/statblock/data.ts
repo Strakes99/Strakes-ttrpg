@@ -1,4 +1,5 @@
 import { WEAPON_IDS } from "./weapons";
+import { bool, clean, isObj, list, opt, pick, Raw, str } from "./readers";
 import { hasOldRecovery, migrateRow, readRecovery, Recovery, RowKind } from "./recovery";
 
 /** Las columnas de un statblock (1.10, paso 6b: hasta cuatro; maqueta 16.1). */
@@ -733,10 +734,6 @@ export interface Statblock {
 
 // ---------------------------------------------------------------- lectura
 
-type Raw = Record<string, unknown>;
-
-const isObj = (v: unknown): v is Raw => !!v && typeof v === "object" && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 /** Número finito, o undefined. Acepta un texto con un número («12»). */
 const num = (v: unknown): number | undefined => {
 	if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
@@ -745,16 +742,9 @@ const num = (v: unknown): number | undefined => {
 };
 /** Número si lo es, texto si no; vacío = undefined. */
 const numOrText = (v: unknown): NumOrText | undefined => num(v) ?? (str(v) || undefined);
-/** Una lista de textos; un texto suelto cuenta como lista de uno. */
-const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : str(v) ? [str(v)] : []);
 const lower = (xs: string[]) => xs.map((x) => x.toLowerCase());
-const bool = (v: unknown): boolean => v === true || v === "true" || v === "yes";
 /** ¿Es alguien único, un PJ o una criatura con «Nombre propio»? Sus PG y sus usos son los del tracker (1.10, paso 12a). */
 export const isUnique = (fm: Record<string, unknown>): boolean => bool(fm.pc) || bool(fm.named);
-const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined => {
-	const s = str(v).toLowerCase();
-	return (allowed as readonly string[]).includes(s) ? (s as T) : undefined;
-};
 const sizes = (v: unknown): Size[] => lower(list(v)).filter((s): s is Size => (SIZES as readonly string[]).includes(s));
 
 function record<T>(v: unknown, keys: readonly string[], read: (x: unknown) => T | undefined): Partial<Record<string, T>> {
@@ -839,13 +829,6 @@ const int = (v: unknown): number | undefined => {
 	const n = num(v);
 	return n === undefined ? undefined : Math.round(n);
 };
-/** Un texto sin espacios alrededor, o undefined si está vacío. */
-const opt = (v: unknown): string | undefined => str(v) || undefined;
-/** Quita las claves sin valor (para que una entrada leída no lleve `undefined` sueltos). */
-function clean<T extends object>(o: T): T {
-	for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined) delete o[k];
-	return o;
-}
 
 /**
  * Los dados de una parte: «NdM» o un número fijo, y lo que se sume detrás («1d6+3», «1d6 − 1»), que va al extra
@@ -949,14 +932,7 @@ export function readChecks(v: unknown): string[] {
 }
 
 /** Una lista de textos (las maestrías): sin vacíos ni repetidos; `true` (lo de antes) no es ninguna. */
-function readChecksList(v: unknown): string[] {
-	const out: string[] = [];
-	for (const x of Array.isArray(v) ? v : [v]) {
-		const text = typeof x === "string" ? x.trim() : "";
-		if (text && !out.includes(text)) out.push(text);
-	}
-	return out;
-}
+const readChecksList = (v: unknown): string[] => [...new Set(list(v))];
 
 /** Competencia de un ataque: `false`/«no» la quita; `expertise`, pericia (paso 7a); lo demás, competencia. */
 function readAttackProficiency(v: unknown): { proficient: boolean; expertise?: boolean } {

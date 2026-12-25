@@ -43,7 +43,7 @@ const src = (f: string) => readFileSync(`src/${f}`, "utf8");
 // ---------- Iconos y el botón de enlazar ----------
 {
 	t("I4: el botón de enlazar, en el orden de «Enlazar como»", [MENU_LINK_KINDS.map(([k]) => k), src("statblock/formKit.ts").includes("for (const [kind, label] of MENU_LINK_KINDS) add(T(label), kind);")], [["spell", "creature", "condition", "weapon", "armor"], true]);
-	t("I2: «Seguir al campo» y «Seguir al bloque», con `locate-fixed`", [src("statblock/NoteFormView.ts").includes('addAction("locate-fixed"'), src("statblock/TemplateEditorView.ts").includes('addAction("locate-fixed"')], [true, true]);
+	t("I2: «Seguir al campo» y «Seguir al bloque», con `locate-fixed`", [src("statblock/previewActions.ts").includes('addAction("locate-fixed"'), src("statblock/NoteFormView.ts").includes("addFollowAction(this"), src("statblock/TemplateEditorView.ts").includes("addFollowAction(this")], [true, true, true]);
 }
 
 // ---------- La hoja en las fichas flotantes y en el panel del turno ----------

@@ -1,3 +1,4 @@
+import { isObj } from "./readers";
 import { TC } from "../i18n";
 import { normalizeAppearance, TemplateAppearance, TEXT_PARTS, TextPart } from "./appearance";
 import { Columns, ENTRY_SECTIONS, EntrySection, OPTIONS_DATA_ROWS, OptionsDataRow, ORIGIN_TYPES, OriginType, readColumns } from "./data";
@@ -1322,7 +1323,6 @@ export function exportTemplate(t: Readonly<StatblockTemplate>): string {
 }
 
 const SECTION_IDS: readonly SectionId[] = [...ENTRY_SECTIONS, "spellcasting", "loose"];
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | undefined => (list as readonly unknown[]).includes(v) ? (v as T) : undefined;
 
 /**

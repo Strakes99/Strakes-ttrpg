@@ -1,3 +1,4 @@
+import { arr, isObj, Raw as Obj, rawStr as str } from "../statblock/readers";
 import { copperToCoins, storedCoins } from "./coins";
 import { ABILITIES, Ability, AREA_SHAPES, DAMAGE_TYPES, parseDice } from "../statblock/data";
 import { DAMAGE_ES, entriesToMarkdown, isSource2024, plainText } from "../statblock/import5e";
@@ -15,10 +16,6 @@ import { CAST_UNITS, DURATION_UNITS, SCHOOLS, SPELL_KEYS } from "./data";
  * «recupera… puntos de golpe», «de 5 pies de ancho», «tres dardos» y «un dardo más».
  */
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
-const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
 /** ¿Es un conjuro? Nombre, nivel y escuela. */

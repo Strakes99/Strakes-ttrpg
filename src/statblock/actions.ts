@@ -4,7 +4,7 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { promptText } from "../ui/modals";
 import { isStatblock, nameFromNote } from "./data";
-import { createStatblockNote, draftFromFrontmatter } from "./notes";
+import { createStatblockNote, draftFromFrontmatter, frontmatterIf } from "./notes";
 import { importStatblocks } from "./importUi";
 import { openStatblockEditor } from "./StatblockEditorView";
 
@@ -33,9 +33,7 @@ export async function newStatblock(plugin: StrakesTTRPG, folder?: string, pc = f
 
 /** Las propiedades de una nota, si es de statblock. */
 export function statblockFrontmatter(plugin: StrakesTTRPG, file: TFile | null): Record<string, unknown> | null {
-	if (!file || file.extension !== "md") return null;
-	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
-	return isStatblock(fm) ? (fm as Record<string, unknown>) : null;
+	return frontmatterIf(plugin, file, isStatblock);
 }
 
 /** «Copiar a nuevo statblock»: una nota nueva con los mismos datos, en la carpeta de los ajustes, abierta en el formulario. */
