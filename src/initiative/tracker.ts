@@ -1143,7 +1143,7 @@ export class InitiativeTracker {
 	private sortInPlace(): void {
 		// Orden estable: empates mantienen el orden manual.
 		const indexed = this.combatants.map((c, i) => ({ c, i }));
-		// Sin iniciativa (solo en un encuentro guardado), al final.
+		// Sin iniciativa (en un encuentro guardado, o un PJ que espera su tirada: 1.10, paso 13), al final.
 		const v = (c: Combatant) => c.initiative ?? -Infinity;
 		indexed.sort((a, b) => (v(a.c) === v(b.c) ? a.i - b.i : v(b.c) - v(a.c)));
 		this.state.combatants = indexed.map((x) => x.c);

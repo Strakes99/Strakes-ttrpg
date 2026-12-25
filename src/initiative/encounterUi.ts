@@ -330,7 +330,10 @@ class LoadEncounterModal extends Modal {
 		else faint(acCell, stats?.ac !== undefined ? String(stats.ac) : "");
 		const init = row.cell("initiative");
 		if (use.initiative && c.initiative !== null) init.setText(String(c.initiative));
-		else faint(init, rollText((use.initiative ? c.initiativeMod : undefined) ?? stats?.initiative));
+		else {
+			const own = use.initiative ? c.initiativeMod : undefined;
+			faint(init, own === undefined && stats?.waits ? "" : rollText(own ?? stats?.initiative));
+		}
 		conditionsCell(row.cell("conditions"), this.plugin, view, c);
 		usedCell(row.cell("used"), this.plugin, c, this.enc.combatants);
 		// Lo que se cargará: el recordado (1.5.1, paso 3b).

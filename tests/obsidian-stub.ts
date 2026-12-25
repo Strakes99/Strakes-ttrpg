@@ -44,6 +44,14 @@ export class TFile {}
 export class MarkdownView {}
 export class TFolder {}
 export class FileSystemAdapter {}
+// Lo que importan las vistas (1.10, paso 13: una prueba del formulario del tracker las carga).
+export class ItemView {}
+export class Scope {}
+export class WorkspaceLeaf {}
+export class DropdownComponent {}
+export const parseYaml = (): unknown => null;
+export const stringifyYaml = (): string => "";
+export const getFrontMatterInfo = (): unknown => ({ exists: false });
 export class MarkdownRenderer {}
 /** Con sus hijos en `children`, para comprobar qué se descarga al redibujar. */
 export class Component {

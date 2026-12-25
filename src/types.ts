@@ -455,6 +455,8 @@ export interface StrakesSettings {
 	noticeDuration: number;
 	/** La campana del tracker, con el historial de los avisos. */
 	noticeHistory: boolean;
+	/** La iniciativa de un PJ con hoja al entrar en el combate (1.10, paso 13): vacía, para escribir la tirada, o tirada. */
+	pcInitiative: "empty" | "roll";
 	/** Qué se ignora al agrupar los iguales en un encuentro. */
 	encounterGroupIgnore: EncounterGroupIgnore;
 	/** Anchos (px) de las columnas de las tablas de los encuentros, arrastrando su borde; comunes a todas (2026-11-28). */
@@ -596,6 +598,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	encounterLoad: { replace: false, skipExisting: true },
 	noticeDuration: 5,
 	noticeHistory: true,
+	pcInitiative: "empty",
 	encounterGroupIgnore: { statblock: false, isPlayer: false, hidden: false, hp: false, maxHp: false, tempHp: false, initiative: true, conditions: false, used: false, unmarked: true },
 	encounterColumnWidths: {},
 	statblockPrefix: "ST-",

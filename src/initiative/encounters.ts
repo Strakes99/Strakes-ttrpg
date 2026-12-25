@@ -377,7 +377,7 @@ export function groupAlike(encounter: Encounter, ignore: EncounterGroupIgnore): 
 
 export interface LoadHelpers {
 	/** PG medios y modificador de iniciativa del statblock de una nota (null si no hay). */
-	statsOf: (path: string | undefined) => { hp?: number; initiative?: number } | null;
+	statsOf: (path: string | undefined) => { hp?: number; initiative?: number; waits?: true } | null;
 	/** Retrato recordado (por statblock o nombre) para uno sin retrato guardado. */
 	portraitOf?: (c: Combatant) => Portrait | null;
 	/** ¿Tiene sus usos y sus PG en su nota? (1.10, paso 12a): los del encuentro no se cargan. */
@@ -505,10 +505,13 @@ export function encounterCombatants(encounter: Encounter, existing: readonly Com
 			const name = count > 1 ? `${base} ${start + k}` : saved.name;
 			let initiative = use.initiative ? saved.initiative : null;
 			if (initiative === null) {
-				const mod = (use.initiative ? saved.initiativeMod : undefined) ?? stats?.initiative;
-				const r = parseInitiative(initiativeInput("", mod)) ?? { value: 10, detail: "10" };
-				initiative = r.value;
-				rolls.push(`${name}: ${r.detail}`);
+				const own = use.initiative ? saved.initiativeMod : undefined;
+				// Un PJ sin iniciativa ni modificador propios espera la tirada del jugador (1.10, paso 13).
+				if (own !== undefined || !stats?.waits) {
+					const r = parseInitiative(initiativeInput("", own ?? stats?.initiative)) ?? { value: 10, detail: "10" };
+					initiative = r.value;
+					rolls.push(`${name}: ${r.detail}`);
+				}
 			}
 			const savedHp = use.hp && !noted ? saved.hp : null;
 			const savedMax = use.maxHp && !noted ? saved.maxHp : null;

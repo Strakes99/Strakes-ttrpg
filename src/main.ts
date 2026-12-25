@@ -278,6 +278,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings.encounterSave = { hp: flag("hp"), maxHp: flag("maxHp"), tempHp: flag("tempHp"), initiative: flag("initiative"), conditions: flag("conditions"), used: flag("used"), turn: flag("turn"), players: flag("players") };
 		const load: Partial<EncounterLoadSettings> = loaded.encounterLoad ?? {};
 		this.settings.encounterLoad = { replace: load.replace === true, skipExisting: load.skipExisting !== false };
+		if (loaded.pcInitiative !== "roll") this.settings.pcInitiative = "empty";
 		const secs = loaded.noticeDuration;
 		this.settings.noticeDuration = typeof secs === "number" && secs >= 0 ? Math.round(secs) : DEFAULT_SETTINGS.noticeDuration;
 		const ignore: Partial<Record<string, unknown>> = { ...(loaded.encounterGroupIgnore ?? {}) };

@@ -9,7 +9,7 @@ import { isDefeatedEnemy } from "./conditions";
 import { InitiativeTracker, parseInitiative, parseQuickHp } from "./tracker";
 import { showCombatantStatblock, showStatblockFile } from "../links/linkPopover";
 import { openStatblockEditor } from "../statblock/StatblockEditorView";
-import { initiativeInput, signedMod, StatblockStats, statblockStats } from "./statblockLink";
+import { addedInitiative, signedMod, StatblockStats, statblockStats } from "./statblockLink";
 import { changeCombatantStatblock } from "./changeStatblock";
 import { StatblockChoice, StatblockPickerModal, StatblockSuggest } from "./statblockPicker";
 import { nameFromNote } from "../statblock/data";
@@ -37,7 +37,8 @@ export function statblockStatsAt(plugin: StrakesTTRPG, path: string | undefined)
 	if (!(file instanceof TFile)) return null;
 	const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
 	const s = plugin.settings;
-	return statblockStats(fm && typeof fm === "object" ? (fm as Record<string, unknown>) : {}, nameFromNote(file.basename, [s.statblockPrefix, s.pcPrefix], s.statblockSuffix), s);
+	const stats = statblockStats(fm && typeof fm === "object" ? (fm as Record<string, unknown>) : {}, nameFromNote(file.basename, [s.statblockPrefix, s.pcPrefix], s.statblockSuffix), s);
+	return stats.pc && s.pcInitiative === "empty" ? { ...stats, waits: true } : stats;
 }
 
 /**
@@ -317,7 +318,9 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	// se usa el retrato recordado; al añadir, se olvida.
 	let removedFor: string | null = null;
 	// PJ/Aliado y Oculto: botones con su icono (2026-11-28, como en las tablas de los encuentros).
+	// Sin tocarlo, PJ/Aliado sigue a la hoja elegida (1.10, paso 13).
 	let isPlayer = false;
+	let playerTouched = false;
 	let hidden = false;
 	const formBase = () => splitName(name.value.trim() || linked?.stats.name || "").base;
 	const owner = () => ({ name: formBase(), statblock: linked?.file.path });
@@ -389,6 +392,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	setTooltip(ac, T("initiativeView.acTip"));
 	const pjBtn = iconButton(r2, "user", T("initiativeView.pcAlly"), () => {
 		isPlayer = !isPlayer;
+		playerTouched = true;
 		refreshFlags();
 		refreshThumb();
 	});
@@ -410,7 +414,9 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		// Textos de muestra: «PG» e «Init», o lo que se tomará del statblock (2026-11-28: «52», «+2»).
 		hp.placeholder = st?.hp !== undefined ? String(st.hp) : T("initiativeView.hp");
 		ac.placeholder = st?.ac !== undefined ? String(st.ac) : T("initiativeView.ac");
-		init.placeholder = st?.initiative !== undefined ? signedMod(st.initiative) : T("initiativeView.initPlaceholder");
+		init.placeholder = st?.initiative !== undefined && !st.waits ? signedMod(st.initiative) : T("initiativeView.initPlaceholder");
+		if (!playerTouched) isPlayer = st?.pc === true;
+		refreshFlags();
 		pick.toggleClass("is-linked", !!linked);
 		setTooltip(pick, linked ? T("initiativeView.linkedStatblock", { name: linked.file.basename }) : T("initiativeView.chooseStatblock"));
 	};
@@ -423,7 +429,6 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		refreshThumb();
 	});
 	setLinked(null);
-	refreshFlags();
 	refreshThumb();
 
 	const submit = () => {
@@ -446,7 +451,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		const rolls: string[] = [];
 		// PG e iniciativa: lo escrito o, vacíos, los del statblock (PG medios; 1d20 + su modificador).
 		const hpN = hp.value.trim() ? parseInt(hp.value, 10) : (linked?.stats.hp ?? NaN);
-		const initText = initiativeInput(init.value, linked?.stats.initiative);
+		const initText = addedInitiative(init.value, linked?.stats);
 		// CA: escrita, se queda; vacía, la de su statblock.
 		const acText = ac.value.trim();
 		if (acText && !/^\d+$/.test(acText)) {
@@ -455,16 +460,16 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		}
 		const acValue = acText ? { ac: parseInt(acText, 10) } : {};
 		// Validar antes de añadir nada, para no dejar un grupo a medias.
-		if (!parseInitiative(initText)) {
+		if (initText !== null && !parseInitiative(initText)) {
 			notify(T("initiativeView.invalidInitiative"));
 			return;
 		}
 		for (let k = 1; k <= total; k++) {
-			const r = parseInitiative(initText)!;
-			if (!/^-?\d+$/.test(initText.trim())) rolls.push(`${total > 1 ? `${base} ${k}` : base}: ${r.detail}`);
+			const r = initText === null ? null : parseInitiative(initText)!;
+			if (r && !/^-?\d+$/.test(initText!.trim())) rolls.push(`${total > 1 ? `${base} ${k}` : base}: ${r.detail}`);
 			const added = tracker.add({
 				name: total > 1 ? `${base} ${k}` : base,
-				initiative: r.value,
+				initiative: r?.value ?? null,
 				hp: isNaN(hpN) ? null : hpN,
 				maxHp: isNaN(hpN) ? null : hpN,
 				isPlayer,
@@ -487,10 +492,9 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		hp.value = "";
 		ac.value = "";
 		qty.value = "";
-		setLinked(null);
 		// PJ/Aliado se desmarca solo tras cada alta (Oculto no, para evitar sorpresas).
-		isPlayer = false;
-		refreshFlags();
+		playerTouched = false;
+		setLinked(null);
 		formPortrait = undefined;
 		removedFor = null;
 		refreshThumb();

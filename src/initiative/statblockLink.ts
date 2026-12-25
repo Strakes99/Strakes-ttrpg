@@ -20,6 +20,10 @@ export interface StatblockStats {
 	initiative?: number;
 	/** Clase de armadura (1.5.1): el número del principio de `ac` («15 (armadura natural)» → 15). */
 	ac?: number;
+	/** Es la hoja de un PJ (1.10, paso 13). */
+	pc?: true;
+	/** Un PJ cuya iniciativa entra vacía, para escribir la tirada del jugador (ajuste `pcInitiative`). */
+	waits?: true;
 }
 
 export function statblockStats(fm: Record<string, unknown>, fallbackName: string, catalog?: EquipmentCatalog): StatblockStats {
@@ -32,6 +36,7 @@ export function statblockStats(fm: Record<string, unknown>, fallbackName: string
 		...(typeof d.hp === "number" ? { hp: d.hp } : {}),
 		...(typeof d.initiative === "number" ? { initiative: d.initiative } : {}),
 		...acOf(ac),
+		...(sb.pc ? { pc: true as const } : {}),
 	};
 }
 
@@ -48,6 +53,11 @@ function acOf(v: unknown): { ac?: number } {
 export function initiativeInput(typed: string, mod: number | undefined): string {
 	if (typed.trim() || mod === undefined) return typed;
 	return mod >= 0 ? `+${mod}` : `d20${mod}`;
+}
+
+/** Al añadir un combatiente (1.10, paso 13): lo de `initiativeInput` o, vacía y en un PJ que espera su tirada, `null` (sin iniciativa). */
+export function addedInitiative(typed: string, stats: Pick<StatblockStats, "initiative" | "waits"> | null | undefined): string | null {
+	return !typed.trim() && stats?.waits ? null : initiativeInput(typed, stats?.initiative);
 }
 
 /** «+3», «−1»: el modificador para mostrarlo en el campo de iniciativa. */

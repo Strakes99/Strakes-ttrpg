@@ -62,6 +62,8 @@ interface AddDraft {
 	statblock?: string;
 	portrait?: Portrait | null;
 	isPlayer: boolean;
+	/** PJ/Aliado, cambiado a mano: ya no sigue a la hoja elegida (1.10, paso 13). */
+	playerTouched?: boolean;
 	hidden: boolean;
 }
 
@@ -831,7 +833,7 @@ export class EncountersPanel extends Component {
 
 		// Iniciativa: un número, fija; «+3» / «-1», modificador; vacía, la del statblock (se tira al cargarlo).
 		const initText = c.initiative !== null ? String(c.initiative) : c.initiativeMod !== undefined ? signedMod(c.initiativeMod) : "";
-		const init = input(row.cell("initiative"), "init", initText, rollText(stats?.initiative));
+		const init = input(row.cell("initiative"), "init", initText, stats?.waits ? "" : rollText(stats?.initiative));
 		init.addEventListener("change", () => {
 			const typed = init.value.trim().replace("−", "-");
 			if (!typed) return tracker.update(c.id, { initiative: null, initiativeMod: undefined }, true);
@@ -905,10 +907,15 @@ export class EncountersPanel extends Component {
 				rerender();
 			}, base());
 
-		// Statblock.
+		// Statblock. Sin tocarlo, PJ/Aliado sigue a la hoja elegida (1.10, paso 13).
+		const link = (path: string | undefined) => {
+			if (path) d.statblock = path;
+			else delete d.statblock;
+			if (!d.playerTouched) d.isPlayer = statblockStatsAt(plugin, path)?.pc === true;
+		};
 		const openPicker = () =>
 			new StatblockPickerModal(app, plugin, (c) => {
-				d.statblock = c.file.path;
+				link(c.file.path);
 				if (!d.text.name.trim()) d.text.name = statblockStatsAt(plugin, c.file.path)?.name ?? c.name;
 				rerender();
 			}).open();
@@ -916,7 +923,7 @@ export class EncountersPanel extends Component {
 		const sb = iconButton(row.cell("statblock"), "scroll-text", file instanceof TFile ? T("initiativeView.linkedStatblock", { name: file.basename }) : T("initiativeView.chooseStatblock"), (evt) => {
 			if (!(file instanceof TFile)) return openPicker();
 			linkedStatblockMenu(plugin, evt, sb, file, openPicker, () => {
-				delete d.statblock;
+				link(undefined);
 				rerender();
 			});
 		});
@@ -927,11 +934,11 @@ export class EncountersPanel extends Component {
 		const name = input(row.cell("name"), "name", T("initiativeView.namePlaceholder"));
 		new StatblockSuggest(app, name, plugin, (c) => {
 			this.addPickedAt = Date.now();
-			d.statblock = c.file.path;
+			link(c.file.path);
 			d.text.name = statblockStatsAt(plugin, c.file.path)?.name ?? c.name;
 			rerender();
 		});
-		input(row.cell("initiative"), "init", stats?.initiative !== undefined ? signedMod(stats.initiative) : T("initiativeView.initPlaceholder"));
+		input(row.cell("initiative"), "init", stats?.initiative !== undefined && !stats.waits ? signedMod(stats.initiative) : T("initiativeView.initPlaceholder"));
 		input(row.cell("count"), "count", T("initiativeView.qtyShort")).inputMode = "numeric";
 		const avg = stats?.hp !== undefined ? String(stats.hp) : "";
 		input(row.cell("hp"), "hp", avg || T("encounters.colHp")).inputMode = "numeric";
@@ -942,6 +949,7 @@ export class EncountersPanel extends Component {
 		// PJ/Aliado y Oculto, con su icono (como en el formulario de alta del tracker).
 		const pj = iconButton(row.cell("isPlayer"), "user", T("initiativeView.pcAlly"), () => {
 			d.isPlayer = !d.isPlayer;
+			d.playerTouched = true;
 			rerender();
 		});
 		pj.addClass("strakes-enc-pj");
