@@ -1855,7 +1855,8 @@ function weaponNotes(a: AttackRoll, weaponProps: string[], properties: string, t
 		const what = orList(a.save.checks.map((c) => checkLabel(c)), ctx);
 		add("save", dc !== undefined ? tk("statblock.weaponTable.save", { dc: tk("sbAttack.dc", { dc }), what }) : what);
 	}
-	add("and", a.and && keepLinks(a.and));
+	// En la frase va pegado al daño («, y el objetivo…»); aquí va suelto: sin esa puntuación (F9 del 14b).
+	add("and", a.and && keepLinks(a.and).replace(/^[\s,;:.]+/, ""));
 	add("properties", properties);
 	add("text", text);
 	return out;
@@ -2142,13 +2143,27 @@ export function creatureRef(sb: Statblock): string {
 	return articles.includes(first) ? short : tk("statblock.theCreature", { name: short });
 }
 
-/** El statblock con las marcas `{@name}`/`{@Name}` de sus textos cambiadas por `creatureRef` (`nameTags.ts`). */
+/** Lo mismo con todos sus textos cambiados por `fill`. */
+function fillAll<V>(v: V, fill: (t: string) => string): V {
+	if (typeof v === "string") return fill(v) as V;
+	if (Array.isArray(v)) return v.map((x: unknown) => fillAll(x, fill)) as V;
+	if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fillAll<unknown>(x, fill)])) as V;
+	return v;
+}
+
+/** El statblock con las marcas `{@name}`/`{@Name}` de sus textos (también los de las opciones y los del ataque, que la tabla de armas
+ * escribe sueltos; F8 del 14b) cambiadas por `creatureRef` (`nameTags.ts`). */
 function withNames(sb: Statblock): Statblock {
 	const ref = creatureRef(sb);
 	const fill = (t: string) => fillNameTags(t, ref, capitalize);
 	return {
 		...sb,
-		entries: sb.entries.map((e) => ({ ...e, text: fill(e.text) })),
+		entries: sb.entries.map((e) => ({
+			...e,
+			text: fill(e.text),
+			...(e.options ? { options: fillAll(e.options, fill) } : {}),
+			...(e.attack ? { attack: fillAll(e.attack, fill) } : {}),
+		})),
 		spellcasting: sb.spellcasting.map((b) => ({ ...b, text: fill(b.text), footer: fill(b.footer) })),
 	};
 }

@@ -171,7 +171,7 @@ export function derive(sb: Statblock, allSkills = false, equipment?: EquipmentCa
 		const shown = !!profFactor(sb.skill_proficiencies[skill]) || allSkills || counts(sb.skill_bonus[skill]) || !!adv;
 		if (manual !== undefined) skills[skill] = manual;
 		else if (shown) {
-			const v = skillValue(skill, ability as Ability);
+			const v = skillValue(skill, ability);
 			if (v !== undefined) skills[skill] = v;
 		}
 	}

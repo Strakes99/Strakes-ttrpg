@@ -43,6 +43,10 @@ P.addClass = function (this: HTMLElement, c: string) {
 P.setCssProps = function (this: HTMLElement, props: Record<string, string>) {
 	for (const [k, v] of Object.entries(props)) this.style.setProperty(k, v);
 };
+P.instanceOf ??= function (this: HTMLElement, type: new () => unknown) {
+	return this instanceof type;
+};
+for (const [k, v] of Object.entries({ win: dom.window, doc: dom.window.document })) Object.defineProperty(P, k, { value: v, configurable: true, writable: true });
 (globalThis as Record<string, unknown>).createSpan = (o?: Opts) => withOpts(dom.window.document.createElement("span"), o);
 (globalThis as Record<string, unknown>).createDiv = (o?: Opts) => withOpts(dom.window.document.createElement("div"), o);
 // El Markdown, como un párrafo con el texto tal cual.

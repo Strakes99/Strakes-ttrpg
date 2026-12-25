@@ -21,7 +21,7 @@ import type { Recovery } from "./recovery";
  *
  * Los índices son posiciones en las listas de la nota: al mover o quitar algo en el formulario,
  * `remapUsed` cambia las claves para que lo gastado siga a su entrada. Deshacer y rehacer lo devuelven a como estaba
- * (1.10, paso 11c.3c, F21): `remapUsed` dice cómo estaba el bloque antes y después, y el formulario lo guarda con cada paso.
+ * (1.10, paso 11c.3c, F21): `remapUsed` dice qué se movió, y el formulario lo guarda con cada paso (`replayUsed`).
  */
 
 /** Dónde está una casilla (para su clave). */
@@ -220,9 +220,40 @@ export async function readUsed(app: App, file: TFile): Promise<Map<string, numbe
 }
 
 /** Cómo estaba lo gastado de una nota antes y después de un cambio (el texto de su bloque). */
-export interface UsedChange {
+interface BlockChange {
 	before: string;
 	after: string;
+}
+
+/** Lo gastado que se movió al mover o quitar algo de la lista `list` (`remapUsed`), para deshacerlo y rehacerlo. */
+export interface UsedMove extends BlockChange {
+	list: string;
+	move: IndexMove;
+}
+
+/** Hasta qué posición se busca al darle la vuelta a un movimiento (más que cualquier lista de una nota). */
+const MAX_INDEX = 1000;
+
+/** El movimiento contrario: dónde estaba lo que ahora está en cada posición (null, no estaba). */
+export function reverseMove(move: IndexMove): IndexMove {
+	return (to) => {
+		for (let i = 0; i < MAX_INDEX; i++) if (move(i) === to) return i;
+		return null;
+	};
+}
+
+/**
+ * Lo gastado de ahora con esos movimientos deshechos (`back`) o hechos otra vez. No vuelve a como estaba entonces: lo que se
+ * haya marcado después (casillas, PG) sigue, cada cosa en su entrada (revisión del 14b, F4). Al deshacer, lo que se perdió
+ * al quitar algo vuelve con ello.
+ */
+export function replayMoves(used: Map<string, number>, moves: readonly UsedMove[], back: boolean): Map<string, number> {
+	if (!back) return moves.reduce((now, m) => remapListKeys(now, m.list, m.move), used);
+	return [...moves].reverse().reduce((now, m) => {
+		const out = remapListKeys(now, m.list, reverseMove(m.move));
+		for (const [key, n] of parseUsed(m.before)) if (!remapListKeys(new Map([[key, n]]), m.list, m.move).size) out.set(key, n);
+		return out;
+	}, used);
 }
 
 /**
@@ -231,8 +262,8 @@ export interface UsedChange {
  * Si no, con `vault.process`: en modo lectura, guardar la vista guarda su texto, no el del editor, y lo marcado se
  * perdía (1.10, paso 11c.3c, al probarlo).
  */
-async function changeBlock(app: App, file: TFile, apply: (body: string) => string): Promise<UsedChange | null> {
-	let out: UsedChange | null = null;
+async function changeBlock(app: App, file: TFile, apply: (body: string) => string): Promise<BlockChange | null> {
+	let out: BlockChange | null = null;
 	const change = (body: string) => {
 		const after = apply(body);
 		out = { before: body, after };
@@ -285,13 +316,14 @@ export async function renameUsedKeys(app: App, file: TFile, keys: ReadonlyMap<st
 }
 
 /** Lo gastado de la nota tras mover o quitar algo en una de sus listas (ver `remapListKeys`). */
-export async function remapUsed(app: App, file: TFile, list: string, move: IndexMove): Promise<UsedChange | null> {
-	return changeBlock(app, file, (body) => serializeUsed(remapListKeys(parseUsed(body), list, move)));
+export async function remapUsed(app: App, file: TFile, list: string, move: IndexMove): Promise<UsedMove | null> {
+	const change = await changeBlock(app, file, (body) => serializeUsed(remapListKeys(parseUsed(body), list, move)));
+	return change && { ...change, list, move };
 }
 
-/** Deja el bloque de lo gastado de una nota como estaba (`UsedChange`; deshacer y rehacer del formulario). */
-export async function setUsedBody(app: App, file: TFile, body: string): Promise<void> {
-	await changeBlock(app, file, () => body);
+/** Deshace (`back`) o rehace esos movimientos en lo gastado de la nota (deshacer y rehacer del formulario; `replayMoves`). */
+export async function replayUsed(app: App, file: TFile, moves: readonly UsedMove[], back: boolean): Promise<void> {
+	await changeBlock(app, file, (body) => serializeUsed(replayMoves(parseUsed(body), moves, back)));
 }
 
 export async function setUsed(app: App, file: TFile, ref: UseRef, used: number): Promise<void> {
@@ -309,7 +341,10 @@ export async function changeUsed(app: App, file: TFile, changes: ReadonlyMap<str
 	});
 }
 
-/** «Restablecer usos»: vacía el bloque. «Restablecer usos y PG» (1.10, paso 12a): con todos sus PG (`hp`), sin temporales. */
+/**
+ * «Restablecer usos»: vacía el bloque, salvo los PG (los de una hoja sin PG en número no se pueden restablecer: se quedan
+ * como estén; revisión del 14b, F2). «Restablecer usos y PG» (1.10, paso 12a): con todos sus PG (`hp`), sin temporales.
+ */
 export async function resetUses(app: App, file: TFile, hp?: number): Promise<void> {
-	await changeBlock(app, file, () => (hp !== undefined ? serializeUsed(new Map([[HP_KEYS.current, hp]])) : ""));
+	await changeBlock(app, file, (body) => serializeUsed(hp !== undefined ? new Map([[HP_KEYS.current, hp]]) : new Map([...parseUsed(body)].filter(([k]) => isHpKey(k)))));
 }

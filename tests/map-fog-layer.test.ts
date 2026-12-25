@@ -144,7 +144,9 @@ const covers = (map: L.Map, r: Internals) => {
 	const corner = map.layerPointToLatLng(r._bounds.min!);
 	const center = L.latLng(300, 700);
 	r._updateTransform(center, -2);
-	const got = r._container._leaflet_pos!;
+	// Con un jsdom que admite `transform` (desde el 31), Leaflet lo usa en lugar de la posición.
+	const moved = /translate(?:3d)?\((-?[\d.]+)px, ?(-?[\d.]+)px/.exec((r._container as unknown as HTMLElement).style.transform);
+	const got = moved ? { x: Number(moved[1]), y: Number(moved[2]) } : r._container._leaflet_pos!;
 	const origin = (map as unknown as { _getNewPixelOrigin(c: L.LatLng, z: number): L.Point })._getNewPixelOrigin(center, -2);
 	const want = map.project(corner, -2).subtract(origin);
 	t("zoom animado: la esquina del SVG sigue en su punto del mapa", Math.abs(got.x - want.x) < 1 && Math.abs(got.y - want.y) < 1, true);

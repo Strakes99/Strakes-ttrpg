@@ -4,7 +4,7 @@ import { signed } from "../statblock/compute";
 import { DAMAGE_TYPES } from "../statblock/data";
 import { damageOfType } from "../statblock/damageColors";
 import { areaSizeText, blockValues, capitalize, checkLabel, fmt, listAnd, milesText, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
-import { DistanceUnit, PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE, Units, unitsOf } from "../statblock/template";
+import { PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE, Units, unitsOf } from "../statblock/template";
 import { coinsText, coinsValue, formatCoins } from "./coins";
 import { characterTier, COMPONENTS, CastingTime, Duration, Healing, Material, Scaling, scaledDice, scalingOf, Spell, SpellArea, SpellDamagePart } from "./data";
 

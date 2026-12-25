@@ -155,16 +155,39 @@ export interface WeaponHit {
  */
 export function findWeapon(name: string, catalog: EquipmentCatalog): WeaponHit | null {
 	const n = normalizeName(name);
-	const all = allWeapons(catalog, { includeHidden: true });
-	const visible = visibleByName(all, n);
-	if (visible) return { info: visible, plural: false };
-	for (const info of all) {
-		const singular = [info.id, info.name, ...(info.custom ? [] : translationsOf(`statblock.weapon.${info.id}`))];
-		if (singular.some((x) => normalizeName(x) === n)) return { info, plural: false };
-		if (!info.custom && translationsOf(`statblock.weaponProf.${info.id}`).some((x) => normalizeName(x) === n)) return { info, plural: true };
+	const { weaponOverrides: ov, customWeapons } = catalog;
+	const own = customWeapons.findIndex((w) => normalizeName(w.name) === n);
+	const byName = WEAPON_IDS.find((id) => !ov[id]?.hidden && normalizeName(ov[id]?.name ?? weaponName(id)) === n);
+	if (byName) return { info: builtinWeapon(byName, catalog), plural: false };
+	const ownHit = (i: number): WeaponHit => ({ info: items([], (id) => WEAPONS[id], weaponName, {}, [customWeapons[i]], {})[0], plural: false });
+	if (own >= 0) return ownHit(own);
+	for (const id of WEAPON_IDS) {
+		const names = weaponNames(id);
+		const renamed = ov[id]?.name;
+		if (names.singular.has(n) || (renamed !== undefined && normalizeName(renamed) === n)) return { info: builtinWeapon(id, catalog), plural: false };
+		if (names.plural.has(n)) return { info: builtinWeapon(id, catalog), plural: true };
 	}
-	return null;
+	const byId = customWeapons.findIndex((w) => normalizeName(w.id) === n);
+	return byId >= 0 ? ownHit(byId) : null;
 }
+
+/** Un arma integrada con los cambios del usuario. */
+const builtinWeapon = (id: string, c: EquipmentCatalog): WeaponInfo => items([id], (x) => WEAPONS[x], weaponName, c.weaponOverrides, [], { includeHidden: true })[0];
+
+/**
+ * El id y los nombres de un arma integrada en todos los idiomas, ya preparados para comparar: no cambian. Cada arma de una
+ * hoja se busca varias veces, y copiar y preparar el catálogo entero era más de la mitad de su cálculo (revisión del 14b, V6).
+ */
+function weaponNames(id: string): { singular: Set<string>; plural: Set<string> } {
+	let names = builtinNames.get(id);
+	if (!names) {
+		const all = (key: string) => translationsOf(key).map(normalizeName);
+		names = { singular: new Set([normalizeName(id), ...all(`statblock.weapon.${id}`)]), plural: new Set(all(`statblock.weaponProf.${id}`)) };
+		builtinNames.set(id, names);
+	}
+	return names;
+}
+const builtinNames = new Map<string, { singular: Set<string>; plural: Set<string> }>();
 
 /**
  * Lo que muestra el enlace de un arma sin texto propio con «Traducir el contenido» (ver \`linkLabel\`): su nombre; en

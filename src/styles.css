@@ -2835,13 +2835,13 @@ details.strakes-stat-spell-level > summary {
 /* «Salto de fila» (1.10, paso 11c.7b; maqueta del 11c.7, §3): cada salto empieza otra fila; dos filas seguidas comparten
    una sola línea entre ellas (la de arriba, sin su margen; la de abajo, sin su línea). En «Cuadro», sin líneas, se separan
    como sus celdas. */
-.strakes-stat-bignums:has(+ .strakes-stat-bignums) {
+.strakes-stat-bignums.is-followed {
 	margin-bottom: 0;
 }
 .strakes-stat-bignums + .strakes-stat-bignums {
 	border-top: none;
 }
-.strakes-stat-bignums.is-box:has(+ .strakes-stat-bignums) {
+.strakes-stat-bignums.is-box.is-followed {
 	margin-bottom: var(--size-4-2);
 }
 /* El contenido de cada celda, abajo: así los números de las celdas sueltas quedan a la altura de los de un contador, que
@@ -3179,7 +3179,7 @@ details.strakes-stat-spell-level > summary {
 	order: 1;
 	margin-inline-start: auto;
 }
-.strakes-stat-card-title.has-icon:has(> .strakes-stat-origin) > .strakes-stat-icon {
+.strakes-stat-card-title.has-icon.has-origin > .strakes-stat-icon {
 	order: 2;
 	margin-inline-start: var(--size-2-2);
 }
@@ -4398,7 +4398,7 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	vertical-align: middle;
 }
 /* En el árbol, pegada al nombre: el nombre deja de estirarse y la etiqueta empuja el menú al final. */
-.strakes-tpl-block-label:has(+ .strakes-tpl-pc) {
+.strakes-tpl-block-label.has-pc {
 	flex: 0 1 auto;
 }
 .strakes-tpl-block .strakes-tpl-pc {
@@ -5189,7 +5189,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 }
 /* Lo desactivado (regla 6: lo que no aplica y movería su fila al ocultarse; la fila vacía de las tablas), atenuado. */
 .strakes-sb-form.is-v2 :is(input:not([type="checkbox"]), select):disabled,
-.strakes-sb-form.is-v2 .strakes-sb-check:has(> input:disabled) {
+.strakes-sb-form.is-v2 .strakes-sb-check.is-disabled {
 	opacity: 0.5;
 	cursor: default;
 }
@@ -5376,6 +5376,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	white-space: nowrap;
 }
 .strakes-f-skill-table > .strakes-f-all-row {
+	grid-column: 1 / span 3;
 	margin-bottom: var(--size-4-2);
 }
 .strakes-sb-select.strakes-f-adv {

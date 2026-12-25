@@ -1,4 +1,4 @@
-import { Component, getFrontMatterInfo, ItemView, Keymap, PaneType, parseYaml, Scope, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
+import { Component, ItemView, Keymap, PaneType, Scope, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { keepScroll } from "../ui/keepScroll";
@@ -8,11 +8,13 @@ import { addSplitHandle } from "../ui/splitHandle";
 import type { Columns } from "./data";
 import { addFollowAction, onResize, syncHistoryButtons } from "./previewActions";
 import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
-import type { UsedChange } from "./uses";
-import { cleanDraft, Draft, draftFromFrontmatter, writeDraft } from "./notes";
+import type { UsedMove } from "./uses";
+import { cleanDraft, Draft, draftFromFrontmatter, frontmatterFromDisk, writeDraft } from "./notes";
 
 /** Espera tras el último cambio antes de guardar en la nota (y de añadir un paso a deshacer). */
 const SAVE_DELAY_MS = 600;
+/** Tras guardar, los cambios de la nota son casi siempre el propio guardado: se miran al pasar este tiempo. */
+const ECHO_MS = 1500;
 
 /**
  * Pestaña del formulario de una nota (1.4, §10.2; común a statblocks y conjuros desde la 1.8, paso 5): el formulario a la
@@ -34,16 +36,21 @@ export abstract class NoteFormView extends ItemView {
 	protected file: TFile | null = null;
 	protected draft: Draft = {};
 	/**
-	 * Los pasos de deshacer: el borrador y, si con él se movió lo gastado de la nota (al quitar o mover una entrada), cómo
-	 * estaba antes y después (1.10, paso 11c.3c, F21).
+	 * Los pasos de deshacer: el borrador y, si con él se movió lo gastado de la nota (al quitar o mover una entrada), qué se
+	 * movió (1.10, paso 11c.3c, F21).
 	 */
-	private history: { draft: string; used?: UsedChange }[] = [];
+	private history: { draft: string; used?: UsedMove[] }[] = [];
 	private historyIndex = -1;
 	/** Lo gastado movido desde el último paso, y lo que aún se está escribiendo. */
-	private pendingUsed: UsedChange | null = null;
+	private pendingUsed: UsedMove[] = [];
 	private usedWork: Promise<unknown> = Promise.resolve();
 	private saveTimer: number | null = null;
 	private previewTimer: number | null = null;
+	/** La nota cambió cuando no se podía mirar (`onExternalChange`), y la espera para mirarla. */
+	private unread = false;
+	private echoTimer: number | null = null;
+	/** Cambiaron los ajustes con el formulario oculto: se rehace al mostrarlo. */
+	private stale = false;
 	/** Lo último guardado (o leído) de la nota, limpio: para distinguir los cambios de fuera. */
 	private lastSaved = "";
 	/** Cuándo se escribió la nota por última vez desde el formulario. */
@@ -135,7 +142,14 @@ export abstract class NoteFormView extends ItemView {
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		// La nota sustituye al formulario en esta misma pestaña (con Ctrl+clic, como en Obsidian, en otra).
 		this.addAction("file-text", T("sbForm.openNote"), (evt) => void this.openNote(evt)).addClass("strakes-action-apart");
-		onResize(this, side, () => this.fitPreview());
+		onResize(this, side, () => {
+			if (this.stale && side.clientWidth > 0) this.renderAll();
+			else this.fitPreview();
+		});
+		// Al salir del formulario, lo que cambió en la nota mientras se escribía.
+		this.registerDomEvent(this.formEl, "focusout", () => {
+			if (this.unread) window.setTimeout(() => this.unread && this.onExternalChange(), 0);
+		});
 		// Escape cierra el formulario y vuelve a la nota en esta pestaña, como «Abrir la nota» (pedido del
 		// desarrollador: antes Obsidian pasaba a otra pestaña y dejaba esta abierta). Una lista de sugerencias
 		// abierta tiene su propio ámbito y se cierra primero.
@@ -159,7 +173,13 @@ export abstract class NoteFormView extends ItemView {
 				this.app.workspace.requestSaveLayout();
 			}),
 		);
-		this.registerEvent(this.plugin.events.on("settings", () => this.renderAll()));
+		// En una pestaña que no se ve, al mostrarla (revisión del 14b, V5).
+		this.registerEvent(
+			this.plugin.events.on("settings", () => {
+				if (side.clientWidth > 0) this.renderAll();
+				else this.stale = true;
+			}),
+		);
 		this.registerEvent(
 			this.app.vault.on("delete", (file) => {
 				if (file === this.file) this.leaf.detach();
@@ -214,6 +234,8 @@ export abstract class NoteFormView extends ItemView {
 		this.plugin.formLeaves.add(this.leaf);
 		await this.flushSave();
 		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
+		if (this.echoTimer !== null) window.clearTimeout(this.echoTimer);
+		this.echoTimer = null;
 		this.previewComponent?.unload();
 	}
 
@@ -230,26 +252,19 @@ export abstract class NoteFormView extends ItemView {
 	 */
 	private async noteDraftFromDisk(): Promise<Draft> {
 		if (!this.file) return {};
-		const text = await this.app.vault.cachedRead(this.file);
-		const info = getFrontMatterInfo(text);
-		if (!info.exists) return {};
-		try {
-			const fm: unknown = parseYaml(info.frontmatter);
-			return fm && typeof fm === "object" ? draftFromFrontmatter(fm as Record<string, unknown>, this.keys) : {};
-		} catch {
-			return {};
-		}
+		return draftFromFrontmatter(await frontmatterFromDisk(this.app, this.file), this.keys);
 	}
 
 	/** Carga el borrador de la nota. `reset`: empieza el historial de deshacer de cero. */
 	private loadFromNote(reset: boolean, draft: Draft = this.noteDraft()): void {
+		this.unread = false;
 		this.prepare(draft, true);
 		this.draft = draft;
 		this.lastSaved = JSON.stringify(cleanDraft(this.draft, this.keys));
 		if (reset) {
 			this.history = [{ draft: JSON.stringify(this.draft) }];
 			this.historyIndex = 0;
-			this.pendingUsed = null;
+			this.pendingUsed = [];
 			// Otra nota (o la misma, abierta de nuevo): las secciones vuelven a salir como por defecto.
 			this.openSections.clear();
 			this.onReset();
@@ -257,10 +272,27 @@ export abstract class NoteFormView extends ItemView {
 		this.renderAll();
 	}
 
+	/**
+	 * La nota cambió por fuera: el formulario se vuelve a cargar. Si no puede ser ahora (acaba de guardar, o se está
+	 * escribiendo aquí), se mira al terminar (revisión del 14b, F6: antes no se miraba, y el siguiente guardado lo pisaba).
+	 */
 	private onExternalChange(): void {
+		this.unread = false;
 		if (this.saveTimer !== null) return; // hay cambios propios por guardar: mandan ellos
-		if (Date.now() - this.lastWrite < 1500) return; // eco de nuestro propio guardado
-		if (this.formEl?.contains(this.formEl.doc.activeElement)) return; // se está escribiendo aquí
+		const echo = this.lastWrite + ECHO_MS - Date.now();
+		if (echo > 0) {
+			this.unread = true;
+			if (this.echoTimer !== null) window.clearTimeout(this.echoTimer);
+			this.echoTimer = window.setTimeout(() => {
+				this.echoTimer = null;
+				if (this.unread) this.onExternalChange();
+			}, echo);
+			return;
+		}
+		if (this.formEl?.contains(this.formEl.doc.activeElement)) {
+			this.unread = true; // se está escribiendo aquí
+			return;
+		}
 		const note = this.noteDraft();
 		this.prepare(note, false);
 		const now = JSON.stringify(cleanDraft(note, this.keys));
@@ -270,11 +302,12 @@ export abstract class NoteFormView extends ItemView {
 
 	private pushHistory(): void {
 		const json = JSON.stringify(this.draft);
+		const used = this.pendingUsed;
+		// También sin paso: lo que se movió y volvió a su sitio no es del paso siguiente.
+		this.pendingUsed = [];
 		if (json === this.history[this.historyIndex]?.draft) return;
 		this.history = this.history.slice(0, this.historyIndex + 1);
-		const used = this.pendingUsed;
-		this.pendingUsed = null;
-		this.history.push({ draft: json, ...(used ? { used } : {}) });
+		this.history.push({ draft: json, ...(used.length ? { used } : {}) });
 		this.historyIndex = this.history.length - 1;
 		this.updateHistoryButtons();
 	}
@@ -292,19 +325,20 @@ export abstract class NoteFormView extends ItemView {
 
 	/**
 	 * Lo gastado de la nota que se movió con un cambio del formulario (`remapUsed`): va con el paso de deshacer de ese
-	 * cambio. Varios en un paso: de cómo estaba antes del primero a cómo quedó tras el último.
+	 * cambio. Si falla, se avisa en la consola y se sigue: si no, el formulario no volvería a guardar (F5 del 14b).
 	 */
-	protected trackUsed(work: Promise<UsedChange | null>): Promise<unknown> {
+	protected trackUsed(work: Promise<UsedMove | null>): Promise<unknown> {
 		this.usedWork = this.usedWork
 			.then(() => work)
 			.then((r) => {
-				if (r && r.before !== r.after) this.pendingUsed = { before: this.pendingUsed?.before ?? r.before, after: r.after };
-			});
+				if (r) this.pendingUsed.push(r);
+			})
+			.catch((e) => console.error("Strakes TTRPG: could not move the uses in the note", e));
 		return this.usedWork;
 	}
 
-	/** Deja lo gastado de la nota como estaba (al deshacer o rehacer un paso que lo movió). */
-	protected async writeUsed(_body: string): Promise<void> {}
+	/** Deshace (`back`) o rehace en la nota lo gastado que se movió con un paso. */
+	protected async replayUsed(_moves: readonly UsedMove[], _back: boolean): Promise<void> {}
 
 	/** Guarda ya lo pendiente (al cerrar, al cambiar de nota, antes de deshacer). */
 	private async flushSave(): Promise<void> {
@@ -330,7 +364,13 @@ export abstract class NoteFormView extends ItemView {
 		await this.beforeWrite();
 		this.lastSaved = clean;
 		this.lastWrite = Date.now();
-		await writeDraft(this.plugin, this.file, this.draft, this.keys);
+		try {
+			await writeDraft(this.plugin, this.file, this.draft, this.keys);
+		} catch (e) {
+			// No se guardó: el próximo guardado lo vuelve a intentar aunque no cambie nada más.
+			this.forgetSaved();
+			throw e;
+		}
 	}
 
 	private async undo(): Promise<void> {
@@ -338,7 +378,7 @@ export abstract class NoteFormView extends ItemView {
 		if (this.historyIndex <= 0) return;
 		const used = this.history[this.historyIndex].used;
 		this.historyIndex--;
-		if (used) await this.writeUsed(used.before);
+		if (used) await this.replayUsed(used, true);
 		await this.restore();
 	}
 
@@ -347,7 +387,7 @@ export abstract class NoteFormView extends ItemView {
 		if (this.historyIndex >= this.history.length - 1) return;
 		this.historyIndex++;
 		const used = this.history[this.historyIndex].used;
-		if (used) await this.writeUsed(used.after);
+		if (used) await this.replayUsed(used, false);
 		await this.restore();
 	}
 
@@ -361,6 +401,7 @@ export abstract class NoteFormView extends ItemView {
 
 	protected renderAll(): void {
 		if (!this.formEl) return;
+		this.stale = false;
 		this.updateHistoryButtons();
 		const restoreScroll = keepScroll(this.formEl);
 		if (!this.file) {

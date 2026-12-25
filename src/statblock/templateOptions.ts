@@ -384,10 +384,10 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		const switchable = placeholder !== "";
 		const shown = !switchable || r.showTitle !== false;
 		const s = row(opt("title"));
-		const written = typeof r[key] === "string" && !!(r[key] as string).trim();
+		const written = typeof r[key] === "string" && !!r[key].trim();
 		let arrow = (_: boolean) => {};
 		s.addText((c) => {
-			c.setValue(typeof r[key] === "string" ? (r[key] as string) : "")
+			c.setValue(typeof r[key] === "string" ? r[key] : "")
 				.setPlaceholder(placeholder)
 				.setDisabled(readOnly || !shown);
 			c.onChange((v) =>

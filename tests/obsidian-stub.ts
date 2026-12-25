@@ -48,6 +48,7 @@ export class FileSystemAdapter {}
 export class ItemView {}
 export class Scope {}
 export class WorkspaceLeaf {}
+export class WorkspaceWindow {}
 export class DropdownComponent {}
 export const parseYaml = (): unknown => null;
 export const stringifyYaml = (): string => "";

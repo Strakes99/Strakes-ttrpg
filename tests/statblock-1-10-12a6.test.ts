@@ -287,6 +287,45 @@ void (async () => {
 		await settle();
 		t("combate en curso al actualizar: los del tracker pasan a la nota", [hpOf(s2), lines(s2)], [[[9, null, 44]], "entries.0: 1 hp: 9"]);
 	}
+	// Revisión del 14b.
+	{
+		const s = setup({ "m.md": { fm: { ...pg }, text: block() } });
+		s.tr.add({ ...full });
+		await settle();
+		delete s.fm().hp;
+		s.plugin.events.trigger("combat");
+		await settle();
+		s.fm().hp = 52;
+		s.plugin.events.trigger("combat");
+		await settle();
+		t("F3: los PG de la hoja, vacíos un momento: el máximo sigue a los nuevos", [hpOf(s), s.body()], [[[44, null, 52]], "hp: 44"]);
+	}
+	{
+		const s = setup({ "m.md": { fm: { ...pg }, text: block("entries.0: 2\nhp: 20\nhp_temp: 3") } });
+		await resetUses(s.plugin.app, s.file());
+		t("F2: «Restablecer usos» sin PG en número: los PG se quedan", lines(s), "hp: 20 hp_temp: 3");
+	}
+	{
+		const notes: Parameters<typeof setup>[0] = { "m.md": { fm: { ...pg }, text: block() } };
+		const s = setup(notes);
+		const c = s.tr.add({ ...full });
+		await settle();
+		const file = s.file();
+		const vault = s.plugin.app.vault as unknown as { getAbstractFileByPath: (p: string) => unknown; trigger: (e: string, ...a: unknown[]) => void };
+		s.tr.damage(c.id, 10);
+		// El cambio ya está en marcha y sin escribir cuando la nota cambia de nombre.
+		await new Promise<void>((r) => queueMicrotask(r));
+		notes["n.md"] = notes["m.md"];
+		file.path = "n.md";
+		vault.getAbstractFileByPath = (p) => (p === file.path ? file : null);
+		vault.trigger("rename", file, "m.md");
+		s.tr.combatants[0].statblock = "n.md";
+		await settle();
+		t("F7: renombrar la nota mientras se escribe no pierde el cambio", [s.body("n.md"), s.tr.combatants[0].hp], ["hp: 34", 34]);
+		s.tr.damage(c.id, 4);
+		await settle();
+		t("F7: y después se sigue guardando", s.body("n.md"), "hp: 30");
+	}
 	// Cambiar de statblock (punto 7): la ventana, las dos notas y deshacer.
 	{
 		type Win = { title: string; rows: { name: string; options: Record<string, string>; value: string; set: (v: string) => void }[]; accept: () => void };

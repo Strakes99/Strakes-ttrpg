@@ -220,7 +220,8 @@ export function parseBonus(v: unknown, ability: (token: string) => Ability | und
 
 /** Un bonificador escrito: las características (con `name`; sin él, su id) y después el número («wis + 1», «Sab − 1»). */
 export function bonusText(b: Bonus, name: (a: Ability) => string = (a) => a, minus = "-"): string {
-	const terms: { sign: 1 | -1; text: string }[] = [...b.abilities.map((x) => ({ sign: x.sign, text: name(x.ability) })), ...(b.n || !b.abilities.length ? [{ sign: (b.n < 0 ? -1 : 1) as 1 | -1, text: String(Math.abs(b.n)) }] : [])];
+	const sign: 1 | -1 = b.n < 0 ? -1 : 1;
+	const terms: { sign: 1 | -1; text: string }[] = [...b.abilities.map((x) => ({ sign: x.sign, text: name(x.ability) })), ...(b.n || !b.abilities.length ? [{ sign, text: String(Math.abs(b.n)) }] : [])];
 	return terms.map((t, i) => (i ? ` ${t.sign < 0 ? minus : "+"} ${t.text}` : t.sign < 0 ? `${minus}${t.text}` : t.text)).join("");
 }
 

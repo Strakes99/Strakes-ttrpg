@@ -527,9 +527,9 @@ export interface StrakesSettings {
 	formDistanceUnit: "feet" | "meters" | "squares";
 	/** Statblocks (1.6, paso 7): las habilidades del formulario, agrupadas por característica o en orden alfabético. */
 	statblockSkillOrder: "ability" | "alpha";
-	/** 1.10, paso 7b: la recuperación de los usos de las notas, ya pasada al formato nuevo (`migrateRecoveryNotes`). */
+	/** 1.10, paso 7b: la recuperación de los usos de las notas, ya pasada al formato nuevo (`migrateNotes`). */
 	recoveryMigrated: boolean;
-	/** 1.10, paso 11c.3h: las introducciones de las legendarias y de guarida de las notas, ya pasadas a entradas (`migrateIntroNotes`). */
+	/** 1.10, paso 11c.3h: las introducciones de las legendarias y de guarida de las notas, ya pasadas a entradas (`migrateNotes`). */
 	introMigrated: boolean;
 	/** «Traducir el contenido» (1.4): desactivado, solo se traduce la interfaz; el contenido sale en inglés. */
 	translateContent: boolean;

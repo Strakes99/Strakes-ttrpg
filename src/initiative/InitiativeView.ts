@@ -11,6 +11,23 @@ import { buildAddForm, iconButton, renderCombatantRow, RowsContext } from "./com
 import { chooseAndLoadEncounter, saveEncounterDialog } from "./encounterUi";
 import { showNoticeHistory } from "../links/linkPopover";
 
+/**
+ * Lo escrito sin guardar en el campo que se redibujó, en el nuevo (revisión del 14b de la 1.10, V1: los PG se perdían a medio
+ * escribir). El navegador no cuenta como escrito lo que se pone desde aquí: si no se escribe nada más, al salir del campo o
+ * con Intro no avisaría del cambio, así que se avisa.
+ */
+export function keepTyped(el: HTMLInputElement, text: string): void {
+	el.value = text;
+	el.dataset.typing = "true";
+	const commit = () => {
+		if (el.isConnected && el.dataset.typing) el.dispatchEvent(new Event("change", { bubbles: true }));
+	};
+	el.addEventListener("blur", commit);
+	el.addEventListener("keyup", (evt) => {
+		if (evt.key === "Enter") commit();
+	});
+}
+
 /** Panel del DM para gestionar el orden de iniciativa. */
 export class InitiativeView extends ItemView {
 	private listEl!: HTMLElement;
@@ -43,6 +60,14 @@ export class InitiativeView extends ItemView {
 		this.formEl = main.createDiv("strakes-init-add is-hidden");
 		this.form = buildAddForm(this.formEl, this.rows);
 		this.listEl = main.createDiv("strakes-init-list");
+		// Lo escrito en un campo y sin guardar todavía, para conservarlo al redibujar (`keepTyped`).
+		const typing = (evt: Event, on: boolean) => {
+			const input = evt.target as HTMLElement;
+			if (on) input.dataset.typing = "true";
+			else delete input.dataset.typing;
+		};
+		this.listEl.addEventListener("input", (evt) => typing(evt, true));
+		this.listEl.addEventListener("change", (evt) => typing(evt, false));
 		this.turnStatblock = new TurnStatblock(this.plugin, this);
 		this.registerEvent(this.plugin.events.on("combat", () => this.scheduleRender()));
 		this.registerEvent(this.plugin.events.on("settings", () => this.scheduleRender()));
@@ -187,6 +212,12 @@ export class InitiativeView extends ItemView {
 		const focusKey = active && this.listEl.contains(active) ? active.dataset.focusKey : undefined;
 		const selStart = active?.selectionStart ?? null;
 		const selEnd = active?.selectionEnd ?? null;
+		let typed = focusKey && active?.dataset.typing ? active.value : null;
+		// Por si el navegador guarda el campo al quitarlo: entonces ya no queda nada por guardar.
+		if (active && typed !== null) {
+			delete active.dataset.typing;
+			active.addEventListener("change", () => (typed = null), { once: true });
+		}
 		// 1.5.1, paso 1: al vaciar la lista se perdía el desplazamiento y el tracker volvía arriba (al aplicar daño o
 		// cambiar una iniciativa con más combatientes de los que caben). Se guarda y se repone; también el de la vista,
 		// por si es ella la que se desplaza.
@@ -203,6 +234,7 @@ export class InitiativeView extends ItemView {
 		if (focusKey) {
 			const el = this.listEl.querySelector<HTMLInputElement>(`[data-focus-key="${focusKey}"]`);
 			if (el) {
+				if (typed !== null) keepTyped(el, typed);
 				el.focus({ preventScroll: true });
 				if (selStart !== null && selEnd !== null) el.setSelectionRange(selStart, selEnd);
 			}

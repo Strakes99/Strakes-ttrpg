@@ -26,7 +26,7 @@ export function usedInNotes(app: App, except: TFile | null, read: (fm: Obj) => (
 				if (file === except) continue;
 				const fm = app.metadataCache.getFileCache(file)?.frontmatter;
 				if (!fm) continue;
-				for (const x of read(fm as Obj)) if (x && !seen.has(x.toLowerCase())) seen.set(x.toLowerCase(), x);
+				for (const x of read(fm)) if (x && !seen.has(x.toLowerCase())) seen.set(x.toLowerCase(), x);
 			}
 			found = [...seen.values()].sort((a, b) => a.localeCompare(b)).map((x) => ({ value: x, label: x }));
 		}

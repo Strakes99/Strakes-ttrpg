@@ -3,6 +3,7 @@ import { initNotify, notify } from "./ui/notify";
 import { currentLanguage, setAltSpanish, setTranslateContent, T } from "./i18n";
 import { normalizeUserTemplates } from "./statblock/template";
 import { InitiativeTracker } from "./initiative/tracker";
+import { NoteProps } from "./initiative/noteProps";
 import { NoteUses } from "./initiative/noteUses";
 import { InitiativeView } from "./initiative/InitiativeView";
 import { IconLibrary, setIconLibrary } from "./map/icons";
@@ -55,7 +56,7 @@ import { openSpellEditor, SpellEditorView, VIEW_TYPE_SPELL } from "./spells/Spel
 import { importSpells } from "./spells/importUi";
 import { createSpellBase } from "./spells/base";
 import { NoteFormView } from "./statblock/NoteFormView";
-import { collapseOpenProperties, migrateIntroNotes, migratePresetProperty, migrateRecoveryNotes } from "./statblock/notes";
+import { collapseOpenProperties, migrateNotes, migratePresetProperty } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
 import { openTemplateEditor, TemplateEditorView, VIEW_TYPE_TEMPLATE_EDITOR } from "./statblock/TemplateEditorView";
@@ -148,11 +149,7 @@ export default class StrakesTTRPG extends Plugin {
 			this.reloadIcons().catch((e) => console.error("Strakes TTRPG: could not load icons", e));
 			this.repairMovedPortraits().catch((e) => console.error("Strakes TTRPG: could not repair portraits", e));
 			migratePresetProperty(this).catch((e) => console.error("Strakes TTRPG: could not rename the preset property", e));
-			// Una detrás de otra: las dos cambian las propiedades de las mismas notas.
-			this.migrateRecovery()
-				.catch((e) => console.error("Strakes TTRPG: could not update the recovery of uses", e))
-				.then(() => this.migrateIntros())
-				.catch((e) => console.error("Strakes TTRPG: could not update the legendary and lair introductions", e));
+			this.migrateStatblocks().catch((e) => console.error("Strakes TTRPG: could not update the statblock notes", e));
 		});
 
 		this.registerView(VIEW_TYPE_PLAYER, (leaf) => new PlayerScreenView(leaf, this));
@@ -186,21 +183,33 @@ export default class StrakesTTRPG extends Plugin {
 			this.app.workspace.on("window-open", (_win, win) => applyLinkColorsTo(win.document, this.settings.linkColors, this.settings.linkBrokenColors, this.settings.conditionLinkColors, this.settings.damageColors)),
 		);
 		this.register(() => applyLinkColors(this.app.workspace, {}, {}, "", {}, true));
-		const invalidate = () => {
-			this.creatures.invalidate();
-			this.spells.invalidate();
-		};
+		// Los índices solo se rehacen si cambia algo suyo (revisión del 14b de la 1.10, V3; antes, con cualquier nota).
+		const indexes = [this.creatures, this.spells];
+		const noteProps = new NoteProps(this.app);
+		const learnProps = () => noteProps.learn(this.settings.combat.combatants);
+		this.registerEvent(this.events.on("combat", learnProps));
+		this.app.workspace.onLayoutReady(() => {
+			for (const x of indexes) x.invalidate();
+			learnProps();
+		});
 		this.registerEvent(
-			this.app.metadataCache.on("changed", (file) => {
-				invalidate();
-				// La nota del statblock de un combatiente, editada: se ve lo nuevo (statblock del turno, sus fichas;
-				// paso 9: antes, hasta el siguiente turno).
-				if (this.settings.combat.combatants.some((c) => c.statblock === file.path)) this.events.trigger("combat");
+			this.app.metadataCache.on("changed", (file, _data, cache) => {
+				for (const x of indexes) x.noteChanged(file, cache.frontmatter);
+				// Las propiedades de la nota de un combatiente, editadas: se ve lo nuevo (statblock del turno, sus fichas; paso 9:
+				// antes, hasta el siguiente turno). Sus PG y sus casillas, que van en el bloque, los lleva `noteUses`.
+				if (this.settings.combat.combatants.some((c) => c.statblock === file.path) && noteProps.changed(file, cache.frontmatter)) this.events.trigger("combat");
 			}),
 		);
-		this.registerEvent(this.app.vault.on("rename", invalidate));
-		this.registerEvent(this.app.vault.on("delete", invalidate));
-		this.registerEvent(this.app.vault.on("create", invalidate));
+		const moved = (file: TAbstractFile) => {
+			for (const x of indexes) x.noteMoved(file);
+		};
+		this.registerEvent(this.app.vault.on("rename", moved));
+		this.registerEvent(this.app.vault.on("delete", moved));
+		this.registerEvent(
+			this.app.vault.on("create", (file) => {
+				if (file instanceof TFile && file.extension === "md") for (const x of indexes) x.invalidate();
+			}),
+		);
 		this.registerHoverLinkSource("strakes-ttrpg", { display: T("main.strakesTtrpgMaps"), defaultMod: true });
 
 		// Los botones de la barra lateral, cuando Obsidian ha cargado todos los plugins: así salen por defecto al final de
@@ -231,27 +240,19 @@ export default class StrakesTTRPG extends Plugin {
 	}
 
 	/**
-	 * 1.10, paso 7b: una sola vez, la recuperación de los usos de las notas de statblock al formato nuevo. Avisa de
-	 * cuántas cambió, si alguna.
+	 * 1.10, pasos 7b y 11c.3h: una sola vez, las notas de statblock al formato nuevo (`migrateNotes`): la recuperación de los
+	 * usos y las introducciones de las acciones legendarias y de guarida. Avisa de cuántas cambió cada parte, si alguna.
 	 */
-	private async migrateRecovery(): Promise<void> {
-		if (this.settings.recoveryMigrated) return;
-		const changed = await migrateRecoveryNotes(this);
-		this.settings.recoveryMigrated = true;
+	private async migrateStatblocks(): Promise<void> {
+		const s = this.settings;
+		const what = { recovery: !s.recoveryMigrated, intro: !s.introMigrated };
+		if (!what.recovery && !what.intro) return;
+		const changed = await migrateNotes(this, what);
+		s.recoveryMigrated = true;
+		s.introMigrated = true;
 		await this.saveSettings();
-		if (changed > 0) new Notice(T("main.recoveryMigrated", { count: changed }));
-	}
-
-	/**
-	 * 1.10, paso 11c.3h: una sola vez, las introducciones de las acciones legendarias y de guarida a entradas de tipo
-	 * «Introducción» (`migrateIntroNotes`). Avisa de cuántas notas cambió, si alguna.
-	 */
-	private async migrateIntros(): Promise<void> {
-		if (this.settings.introMigrated) return;
-		const changed = await migrateIntroNotes(this);
-		this.settings.introMigrated = true;
-		await this.saveSettings();
-		if (changed > 0) new Notice(T("main.introMigrated", { count: changed }));
+		if (changed.recovery > 0) new Notice(T("main.recoveryMigrated", { count: changed.recovery }));
+		if (changed.intro > 0) new Notice(T("main.introMigrated", { count: changed.intro }));
 	}
 
 	async loadSettings(): Promise<void> {

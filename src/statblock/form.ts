@@ -21,7 +21,6 @@ import {
 	ORIGIN_TYPES,
 	USES_DISPLAYS,
 	Proficiency,
-	Advantage,
 	Bonus,
 	bonusStored,
 	bonusText,
@@ -65,7 +64,7 @@ import { Draft } from "./notes";
 import { IndexMove, removeMove } from "./uses";
 import { notify } from "../ui/notify";
 import { showMenu } from "../ui/menu";
-import { createFormKit, display, distanceFactor, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, Slot, stringsAt, tagRemove, tk } from "./formKit";
+import { createFormKit, display, distanceFactor, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, setCheckDisabled, Slot, stringsAt, tagRemove, tk } from "./formKit";
 import { areaParts } from "./formArea";
 import { checkTags, configSlots, oneSlot, usedInNotes } from "./formShared";
 import { allTemplates, Block, defaultTemplate, innerBlocks, templateFor } from "./template";
@@ -344,7 +343,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			el.setAttr("aria-label", shown ? T(`sbForm.advantageName.${shown}` as TranslationKey) : T("sbForm.advantageName.none"));
 		};
 		el.addEventListener("change", () => {
-			if (el.value) obj[key] = el.value as Advantage;
+			if (el.value) obj[key] = el.value;
 			else delete obj[key];
 			show();
 			changed();
@@ -914,7 +913,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				target: "ac",
 				build: (el) => {
 					const cb = boolCheck(el, T("sbForm.unarmoredNoShield"), draft, "ac_unarmored_no_shield");
-					cb.disabled = typeof draft.ac_unarmored !== "string" || !draft.ac_unarmored;
+					setCheckDisabled(cb, typeof draft.ac_unarmored !== "string" || !draft.ac_unarmored);
 				},
 			},
 		]);
@@ -1061,7 +1060,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				});
 			}
 			const checks = profChecks(c, () => saveProf("con"), () => undefined, p);
-			for (const x of checks) x.disabled = true;
+			for (const x of checks) setCheckDisabled(x, true);
 			refreshers.push(() => {
 				checks[0].checked = saveProf("con") !== "none";
 				checks[1].checked = saveProf("con") === "expertise";
@@ -1114,7 +1113,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			// «Todas las habilidades» encima de la primera tabla, sin nombres de columnas: su campo, bajo Bonif. (J6).
 			if (first) {
 				first = false;
-				grid.createDiv({ cls: "strakes-f-skill-name strakes-f-all-row", text: T("sbForm.allSkills") }).setCssStyles({ gridColumn: "1 / span 3" });
+				grid.createDiv({ cls: "strakes-f-skill-name strakes-f-all-row", text: T("sbForm.allSkills") });
 				bonusInput(grid.createDiv("strakes-f-cell"), draft, "skills_bonus");
 				grid.createDiv();
 				grid.createDiv();
@@ -1225,7 +1224,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				}
 				return;
 			}
-			for (const x of [ability, ...checks, value]) x.disabled = true;
+			ability.disabled = value.disabled = true;
+			for (const x of checks) setCheckDisabled(x, true);
 			grid.createDiv();
 			name.addEventListener("blur", () => window.setTimeout(commit, 200));
 		};
@@ -1422,7 +1422,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					delete tg.count;
 				}
 			}
-			upTo.disabled = tg.count === "each";
+			setCheckDisabled(upTo, tg.count === "each");
 			changed();
 		};
 		count.addEventListener("input", () => setCount(count.value));
@@ -1432,7 +1432,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			() => [{ value: "each", label: eachLabel }, ...Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))],
 			(_v, label) => setCount(label),
 		);
-		upTo.disabled = tg.count === "each";
+		setCheckDisabled(upTo, tg.count === "each");
 		suggestField(field(r, T("sbForm.targetsWhat")), tg, "what", [
 			{ value: "creature", label: T("sbForm.creature") },
 			{ value: "target", label: T("sbForm.target") },

@@ -199,6 +199,8 @@ void (async () => {
 	]);
 	t("conjuro: el texto no cambia", text(Array.from(spellParent.querySelectorAll(".strakes-stat-line")).find((l) => text(l)?.includes("8d6")) as Element), "Daño 8d6 de fuego más 2d6 sagrado o 4d6 de frío");
 	// «Propio» empieza en el color que se veía: un color de CSS, en hexadecimal de seis cifras.
+	// En la página: fuera de ella no hay estilos calculados.
+	dom.window.document.body.appendChild(parent);
 	t("propio: el color que se veía, en hexadecimal", resolveColor(parent, "rgb(1, 2, 3)"), "#010203");
 	t("propio: la sonda no se queda", parent.querySelector(".strakes-tpl-measure"), null);
 })();

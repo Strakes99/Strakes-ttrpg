@@ -464,7 +464,6 @@ export class StrakesSettingTab extends PluginSettingTab {
 	 * la plantilla por defecto (paso 2) y la Base de conjuros (paso 7).
 	 */
 	private spellsPage(): SettingDefinitionPage<string> {
-		const s = this.plugin.settings;
 		return {
 			type: "page",
 			name: T("settings.spells"),

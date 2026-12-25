@@ -346,9 +346,17 @@ export class TemplateEditorView extends ItemView {
 
 	// ------------------------------------------------------------ datos
 
+	/** La plantilla de serie elegida (ver `template`). */
+	private builtin: StatblockTemplate | null = null;
+
 	/** La plantilla elegida (si ya no existe, «D&D 2024»). */
 	private template(): StatblockTemplate {
-		return everyTemplate(this.plugin.settings).find((t) => t.id === this.selected) ?? BUILTIN_TEMPLATE;
+		const own = this.ownTemplate();
+		if (own) return own;
+		// Algunas de serie se hacen al pedirlas (sus títulos salen del idioma): siempre la misma mientras esté elegida, o el
+		// bloque elegido no se reconocería entre los suyos (F10 del 14b).
+		if (this.builtin?.id !== this.selected) this.builtin = everyTemplate(this.plugin.settings).find((t) => t.id === this.selected) ?? BUILTIN_TEMPLATE;
+		return this.builtin;
 	}
 
 	/** Si la plantilla elegida no es de este tipo, elige la de por defecto de ese tipo (el botón de Ajustes → Conjuros). */
@@ -437,6 +445,12 @@ export class TemplateEditorView extends ItemView {
 	/** Un cambio de fuera (la plantilla general, en los ajustes): forma parte del paso actual, no es uno nuevo. */
 	private onSettings(): void {
 		if (this.ownTrigger) return;
+		// Con otro idioma del contenido, la de serie elegida tiene otros títulos: se hace otra vez, con el mismo bloque elegido.
+		if (this.builtin) {
+			const path = this.block && !this.ownTemplate() ? findPath(this.builtin.blocks, this.block) : null;
+			this.builtin = null;
+			if (path) this.block = blockAt(this.template().blocks, path);
+		}
 		const step = this.history[this.historyIndex];
 		if (step && step.data !== this.data()) step.data = this.data();
 		if (!everyTemplate(this.plugin.settings).some((t) => t.id === this.selected)) {
@@ -905,7 +919,10 @@ export class TemplateEditorView extends ItemView {
 			}
 			const label = row.createDiv({ cls: "strakes-tpl-block-label", text: blockLabel(b) });
 			// Una propiedad con un campo de PJ, con la etiqueta «PJ» (paso 11c.3i3a, D6).
-			if (b.type === "property" && isPcField(b.field)) pcTag(row);
+			if (b.type === "property" && isPcField(b.field)) {
+				label.addClass("has-pc");
+				pcTag(row);
+			}
 			if (!readOnly) {
 				const more = row.createEl("button", { cls: "clickable-icon strakes-tpl-more", attr: { "aria-label": T("templateEditor.blockMenu") } });
 				setIcon(more, "more-horizontal");

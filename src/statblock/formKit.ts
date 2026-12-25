@@ -1,13 +1,13 @@
 import { AbstractInputSuggest, App, Menu, setIcon } from "obsidian";
 import { notify } from "../ui/notify";
 import { currentLanguage, T, TC, TranslationKey } from "../i18n";
-import { DAMAGE_TYPES } from "./data";
 import { isObj } from "./readers";
 import { wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems, LINK_ICONS, LINK_NAME_ICON, MENU_LINK_KINDS, MenuLinkKind } from "../links/linkMenu";
 import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSuggest";
 import { TextMark, toggleHighlight } from "./highlight";
 import { IndexMove, removeMove, swapMove } from "./uses";
+import { resizeObserverFor } from "../ui/dom";
 import { addFoldIcon } from "../ui/fold";
 import { keepScroll } from "../ui/keepScroll";
 import { showMenu } from "../ui/menu";
@@ -231,10 +231,16 @@ export function tagRemove(chip: HTMLElement, run: () => void): HTMLButtonElement
 	return b;
 }
 
+/** Desactiva una casilla, con su texto atenuado (`.strakes-sb-check.is-disabled`). */
+export function setCheckDisabled(cb: HTMLInputElement, disabled: boolean): void {
+	cb.disabled = disabled;
+	cb.closest(".strakes-sb-check")?.toggleClass("is-disabled", disabled);
+}
+
 /** El nombre encima de un campo (`field`), si `control` es su sitio: donde van los botones de `textTools`. */
 function fieldLabel(control: HTMLElement): HTMLElement | null {
 	const label = control.hasClass("strakes-f-control") ? control.parentElement?.firstElementChild : null;
-	return label instanceof HTMLElement && label.hasClass("strakes-f-label") ? label : null;
+	return label?.instanceOf(HTMLElement) && label.hasClass("strakes-f-label") ? label : null;
 }
 
 /**
@@ -356,7 +362,7 @@ const fittedWidth = new WeakMap<HTMLTextAreaElement, number>();
  */
 export function fitGrowTexts(root: HTMLElement): void {
 	const els = Array.from(root.querySelectorAll<HTMLTextAreaElement>("textarea.strakes-f-growtext"));
-	for (const el of els) el.setCssStyles({ height: "auto" });
+	for (const el of els) el.setCssStyles({ height: "" });
 	const heights = els.map((el) => (el.scrollHeight > 0 ? el.scrollHeight + el.offsetHeight - el.clientHeight : 0));
 	els.forEach((el, i) => {
 		if (!heights[i]) return;
@@ -495,7 +501,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		// El alto que se le dio a mano, si se le dio; y, al cambiarlo, se recuerda (`textareaHeights`).
 		const remembered = textareaHeights.get(obj)?.get(key);
 		if (remembered) el.setCssStyles({ height: remembered });
-		new ResizeObserver(() => {
+		resizeObserverFor(el, () => {
 			const h = el.style.height;
 			if (!h) return;
 			const map = textareaHeights.get(obj) ?? new Map<string, string>();
@@ -821,7 +827,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		// se recorta y no vuelve solo).
 		const fit = () => {
 			const restore = keepScroll(el);
-			el.setCssStyles({ height: "auto" });
+			el.setCssStyles({ height: "" });
 			if (el.scrollHeight > 0) {
 				el.setCssStyles({ height: `${el.scrollHeight + el.offsetHeight - el.clientHeight}px` });
 				fittedWidth.set(el, el.clientWidth);
@@ -850,7 +856,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		}
 		// Si cambia el ancho (no el alto, que lo pone `fit`), a su alto. Al dibujarse lo mide `fitGrowTexts`; si no se
 		// veía (una sección plegada), al abrirla.
-		new ResizeObserver(() => {
+		resizeObserverFor(el, () => {
 			if (el.clientWidth === 0 || el.clientWidth === fittedWidth.get(el)) return;
 			fit();
 		}).observe(el);
@@ -871,7 +877,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		const factor = () => distanceFactor(o.system, inMiles());
 		const round = (n: number) => Math.round(n * 100) / 100;
 		const lang = currentLanguage();
-		const shown = () => (typeof obj[key] === "number" ? round((obj[key] as number) * factor()).toLocaleString(lang, { maximumFractionDigits: 2, useGrouping: false }) : display(obj[key]));
+		const shown = () => (typeof obj[key] === "number" ? round(obj[key] * factor()).toLocaleString(lang, { maximumFractionDigits: 2, useGrouping: false }) : display(obj[key]));
 		const el = parent.createEl("input", { type: "text", cls: "strakes-sb-input is-tiny" });
 		el.value = shown();
 		el.addEventListener("input", () => {

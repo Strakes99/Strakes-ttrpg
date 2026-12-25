@@ -80,7 +80,7 @@ const sb = (fm: Record<string, unknown>) => readStatblock({ statblock: "dnd5e-20
 	t("casillas con pies y metros, en su orden", n({ distanceUnit: "squares", alsoUnits: ["meters", "feet"] }), ["squares", ["feet", "meters"]]);
 	t("la principal no se repite detrás; lo desconocido, fuera", n({ distanceUnit: "meters", alsoUnits: ["meters", "leguas", "squares"] }), ["meters", ["squares"]]);
 	t("«feet» o una unidad desconocida: pies", [n({ distanceUnit: "feet" }), n({ distanceUnit: "leguas", alsoUnits: ["feet"] })], [[undefined, undefined], [undefined, undefined]]);
-	t("«metric» ya no se lee", n({ metric: true }), [undefined, undefined]);
+	t("«metric» de la 1.9.3 (14b): también en metros", n({ metric: true }), [undefined, ["meters"]]);
 	t("unitsOf: por defecto, pies con la palabra, «m» y casillas con la palabra", unitsOf({}), { main: "feet", also: [], feet: "word", meters: "symbol", squares: "word" });
 }
 

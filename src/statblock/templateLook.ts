@@ -610,7 +610,6 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 	const spell = templateKind(t) === "spell";
 	const m = ctx.measured;
 	const weightLabel = (w: number) => (w === 400 ? L("weightNormal") : w === 700 ? L("weightBold") : String(w));
-	const yesNo = (v: boolean | undefined) => (v === undefined ? undefined : L(v ? "yes" : "no"));
 	for (const part of TEXT_GROUPS) {
 		// En los conjuros, ni entradas con usos ni opciones de clase.
 		if (spell && ((part === "heading" && !usesHeading(t.blocks)) || part === "recovery" || part === "counter" || part === "optionName")) continue;

@@ -1394,6 +1394,8 @@ function normalizeBlock(raw: unknown): Block | null {
 				delete b.detail;
 				b.xp = false;
 			}
+			// Hasta la 1.9.3, «Área» apagada en Alcance era `withArea: false` (14b, C2).
+			if (field === "range" && raw.withArea === false && !b.rangeArea) b.rangeArea = "none";
 			// C21: un texto si está vacío, escrito antes sin más, hace visible el campo vacío (como se veía).
 			if (b.ifMissing && b.hideEmpty === undefined) b.hideEmpty = false;
 			if (b.style === "check" && !isCheck(b)) delete b.style;
@@ -1502,6 +1504,8 @@ export function normalizeTemplate(raw: unknown, id?: string): StatblockTemplate 
 	if (unit) out.distanceUnit = unit;
 	const also = Array.isArray(raw.alsoUnits) ? DISTANCE_UNITS.filter((u) => u !== (unit ?? "feet") && (raw.alsoUnits as unknown[]).includes(u)) : [];
 	if (also.length) out.alsoUnits = also;
+	// Hasta la 1.9.3, «También en metros» (14b, C1).
+	else if (raw.metric === true && !unit && raw.alsoUnits === undefined) out.alsoUnits = ["meters"];
 	const feet = oneOf(raw.feet, ["word", "ft", "symbol"] as const);
 	if (feet) out.feet = feet;
 	if (raw.meters === "word") out.meters = "word";

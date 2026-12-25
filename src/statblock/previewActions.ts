@@ -1,6 +1,7 @@
 import { ItemView } from "obsidian";
 import { T, TranslationKey } from "../i18n";
 import type StrakesTTRPG from "../main";
+import { resizeObserverFor } from "../ui/dom";
 
 /** Lo común de las vistas con vista previa: los formularios y el editor de plantillas (1.10, paso 14a). */
 
@@ -40,7 +41,7 @@ export function addFollowAction(view: ItemView, plugin: StrakesTTRPG, off: Trans
 
 /** Llama a `run` cuando cambia el tamaño de `el`, mientras la vista esté abierta. */
 export function onResize(view: ItemView, el: HTMLElement, run: () => void): void {
-	const observer = new ResizeObserver(run);
+	const observer = resizeObserverFor(el, run);
 	observer.observe(el);
 	view.register(() => observer.disconnect());
 }

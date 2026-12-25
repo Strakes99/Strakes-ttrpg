@@ -228,8 +228,8 @@ export const damageClass = (key: DamageColorKey) => `strakes-dmg is-${key}`;
 export function markDamageWords(el: HTMLElement): void {
 	const doc = el.ownerDocument;
 	// `createSpan` de la ventana del elemento (la revisión de la tienda pide los ayudantes; ver `linkify.ts`).
-	const win = doc.defaultView as (typeof window & { createSpan?: typeof createSpan }) | null;
-	const span = win && typeof win.createSpan === "function" ? win.createSpan.bind(win) : createSpan;
+	const win = doc.defaultView;
+	const span = (o: DomElementInfo): HTMLSpanElement => (win && typeof win.createSpan === "function" ? win.createSpan(o) : createSpan(o));
 	// 4 = NodeFilter.SHOW_TEXT (sin el global, que es de otra ventana en las ventanas emergentes).
 	const walker = doc.createTreeWalker(el, 4);
 	const nodes: Text[] = [];

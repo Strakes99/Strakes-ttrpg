@@ -1,4 +1,4 @@
-import { TFile } from "obsidian";
+import type { TAbstractFile, TFile } from "obsidian";
 import { translationsOf } from "../i18n";
 import { allConditions, ConditionCatalog, ConditionInfo } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
@@ -27,8 +27,75 @@ export function findCondition(name: string, catalog: ConditionCatalog): Conditio
 }
 
 /**
- * Índice de las notas de statblock por nombre. Se rehace la próxima vez que se consulta tras cualquier
- * cambio (lo invalida `main.ts` con los eventos de la bóveda y de la caché de propiedades).
+ * Índice de notas por nombre: el de las criaturas y el de los conjuros. Se rehace la próxima vez que se consulta si cambió
+ * algo suyo: `main.ts` avisa de cada nota que cambia, se renombra o se borra, y solo cuenta la que está en el índice o va a
+ * estarlo, y si cambia lo que guarda de ella (revisión del 14b de la 1.10, V3: antes, con cualquier nota de la bóveda, y con
+ * miles son decenas de milisegundos).
+ */
+abstract class NoteIndex<N extends CreatureNote<TFile>> {
+	private lookup: ((name: string, source?: string) => TFile | null) | null = null;
+	private list: N[] = [];
+	/** Lo que se guarda de cada nota del índice, para saber si cambia. */
+	private known = new Map<TAbstractFile, string>();
+	/** Los prefijos y sufijos con los que se hizo: de ellos salen los nombres. */
+	private madeWith = "";
+
+	constructor(protected plugin: StrakesTTRPG) {}
+
+	/** Lo que se guarda de una nota; null, si no es de las suyas. */
+	protected abstract note(file: TFile, fm: unknown): N | null;
+	/** El orden de las notas (las primeras ganan los empates). */
+	protected abstract order(a: N, b: N): number;
+
+	invalidate(): void {
+		this.lookup = null;
+	}
+
+	/** Cambió una nota: `fm`, sus propiedades de ahora. */
+	noteChanged(file: TFile, fm: unknown): void {
+		if (!this.lookup) return;
+		const now = this.note(file, fm);
+		if (this.known.get(file) !== (now ? noteKey(now) : undefined)) this.invalidate();
+	}
+
+	/** Se renombró o se borró un archivo. */
+	noteMoved(file: TAbstractFile): void {
+		if (this.known.has(file)) this.invalidate();
+	}
+
+	/** Todas las notas, por su orden (para elegir una y para las sugerencias). */
+	notes(): N[] {
+		this.ready();
+		return this.list;
+	}
+
+	/** La nota con ese nombre y, si el enlace lo da, de ese libro. */
+	find(name: string, source?: string): TFile | null {
+		return this.ready()(name, source);
+	}
+
+	private ready(): (name: string, source?: string) => TFile | null {
+		const { app, settings: s } = this.plugin;
+		const madeWith = [s.statblockPrefix, s.pcPrefix, s.statblockSuffix, s.spellPrefix, s.spellSuffix].join("\n");
+		if (this.lookup && madeWith === this.madeWith) return this.lookup;
+		this.madeWith = madeWith;
+		this.known.clear();
+		const notes: N[] = [];
+		for (const file of app.vault.getMarkdownFiles()) {
+			const note = this.note(file, app.metadataCache.getFileCache(file)?.frontmatter);
+			if (!note) continue;
+			notes.push(note);
+			this.known.set(file, noteKey(note));
+		}
+		this.list = notes.sort((a, b) => this.order(a, b));
+		return (this.lookup = creatureLookup(this.list));
+	}
+}
+
+const noteKey = (note: CreatureNote<TFile>): string => JSON.stringify({ ...note, file: undefined });
+
+/**
+ * Índice de las notas de statblock por nombre.
  *
  * Con varias notas para un mismo nombre (el Aboleth de 2014 y el de 2024 tienen el mismo `name`), manda el
  * **nombre de la nota** (sin el prefijo ni el sufijo, o tal cual) sobre la propiedad `name` (decisión del
@@ -38,44 +105,21 @@ export function findCondition(name: string, catalog: ConditionCatalog): Conditio
  * **Con libro** (`{@creature Aboleth||MM}`, decidido el 2026-11-26): entre las notas con ese nombre, la que
  * tiene ese libro en `source` (ver `creatureLookup`).
  */
-export class CreatureIndex {
-	private lookup: ((name: string, source?: string) => TFile | null) | null = null;
-	private list: CreatureNote<TFile>[] = [];
-
-	constructor(private plugin: StrakesTTRPG) {}
-
-	invalidate(): void {
-		this.lookup = null;
+export class CreatureIndex extends NoteIndex<CreatureNote<TFile>> {
+	protected note(file: TFile, fm: unknown): CreatureNote<TFile> | null {
+		if (!isStatblock(fm)) return null;
+		const { settings } = this.plugin;
+		const { name, source } = fm as { name?: unknown; source?: unknown };
+		return {
+			file,
+			noteNames: [nameFromNote(file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix), file.basename],
+			name: typeof name === "string" ? name : "",
+			source: typeof source === "string" ? source : "",
+		};
 	}
 
-	/** Todas las notas de statblock, por orden de ruta (para elegir una: sugerencias del tracker, 1.5). */
-	notes(): CreatureNote<TFile>[] {
-		if (!this.lookup) this.lookup = this.build();
-		return this.list;
-	}
-
-	/** La nota de una criatura por su nombre y, si el enlace lo da, su libro. */
-	find(name: string, source?: string): TFile | null {
-		if (!this.lookup) this.lookup = this.build();
-		return this.lookup(name, source);
-	}
-
-	private build(): (name: string, source?: string) => TFile | null {
-		const { app, settings } = this.plugin;
-		const notes: CreatureNote<TFile>[] = [];
-		for (const file of app.vault.getMarkdownFiles().sort((a, b) => a.path.localeCompare(b.path))) {
-			const fm: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
-			if (!isStatblock(fm)) continue;
-			const { name, source } = fm as { name?: unknown; source?: unknown };
-			notes.push({
-				file,
-				noteNames: [nameFromNote(file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix), file.basename],
-				name: typeof name === "string" ? name : "",
-				source: typeof source === "string" ? source : "",
-			});
-		}
-		this.list = notes;
-		return creatureLookup(notes);
+	protected order(a: CreatureNote<TFile>, b: CreatureNote<TFile>): number {
+		return a.file.path.localeCompare(b.file.path);
 	}
 }
 
@@ -196,30 +240,8 @@ export function concentrationSuggestions<F>(notes: SpellNote<F>[], cantrip: stri
 /**
  * Índice de las notas de conjuro por nombre (1.8, paso 6), como el de las criaturas (`creatureLookup`: manda el nombre de
  * la nota, sin prefijo ni sufijo, sobre `name`; con libro, el de ese libro), con las de 2024 delante (`spellNoteOrder`).
- * Se rehace la próxima vez que se consulta tras cualquier cambio (lo invalida `main.ts`, con el de las criaturas).
  */
-export class SpellIndex {
-	private lookup: ((name: string, source?: string) => TFile | null) | null = null;
-	private list: SpellNote<TFile>[] = [];
-
-	constructor(private plugin: StrakesTTRPG) {}
-
-	invalidate(): void {
-		this.lookup = null;
-	}
-
-	/** Todas las notas de conjuro, en el orden de la búsqueda (para las sugerencias). */
-	notes(): SpellNote<TFile>[] {
-		if (!this.lookup) this.lookup = this.build();
-		return this.list;
-	}
-
-	/** La nota de un conjuro por su nombre y, si el enlace lo da, su libro. */
-	find(name: string, source?: string): TFile | null {
-		if (!this.lookup) this.lookup = this.build();
-		return this.lookup(name, source);
-	}
-
+export class SpellIndex extends NoteIndex<SpellNote<TFile>> {
 	/**
 	 * El conjuro de esa nota, leído de sus propiedades (la «Tabla de conjuros», 1.10, paso 11a); sin nota, nada. Se guarda
 	 * lo leído hasta que la nota cambie (1.10, paso 11c.3e, R3): Obsidian da otras propiedades al cambiarla, y el nombre se
@@ -241,25 +263,23 @@ export class SpellIndex {
 
 	private readCache = new WeakMap<object, { noteName: string; spell: Spell }>();
 
-	private build(): (name: string, source?: string) => TFile | null {
-		const { app, settings } = this.plugin;
-		const notes: SpellNote<TFile>[] = [];
-		for (const file of app.vault.getMarkdownFiles()) {
-			const fm: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
-			if (!isSpell(fm)) continue;
-			const sp = readSpell(fm as Record<string, unknown>, "");
-			notes.push({
-				file,
-				path: file.path,
-				noteNames: [nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix), file.basename],
-				name: sp.name,
-				source: sp.source ?? "",
-				system: sp.system,
-				...(sp.level !== undefined ? { level: sp.level } : {}),
-				...(sp.duration?.concentration ? { concentration: true } : {}),
-			});
-		}
-		this.list = notes.sort(spellNoteOrder);
-		return creatureLookup(this.list);
+	protected note(file: TFile, fm: unknown): SpellNote<TFile> | null {
+		if (!isSpell(fm)) return null;
+		const { settings } = this.plugin;
+		const sp = readSpell(fm as Record<string, unknown>, "");
+		return {
+			file,
+			path: file.path,
+			noteNames: [nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix), file.basename],
+			name: sp.name,
+			source: sp.source ?? "",
+			system: sp.system,
+			...(sp.level !== undefined ? { level: sp.level } : {}),
+			...(sp.duration?.concentration ? { concentration: true } : {}),
+		};
+	}
+
+	protected order(a: SpellNote<TFile>, b: SpellNote<TFile>): number {
+		return spellNoteOrder(a, b);
 	}
 }

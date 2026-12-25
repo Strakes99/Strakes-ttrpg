@@ -22,7 +22,7 @@ import { combatantStatblockSource, drawCombatantStatblock, noteHp, readCombatant
 import type { InitiativeTracker } from "../initiative/tracker";
 import type { Combatant } from "../types";
 import { noticeHistory } from "../ui/notify";
-import { isSpell, readSpell } from "../spells/data";
+import { isSpell, readSpell, SPELL_NOTES_MS } from "../spells/data";
 import { spellLayout, spellRowFor } from "../spells/layout";
 import { spellTemplateFor, showsCurrentHp, usesSpellNotes } from "../statblock/template";
 
@@ -267,8 +267,10 @@ class LinkPopover {
 			draw();
 		};
 		const settings = events.on("settings", refresh);
+		const spellChanged = debounce(refresh, SPELL_NOTES_MS, true);
 		const changed = app.metadataCache.on("changed", (f, _data, cache) => {
-			if (f.path === file.path || (readsSpells() && isSpell(cache.frontmatter))) refresh();
+			if (f.path === file.path) refresh();
+			else if (readsSpells() && isSpell(cache.frontmatter)) spellChanged();
 		});
 		// Con otro ancho de ventana pueden caber otras columnas: una vez, al terminar de cambiar el tamaño (1.10, paso 11c.8a,
 		// L3; antes, con cada paso del cambio, y cada uno leía la nota).
@@ -277,6 +279,7 @@ class LinkPopover {
 		win.addEventListener("resize", resized);
 		cleanup.push(() => {
 			resized.cancel();
+			spellChanged.cancel();
 			win.removeEventListener("resize", resized);
 			events.offref(settings);
 			app.metadataCache.offref(changed);

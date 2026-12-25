@@ -7,7 +7,7 @@ import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } f
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
-import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
+import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
 import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, WEAPON_TABLE_COLUMNS, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { dimToHtml } from "./highlight";
@@ -121,7 +121,7 @@ export async function renderStatblock(
 		details.open = states?.get(key) ?? byDefault;
 		// Antes de plegarse o desplegarse: lo contrario de lo que hay.
 		summary.addEventListener("click", () => {
-			if (!states) foldStates.set(sourcePath, (states = new Map()));
+			if (!states) foldStates.set(sourcePath, (states = new Map<string, boolean>()));
 			states.set(key, !details.open);
 		});
 	};
@@ -799,7 +799,10 @@ export async function renderStatblock(
 			if (e.boxes && !usesInRow) head.appendChild(renderBoxes(e.boxes, onUse));
 			if (key) actionIcon(head, key, sectionTitle ?? "");
 			// El origen (1.10, paso 6), a la izquierda del icono.
-			if (e.origin && !originBelow) head.appendChild(originSpan(e.origin));
+			if (e.origin && !originBelow) {
+				head.addClass("has-origin");
+				head.appendChild(originSpan(e.origin));
+			}
 		}
 		// Las opciones en la fila (paso 11c.7b; maqueta del 11c.7, §2): «En la fila de datos» de la entrada o, sin él, «Opciones
 		// elegidas» de la plantilla; detrás de los datos destacados y antes de los usos (J3).
@@ -1192,6 +1195,8 @@ export async function renderStatblock(
 		if (v.nextElementSibling?.classList.contains("is-end")) v.classList.add("is-before-end");
 	});
 	await Promise.all(renders);
+	// Una fila de datos seguida de otra (sus líneas y su margen).
+	for (const next of Array.from(sb.querySelectorAll(".strakes-stat-bignums + .strakes-stat-bignums"))) next.previousElementSibling?.addClass("is-followed");
 	// El triángulo de Obsidian en los plegables (B4, 11c.3j4), con todo ya dibujado (las opciones esperan a su Markdown).
 	addFoldIcons(sb);
 	linkify?.(sb);

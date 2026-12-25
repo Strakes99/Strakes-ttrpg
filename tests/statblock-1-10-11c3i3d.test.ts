@@ -47,7 +47,7 @@ const range = (fm: Record<string, unknown>, opts: Record<string, unknown>, extra
 	t("sin área, el alcance como siempre", range({ range: { type: "touch" } }, { rangeArea: "always", areaJoin: "space" }), "Toque");
 	t(
 		"leer: las dos opciones; lo que no son, fuera",
-		normalizeTemplate({ name: "x", kind: "spell", blocks: [prop("range", { rangeArea: "always", areaJoin: "space" }), prop("range", { rangeArea: "x", areaJoin: "y", withArea: false })] })?.blocks,
+		normalizeTemplate({ name: "x", kind: "spell", blocks: [prop("range", { rangeArea: "always", areaJoin: "space" }), prop("range", { rangeArea: "x", areaJoin: "y" })] })?.blocks,
 		[prop("range", { rangeArea: "always", areaJoin: "space" }), prop("range")],
 	);
 	const r = propertyBlocks(CARD.blocks, "range")[0];

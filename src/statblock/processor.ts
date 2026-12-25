@@ -1,11 +1,11 @@
 import { spellRowFor } from "../spells/layout";
-import { FileView, Keymap, MarkdownPostProcessorContext, setIcon, TFile, WorkspaceLeaf } from "obsidian";
+import { debounce, FileView, Keymap, MarkdownPostProcessorContext, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { copyStatblock } from "./actions";
 import { BlockRender } from "./blockRender";
 import { isStatblock, isUnique, nameFromNote, readStatblock, STATBLOCK_BLOCK } from "./data";
-import { isSpell } from "../spells/data";
+import { isSpell, SPELL_NOTES_MS } from "../spells/data";
 import { derive } from "./compute";
 import { hasBoxes, statblockLayout } from "./layout";
 import { applyUsed, parseUsed, resetUses, setUsed, UseRef } from "./uses";
@@ -87,10 +87,13 @@ class StatblockRender extends BlockRender {
 
 	onload(): void {
 		const { app } = this.plugin;
+		const spellChanged = debounce(() => void this.render(), SPELL_NOTES_MS, true);
+		this.register(() => spellChanged.cancel());
 		this.registerEvent(
 			app.metadataCache.on("changed", (file, _data, cache) => {
 				// Con una tabla que saca datos de las notas de los conjuros, también al cambiar una de ellas.
-				if (file.path === this.ctx.sourcePath || (this.readsSpells && isSpell(cache.frontmatter))) void this.render();
+				if (file.path === this.ctx.sourcePath) void this.render();
+				else if (this.readsSpells && isSpell(cache.frontmatter)) spellChanged();
 			}),
 		);
 		this.registerEvent(this.plugin.events.on("settings", () => void this.render()));

@@ -3,7 +3,7 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant } from "../types";
 import { fitInWindow, makeDraggable } from "../ui/draggable";
-import { isSpell } from "../spells/data";
+import { isSpell, SPELL_NOTES_MS } from "../spells/data";
 import { combatantStatblockSource, drawCombatantStatblock, readCombatantStatblock } from "./combatantStatblock";
 import { columnsButton, pinCombatantStatblock, statblockHeightHandle } from "../links/linkPopover";
 import { noteLook, popoverFit } from "../links/popoverColumns";
@@ -73,9 +73,12 @@ export class TurnStatblock {
 		private owner: Component,
 	) {
 		// Al cambiar su nota, o la de un conjuro si la plantilla saca datos de ellas (V5).
+		const spellChanged = debounce(() => this.refresh(), SPELL_NOTES_MS, true);
+		owner.register(() => spellChanged.cancel());
 		owner.registerEvent(
 			plugin.app.metadataCache.on("changed", (file, _data, cache) => {
-				if (file.path === this.target()?.statblock || (this.readsSpells && isSpell(cache.frontmatter))) this.refresh();
+				if (file.path === this.target()?.statblock) this.refresh();
+				else if (this.readsSpells && isSpell(cache.frontmatter)) spellChanged();
 			}),
 		);
 		// Los ajustes (plantillas, catálogos): el tracker vuelve a dibujar después, con su propio aviso.

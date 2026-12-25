@@ -115,7 +115,8 @@ class ChangeStatblockModal extends Modal {
 			.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => this.close()));
 		// Intro acepta (P19); en un botón, lo que diga el botón.
 		this.scope.register([], "Enter", (e) => {
-			if (e.target instanceof HTMLElement && e.target.tagName === "BUTTON") return;
+			const at = e.target as Node | null;
+			if (at?.instanceOf(HTMLElement) && at.tagName === "BUTTON") return;
 			done();
 			return false;
 		});

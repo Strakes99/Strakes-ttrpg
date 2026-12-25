@@ -156,7 +156,7 @@ export class WeaponModal extends EquipmentModal {
 	constructor(
 		app: App,
 		plugin: StrakesTTRPG,
-		private target: Target<CustomWeapon>,
+		target: Target<CustomWeapon>,
 	) {
 		super(app, plugin, target.kind === "builtin", target.kind === "custom" && !target.item, "weapon");
 		if (target.kind === "builtin") {

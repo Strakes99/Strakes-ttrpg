@@ -60,11 +60,12 @@ export class NoteUses {
 		const { plugin } = this;
 		const { app } = plugin;
 		plugin.registerEvent(plugin.events.on("combat", () => this.schedule()));
-		plugin.registerEvent(app.vault.on("modify", (f) => void this.refresh(f.path)));
+		plugin.registerEvent(app.vault.on("modify", (f) => void (this.concerns(f.path) && this.refresh(f.path))));
 		plugin.registerEvent(app.vault.on("rename", (f, old) => this.rename(old, f.path)));
 		// Sus propiedades: puede dejar de ser único, o empezar a serlo.
 		plugin.registerEvent(
 			app.metadataCache.on("changed", (f) => {
+				if (!this.concerns(f.path)) return;
 				void this.refresh(f.path);
 				this.schedule();
 			}),
@@ -80,9 +81,14 @@ export class NoteUses {
 		return this.plugin.settings.combat.combatants;
 	}
 
+	/** ¿Tiene que ver con el combate o con lo ya leído? Lo demás no se mira: puede cambiar cualquier nota de la bóveda (V2 del 14b). */
+	private concerns(path: string): boolean {
+		return this.notes.has(path) || this.loading.has(path) || this.linked.has(path) || this.combatants.some((c) => c.statblock === path);
+	}
+
 	/** La nota cambia de ruta: lo que se sabe de ella, también. */
 	private rename(from: string, to: string): void {
-		for (const map of [this.notes, this.linked, this.sheets] as Map<string, unknown>[])
+		for (const map of [this.notes, this.linked, this.sheets, this.writing] as Map<string, unknown>[])
 			if (map.has(from)) {
 				map.set(to, map.get(from));
 				map.delete(from);
@@ -232,8 +238,10 @@ export class NoteUses {
 	private followSheet(path: string, c: Combatant): boolean {
 		const old = this.sheets.get(path);
 		const now = this.sheetHp(c);
+		// Vacíos (se están cambiando en el formulario): se recuerdan los de antes, para seguir a los nuevos (F3 del 14b).
+		if (now === undefined) return false;
 		this.sheets.set(path, now);
-		if (old === undefined || now === undefined || old === now || c.maxHp !== old) return false;
+		if (old === undefined || old === now || c.maxHp !== old) return false;
 		this.rewriteOnly(path, c.id, (x) => {
 			if (x.maxHp === old) x.maxHp = now;
 		});
@@ -329,20 +337,22 @@ export class NoteUses {
 	/** Escribe en la nota lo que cambió, detrás de lo que se esté escribiendo. */
 	private write(path: string, changes: ReadonlyMap<string, number | null>, now: Uses): void {
 		this.notes.set(path, now);
+		// El archivo, no la ruta: puede cambiar de nombre antes de que le toque (F7 del 14b).
+		const file = this.file(path);
 		const w = this.writing.get(path) ?? { count: 0, last: Promise.resolve() };
 		this.writing.set(path, w);
 		w.count++;
 		w.last = w.last
 			.then(async () => {
-				const file = this.file(path);
 				if (file) await changeUsed(this.plugin.app, file, changes);
 			})
 			.catch((e) => console.error("Strakes TTRPG: could not save uses in the note", e))
 			.then(() => {
 				if (--w.count) return;
-				this.writing.delete(path);
+				const at = file?.path ?? path;
+				this.writing.delete(at);
 				// Lo que haya quedado escrito manda, también si falló.
-				return this.refresh(path);
+				return this.refresh(at);
 			});
 	}
 
@@ -369,6 +379,8 @@ export class NoteUses {
 			} catch (e) {
 				console.error("Strakes TTRPG: could not read uses from the note", e);
 			}
+		// Cambió de nombre mientras se leía.
+		if (file && file.path !== path) return this.refresh(file.path, first);
 		if (this.reads.get(path) !== turn) return;
 		const before = this.notes.get(path);
 		// Lo marcado en el tracker mientras se leía va primero; mientras se escribe, al terminar se vuelve a leer.

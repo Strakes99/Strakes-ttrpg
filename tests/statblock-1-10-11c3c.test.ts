@@ -7,7 +7,7 @@ import { BUILTIN_TEMPLATE } from "../src/statblock/template";
 import { setLocale, t } from "./helpers";
 
 const { renderStatblock } = require("../src/statblock/render") as typeof import("../src/statblock/render");
-const { remapUsed, setUsedBody, removeMove } = require("../src/statblock/uses") as typeof import("../src/statblock/uses");
+const { remapUsed, replayUsed, removeMove } = require("../src/statblock/uses") as typeof import("../src/statblock/uses");
 
 setLocale("es");
 setTranslateContent(true);
@@ -79,7 +79,7 @@ void (async () => {
 		vault: { process: async (_f: unknown, fn: (s: string) => string) => (text = fn(text)) },
 	} as never;
 	const change = await remapUsed(app, {} as never, "entries", removeMove(0));
-	t("F21: quitar una entrada dice cómo estaba lo gastado antes y después", change, { before: "entries.0: 1\nentries.2: 2", after: "entries.1: 2" });
-	await setUsedBody(app, {} as never, change?.before ?? "");
-	t("F21: y se puede dejar como estaba", text.includes("entries.0: 1\nentries.2: 2\n```"), true);
+	t("F21: quitar una entrada dice cómo estaba lo gastado antes y después", { before: change?.before, after: change?.after }, { before: "entries.0: 1\nentries.2: 2", after: "entries.1: 2" });
+	await replayUsed(app, {} as never, change ? [change] : [], true);
+	t("F21: y se puede dejar como estaba", ["entries.0: 1", "entries.2: 2"].every((x) => text.includes(`${x}\n`)), true);
 })();

@@ -9,7 +9,7 @@ import { renderStatblock, statblockColumns } from "./render";
 import { templateFor } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { statblockLayout } from "./layout";
-import { applyUsed, readUsed, remapUsed, renameKeys, renameUsedKeys, setUsedBody } from "./uses";
+import { applyUsed, readUsed, remapUsed, renameKeys, renameUsedKeys, replayUsed, UsedMove } from "./uses";
 import { convertDraft, Draft, STATBLOCK_KEYS } from "./notes";
 import { NoteFormView, openNoteForm } from "./NoteFormView";
 
@@ -61,8 +61,8 @@ export class StatblockEditorView extends NoteFormView {
 		this.stashed = new WeakMap();
 	}
 
-	protected async writeUsed(body: string): Promise<void> {
-		if (this.file) await setUsedBody(this.app, this.file, body);
+	protected async replayUsed(moves: readonly UsedMove[], back: boolean): Promise<void> {
+		if (this.file) await replayUsed(this.app, this.file, moves, back);
 	}
 
 	protected async beforeWrite(): Promise<void> {
@@ -76,7 +76,13 @@ export class StatblockEditorView extends NoteFormView {
 		this.pendingKeys = new Map();
 		// Ya cambiadas, la nota tiene que pasar a `entries` aunque el borrador vuelva a ser el de antes.
 		this.forgetSaved();
-		await renameUsedKeys(this.app, this.file, keys);
+		try {
+			await renameUsedKeys(this.app, this.file, keys);
+		} catch (e) {
+			// Siguen pendientes.
+			this.pendingKeys = keys;
+			throw e;
+		}
 	}
 
 	protected buildForm(): void {

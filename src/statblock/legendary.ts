@@ -6,7 +6,7 @@ import { isObj } from "./readers";
  * (`intro: true`) de su sección, con su fila de usos como las demás.
  *
  * `convertLegendary` pasa una nota de antes al formato nuevo: al abrirla en el formulario (`convertDraft`), al importar y,
- * una vez, en toda la bóveda al arrancar (`migrateIntroNotes`, `main.ts`). Con acciones legendarias y sin usos escritos,
+ * una vez, en toda la bóveda al arrancar (`migrateNotes`, `notes.ts`). Con acciones legendarias y sin usos escritos,
  * los de siempre (3): sin una introducción, la sección ya no tiene usos por defecto.
  */
 

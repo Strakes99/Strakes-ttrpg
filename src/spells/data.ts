@@ -1,6 +1,6 @@
 import { bool, clean, isObj, list, opt, pick, Raw, str } from "../statblock/readers";
 import { CoinAmount, readCoins } from "./coins";
-import { ABILITIES, AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DAMAGE_TYPES, checkId, parseDice, readChecks, readColumns } from "../statblock/data";
+import { AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DAMAGE_TYPES, checkId, parseDice, readChecks, readColumns } from "../statblock/data";
 
 /**
  * Conjuros (1.8, paso 1): el formato de la nota y su lectura. Como los statblocks, las propiedades llevan los datos y
@@ -410,6 +410,9 @@ function readScaling(v: unknown): SpellScaling | undefined {
 }
 
 export { checkId };
+
+/** Espera para redibujar lo que saca datos de las notas de conjuro: al cambiar muchas seguidas, una sola vez (V4 del 14b). */
+export const SPELL_NOTES_MS = 300;
 
 /** ¿Las propiedades de la nota son de un conjuro? (tienen `spell`). */
 export function isSpell(fm: unknown): boolean {

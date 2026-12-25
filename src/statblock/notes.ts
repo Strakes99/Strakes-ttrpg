@@ -1,5 +1,5 @@
 import { EquipmentCatalog, findWeapon, gearMark } from "./equipment";
-import { MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
+import { App, getFrontMatterInfo, MarkdownView, normalizePath, parseYaml, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { ABILITIES, defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
 import { migrateRecovery } from "./recovery";
@@ -72,6 +72,8 @@ export const STATBLOCK_KEYS = [
 	"ac_unarmored_no_shield",
 	"initiative_proficiency",
 	"initiative",
+	"initiative_bonus",
+	"initiative_advantage",
 	"hp",
 	"hp_formula",
 	"speed",
@@ -92,8 +94,18 @@ export const STATBLOCK_KEYS = [
 	"save_proficiencies",
 	"save_expertise",
 	"saves",
+	"saves_bonus",
+	"save_bonus",
+	"save_advantage",
+	"concentration",
+	"concentration_bonus",
+	"concentration_advantage",
+	"concentration_shown",
 	"skill_proficiencies",
 	"skills",
+	"skills_bonus",
+	"skill_bonus",
+	"skill_advantage",
 	"vulnerabilities",
 	"resistances",
 	"immunities",
@@ -180,6 +192,8 @@ export function cleanDraft(draft: Draft, keys: readonly string[] = STATBLOCK_KEY
 	for (const k of keys) {
 		let v = cleanValue(draft[k], k);
 		if (k === "initiative_proficiency" && v === "none") v = undefined;
+		// «Mostrar» de la concentración, quitada a mano: sin ella, se muestra si lanza conjuros.
+		if (k === "concentration_shown" && draft[k] === false) v = false;
 		if (v !== undefined) out[k] = v;
 	}
 	return out;
@@ -398,41 +412,58 @@ export async function migratePresetProperty(plugin: StrakesTTRPG): Promise<numbe
 }
 
 /**
- * 1.10, paso 7b: la recuperación de los usos pasa al formato nuevo (`recovery`) en todas las notas de statblock. Se
- * hace una sola vez, al arrancar por primera vez la 1.10 o una posterior (`recoveryMigrated` en los ajustes); las
- * notas con el formato anterior se siguen leyendo igual. Con usos y sin periodo, el de antes (`day`, `long` en los
- * niveles). Devuelve cuántas notas cambió.
+ * Las propiedades de una nota leídas del archivo, para cuando la caché de Obsidian aún no las tiene (al arrancar);
+ * undefined, si no tiene o no se pueden leer.
  */
-export async function migrateRecoveryNotes(plugin: StrakesTTRPG): Promise<number> {
-	let changed = 0;
-	for (const file of plugin.app.vault.getMarkdownFiles()) {
-		const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
-		if (!fm || !isStatblock(fm) || !migrateRecovery(structuredClone(fm) as Record<string, unknown>, true)) continue;
-		await plugin.app.fileManager.processFrontMatter(file, (data: Record<string, unknown>) => {
-			migrateRecovery(data, true);
-		});
-		changed++;
+export async function frontmatterFromDisk(app: App, file: TFile): Promise<Record<string, unknown> | undefined> {
+	const text = await app.vault.cachedRead(file);
+	const info = getFrontMatterInfo(text);
+	if (!info.exists) return undefined;
+	try {
+		const fm: unknown = parseYaml(info.frontmatter);
+		return isRecord(fm) ? fm : undefined;
+	} catch {
+		return undefined;
 	}
-	return changed;
+}
+
+/** Qué se pasa al formato de la 1.10 en las notas de statblock (`migrateNotes`). */
+export interface NoteMigrations {
+	/** Paso 7b: la recuperación de los usos (`migrateRecovery`). */
+	recovery: boolean;
+	/** Paso 11c.3h: las introducciones de las acciones legendarias y de guarida (`convertLegendary`). */
+	intro: boolean;
 }
 
 /**
- * 1.10, paso 11c.3h: las introducciones de las acciones legendarias y de guarida de antes pasan a entradas de tipo
- * «Introducción» en todas las notas de statblock (`convertLegendary`, con las que tenían 3 usos sin escribirlos), y lo
- * gastado de los usos de acción legendaria, a su entrada. Una sola vez (`introMigrated` en los ajustes). Devuelve cuántas
- * notas cambió.
+ * Pasa al formato de la 1.10 todas las notas de statblock. Cada parte se hace una sola vez, al arrancar por primera vez la
+ * 1.10 o una posterior (`recoveryMigrated` e `introMigrated` en los ajustes); cada nota se escribe una vez, aunque necesite
+ * las dos (revisión del 14b, V7).
+ * - Recuperación: con usos y sin periodo, el de antes (`day`, `long` en los niveles).
+ * - Introducciones: entradas de tipo «Introducción» (con las que tenían 3 usos sin escribirlos), y lo gastado de los usos de
+ *   acción legendaria, a su entrada.
+ * Las notas que la caché de Obsidian aún no tiene se leen del archivo: como no se vuelve a hacer, se quedarían sin pasar.
+ * Devuelve cuántas notas cambió cada parte.
  */
-export async function migrateIntroNotes(plugin: StrakesTTRPG): Promise<number> {
-	let changed = 0;
-	for (const file of plugin.app.vault.getMarkdownFiles()) {
-		const fm: unknown = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
-		if (!fm || !isStatblock(fm) || !needsLegendaryConversion(fm as Record<string, unknown>)) continue;
+export async function migrateNotes(plugin: StrakesTTRPG, what: NoteMigrations): Promise<{ recovery: number; intro: number }> {
+	const { app } = plugin;
+	const changed = { recovery: 0, intro: 0 };
+	for (const file of app.vault.getMarkdownFiles()) {
+		const cache = app.metadataCache.getFileCache(file);
+		const fm: unknown = cache ? cache.frontmatter : await frontmatterFromDisk(app, file);
+		if (!fm || !isStatblock(fm)) continue;
+		const copy = structuredClone(fm) as Record<string, unknown>;
+		const recovery = what.recovery && migrateRecovery(copy, true);
+		const intro = what.intro && needsLegendaryConversion(copy);
+		if (!recovery && !intro) continue;
 		let keys = new Map<string, string>();
-		await plugin.app.fileManager.processFrontMatter(file, (data: Record<string, unknown>) => {
-			keys = convertLegendary(data, true);
+		await app.fileManager.processFrontMatter(file, (data: Record<string, unknown>) => {
+			if (recovery) migrateRecovery(data, true);
+			if (intro) keys = convertLegendary(data, true);
 		});
-		if (keys.size) await renameUsedKeys(plugin.app, file, keys);
-		changed++;
+		if (keys.size) await renameUsedKeys(app, file, keys);
+		if (recovery) changed.recovery++;
+		if (intro) changed.intro++;
 	}
 	return changed;
 }
