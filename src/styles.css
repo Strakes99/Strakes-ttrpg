@@ -2776,6 +2776,11 @@ details.strakes-stat-spell-level > summary {
 .strakes-statblock .strakes-stat-weapon-table th.is-mastery {
 	width: 23%;
 }
+/* Sin la columna de notas (paso 12b), el ancho libre es del daño o, sin él, del nombre. */
+.strakes-statblock .strakes-stat-weapon-table.is-damage-free th.is-damage,
+.strakes-statblock .strakes-stat-weapon-table.is-name-free th.is-name {
+	width: auto;
+}
 .strakes-statblock .strakes-stat-data-table thead tr {
 	background-color: var(--table-header-background);
 }
@@ -3805,6 +3810,43 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 }
 .strakes-stat-all-skills.is-one-col {
 	grid-template-columns: 1fr auto;
+}
+/* «Modificador delante» (1.10, paso 12b): cada casilla es una fila entera, «○ +0 Fuerza». */
+.strakes-stat-all-skills.is-mod-first {
+	grid-template-columns: 1fr 1fr;
+}
+.strakes-stat-all-skills.is-mod-first.is-one-col {
+	grid-template-columns: 1fr;
+}
+.strakes-stat-all-skills.is-mod-first > .strakes-stat-ability-row {
+	gap: var(--size-4-1);
+}
+.strakes-stat-all-skills.is-mod-first :is(.strakes-stat-mark-symbol, .strakes-stat-adv, .strakes-stat-ability-value) {
+	flex-shrink: 0;
+}
+.strakes-stat-all-skills.is-mod-first .strakes-stat-mark-symbol.is-prof,
+.strakes-stat-all-skills.is-mod-first .strakes-stat-adv {
+	margin-inline-end: 0;
+}
+/* La tabla con su título, encima o debajo (paso 12b), donde diga la alineación; dentro de un recuadro, sin margen al final. */
+.strakes-stat-all-table {
+	margin-bottom: var(--size-4-2);
+	break-inside: avoid;
+}
+.strakes-stat-all-table > .strakes-stat-all-skills {
+	margin-bottom: 0;
+}
+.strakes-stat-all-label.is-center {
+	text-align: center;
+}
+.strakes-stat-all-label.is-end {
+	text-align: end;
+}
+.is-boxed > :is(.strakes-stat-all-table, .strakes-stat-all-skills):last-child {
+	margin-bottom: 0;
+}
+.is-label-column > :is(.strakes-stat-all-table, .strakes-stat-all-skills) {
+	grid-column: 1 / -1;
 }
 .strakes-stat-lines {
 	margin-bottom: var(--size-4-2);

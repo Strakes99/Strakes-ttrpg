@@ -973,6 +973,8 @@ export interface StatblockLayout {
 	allSkills: TableRow[] | null;
 	/** Con «Todas las salvaciones» (paso 11c.5), la tabla de las seis (si no, null y van en una línea). */
 	allSaves?: TableRow[] | null;
+	/** Las etiquetas de las dos tablas (paso 12b), para su título. */
+	allLabels?: { saves: string; skills: string };
 	/** La iniciativa como fila (paso 11c.7c, §5): para la forma «Fila, con su marca» de la propiedad Iniciativa. */
 	initiativeRow?: TableRow;
 	/** Con un bloque «Características con habilidades» (paso 11c.5), sus seis recuadros; si no, o sin características, null. */
@@ -2356,6 +2358,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		valueOf: blockValues(values, template.blocks, (b) => fieldValues(sb, d, opts, b, lineD)),
 		...(opts.hpNow && showsCurrentHp(template.blocks) ? { hpNow: opts.hpNow } : {}),
 		abilities: abilityCells(sb, d),
+		allLabels: { saves: tk(template.longLabels ? "statblock.long.saves" : "statblock.saves"), skills: tk("statblock.skills") },
 		allSkills: allSkills ? allSkillRows(sb, d, propertyBlocks(template.blocks, "skills").find((b) => b.all === true)?.initiative === true) : null,
 		...(propertyBlocks(template.blocks, "saves").some((b) => b.all === true) ? { allSaves: allSaveRows(sb, d, propertyBlocks(template.blocks, "saves").find((b) => b.all === true)?.concentration === true) } : {}),
 		...((row) => (row ? { initiativeRow: row } : {}))(initiativeRow(sb, d)),

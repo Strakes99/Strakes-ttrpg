@@ -118,6 +118,18 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	// C4 (en controles separados desde el paso 12a): dónde va la etiqueta y, debajo, su texto, oculto sin etiqueta.
 	const names = optionsOf(prop("ac")).names();
 	t("C4: dónde va la etiqueta, su texto, «Texto grande», «En cuadro», «Texto secundario» y «Alineación»; sin «Forma»", [names.slice(names.indexOf("Etiqueta"), names.indexOf("Etiqueta") + 7), names.includes("Forma")], [["Etiqueta", "Texto de la etiqueta", "Texto grande", "En cuadro", "Texto secundario", "Atenuado", "Alineación"], false]);
+	// Paso 12b: la etiqueta, también detrás; con la tabla de todas, solo su título (encima o debajo) y su alineación (S6).
+	t("12b: dónde va la etiqueta", optionsOf(prop("pb")).row("Etiqueta").dropdown?.options, ["before", "after", "above", "below", "none"]);
+	{
+		const b = prop("saves", { all: true, inBox: true });
+		const has = () => ["Etiqueta", "Texto de la etiqueta", "Alineación", "Texto grande", "En cuadro", "Visible aunque esté vacío"].map((n) => optionsOf(b).names().includes(n));
+		t("12b: la tabla, sin etiqueta por defecto y sin lo que no hace nada", [optionsOf(b).row("Etiqueta").dropdown?.value, optionsOf(b).row("Etiqueta").dropdown?.options, has()], ["", ["", "above", "below"], [true, false, false, false, false, false]]);
+		optionsOf(b).row("Etiqueta").dropdown?.change("below");
+		t("12b: con etiqueta, su texto y su alineación", [b.labelAt, has()], ["below", [true, true, true, false, false, false]]);
+		optionsOf(b).row("Etiqueta").dropdown?.change("");
+		optionsOf(b).row("Todas las salvaciones").toggle?.change(false);
+		t("12b: al apagarla vuelve lo de siempre, con lo que tenía", [b.labelAt, optionsOf(b).row("En cuadro").toggle?.value, has().slice(3)], [undefined, true, [true, true, true]]);
+	}
 	t("C4: «Sin etiqueta», sin su texto", optionsOf(prop("ac", { labelAt: "none" })).names().includes("Texto de la etiqueta"), false);
 	t("texto de detrás, con el nombre de su dato", [optionsOf(prop("ac")).names().includes("Nota"), optionsOf(prop("hp")).names().includes("Fórmula"), optionsOf(prop("initiative")).names().includes("Iniciativa pasiva")], [true, true, true]);
 	// C3: el Desafío, sin texto de detrás; sin PX, ni los de la guarida ni cómo se escriben.
@@ -278,4 +290,19 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	t("leer: Desafío sin texto de detrás → sin PX", n.blocks[0], { type: "property", field: "challenge", xp: false });
 	t("leer: un texto si está vacío, de antes, se ve", n.blocks[1], { type: "property", field: "languages", ifMissing: "Ninguno", hideEmpty: false });
 	t("leer: oculto con su texto, se queda oculto", (n.blocks[2] as PropertyBlock).hideEmpty, true);
+}
+
+// ---------- Tabla de armas: columnas (paso 12b) ----------
+{
+	const b = { type: "weaponTable" } as Extract<Block, { type: "weaponTable" }>;
+	const columns = ["Ataque", "Daño", "Notas", "Maestría"];
+	t("12b: tabla de armas: un interruptor por columna, encendidos", columns.map((n) => optionsOf(b).row(n).toggle?.value), [true, true, true, true]);
+	const before = optionsOf(b).names().length;
+	optionsOf(b).row("Notas").toggle?.change(false);
+	optionsOf(b).row("Ataque").toggle?.change(false);
+	t("12b: apagadas, en su orden; sin «Notas», sin su lista", [b.hide, optionsOf(b).names().length < before], [["bonus", "notes"], true]);
+	t("12b: se leen de la plantilla; el nombre no se quita", normalizeTemplate({ name: "T", blocks: [{ type: "weaponTable", hide: ["mastery", "name", "bonus"] }] })?.blocks, [{ type: "weaponTable", hide: ["bonus", "mastery"] }]);
+	optionsOf(b).row("Notas").toggle?.change(true);
+	optionsOf(b).row("Ataque").toggle?.change(true);
+	t("12b: encendidas, sin guardar nada", b, { type: "weaponTable" });
 }

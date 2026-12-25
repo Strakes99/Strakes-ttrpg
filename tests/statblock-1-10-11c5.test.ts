@@ -290,6 +290,36 @@ void test("la tabla de salvaciones, como la de habilidades; con marcas, ○ ● 
 	assert.equal(plain.querySelectorAll(".strakes-stat-all-skills .strakes-stat-mark-symbol").length, 0);
 });
 
+void test("12b: el cuadro de la hoja de 2014: marca, modificador y nombre, sin cabecera; el título debajo; dentro del recuadro", async () => {
+	const table = { type: "property", field: "saves", all: true, marks: true, allColumns: 1, modFirst: true, labelAt: "below", align: "center" } as const;
+	const sb = await drawBlocks([{ type: "group", boxed: true, blocks: [table] }]);
+	const box = sb.querySelector(".strakes-stat-lines.is-boxed") as Element;
+	const [grid, label] = [...(box.querySelector(":scope > .strakes-stat-all-table") as Element).children];
+	assert.equal(grid.className, "strakes-stat-all-skills strakes-stat-all-saves is-one-col is-mod-first");
+	assert.equal(grid.querySelectorAll(".strakes-stat-row-label").length, 0);
+	assert.deepEqual([...grid.children].map((r) => [...r.children].map(text)).slice(2, 4), [["○", "+2", "Constitución"], ["●", "+3", "Inteligencia"]]);
+	assert.deepEqual([label.className, text(label)], ["strakes-stat-all-label strakes-stat-as-boxLabel is-center", "Salvaciones"]);
+	// Dos recuadros seguidos, cada uno con su marco; también con uno sin tabla al lado.
+	const three = await drawBlocks([{ type: "group", boxed: true, blocks: [table] }, { type: "group", boxed: true, blocks: [{ ...table, field: "skills" }] }, { type: "group", boxed: true, blocks: [{ type: "property", field: "pb" }] }]);
+	assert.equal(three.querySelectorAll(".strakes-stat-lines.is-boxed").length, 3);
+	// En dos columnas, se leen por columnas; encima y con su texto; sin recuadro, suelta como siempre.
+	const two = await drawBlocks([{ type: "group", blocks: [{ type: "property", field: "skills", all: true, modFirst: true, labelAt: "above", label: "Pericias" }] }]);
+	const outer = two.querySelector(".strakes-stat-all-table") as Element;
+	assert.equal(outer.closest(".strakes-stat-lines"), null);
+	assert.equal(text(outer.children[0]), "Pericias");
+	assert.deepEqual([...outer.children[1].children].slice(0, 2).map((r) => text(r.children[1])), ["Acrobacias", "Medicina"]);
+	// Una posición que la tabla no tiene («Detrás») no pone título.
+	const none = await drawBlocks([{ type: "property", field: "skills", all: true, labelAt: "after" }]);
+	assert.equal(none.querySelectorAll(".strakes-stat-all-table, .strakes-stat-all-label").length, 0);
+});
+
+void test("12b: la etiqueta detrás del valor, suelta y en una rejilla", async () => {
+	const pb = { type: "property", field: "pb", labelAt: "after" } as const;
+	const sb = await drawBlocks([{ type: "group", blocks: [pb] }, { type: "grid", columns: 1, blocks: [{ ...pb, large: true, label: "de BC" }] }]);
+	assert.deepEqual([...sb.querySelectorAll(".strakes-stat-cell")].map(text), ["+2 BC", "+2 de BC"]);
+	assert.deepEqual(normalizeTemplate({ name: "T", blocks: [pb, { type: "property", field: "saves", all: true, modFirst: true }] })?.blocks, [pb, { type: "property", field: "saves", all: true, modFirst: true }]);
+});
+
 void test("arreglo: la tabla sale también suelta y en una casilla de rejilla (antes, solo en un grupo)", async () => {
 	const loose = await drawBlocks([{ type: "property", field: "skills", all: true }]);
 	assert.equal(loose.querySelectorAll(".strakes-stat-all-skills").length, 1);
@@ -324,5 +354,5 @@ void test("la Ficha con «Dato principal: Puntuación»: la puntuación grande y
 		css.includes(".strakes-stat-mark-symbol {\n\tfont-style: normal;\n\tfont-weight: var(--font-normal);\n\tdisplay: inline-flex;\n\talign-items: center;\n\tjustify-content: center;\n\twidth: 1.2em;\n\theight: 1.2em;\n\tline-height: 1;\n\tvertical-align: middle;"),
 		css.includes(".strakes-stat-ability-row > .strakes-stat-mark-symbol.is-prof {\n\talign-self: center;"),
 		css.includes(".strakes-stat-all-skills .strakes-stat-mark-symbol.is-prof {\n\tmargin-inline-end: 0.3em;"),
-	], [3, true, true, true]);
+	], [4, true, true, true]);
 }

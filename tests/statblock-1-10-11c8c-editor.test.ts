@@ -34,7 +34,7 @@ const src = (f: string) => readFileSync(`src/${f}`, "utf8");
 		options.includes('t.toggleEl.setAttr("aria-label", opt("partLabelName"));'),
 		[esMap["templateEditor.opt.showTitle"], esMap["templateEditor.opt.partLabelShow"], esMap["templateEditor.opt.partLabelHide"]],
 	], [false, true, true, [undefined, undefined, undefined]]);
-	t("U6: la lista de «Notas» de la tabla de armas, bajo su columna y con escalón", options.includes('row(T("statblock.weaponTable.col.notes"), opt("weaponTableNotes"));\n\t\t\tunder(() => showList(weaponNoteItems(b)'), true);
+	t("U6: la lista de «Notas» de la tabla de armas, bajo su columna y con escalón", options.includes('if (c === "notes" && !b.hide?.includes(c)) under(() => showList(weaponNoteItems(b)'), true);
 	t("U8: «Nivel escrito» de Clases, con escalón", /else\n\t+under\(\(\) =>\n\t+dropdown\(opt\("classLevel"\)/.test(options), true);
 	t("U9: el número de espacios, con escalón bajo «Espacios en la tarjeta»", options.includes("if (afterSlots) under(afterSlots);"), true);
 	t("U11: «Columnas» de la rejilla, con su flecha a 2", options.includes("resetArrow(columns, b.columns === 2, readOnly, () => ctx.commit(() => (b.columns = 2)));"), true);

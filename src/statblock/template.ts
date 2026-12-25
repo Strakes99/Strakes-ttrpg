@@ -115,6 +115,11 @@ export interface PropertyBlock extends CellShape {
 	allColumns?: 1 | 2;
 	marks?: boolean;
 	/**
+	 * Con `all` (paso 12b), «Modificador delante»: cada fila, «○ +0 Fuerza», sin cabecera. En la tabla, `labelAt` solo cuenta con
+	 * `above` o `below` (su título) y `align` lo coloca.
+	 */
+	modFirst?: boolean;
+	/**
 	 * 1.10, paso 11c.7c (maqueta del 11c.7, §5 y §6): con `all`, la iniciativa en la última fila de todas las habilidades y la
 	 * concentración en la de todas las salvaciones. Por defecto, no. (`style: "row"`, «Fila, con su marca», solo de la
 	 * Iniciativa: «○ V +2 Iniciativa».)
@@ -271,11 +276,12 @@ export interface SectionBlock {
 
 /**
  * Cómo se ve un valor con su etiqueta (1.10, paso 12a; hasta entonces, una sola lista, «Forma»): el de una propiedad y el de
- * las celdas de la fila de datos de una tarjeta. `labelAt`: dónde va la etiqueta (sin él, delante, «**CA** 17»); `large`, el
+ * las celdas de la fila de datos de una tarjeta. `labelAt`: dónde va la etiqueta (sin él, delante, «**CA** 17»;
+ * `after`, detrás, «+3 **BC**»); `large`, el
  * valor con «Texto grande»; `inBox`, el valor en un cuadro.
  */
 export interface CellShape {
-	labelAt?: "above" | "below" | "none";
+	labelAt?: "after" | "above" | "below" | "none";
 	large?: boolean;
 	inBox?: boolean;
 }
@@ -286,7 +292,7 @@ export const bigDataShape = (v: BigData): CellShape => (v === true ? BIG_DATA_SH
 
 /** Lo escrito de un `CellShape`, sin lo que es como por defecto. */
 function readShape(raw: Record<string, unknown>): CellShape {
-	const labelAt = oneOf(raw.labelAt, ["above", "below", "none"] as const);
+	const labelAt = oneOf(raw.labelAt, ["after", "above", "below", "none"] as const);
 	return { ...(labelAt ? { labelAt } : {}), ...(raw.large === true ? { large: true } : {}), ...(raw.inBox === true ? { inBox: true } : {}) };
 }
 /**
@@ -422,7 +428,12 @@ export interface WeaponTableBlock {
 	 * «Efecto» de la tabla de conjuros. Sin ella, todas siempre, en el orden de `WEAPON_NOTES`.
 	 */
 	notes?: CellItem[];
+	/** Las columnas que no se ven (paso 12b), como en la tabla de conjuros. */
+	hide?: WeaponTableColumn[];
 }
+/** Las columnas de la tabla de armas que se pueden quitar, en su orden. El nombre siempre se ve. */
+export const WEAPON_TABLE_COLUMNS = ["bonus", "damage", "notes", "mastery"] as const;
+export type WeaponTableColumn = (typeof WEAPON_TABLE_COLUMNS)[number];
 
 /**
  * Lo que va en la columna «Notas» de la tabla de armas (1.10, paso 11c.3h2; aprobado el 2026-12-17), en su orden: el texto
@@ -1367,7 +1378,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns", "hpShort"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "modFirst", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns", "hpShort"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["check", "row"], align: ["center", "end"], subAt: ["below"], usesDisplay: ["boxes", "counter"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});
@@ -1461,6 +1472,9 @@ function normalizeBlock(raw: unknown): Block | null {
 			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable" }, { bools: ["attacks", "cantrips", "showTitle"], strings: ["title"] });
 			const notes = readCellItems(raw.notes, WEAPON_NOTE_ITEMS);
 			if (notes) t.notes = notes;
+			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
+			const hide = WEAPON_TABLE_COLUMNS.filter((c) => hidden.includes(c));
+			if (hide.length) t.hide = hide;
 			return t;
 		}
 		default:

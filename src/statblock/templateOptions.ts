@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, ExtraButtonComponent, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
+import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { ORIGIN_TYPES } from "./data";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
@@ -444,6 +444,20 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 	/** Una explicación del bloque, arriba, antes de los grupos. */
 	const explain = (key: string) => place.intro.createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
 	/** Una línea en gris dentro del grupo en el que se está. */
+	/** El interruptor de una columna de una tabla (`hide`, las que no se ven), común a la de conjuros y la de armas. */
+	const columnToggle = <C extends string>(s: Setting, table: { hide?: C[] }, columns: readonly C[], c: C) =>
+		s.addToggle((t) =>
+			t
+				.setValue(!table.hide?.includes(c))
+				.setDisabled(readOnly)
+				.onChange((on) =>
+					ctx.commit(() => {
+						const hide = columns.filter((x) => (x === c ? !on : !!table.hide?.includes(x)));
+						if (hide.length) table.hide = hide;
+						else delete table.hide;
+					}),
+				),
+		);
 	const hint = (key: string) => place.at().createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
 	/** El texto de «Apariencia» con el que se ve el bloque (2026-12-05); `def`, el de por defecto, va primero. */
 	const textStyle = (def: TextPart) =>
@@ -488,7 +502,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			});
 		const at = (v: string) => set({ labelAt: v === "before" ? undefined : (v as CellShape["labelAt"]) });
 		const label = row(opt("label")).addDropdown((d) => {
-			for (const v of ["before", "above", "below", "none"]) d.addOption(v, opt(`labelAt.${v}`));
+			for (const v of ["before", "after", "above", "below", "none"]) d.addOption(v, opt(`labelAt.${v}`));
 			d.setValue(now.labelAt ?? "before")
 				.setDisabled(readOnly)
 				.onChange(at);
@@ -678,6 +692,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 								.onChange((v) => ctx.commit(() => put(b, "allColumns", v ? 1 : undefined))),
 						);
 						toggle(opt("profMarks"), "marks", false, opt("profMarksDesc"));
+						toggle(opt("modFirst"), "modFirst", false, opt("modFirstDesc"));
 						// La iniciativa y la concentración en la última fila (paso 11c.7c, §5 y §6); por la regla S14, sin «Con».
 						if (skills) toggle(opt("withInitiative"), "initiative", false);
 						else toggle(opt("withConcentration"), "concentration", false, opt("withConcentrationDesc"));
@@ -774,7 +789,9 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			}
 			// «Visible aunque esté vacío» y, con él, su texto (C21; los dos son `hideEmpty: false` e `ifMissing`). Apagado con
 			// un texto escrito, `hideEmpty: true`: el texto se conserva sin contar. Con «Casilla», ninguno: se dibuja siempre.
-			if (b.style !== "check") {
+			// Con la tabla de todas, tampoco: sale siempre (paso 12b).
+			const table = b.all === true && (b.field === "saves" || b.field === "skills");
+			if (b.style !== "check" && !table) {
 				row(opt("visibleEmpty")).addToggle((t) =>
 					t
 						.setValue(b.hideEmpty === false)
@@ -794,6 +811,27 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				]);
 				// De dónde sale su aspecto (C29): «Forma de las casillas», en General (Ritual y Concentración son de conjuro).
 				if (b.style === "check") style.setDesc(opt("styleCheckDesc"));
+			}
+			// La tabla de todas las salvaciones o habilidades (paso 12b): su etiqueta es un título, encima o debajo, y la alineación lo
+			// coloca; lo demás de la forma no le vale (S6).
+			if (table) {
+				const at = b.labelAt === "above" || b.labelAt === "below" ? b.labelAt : "";
+				const set = (v: string) => ctx.commit(() => put(b, "labelAt", v || undefined));
+				const label = row(opt("label")).addDropdown((d) =>
+					d.addOption("", opt("labelAt.none")).addOption("above", opt("labelAt.above")).addOption("below", opt("labelAt.below")).setValue(at).setDisabled(readOnly).onChange(set),
+				);
+				resetArrow(label, !at, readOnly, () => set(""));
+				if (at)
+					under(() => {
+						text(opt("labelText"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]));
+						dropdown(opt("align"), "align", [
+							["", opt("alignStart")],
+							["center", opt("alignCenter")],
+							["end", opt("alignEnd")],
+						]);
+					});
+				lines();
+				return;
 			}
 			const labelText = () => void text(opt("labelText"), "label", T(splitLabel(b) ?? SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]));
 			if (b.style) under(labelText);
@@ -1135,18 +1173,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				// «Preparado», solo en las hojas de personaje: con la etiqueta «PJ», como «Origen» (U2, paso 11c.8c).
 				if (c === "prepared") pc(col);
 				if (c === "save" || c === "effect") col.setDesc(opt("spellTableCellsDesc"));
-				col.addToggle((t) =>
-					t
-						.setValue(shown)
-						.setDisabled(readOnly)
-						.onChange((on) =>
-							ctx.commit(() => {
-								const hide = SPELL_TABLE_COLUMNS.filter((x) => (x === c ? !on : !!b.hide?.includes(x)));
-								if (hide.length) b.hide = hide;
-								else delete b.hide;
-							}),
-						),
-				);
+				columnToggle(col, b, SPELL_TABLE_COLUMNS, c);
 				if (c === "range" && shown) under(tableRange);
 				if ((c === "save" || c === "effect") && shown) under(() => tableCells(c));
 			}
@@ -1164,8 +1191,12 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			toggle(opt("weaponTableCantrips"), "cantrips", false, opt("weaponTableCantripsDesc"));
 			// Lo que va en «Notas» (paso 11c.3h2; desde el 11c.7a, pedido al probarlo, como «Efecto» de la tabla de conjuros): la
 			// fila de la columna y debajo, con escalón, la lista, como en la tabla de conjuros (U6, paso 11c.8c).
-			row(T("statblock.weaponTable.col.notes"), opt("weaponTableNotes"));
-			under(() => showList(weaponNoteItems(b), WEAPON_NOTE_ITEMS, (key) => T(`templateEditor.opt.weaponNote.${key}` as TranslationKey), (list) => put(b, "notes", list)));
+			// Cada columna, con su interruptor (paso 12b), como en la tabla de conjuros.
+			hint("weaponTableColumns");
+			for (const c of WEAPON_TABLE_COLUMNS) {
+				columnToggle(row(T(`statblock.weaponTable.col.${c}` as TranslationKey), c === "notes" ? opt("weaponTableNotes") : undefined), b, WEAPON_TABLE_COLUMNS, c);
+				if (c === "notes" && !b.hide?.includes(c)) under(() => showList(weaponNoteItems(b), WEAPON_NOTE_ITEMS, (key) => T(`templateEditor.opt.weaponNote.${key}` as TranslationKey), (list) => put(b, "notes", list)));
+			}
 			into("look");
 			titleRow("title", TC("statblock.weaponTable.title"));
 			lines();

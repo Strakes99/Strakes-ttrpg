@@ -8,7 +8,7 @@ const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
 import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutCounter, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
-import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, WEAPON_TABLE_COLUMNS, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { dimToHtml } from "./highlight";
 import { UseRef } from "./uses";
@@ -507,7 +507,7 @@ export async function renderStatblock(
 	};
 	/**
 	 * «Tabla de armas» (1.10, paso 11b; maqueta 15.3): las filas de sus clases (las armas siempre; los demás ataques y los
-	 * trucos, con sus opciones), con Arma, Ataque, Daño, Notas y, si alguna fila la tiene, Maestría. Cada fila lleva al campo
+	 * trucos, con sus opciones), con Arma, Ataque, Daño, Notas y, si alguna fila la tiene, Maestría, menos las que quite la plantilla (`hide`). Cada fila lleva al campo
 	 * de su entrada (o del nivel del truco) en el formulario.
 	 */
 	const weaponTable = (parentEl: HTMLElement, b: WeaponTableBlock) => {
@@ -533,9 +533,12 @@ export async function renderStatblock(
 		const rows = (layout.weaponTable ?? []).filter((r) => (r.kind !== "cantrip" && b.attacks !== false) || (r.kind === "cantrip" && b.cantrips));
 		if (!rows.length) return;
 		const withMastery = rows.some((r) => r.mastery);
-		const keys = ["name", "bonus", "damage", "notes", ...(withMastery ? ["mastery"] : [])] as const;
+		const shown = (c: (typeof WEAPON_TABLE_COLUMNS)[number]) => !b.hide?.includes(c) && (c !== "mastery" || withMastery);
+		const keys = ["name" as const, ...WEAPON_TABLE_COLUMNS.filter(shown)];
+		// El ancho libre es de las notas; sin ellas (paso 12b), del daño y, sin él, del nombre.
+		const free = shown("notes") ? "" : shown("damage") ? " is-damage-free" : " is-name-free";
 		const wrap = tableWrap(parentEl, "strakes-stat-weapon-tables", b, TC("statblock.weaponTable.title"));
-		const body = dataTable(wrap, "strakes-stat-weapon-table", undefined, keys.map((key) => ({ key, label: TC(`statblock.weaponTable.col.${key}` as TranslationKey) })));
+		const body = dataTable(wrap, `strakes-stat-weapon-table${free}`, undefined, keys.map((key) => ({ key, label: TC(`statblock.weaponTable.col.${key}` as TranslationKey) })));
 		for (const r of rows) {
 			const tr = mark(body.createEl("tr"), r.target);
 			for (const key of keys) {
@@ -959,13 +962,22 @@ export async function renderStatblock(
 			}
 			return open.el;
 		};
+		// Un recuadro con una de esas tablas tiene su propio marco: dos seguidos, como en la hoja oficial de 2014, no se juntan.
+		const ownFrame = boxed && g.blocks.some((b) => allTable(b));
+		if (ownFrame) open = null;
 		for (const b of g.blocks) {
+			// La tabla, suelta; en un grupo «En recuadro», dentro de su marco (paso 12b: salía fuera).
 			if (allTable(b)) {
+				if (boxed) {
+					drawAllTable(host(!!(g.fullWidth || b.fullWidth)), b as PropertyBlock);
+					continue;
+				}
 				open = null;
 				drawAllTable(parentEl, b as PropertyBlock);
 			} else if (b.type === "section" || b.type === "collapsible" || b.type === "spellTable" || b.type === "weaponTable") block(parentEl, b);
 			else block(() => host(!!(g.fullWidth || b.fullWidth)), b);
 		}
+		if (ownFrame) open = null;
 	};
 	/**
 	 * La tabla de todas las habilidades o, desde el paso 11c.5, de todas las salvaciones (`all` en su propiedad), o null.
@@ -984,8 +996,16 @@ export async function renderStatblock(
 		const table = allTable(b);
 		if (!table) return;
 		if (b.lineBefore) rule(el);
-		const cls = b.allColumns === 1 ? `${table.cls} is-one-col` : table.cls;
-		renderAllTable(tag(mark(el.createDiv(cls), b.field), b), table.rows, b.allColumns === 1 ? 1 : 2, TC(table.header), b.marks === true);
+		const cls = `${table.cls}${b.allColumns === 1 ? " is-one-col" : ""}${b.modFirst ? " is-mod-first" : ""}`;
+		const at = b.labelAt === "above" || b.labelAt === "below" ? b.labelAt : undefined;
+		// Con etiqueta (paso 12b), la tabla y su título, encima o debajo y donde diga la alineación.
+		const outer = at ? tag(mark(el.createDiv("strakes-stat-all-table"), b.field), b) : el;
+		const label = () => outer.createDiv({ cls: aligned("strakes-stat-all-label strakes-stat-as-boxLabel", b), text: b.label?.trim() || (layout.allLabels?.[b.field as "saves" | "skills"] ?? "") });
+		if (at === "above") label();
+		const grid = outer.createDiv(cls);
+		if (!at) tag(mark(grid, b.field), b);
+		renderAllTable(grid, table.rows, b.allColumns === 1 ? 1 : 2, TC(table.header), b.marks === true, b.modFirst === true);
+		if (at === "below") label();
 		if (b.lineAfter) rule(el);
 	};
 	/**
@@ -1345,17 +1365,30 @@ function renderAbilitySkills(parent: HTMLElement, boxes: AbilityBox[], b: Abilit
 
 /**
  * Todas las habilidades o todas las salvaciones (paso 11c.5): tabla de cuatro columnas, de arriba abajo. Con `marks`
- * (paso 11c.5), delante de cada nombre su marca de competencia: ○ ● ◉.
+ * (paso 11c.5), delante de cada nombre su marca de competencia: ○ ● ◉. Con `modFirst` (paso 12b), sin cabecera y cada fila como
+ * las de «Características con habilidades»: «○ +0 Fuerza».
  */
-function renderAllTable(grid: HTMLElement, rows: TableRow[], columns: 1 | 2, header: string, marks: boolean): void {
+function renderAllTable(grid: HTMLElement, rows: TableRow[], columns: 1 | 2, header: string, marks: boolean, modFirst = false): void {
 	// En dos columnas, la primera mitad a la izquierda y la otra a la derecha; en una (`allColumns: 1`), una debajo de otra.
 	const half = Math.ceil(rows.length / columns);
+	// El hueco de la letra de ventaja (paso 11c.7c), solo si alguna fila la tiene.
+	const withAdv = rows.some((r) => r.adv);
+	if (modFirst) {
+		for (let i = 0; i < half; i++)
+			for (const s of columns === 1 ? [rows[i]] : [rows[i], rows[i + half]]) {
+				const row = grid.createDiv("strakes-stat-ability-row");
+				if (!s) continue;
+				if (marks) row.createSpan({ cls: "strakes-stat-mark-symbol is-prof", text: PROF_MARKS[s.prof] });
+				if (withAdv) advLetter(row, s.adv);
+				row.createSpan({ cls: "strakes-stat-ability-value", text: s.value });
+				row.createSpan({ text: s.label });
+			}
+		return;
+	}
 	for (let h = 0; h < columns; h++) {
 		grid.createDiv({ cls: "strakes-stat-row-label", text: header });
 		grid.createDiv({ cls: "strakes-stat-row-label", text: TC("statblock.mod") });
 	}
-	// El hueco de la letra de ventaja (paso 11c.7c), solo si alguna fila la tiene.
-	const withAdv = rows.some((r) => r.adv);
 	for (let i = 0; i < half; i++)
 		for (const s of columns === 1 ? [rows[i]] : [rows[i], rows[i + half]]) {
 			const name = grid.createDiv();
@@ -1925,7 +1958,7 @@ function shapeName(s: CellShape): "line" | "box" | "value" | "large" | "other" {
 function rowClasses(s: CellShape): string {
 	const name = shapeName(s);
 	if (name !== "other") return `is-${name}`;
-	return [s.inBox ? "is-box" : "", s.labelAt ? `is-${s.labelAt}` : "is-line"].filter(Boolean).join(" ");
+	return [s.inBox ? "is-box" : "", s.labelAt && s.labelAt !== "after" ? `is-${s.labelAt}` : "is-line"].filter(Boolean).join(" ");
 }
 
 /**
@@ -1942,6 +1975,13 @@ function bigCell(c: HTMLElement, s: CellShape, label: string, counter = false): 
 		c.createSpan({ cls: own("strakes-stat-key"), text: label });
 		c.appendText(" ");
 		return c.createSpan(value);
+	}
+	// Detrás (paso 12b): «+3 BC», con los mismos textos.
+	if (s.labelAt === "after") {
+		const el = c.createSpan(value);
+		c.appendText(" ");
+		c.createSpan({ cls: own("strakes-stat-key"), text: label });
+		return el;
 	}
 	// Encima o debajo, con «Etiquetas de cuadro»; con cuadro, a la altura de su texto.
 	const labelDiv = () => c.createDiv({ cls: own(s.inBox ? "strakes-stat-boxed-label" : "strakes-stat-as-boxLabel"), text: label });

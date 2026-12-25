@@ -173,9 +173,9 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 	t("Características con habilidades: sin puntuaciones, sin «Dato principal»", groups({ type: "abilitySkills", scores: false })[1][1], [opt("arrangement"), opt("fullNames"), opt("profMarks"), opt("boxed")]);
 	t("Salvaciones: «Todas las salvaciones» y, con ella, en una columna y las marcas", [groups(prop("saves"))[0][1], groups(prop("saves", { all: true }))[0][1]], [
 		[opt("field"), opt("allSaves"), opt("visibleEmpty")],
-		[opt("field"), opt("allSaves"), opt("allSavesOneColumn"), opt("profMarks"), opt("withConcentration"), opt("visibleEmpty")],
+		[opt("field"), opt("allSaves"), opt("allSavesOneColumn"), opt("profMarks"), opt("modFirst"), opt("withConcentration")],
 	]);
-	t("Habilidades: con «Todas las habilidades», también las marcas", groups(prop("skills", { all: true }))[0][1], [opt("field"), opt("allSkills"), opt("allOneColumn"), opt("profMarks"), opt("withInitiative"), opt("visibleEmpty")]);
+	t("Habilidades: con «Todas las habilidades», también las marcas", groups(prop("skills", { all: true }))[0][1], [opt("field"), opt("allSkills"), opt("allOneColumn"), opt("profMarks"), opt("modFirst"), opt("withInitiative")]);
 	t("Características con habilidades: todo encendido por defecto", [opt("saves"), opt("scores"), opt("fullNames"), opt("profMarks"), opt("boxed")].map((n) => (groups({ type: "abilitySkills" }), rowOf(n).toggle?.value)), [true, true, true, true, true]);
 	t("Plegable: Aspecto y Más opciones", groups({ type: "collapsible", title: "X", blocks: [] }), [[look, [opt("title"), opt("collapsed")]], [more, lineRows]]);
 	t("Línea de tipo: Contenido y Más opciones", groups({ type: "subtitle", field: "typeLine" }).map((g) => g[0]), [content, more]);

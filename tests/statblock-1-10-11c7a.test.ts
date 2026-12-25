@@ -1,8 +1,10 @@
 // 1.10, paso 11c.7a (maqueta del 11c.7, §1): «En la tabla de armas» en cada ataque, «Ataques» y «Trucos» en la tabla,
 // las propiedades de cada ataque y la maestría del arma al añadirla.
+import assert from "node:assert/strict";
 import { MarkdownRenderer } from "obsidian";
 import { dom } from "./jsdom-dom";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { setTranslateContent } from "../src/i18n";
 import { readStatblock } from "../src/statblock/data";
 import { attackInTableByDefault, statblockLayout } from "../src/statblock/layout";
@@ -132,3 +134,16 @@ const sectionNames = (l: ReturnType<typeof layoutOf>, key = "actions") => l.sect
 	const css = readFileSync("src/styles.css", "utf8");
 	t("pegada a la derecha", css.includes(".strakes-f-where > .strakes-f-push-end {\n\tmargin-inline-start: auto;"), true);
 }
+
+void test("12b: la tabla de armas, sin las columnas que quite la plantilla", async () => {
+	const draw = async (table: Record<string, unknown>) => {
+		const el = dom.window.document.createElement("div");
+		await renderStatblock({} as never, el, layoutOf([{ name: "{@weapon Lanza}", kind: "actions", attack: weapon("spear", { mastery: ["sap"] }) }], table), "x.md", {} as never, 1);
+		const tb = el.querySelector(".strakes-stat-weapon-table") as Element;
+		return [[...tb.querySelectorAll("th")].map((x) => x.className), tb.querySelectorAll("tbody td").length, tb.className.replace("strakes-stat-data-table strakes-stat-weapon-table", "").trim()];
+	};
+	assert.deepEqual(await draw({}), [["is-name", "is-bonus", "is-damage", "is-notes", "is-mastery"], 5, ""]);
+	assert.deepEqual(await draw({ hide: ["mastery"] }), [["is-name", "is-bonus", "is-damage", "is-notes"], 4, ""]);
+	assert.deepEqual(await draw({ hide: ["notes", "mastery"] }), [["is-name", "is-bonus", "is-damage"], 3, "is-damage-free"]);
+	assert.deepEqual(await draw({ hide: ["bonus", "damage", "notes", "mastery"] }), [["is-name"], 1, "is-name-free"]);
+});
