@@ -89,7 +89,7 @@ void (async () => {
 	t("distintas, debajo del nombre: debajo de cada uno", await rows({ recovery: "below" }), ["Puerta", "Descanso largo: todos los usos", "Visión", "Descanso corto: todos los usos"]);
 	t("distintas, tras el nombre: en su paréntesis", await rows({}), ["Puerta (1/descanso largo)", "Visión (1/descanso corto)"]);
 	// Contar lo usado (opción «Contador» de la plantilla); «Usos: Contador» para todas.
-	const usedEl = (await draw({ name: "A", uses: 3, uses_per: "long" }, { usesDisplay: "counter", counterShows: "used" })).querySelector(".strakes-stat-count") as HTMLElement;
+	const usedEl = (await draw({ name: "A", uses: 3, uses_per: "long" }, { usesDisplay: "counter", counterShows: "used" })).querySelector(".strakes-stat-entry .strakes-stat-count") as HTMLElement;
 	t("contador de usados: «de 3 usados» detrás, con el estilo Texto, y lo gastado", [text(usedEl), usedEl.querySelector(".strakes-stat-as-text") !== null, usedEl.querySelector("input")?.value], ["de 3 usados", true, "0"]);
 	const below = (await draw({ ...wild, counters }, { recovery: "below" })).querySelector(".strakes-stat-entry") as HTMLElement;
 	t(

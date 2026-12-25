@@ -6,7 +6,7 @@ import { readCombatantStatblock, trackerHp } from "../src/initiative/combatantSt
 import type StrakesTTRPG from "../src/main";
 import { readStatblock } from "../src/statblock/data";
 import { HpNow, statblockLayout } from "../src/statblock/layout";
-import { BUILTIN_TEMPLATE, normalizeTemplate, showsCurrentHp, StatblockTemplate } from "../src/statblock/template";
+import { BUILTIN_TEMPLATE, CARD_TEMPLATE, normalizeTemplate, showsCurrentHp, StatblockTemplate } from "../src/statblock/template";
 import type { Combatant } from "../src/types";
 import { setTranslateContent } from "../src/i18n";
 import { setLocale, t } from "./helpers";
@@ -28,7 +28,7 @@ const text = async (o: object, hpNow?: HpNow, data?: object) => (await draw(o, h
 const inFight: HpNow = { current: 31, temp: 5, max: 50 };
 
 t("se leen de la plantilla", template({ hpColumns: true }).blocks, [{ type: "property", field: "hp", currentHp: true, hpColumns: true }]);
-t("showsCurrentHp: también dentro de un grupo", [showsCurrentHp([{ type: "group", blocks: template({}).blocks }]), showsCurrentHp(BUILTIN_TEMPLATE.blocks)], [true, false]);
+t("showsCurrentHp: también dentro de un grupo", [showsCurrentHp([{ type: "group", blocks: template({}).blocks }]), showsCurrentHp(CARD_TEMPLATE.blocks)], [true, false]);
 
 void (async () => {
 	t("en línea, fuera del tracker: huecos", await text({}), "PG 44 (8d8 + 8) · Actuales ____ · Temporales ____");
@@ -80,7 +80,7 @@ void (async () => {
 	t("cada ficha, los de su combatiente aunque haya dos", two.map((x) => read(x).layout.values.hp?.hp?.current), ["31", "3"]);
 	t("la ficha sabe que depende de los PG", read(two[0]).readsHp, true);
 	t("con otros PG, la maqueta cambia (se redibuja)", JSON.stringify(layoutOf({}, inFight)) !== JSON.stringify(layoutOf({}, { ...inFight, current: 30 })), true);
-	const plain = (hpNow: HpNow) => JSON.stringify(statblockLayout(readStatblock(note, "X"), { template: BUILTIN_TEMPLATE, catalog, hpNow }));
+	const plain = (hpNow: HpNow) => JSON.stringify(statblockLayout(readStatblock(note, "X"), { template: CARD_TEMPLATE, catalog, hpNow }));
 	t("sin la opción, no", plain(inFight) === plain({ ...inFight, current: 30 }), true);
 	// Solo se vuelve a leer la nota con los PG si se ven.
 	const has = (f: string, s: string) => readFileSync(f, "utf8").includes(s);

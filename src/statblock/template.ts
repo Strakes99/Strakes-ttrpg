@@ -758,7 +758,22 @@ export interface StatblockTemplate {
 
 const prop = (field: AnyFieldId, opts: Omit<PropertyBlock, "type" | "field"> = {}): PropertyBlock => ({ type: "property", field, ...opts });
 
-/** La plantilla de serie: «D&D 2024», la disposición de siempre. */
+/**
+ * Las salvaciones contra la muerte de «D&D 2024» y «D&D 2014» (1.10, paso 12b): con un nombre corto, para que quepan en una línea.
+ * Al leerlo, para que salga del idioma del contenido.
+ */
+const SHORT_DEATH_SAVES: PropertyBlock = {
+	type: "property",
+	field: "deathSaves",
+	get label() {
+		return TC("statblock.deathSavesShort");
+	},
+};
+
+/**
+ * La plantilla de serie: «D&D 2024», la disposición de siempre. Desde el paso 12b de la 1.10, con los datos de los PJ, que en
+ * una criatura no salen, y los PG actuales y temporales de quien los guarda en su nota (la versión del desarrollador).
+ */
 export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 	id: "dnd5e-2024",
 	name: "D&D 2024",
@@ -770,8 +785,11 @@ export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 			blocks: [
 				{ type: "title", field: "name" },
 				{ type: "subtitle", field: "typeLine" },
-				{ type: "grid", columns: 2, blocks: [prop("ac"), prop("initiative"), prop("hp"), prop("pb")] },
+				{ type: "grid", columns: 1, blocks: [prop("classes", { classLevel: "level" }), prop("species"), prop("background")] },
+				{ type: "grid", columns: 2, widths: [1.8, 1], blocks: [prop("ac"), prop("initiative"), prop("hp", { currentHp: true, hpShort: true }), prop("pb")] },
 				{ type: "grid", columns: 1, blocks: [prop("speed")] },
+				{ type: "grid", columns: 1, blocks: [prop("hitDice"), SHORT_DEATH_SAVES] },
+				prop("inspiration"),
 				{ type: "abilities", style: "2024" },
 			],
 		},
@@ -783,13 +801,14 @@ export const BUILTIN_TEMPLATE: Readonly<StatblockTemplate> = {
 				prop("resistances"),
 				prop("immunities"),
 				prop("gear"),
+				prop("attunement"),
 				prop("senses"),
 				prop("languages", { hideEmpty: false }),
 				prop("challenge"),
 			],
 		},
 		{ type: "section", field: "traits" },
-		{ type: "section", field: "spellcasting" },
+		{ type: "section", field: "spellcasting", spellLists: "folded" },
 		{ type: "section", field: "actions" },
 		{ type: "section", field: "bonus_actions" },
 		{ type: "section", field: "reactions" },
@@ -852,7 +871,8 @@ export const CARD_TEMPLATE: Readonly<StatblockTemplate> = {
  * inmunidades al daño y a condiciones por separado y los PX detrás del VD; los rasgos y los conjuros sin título; y las
  * acciones con su título subrayado. Etiquetas largas, en el idioma del plugin. Colores del tema: rojo para el nombre, los
  * títulos y las líneas, y las barras naranjas (etiquetas y valores, en el color del texto). Las frases de los ataques y las
- * salvaciones, en el formato de 2014 (1.10, paso 1; hasta entonces, en el de 2024).
+ * salvaciones, en el formato de 2014 (1.10, paso 1; hasta entonces, en el de 2024). Con los datos de los PJ, como «D&D 2024» (paso
+ * 12b).
  */
 export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 	id: "dnd5e-2014",
@@ -876,10 +896,16 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 			blocks: [
 				{ type: "title", field: "name" },
 				{ type: "subtitle", field: "typeLine" },
+				prop("classes"),
+				prop("species"),
+				prop("background"),
 				{ type: "line" },
 				prop("ac"),
-				prop("hp"),
+				prop("hp", { currentHp: true, hpShort: true }),
 				prop("speed"),
+				prop("hitDice"),
+				SHORT_DEATH_SAVES,
+				prop("inspiration"),
 				{ type: "line" },
 				{ type: "abilities", style: "2014" },
 				{ type: "line" },
@@ -896,12 +922,13 @@ export const DND2014_TEMPLATE: Readonly<StatblockTemplate> = {
 				prop("conditionImmunities"),
 				prop("senses"),
 				prop("languages", { hideEmpty: false }),
+				prop("attunement"),
 				prop("challenge", { xpStyle: "2014" }),
 				prop("pb", { lineAfter: true }),
 			],
 		},
 		{ type: "section", field: "traits", showTitle: false },
-		{ type: "section", field: "spellcasting", showTitle: false },
+		{ type: "section", field: "spellcasting", showTitle: false, spellLists: "folded" },
 		{ type: "section", field: "actions" },
 		{ type: "section", field: "bonus_actions" },
 		{ type: "section", field: "reactions" },

@@ -64,8 +64,8 @@ const outline = (blocks: readonly Block[]): string[] =>
 
 // ---------- «D&D 2024» ----------
 t("D&D 2024: bloques en el orden de siempre", outline(BUILTIN_TEMPLATE.blocks), [
-	"group:title,subtitle,grid,grid,abilities",
-	"group:skills,vulnerabilities,resistances,immunities,gear,senses,languages,challenge",
+	"group:title,subtitle,grid,grid,grid,grid,inspiration,abilities",
+	"group:skills,vulnerabilities,resistances,immunities,gear,attunement,senses,languages,challenge",
 	"section:traits",
 	"section:spellcasting",
 	"section:actions",
