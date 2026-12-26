@@ -162,6 +162,9 @@ function rangeParts(sp: Spell, u: Units, targets?: SpellTargets): RangeParts {
 /** Los materiales, unidos por comas. */
 const materialsText = (sp: Spell) => sp.materials.map((m) => keepLinks(m.text)).join(", ");
 
+/** Los materiales que un canalizador mágico no sustituye («Requerido»; 1.11, punto 5.20), en texto; sin M, ninguno. */
+const requiredText = (sp: Spell) => (sp.components.includes("m") ? sp.materials.filter((m) => m.required).map((m) => plainLinks(plainTags(m.text))).join(", ") : "");
+
 /**
  * «V, S, M» y, con los materiales (`withMaterials`), «V, S, M (un trozo de hierro y una llama)».
  */
@@ -373,13 +376,15 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 	/** «Salvación»: «Destreza (mitad del daño si la supera)» (1.11); un texto propio, con formato. */
 	const saveLv = (): LabelValue | undefined => {
 		const saves = sp.save.length ? listOr(sp.save.map((x) => checkLabel(x))) : "";
-		if (!saves || !sp.save_success) return lv("save", saves);
+		if (!saves || !sp.save_success || block("save")?.withSuccess === false) return lv("save", saves);
 		if (sp.save_success !== "text") return lv("save", `${saves} ${tk(`spell.saveSuccess.${sp.save_success}`)}`);
 		if (!sp.save_success_text) return lv("save", saves);
 		const tail = tk("spell.saveSuccess.text", { text: inlineOnly(keepLinks(distancesIn(sp.save_success_text, u))) });
 		return formatted("save", `${saves} ${tail}`, tail);
 	};
-	const book = sp.source && sp.page !== undefined ? tk("spell.book", { source: sp.source, page: sp.page }) : sp.source ?? (sp.page !== undefined ? tk("spell.pageOnly", { page: sp.page }) : "");
+	const bookPart = block("book")?.bookPart;
+	const pageOnly = sp.page !== undefined ? tk("spell.pageOnly", { page: sp.page }) : "";
+	const book = bookPart === "source" ? (sp.source ?? "") : bookPart === "page" ? pageOnly : sp.source && sp.page !== undefined ? tk("spell.book", { source: sp.source, page: sp.page }) : (sp.source ?? pageOnly);
 	const values: Record<SpellFieldId, LabelValue | undefined> = {
 		level: lv("level", sp.level === undefined ? "" : sp.level === 0 ? tk("spell.cantrip") : String(sp.level)),
 		school: lv("school", sp.school ? tk(`spell.school.${sp.school}`) : ""),
@@ -388,8 +393,8 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 		ritual: lv("ritual", yes(sp.ritual)),
 		range: lv("range", rangeValue(sp, block("range"), u)),
 		area: lv("area", sp.area ? capitalize(areaText(sp.area, u)) : ""),
-		// Siempre con lo que sube (1.11, punto 5.17): «3 criaturas (+1 por nivel)».
-		targets: lv("targets", [spellTargets(sp.targets), sp.targets?.per_level ? `(${perLevelText(String(sp.targets.per_level), scaling)})` : ""].filter(Boolean).join(" ")),
+		// Con lo que sube (1.11, punto 5.17), salvo con «Aumento por nivel» apagado: «3 criaturas (+1 por nivel)».
+		targets: lv("targets", [spellTargets(sp.targets), sp.targets?.per_level && block("targets")?.withPerLevel !== false ? `(${perLevelText(String(sp.targets.per_level), scaling)})` : ""].filter(Boolean).join(" ")),
 		components: componentsLv(),
 		// Sin M no hay materiales (2026-12-06: lo escrito se conserva en la nota, pero no se dibuja).
 		materials: lv("materials", sp.components.includes("m") ? materialsText(sp) : ""),
@@ -441,7 +446,8 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
 	// Los objetivos, también con lo que sube con el nivel del personaje.
 	const range = rangeParts(sp, unitsOf(template), sp.targets && { ...sp.targets, count: sp.targets.count + (sp.targets.per_level ?? 0) * tier });
-	const required = sp.components.includes("m") ? sp.materials.filter((m) => m.required).map((m) => plainLinks(plainTags(m.text))).join(", ") : "";
+	const required = requiredText(sp);
+	const success = !sp.save.length ? "" : sp.save_success === "text" ? inlineOnly(plainLinks(plainTags(distancesIn(sp.save_success_text ?? "", unitsOf(template))))) : sp.save_success ? tk(`statblock.spellTable.saveSuccess.${sp.save_success}`) : "";
 	const damage = damagePieces(parts, (p) => damageWithType(rollText(p), p.type, "", true), TABLE_PLUS);
 	// La curación con su palabra detrás, también en su color (1.10, paso 11c.3d, H3): «2d8 + mod. curación»; con texto (1.11,
 	// punto 5.22), delante: «cura la mitad del daño». Los PG temporales y los máximos, con los suyos (1.11).
@@ -455,7 +461,7 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 		range: rangeWithArea(range, TABLE_RANGE),
 		rangeParts: range,
 		save: sp.save.map((x) => checkLabel(x)).join("/"),
-		...(sp.save.length && sp.save_success === "half" ? { saveHalf: true } : {}),
+		...(success ? { saveSuccess: success } : {}),
 		damage,
 		healing,
 		// Para «Efecto» (paso 11c.3i3d): sin daño ni curación, las condiciones y el efecto breve.
@@ -511,6 +517,7 @@ export function spellLayout(sp: Spell, opts: SpellOptions): StatblockLayout {
 			},
 			components: COMPONENTS.map((c) => ({ letter: tk(`spell.component.${c}`), on: sp.components.includes(c) })),
 			...(castIcon ? { castIcon } : {}),
+			...(requiredText(sp) ? { required: requiredText(sp) } : {}),
 		},
 	};
 }

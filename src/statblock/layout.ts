@@ -715,8 +715,8 @@ export interface SpellRowData {
 	rangeParts: RangeParts;
 	/** Las salvaciones: «Fuerza», «Destreza/Sabiduría» (completas desde el paso 11c.3i3d, pedido al probarlo). */
 	save: string;
-	/** Al superarla, la mitad del daño (1.11). */
-	saveHalf?: boolean;
+	/** «Si la supera», abreviado (1.11): «mitad», «nada» o su texto, con formato de una línea. */
+	saveSuccess?: string;
 	/** El daño y la curación (por separado desde el paso 11c.3i3d), en trozos con su color. */
 	damage: DamagePiece[];
 	healing: DamagePiece[];
@@ -1026,6 +1026,8 @@ export interface SpellExtras {
 	components: { letter: string; on: boolean }[];
 	/** Paso 4b: el icono de acción del tiempo de lanzamiento (Acción, Acción adicional o Reacción), su sección y su nombre. */
 	castIcon?: { key: "actions" | "bonus_actions" | "reactions"; label: string };
+	/** Los materiales que un canalizador mágico no sustituye, para el símbolo de `withRequired` (1.11). */
+	required?: string;
 }
 
 function abilityCells(sb: Statblock, d: Derived): AbilityCell[] | null {

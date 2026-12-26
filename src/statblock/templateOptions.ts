@@ -707,6 +707,16 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			if (b.field === "components") {
 				toggle(opt("withMaterials"), "withMaterials", true, opt("withMaterialsDesc"));
 			}
+			// Tras el paso 1d de la 1.11: lo que solo salía en la tabla de conjuros, o siempre.
+			if (b.field === "components" || b.field === "materials") toggle(opt("requiredMaterial"), "withRequired", false, opt("withRequiredDesc"));
+			if (b.field === "targets") toggle(opt("withPerLevel"), "withPerLevel", true, opt("targetsPerLevelDesc"));
+			if (b.field === "save") toggle(opt("saveSuccess"), "withSuccess", true, opt("saveSuccessDesc"));
+			if (b.field === "book")
+				dropdown(opt("bookPart"), "bookPart", [
+					["", opt("bookPartBoth")],
+					["source", opt("bookPartSource")],
+					["page", opt("bookPartPage")],
+				]);
 			if (b.field === "damage" || b.field === "healing") toggle(opt("withPerLevel"), "withPerLevel", false, opt("withPerLevelDesc"));
 			if (b.field === "range") {
 				// «Área» y «Separación» (paso 11c.3i3d; maqueta de formularios V2, «Fuera del formulario»).
@@ -1152,7 +1162,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				if (c === "range" && shown) under(tableRange);
 				if ((c === "save" || c === "effect") && shown) under(() => tableCells(c));
 				// Sin la salvación en «Salvación», no aplica (C8).
-				if (c === "save" && shown && cellItems(b, c).some((x) => x.key === "save" && x.show !== "never")) under(() => toggle(opt("saveHalf"), "saveHalf", false, opt("saveHalfDesc")));
+				if (c === "save" && shown && cellItems(b, c).some((x) => x.key === "save" && x.show !== "never")) under(() => toggle(opt("saveSuccess"), "saveHalf", false, opt("saveHalfDesc")));
 				// Sin el daño en «Efecto», no aplica (C8).
 				if (c === "effect" && shown && cellItems(b, c).some((x) => x.key === "damage" && x.show !== "never")) under(maxTypes);
 			}

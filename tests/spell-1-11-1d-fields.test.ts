@@ -4,9 +4,10 @@ import { dom } from "./jsdom-dom";
 import { setTranslateContent } from "../src/i18n";
 import { normalizeSpellDraft, readSpell, Spell, SPELL_KEYS } from "../src/spells/data";
 import { buildSpellForm, SpellFormContext } from "../src/spells/form";
-import { autoHigherLevel, spellRowFor, spellValues } from "../src/spells/layout";
+import { autoHigherLevel, spellLayout, spellRowFor, spellValues } from "../src/spells/layout";
 import { readStatblock } from "../src/statblock/data";
 import { Obj } from "../src/statblock/formKit";
+import { spellShownBy, spellTemplateUsage } from "../src/statblock/formVisibility";
 import { statblockLayout } from "../src/statblock/layout";
 import { cleanDraft } from "../src/statblock/notes";
 import { renderStatblock } from "../src/statblock/render";
@@ -87,10 +88,10 @@ t("Tabla: PG temporales; con texto, «da» delante", [heals(parts({ dice: "2d4+4
 void (async () => {
 	const cells = async (table: Record<string, unknown>) => {
 		const host = dom.window.document.body.createDiv();
-		await renderStatblock({} as never, host, sheet({ A: { save: ["dex"], save_success: "half" }, B: { save: ["wis"], save_success: "none" }, C: { save_success: "half" } }, table), "x.md", {} as never, 1);
+		await renderStatblock({} as never, host, sheet({ A: { save: ["dex"], save_success: "half" }, B: { save: ["wis"], save_success: "none" }, C: { save_success: "half" }, D: { save: ["str"], save_success: "text", save_success_text: "se mueve **10 pies**" } }, table), "x.md", {} as never, 1);
 		return Array.from(host.querySelectorAll("td.is-save")).map((x) => x.textContent);
 	};
-	t("Tabla: «(mitad)», solo si la plantilla lo pide y con salvación", [await cells({}), await cells({ saveHalf: true })], [["Destreza", "Sabiduría", "—"], ["Destreza (mitad)", "Sabiduría", "—"]]);
+	t("Tabla: «(mitad)», «(nada)» o su texto (a Markdown, con su formato), solo si la plantilla lo pide y con salvación", [await cells({}), await cells({ saveHalf: true })], [["Destreza", "Sabiduría", "—", "Fuerza"], ["Destreza (mitad)", "Sabiduría (nada)", "—", "Fuerza (se mueve **10 pies**)"]]);
 	t("Plantilla: se guarda encendida", normalizeTemplate({ name: "T", blocks: [{ type: "spellTable", saveHalf: true }, { type: "spellTable", saveHalf: "x" }] })?.blocks, [{ type: "spellTable", saveHalf: true }, { type: "spellTable" }]);
 })();
 
@@ -165,4 +166,35 @@ setLocale("es");
 	const same = container.contains(field);
 	change(success()[0].querySelector("select") as HTMLSelectElement, "text");
 	t("«Si la supera»: solo con salvación, sin redibujar; «Texto», con su campo", [before, after, same, draft.save, draft.save_success, visible()], [[false], [true], true, ["dex"], "text", [true, true]]);
+}
+
+// ---------- Opciones de la plantilla (tras el paso 1d) ----------
+{
+	const own = (b: Record<string, unknown>) => ({ ...T2024, blocks: [{ type: "property", ...b }] }) as unknown as StatblockTemplate;
+	const value = (fm: Record<string, unknown>, b: { field: "save" | "book" | "targets" } & Record<string, unknown>) => spellValues(sp(fm), { template: own(b), catalog })[b.field]?.value;
+	const save = { save: ["dex"], save_success: "half" };
+	t("Salvación: «Si la supera», encendida salvo que se apague", [value(save, { field: "save" }), value(save, { field: "save", withSuccess: false })], ["Destreza (mitad del daño si la supera)", "Destreza"]);
+	const targets = { targets: { count: 3, per_level: 1 } };
+	t("Objetivos: lo que sube, encendido salvo que se apague", [value(targets, { field: "targets" })?.includes("(+1 por nivel)"), value(targets, { field: "targets", withPerLevel: false })?.includes("(")], [true, false]);
+	const book = { source: "PHB", page: 241 };
+	const three = (fm: Record<string, unknown>) => [{}, { bookPart: "source" }, { bookPart: "page" }].map((o) => value(fm, { field: "book", ...o }));
+	t("Libro: las dos, solo la fuente o solo la página", [three(book), three({ source: "PHB" }), three({ page: 241 })], [["PHB, p. 241", "PHB", "p. 241"], ["PHB", "PHB", undefined], ["p. 241", undefined, "p. 241"]]);
+	const all = [{ type: "property", field: "components", withRequired: true }, { type: "property", field: "save", withSuccess: false }, { type: "property", field: "targets", withPerLevel: false }, { type: "property", field: "book", bookPart: "page" }];
+	t("Plantilla: las opciones se guardan; una que no vale, no", normalizeTemplate({ name: "T", blocks: [...all, { type: "property", field: "book", bookPart: "x" }] })?.blocks, [...all, { type: "property", field: "book" }]);
+	const form = (b: Record<string, unknown>) => spellShownBy(spellTemplateUsage(own({ field: "components", withMaterials: false, ...b })), "materials");
+	t("Formulario: los materiales se ven también con el símbolo de «Requerido»", [form({}), form({ withRequired: true })], [false, true]);
+	void (async () => {
+		const M = [{ text: "un diamante de 300 po", required: true }, { text: "agua" }];
+		const draw = async (b: Record<string, unknown>, materials: unknown = M) => {
+			const host = dom.window.document.body.createDiv();
+			await renderStatblock({} as never, host, spellLayout(sp({ components: ["v", "m"], materials }), { template: own(b), catalog }), "x.md", {} as never, 1);
+			const icons = Array.from(host.querySelectorAll(".is-required"));
+			// Al final del valor: detrás, nada.
+			return icons.map((i) => [i.getAttribute("aria-label"), !i.nextSibling]);
+		};
+		const one = [["Requiere: un diamante de 300 po", true]];
+		t("Requerido: sin la opción o sin material requerido, sin símbolo", [await draw({ field: "components" }), await draw({ field: "materials" }), await draw({ field: "components", withRequired: true }, [{ text: "agua" }])], [[], [], []]);
+		for (const field of ["components", "materials"])
+			t(`Requerido: un símbolo al final con cualquier forma (${field})`, await Promise.all([{}, { withCircles: true }, { large: true }, { inBox: true }, { large: true, inBox: true }, { withMaterials: false }].map((o) => draw({ field, withRequired: true, ...o }))), [one, one, one, one, one, one]);
+	})();
 }

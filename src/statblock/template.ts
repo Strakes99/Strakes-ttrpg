@@ -183,10 +183,16 @@ export interface PropertyBlock extends CellShape {
 	 * secciones detrás de Acción, Acción adicional o Reacción); Componentes `withCircles` («V ● S ● M ○», con la forma de
 	 * «Casillas o círculos» de la apariencia); Daño y
 	 * Curación `withPerLevel` («(+1d6 por nivel)»).
+	 * 1.11 (tras el paso 1d): Objetivos `withPerLevel` (sí por defecto), Salvación `withSuccess` («Destreza (mitad del daño si
+	 * la supera)»; sí), Componentes y Materiales `withRequired` (el símbolo de «Requerido» detrás; no) y Libro `bookPart`
+	 * (solo la fuente o solo la página; sin la clave, las dos).
 	 */
 	withIcon?: boolean;
 	withCircles?: boolean;
 	withPerLevel?: boolean;
+	withSuccess?: boolean;
+	withRequired?: boolean;
+	bookPart?: "source" | "page";
 }
 
 /**
@@ -405,7 +411,7 @@ export interface SpellTableBlock {
 	showTitle?: boolean;
 	/** «Material requerido» (1.11, punto 5.20): con `false`, sin el símbolo detrás del nombre. Por defecto, sí. */
 	required?: boolean;
-	/** «Mitad si la supera» (1.11): «Destreza (mitad)» en «Salvación». Apagada por defecto. */
+	/** «Si la supera» (1.11): «Destreza (mitad)», «(nada)» o su texto en «Salvación». Apagada por defecto. */
 	saveHalf?: boolean;
 	/** «Conjuros sin preparar» de un PJ: `true`, ocultos; `folded` (paso 12a), aparte, en un desplegable cerrado al final. */
 	preparedOnly?: true | "folded";
@@ -1396,9 +1402,9 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "modFirst", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns", "hpShort"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "modFirst", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withPerLevel", "withSuccess", "withRequired", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns", "hpShort"],
 				strings: ["ifMissing", "label"],
-				enums: { style: ["check", "row"], align: ["center", "end"], subAt: ["below"], usesDisplay: ["boxes", "counter"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
+				enums: { style: ["check", "row"], align: ["center", "end"], subAt: ["below"], usesDisplay: ["boxes", "counter"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"], bookPart: ["source", "page"] },
 			});
 			// La forma: la de ahora o, en una plantilla de antes, la de su `style` (la «Celda de datos» del 2026-12-24 iba centrada).
 			const old = raw.style === "cell" ? (OLD_SHAPES.get(raw.cell) ?? BIG_DATA_SHAPE) : OLD_SHAPES.get(raw.style);

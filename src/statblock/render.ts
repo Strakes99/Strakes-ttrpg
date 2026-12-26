@@ -239,6 +239,15 @@ export async function renderStatblock(
 			setIcon(icon, ACTION_ICONS[sp.castIcon.key]);
 		}
 	};
+	/** El símbolo de un material que un canalizador mágico no sustituye (1.11, punto 5.20); al pasar el ratón, cuál es. */
+	const gem = (el: HTMLElement, text: string) => setIcon(el.createSpan({ cls: "strakes-stat-icon is-required", attr: { "aria-label": TC("statblock.spellTable.requires", { text }) } }), "gem");
+	/** El mismo símbolo detrás de Componentes o de Materiales, con su opción (`withRequired`). */
+	const requiredIcon = (el: HTMLElement, b: PropertyBlock | undefined) => {
+		const text = layout.spell?.required;
+		if (!b?.withRequired || !text || (b.field !== "components" && b.field !== "materials")) return;
+		el.appendText(" ");
+		gem(el, text);
+	};
 	/** ¿Va el texto secundario tal cual detrás del valor, «17 (armadura natural)», con su misma letra? */
 	const plainSub = (b: PropertyBlock | undefined, v: LabelValue) => !v.parts?.sub || (b?.subAt !== "below" && !b?.subDim && !b?.large);
 	/**
@@ -249,6 +258,7 @@ export async function renderStatblock(
 		if (v.hp?.columns) return hpColumns(el, b, v, v.hp);
 		if (v.hp?.short) return hpShort(el, b, v, v.hp, v.hp.short.temp, main);
 		fillMain(el, b, v, main);
+		requiredIcon(el, b);
 		if (!v.hp) return;
 		// «44 (8d8 + 8) · Actuales 31 · Temporales ____» (1.10, paso 12a); con «Texto grande», solo crecen los números.
 		for (const [key, label, value] of [["hp", v.hp.labels.current, v.hp.current], ["tempHp", v.hp.labels.temp, v.hp.temp]] as const) {
@@ -579,7 +589,7 @@ export async function renderStatblock(
 		const text = (t: string): Pieces => (t ? [{ text: t }] : []);
 		const of: Record<string, () => Pieces> = {
 			// Completos, «Fuerza», «Ataque» (paso 11c.3i3d, pedido al probarlo).
-			save: () => text(d.save && d.saveHalf && b.saveHalf ? `${d.save} ${TC("statblock.spellTable.saveHalf")}` : d.save),
+			save: () => (d.save && d.saveSuccess && b.saveHalf ? [{ text: `${d.save} ` }, { text: `(${d.saveSuccess})`, markdown: true }] : text(d.save)),
 			attack: () => text(d.attack ? TC("statblock.spellTable.attack") : ""),
 			damage: () => limitTypes(d.damage, b.maxTypes),
 			healing: () => d.healing,
@@ -656,7 +666,7 @@ export async function renderStatblock(
 								td.setText(r.link ?? r.name);
 								if (r.note) td.appendText(r.note);
 								// Un material que un canalizador mágico no sustituye (1.11, punto 5.20).
-								if (d?.required && b.required !== false) setIcon(td.createSpan({ cls: "strakes-stat-icon is-required", attr: { "aria-label": TC("statblock.spellTable.requires", { text: d.required }) } }), "gem");
+								if (d?.required && b.required !== false) gem(td, d.required);
 								break;
 							case "origin":
 								// Sin origen, «—» (J8).
@@ -679,13 +689,21 @@ export async function renderStatblock(
 								break;
 							case "save": {
 								// La salvación y, si no hay, «Ataque» si es de ataque (con los datos de la tabla; paso 11c.3i3d), con «/».
-								const text = (d ? cell(b, "save", d).map((p) => p.map((x) => x.text).join("")).join("/") : "") || none;
+								const shown = d ? cell(b, "save", d) : [];
+								if (!shown.length) td.setText(none);
 								// Puede partir después de cada «/» («Fuerza/Destreza»), para que la tabla quepa (tras probar el paso 11c.3d).
-								const parts = text.split("/");
-								parts.forEach((p, i) => {
-									td.appendText(i < parts.length - 1 ? `${p}/` : p);
-									if (i < parts.length - 1) td.createEl("wbr");
-								});
+								for (const p of shown.flatMap((p, i) => (i ? [{ text: "/" }, ...p] : p))) {
+									// «Si la supera», con su formato.
+									if (p.markdown) {
+										formattedText(td, p.text);
+										continue;
+									}
+									const parts = p.text.split("/");
+									parts.forEach((x, i) => {
+										td.appendText(i < parts.length - 1 ? `${x}/` : x);
+										if (i < parts.length - 1) td.createEl("wbr");
+									});
+								}
 								break;
 							}
 							case "effect": {

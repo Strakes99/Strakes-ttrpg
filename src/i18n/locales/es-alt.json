@@ -194,5 +194,6 @@
 	"encounters.usesInNotes": "No se guardan en el encuentro los PV ni los recursos de {{list}}: están en su nota",
 	"changeStatblock.hp": "Puntos de Vida",
 	"changeStatblock.slots": "Espacios de hechizo",
-	"changeStatblock.usesDesc": "Rasgos, acciones, hechizos con usos propios, dados de golpe e inspiración"
+	"changeStatblock.usesDesc": "Rasgos, acciones, hechizos con usos propios, dados de golpe e inspiración",
+	"templateEditor.opt.saveHalfDesc": "Detrás de la salvación: «Destreza (mitad)», «(nada)» o el texto escrito en el hechizo."
 }

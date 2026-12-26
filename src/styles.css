@@ -2815,15 +2815,18 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-spell-table td.is-time .strakes-stat-icon {
 	margin-inline-end: var(--size-2-1);
 }
-/* El símbolo de un material requerido (1.11): detrás del nombre, solo con su línea. */
-.strakes-stat-spell-table td.is-name .strakes-stat-icon {
-	margin-inline-start: var(--size-2-2);
+/* El símbolo de un material requerido (1.11), solo con su línea: detrás del nombre en la tabla y, en la ficha, detrás de
+   Componentes o de Materiales. */
+.strakes-stat-icon.is-required {
 	vertical-align: middle;
 	color: var(--text-muted);
 	--icon-size: var(--icon-xs);
 }
-.strakes-stat-spell-table td.is-name .strakes-stat-icon svg {
+.strakes-stat-icon.is-required svg {
 	fill: none;
+}
+.strakes-stat-spell-table .strakes-stat-icon.is-required {
+	margin-inline-start: var(--size-2-2);
 }
 /* Lo no preparado o no elegido, aparte y plegado (paso 9a, al probarlo): «Sin preparar (12)», «Sin elegir (5)». */
 .strakes-stat-rest {

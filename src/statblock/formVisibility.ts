@@ -194,7 +194,8 @@ export function spellTemplateUsage(template: Pick<StatblockTemplate, "blocks">):
 	u.castRitual = any("castingTime", (b) => b.withRitual === true);
 	u.castTrigger = any("castingTime", (b) => b.withTrigger !== false);
 	u.rangeArea = any("range", (b) => b.rangeArea !== "none");
-	u.componentsMaterials = any("components", (b) => b.withMaterials !== false);
+	// También con el símbolo de «Requerido» (1.11), que sale de los materiales.
+	u.componentsMaterials = any("components", (b) => b.withMaterials !== false || b.withRequired === true);
 	return u;
 }
 
