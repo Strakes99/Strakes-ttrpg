@@ -10,6 +10,7 @@ import { baseYaml, createBase } from "../statblock/bestiary";
  *   «60 feet» o «self», «1 minute» o «instant», «8d6 fire», «2d8 + mod». Concentración sale de la duración,
  *   solo si la admite (con tiempo o permanente; 1.10, paso 11c.3a).
  *   `list()` vale para el tiempo, que puede ser uno o una lista de dos.
+ * - Curación (1.11): en opciones, como el daño, con su tipo detrás si no cura («5 max + 5»); las notas de antes, una parte suelta.
  * - Ritual, también con una fórmula (prueba del paso 7): la propiedad no se escribe si es falsa y la columna de la
  *   propiedad sale como «—» en las notas que no la tienen; la fórmula da una casilla vacía.
  * - Material requerido (1.11; antes, Coste y Se consume): una casilla marcada si algún material es obligatorio (también los
@@ -23,7 +24,8 @@ export const SPELL_BASE_FORMULAS: Record<string, string> = {
 	range: 'if(range, if(range.type == "distance", range.amount + " " + range.unit, if(range.text, range.text, range.type)), "")',
 	duration: 'if(duration, if(duration.type == "timed", duration.amount + " " + duration.unit, if(duration.text, duration.text, duration.type)), "")',
 	damage: 'if(damage, damage.map(value.parts.map(if(value.dice, value.dice + " ", "") + if(value.type, list(value.type).join(" or "), "")).join(" + ")).join(" / "), "")',
-	healing: 'if(healing, if(healing.dice, healing.dice.toString(), "") + if(healing.mod, " + mod", ""), "")',
+	healing:
+		'if(healing, list(healing).map(if(value.parts, value.parts.map(if(value.dice, value.dice.toString(), "") + if(value.mod, " + mod", "") + if(value.type, " " + value.type, "")).join(" + "), if(value.dice, value.dice.toString(), "") + if(value.mod, " + mod", ""))).join(" / "), "")',
 	required: 'if(materials && components && list(components).join(" ").lower().contains("m"), list(materials).filter(value.required || value.cost || value.consumed).length > 0, false)',
 };
 

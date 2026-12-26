@@ -170,18 +170,31 @@ export interface SpellDamageOption {
 	parts: SpellDamagePart[];
 }
 
+/** Lo que da una curación que no es curar (1.11): PG temporales o PG máximos. */
+export const HEALING_TYPES = ["temp", "max"] as const;
+export type HealingType = (typeof HEALING_TYPES)[number];
+
+/** Qué pasa si se supera la salvación (1.11), como en las de los statblocks. */
+export const SAVE_SUCCESS = ["half", "none", "text"] as const;
+export type SaveSuccess = (typeof SAVE_SUCCESS)[number];
+
 /**
- * La curación: como una parte de daño sin tipo. `dice` admite un número fijo (*Sanar*: 70); `bonus`, lo que se suma, y
+ * Una parte de la curación: como una de daño, con `type` solo si no cura (PG temporales o máximos; 1.11). `dice` admite un número fijo (*Sanar*: 70); `bonus`, lo que se suma, y
  * `count`, cuántas veces (1.10, paso 11c.3i4, como el «Extra» y las «Veces» del daño). `text`, la que no son dados (1.11,
- * punto 5.22; en la nota, también en `dice`): uno de `HEALING_TEXTS` o lo escrito, y entonces lo demás no cuenta.
+ * punto 5.22; en la nota, también en `dice`): uno de `HEALING_TEXTS` o lo escrito, y entonces lo demás no cuenta, salvo el tipo.
  */
 export interface Healing {
+	type?: HealingType;
 	text?: string;
 	dice?: string;
 	bonus?: number;
 	mod?: boolean;
 	count?: number;
 	per_level?: string;
+}
+/** Una opción de la curación, como las del daño (1.11): sus partes, unidas por «más». Las opciones, unidas por «o». */
+export interface HealingOption {
+	parts: Healing[];
 }
 
 /** Las curaciones con texto que se reconocen y se traducen: por su id y escritas, en los dos idiomas. */
@@ -272,8 +285,12 @@ export interface Spell {
 	 * (`history`) u otro texto, tal cual.
 	 */
 	save: string[];
+	/** Si la supera (1.11): la mitad del daño, nada o `save_success_text`. Sin salvación, no cuenta. */
+	save_success?: SaveSuccess;
+	save_success_text?: string;
 	damage: SpellDamageOption[];
-	healing?: Healing;
+	/** Hasta la 1.10, en la nota, una sola parte suelta (`{ dice }`), que se sigue leyendo. */
+	healing: HealingOption[];
 	/** Cuándo sube (paso 11c.3i4): lo escrito en la nota; `scalingOf` pone lo de por defecto. */
 	scaling?: SpellScaling;
 	conditions: string[];
@@ -308,6 +325,8 @@ export const SPELL_KEYS = [
 	"higher_level",
 	"attack",
 	"save",
+	"save_success",
+	"save_success_text",
 	"damage",
 	"healing",
 	"scaling",
@@ -455,10 +474,11 @@ function readDamage(v: unknown): SpellDamageOption[] {
 	return out;
 }
 
-function readHealing(v: unknown): Healing | undefined {
+function readHealingPart(v: unknown): Healing | undefined {
 	if (!isObj(v)) return undefined;
+	const type = pick(v.type, HEALING_TYPES);
 	const text = healingText(v.dice);
-	if (text) return { text };
+	if (text) return clean({ text, type });
 	// Lo que se suma, como en el daño: `bonus` o detrás de los dados («2d8+4»).
 	const d = parseDice(v.dice);
 	const extra = num(v.bonus);
@@ -471,7 +491,16 @@ function readHealing(v: unknown): Healing | undefined {
 		count: d && count !== undefined && Number.isInteger(count) && count > 1 ? count : undefined,
 		per_level: readPerLevel(v.per_level, false),
 	});
-	return Object.keys(h).length ? h : undefined;
+	// Solo con el tipo, nada.
+	return Object.keys(h).length ? clean({ ...h, type }) : undefined;
+}
+
+/** La curación en opciones, como el daño (1.11); una parte suelta (hasta la 1.10), una opción con ella. */
+const healingOptions = (v: unknown): Raw[] => (Array.isArray(v) ? (v as unknown[]) : [v]).filter(isObj).map((x) => (Array.isArray(x.parts) ? x : { parts: [x] }));
+function readHealing(v: unknown): HealingOption[] {
+	return healingOptions(v)
+		.map((o) => ({ parts: (o.parts as unknown[]).map(readHealingPart).filter((p): p is Healing => !!p) }))
+		.filter((o) => o.parts.length);
 }
 
 function readScaling(v: unknown): SpellScaling | undefined {
@@ -526,6 +555,8 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
 		higher_level: typeof fm.higher_level === "string" ? fm.higher_level.trim() : "",
 		attack: pick(fm.attack, ATTACK_KINDS),
 		save: readChecks(fm.save),
+		save_success: pick(fm.save_success, SAVE_SUCCESS),
+		save_success_text: opt(fm.save_success_text),
 		damage: readDamage(fm.damage),
 		healing: readHealing(fm.healing),
 		scaling: readScaling(fm.scaling),
@@ -541,7 +572,7 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
  * Pasa al formato del formulario lo que `readSpell` acepta escrito de otra manera, para que el formulario lo enseñe y no
  * lo pierda al guardar otro cambio (revisión del paso 8): materiales como texto suelto («a feather») a `{ text }`,
  * componentes y salvaciones en mayúsculas (`[V, S, M]`, `DEX`) en minúsculas, y «yes»/«true» de las casillas a `true`. El
- * coste y «se consume» de los materiales de antes de la 1.11 pasan a `required`.
+ * coste y «se consume» de los materiales de antes de la 1.11 pasan a `required`, y su curación, a una lista como la del daño.
  */
 export function normalizeSpellDraft(draft: Record<string, unknown>): void {
 	type Obj = Record<string, unknown>;
@@ -576,7 +607,21 @@ export function normalizeSpellDraft(draft: Record<string, unknown>): void {
 		lower(d, "ends");
 	}
 	flag(draft.targets, "willing");
-	flag(draft.healing, "mod");
+	// La curación, en opciones (1.11); la suelta de antes, vacía, nada (una fila recién añadida también está vacía, y se
+	// queda). El tipo, como lo compara el formulario.
+	if (isObject(draft.healing) && !Object.keys(draft.healing).length) delete draft.healing;
+	if (draft.healing !== undefined) {
+		const healing = healingOptions(draft.healing);
+		draft.healing = healing;
+		for (const option of healing)
+			for (const part of option.parts as unknown[]) {
+				flag(part, "mod");
+				if (!isObject(part) || part.type === undefined) continue;
+				const type = pick(part.type, HEALING_TYPES);
+				if (type) part.type = type;
+				else delete part.type;
+			}
+	}
 	// «+ caract.» de cada parte del daño (segunda revisión del paso 8).
 	for (const option of items(draft.damage) ?? []) if (isObject(option) && Array.isArray(option.parts)) for (const part of option.parts) flag(part, "mod");
 }

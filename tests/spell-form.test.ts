@@ -90,7 +90,7 @@ t("draftFromFrontmatter de conjuro: sin las ajenas", Object.keys(draftFromFrontm
 		ritual: true,
 		materials: [{ text: "a bit of fleece" }, { text: "a diamond", required: true }],
 		duration: { type: "timed", amount: 1, unit: "minute", concentration: true },
-		healing: { dice: "2d8", mod: true },
+		healing: [{ parts: [{ dice: "2d8", mod: true }] }],
 	});
 	const once = JSON.stringify(d);
 	normalizeSpellDraft(d);

@@ -715,6 +715,8 @@ export interface SpellRowData {
 	rangeParts: RangeParts;
 	/** Las salvaciones: «Fuerza», «Destreza/Sabiduría» (completas desde el paso 11c.3i3d, pedido al probarlo). */
 	save: string;
+	/** Al superarla, la mitad del daño (1.11). */
+	saveHalf?: boolean;
 	/** El daño y la curación (por separado desde el paso 11c.3i3d), en trozos con su color. */
 	damage: DamagePiece[];
 	healing: DamagePiece[];
@@ -1848,13 +1850,15 @@ export function damageWithType(roll: string, type: DamageType | undefined, tail 
 	return [{ text: text(joined), choice: { types: types.length, pieces, short: { text: text(tk("statblock.damageChoice")), title: capitalize(joined) } } }];
 }
 
+/** Lo que une las partes del daño y de la curación en las tablas de armas y de conjuros (1.11): más corto que el «más» de las frases y de la ficha. */
+export const TABLE_PLUS = " + ";
+
 /**
  * El daño de una fila de la tabla de armas (maqueta 15.3): cada parte, los dados con lo que se suma y su tipo, con su color;
- * las partes unidas por «más» y las opciones por «o». En una opción, el tipo que repite el de la anterior no se escribe, y su
+ * las partes unidas por «+» (`TABLE_PLUS`) y las opciones por «o». En una opción, el tipo que repite el de la anterior no se escribe, y su
  * texto va detrás: «1d6 + 3 perforante o 1d8 + 3 a dos manos».
  */
 function rowDamage(options: { dice: string; type?: DamageType; text?: string }[][]): WeaponTableRow["damage"] {
-	const plus = tk("sbAttack.plus");
 	const or = ` ${tk("spell.or")} `;
 	return options.flatMap((parts, i) => [
 		...(i ? [{ text: or }] : []),
@@ -1864,7 +1868,7 @@ function rowDamage(options: { dice: string; type?: DamageType; text?: string }[]
 				? [{ text: p.dice, damage: damageOfType(damageTypesOf(p.type)[0]) }]
 				: damageWithType(p.dice, p.type, "", true);
 			// El texto de detrás («a dos manos»), sin color, como en las frases (1.11, al probar el 1a).
-			return [...(j ? [{ text: plus }] : []), ...pieces, ...(p.text ? [{ text: ` ${p.text}` }] : [])];
+			return [...(j ? [{ text: TABLE_PLUS }] : []), ...pieces, ...(p.text ? [{ text: ` ${p.text}` }] : [])];
 		}),
 	]);
 }

@@ -3222,6 +3222,7 @@ details.strakes-stat-spell-level > summary {
 	--sb-dmg-physical: var(--strakes-dmg-physical-light);
 	--sb-dmg-healing: var(--strakes-dmg-healing-light);
 	--sb-dmg-temp: var(--strakes-dmg-temp-light);
+	--sb-dmg-max: var(--strakes-dmg-max-light);
 }
 .theme-dark .strakes-statblock,
 .theme-dark .strakes-option-card {
@@ -3239,6 +3240,7 @@ details.strakes-stat-spell-level > summary {
 	--sb-dmg-physical: var(--strakes-dmg-physical-dark);
 	--sb-dmg-healing: var(--strakes-dmg-healing-dark);
 	--sb-dmg-temp: var(--strakes-dmg-temp-dark);
+	--sb-dmg-max: var(--strakes-dmg-max-dark);
 }
 .strakes-statblock.has-damage-type .strakes-dmg.is-acid,
 .strakes-option-card.has-damage-type .strakes-dmg.is-acid {
@@ -3292,6 +3294,10 @@ details.strakes-stat-spell-level > summary {
 .strakes-option-card.has-damage-type .strakes-dmg.is-temp {
 	color: var(--sb-dmg-temp);
 }
+.strakes-statblock.has-damage-type .strakes-dmg.is-max,
+.strakes-option-card.has-damage-type .strakes-dmg.is-max {
+	color: var(--sb-dmg-max);
+}
 /* «Daño y curación» (tras la segunda prueba del paso 10a): su letra. Sin cambiar, la del texto en el que está; en lo
    resaltado (las frases de los ataques), la del «Resaltado». */
 .strakes-statblock .strakes-dmg,
@@ -3325,6 +3331,10 @@ details.strakes-stat-spell-level > summary {
 .strakes-statblock.has-damage-red .strakes-dmg.is-temp,
 .strakes-option-card.has-damage-red .strakes-dmg.is-temp {
 	color: var(--sb-dmg-temp);
+}
+.strakes-statblock.has-damage-red .strakes-dmg.is-max,
+.strakes-option-card.has-damage-red .strakes-dmg.is-max {
+	color: var(--sb-dmg-max);
 }
 /* Lo que no se parte entre las dos columnas. Las secciones enteras, desde la 1.6 (paso 2, opción A1 del desarrollador):
    una sección más larga que una columna se parte igual, porque no cabe de otra forma. */

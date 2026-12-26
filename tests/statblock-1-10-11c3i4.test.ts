@@ -80,7 +80,7 @@ const dmg = (level: number, scaling?: Record<string, unknown>) => values({ level
 
 // ---------- El «Extra» y las repeticiones de la curación ----------
 {
-	const heal = (healing: Record<string, unknown>) => sp({ level: 1, healing }).healing;
+	const heal = (healing: Record<string, unknown>) => sp({ level: 1, healing }).healing[0]?.parts[0];
 	t("curación: el extra, escrito o detrás de los dados", [heal({ dice: "2d8", bonus: 4 }), heal({ dice: "2d8+4" }), heal({ dice: "70", mod: true })], [{ dice: "2d8", bonus: 4 }, { dice: "2d8", bonus: 4 }, { dice: "70", mod: true }]);
 	t("curación: las repeticiones, de 2 en adelante y solo con dados", [heal({ dice: "2d8", count: 3 }), heal({ dice: "2d8", count: 1 }), heal({ count: 3 })], [{ dice: "2d8", count: 3 }, { dice: "2d8" }, undefined]);
 	t("curación en la ficha: las repeticiones, con paréntesis si se suma algo", values({ level: 1, healing: { dice: "2d8", mod: true, count: 3 } }).healing?.value, "3 × (2d8 + mod.)");

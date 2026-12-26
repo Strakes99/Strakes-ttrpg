@@ -124,7 +124,7 @@ t("curación: de scaledice, con +caract.; un número; sin curar (Dormir de 2014)
 	conv({ entries: ["A creature regains a number of {@variantrule Hit Points|XPHB} equal to {@dice 2d8} plus your spellcasting ability modifier."], entriesHigherLevel: ["The healing increases by {@scaledice 2d8|1-9|2d8} for each spell slot level above 1."] }).healing,
 	conv({ entries: ["restoring 70 {@variantrule Hit Points|XPHB}."], entriesHigherLevel: ["The healing increases by {@scaledice 70|6-9|10}."] }).healing,
 	conv({ entries: ["Roll {@dice 5d8}; the total is how many hit points of creatures this spell can affect."], entriesHigherLevel: ["roll an additional {@scaledice 5d8|1-9|2d8}"] }).healing,
-], [{ dice: "2d8", mod: true, per_level: "2d8" }, { dice: 70, per_level: 10 }, undefined]);
+], [[{ parts: [{ dice: "2d8", mod: true, per_level: "2d8" }] }], [{ parts: [{ dice: 70, per_level: 10 }] }], undefined]);
 
 // Revisión del paso 8: la nota que ya tiene el conjuro, para preguntar antes de importarlo otra vez.
 {
@@ -152,7 +152,7 @@ t(
 t(
 	"español: la curación con el modificador",
 	es({ entries: ["Una criatura recupera una cantidad de puntos de golpe igual a {@dice 2d8} + tu modificador por característica de lanzamiento de conjuros."], entriesHigherLevel: [{ type: "entries", name: "x", entries: ["La curación aumenta en {@scaledice 2d8|1-9|2d8} por cada nivel."] }] }).healing,
-	{ dice: "2d8", mod: true, per_level: "2d8" },
+	[{ parts: [{ dice: "2d8", mod: true, per_level: "2d8" }] }],
 );
 t("español: el ancho de una línea", es({ range: { type: "line", distance: { type: "feet", amount: 100 } }, entries: ["Una línea de 100 pies de largo y 5 pies de ancho."] }).area, { shape: "line", size: 100, width: 5 });
 t("español: una lista de tipos a elegir no da los dados al primero", es({ entries: ["Recibe {@damage 5d8} de daño de ácido, frío, fuego, relámpago o trueno."], damageInflict: ["acid", "cold"] }).damage, [{ parts: [{ type: "acid" }] }, { parts: [{ type: "cold" }] }]);

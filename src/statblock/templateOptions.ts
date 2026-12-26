@@ -1151,6 +1151,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				columnToggle(col, b, SPELL_TABLE_COLUMNS, c);
 				if (c === "range" && shown) under(tableRange);
 				if ((c === "save" || c === "effect") && shown) under(() => tableCells(c));
+				// Sin la salvación en «Salvación», no aplica (C8).
+				if (c === "save" && shown && cellItems(b, c).some((x) => x.key === "save" && x.show !== "never")) under(() => toggle(opt("saveHalf"), "saveHalf", false, opt("saveHalfDesc")));
 				// Sin el daño en «Efecto», no aplica (C8).
 				if (c === "effect" && shown && cellItems(b, c).some((x) => x.key === "damage" && x.show !== "never")) under(maxTypes);
 			}

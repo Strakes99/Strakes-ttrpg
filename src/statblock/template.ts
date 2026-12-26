@@ -405,6 +405,8 @@ export interface SpellTableBlock {
 	showTitle?: boolean;
 	/** «Material requerido» (1.11, punto 5.20): con `false`, sin el símbolo detrás del nombre. Por defecto, sí. */
 	required?: boolean;
+	/** «Mitad si la supera» (1.11): «Destreza (mitad)» en «Salvación». Apagada por defecto. */
+	saveHalf?: boolean;
 	/** «Conjuros sin preparar» de un PJ: `true`, ocultos; `folded` (paso 12a), aparte, en un desplegable cerrado al final. */
 	preparedOnly?: true | "folded";
 	hide?: SpellTableColumn[];
@@ -1464,7 +1466,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "higherLevel":
 			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
 		case "spellTable": {
-			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...readMaxTypes(raw.maxTypes), ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin", "required"], strings: ["title"], enums: { fold: ["open", "closed"] } });
+			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...readMaxTypes(raw.maxTypes), ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin", "required", "saveHalf"], strings: ["title"], enums: { fold: ["open", "closed"] } });
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
 			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
 			if (hide.length) t.hide = hide;

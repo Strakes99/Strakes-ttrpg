@@ -43,6 +43,7 @@ t("Calentar Metal, completo", heatMetal, {
 	higher_level: "El daño aumenta en 1d8…",
 	save: ["con"],
 	damage: [{ parts: [{ dice: "2d8", type: "fire", per_level: "1d8" }] }],
+	healing: [],
 	conditions: [],
 	origin: ["Magia Arcana"],
 	source: "XPHB",
@@ -105,8 +106,8 @@ t(
 	[{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3, per_level: "1d4+1" }, { dice: "1d6" }, { type: "fire" }, { dice: "2d6" }] }],
 );
 t("curación: dados o número, +caract. y lo que sube; vacía, nada", [r({ healing: { dice: "2d8", mod: true, per_level: "2d8" } }).healing, r({ healing: { dice: 70, per_level: 10 } }).healing, r({ healing: {} }).healing], [
-	{ dice: "2d8", mod: true, per_level: "2d8" },
-	{ dice: "70", per_level: "10" },
-	undefined,
+	[{ parts: [{ dice: "2d8", mod: true, per_level: "2d8" }] }],
+	[{ parts: [{ dice: "70", per_level: "10" }] }],
+	[],
 ]);
 t("ritual, condiciones, origen y página", [r({ ritual: true }).ritual, r({ conditions: ["blinded"] }).conditions, r({ origin: "Magia Primal" }).origin, r({ page: "12a" }).page], [true, ["blinded"], ["Magia Primal"], "12a"]);

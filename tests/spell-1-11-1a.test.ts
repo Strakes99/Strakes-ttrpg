@@ -81,7 +81,7 @@ const join = (p: { text: string }[] | undefined) => p?.map((x) => x.text).join("
 {
 	const per = (x: unknown) => sp(one({ dice: "1d6", type: "fire", per_level: x })).damage[0].parts[0].per_level;
 	t("Sube: dados, número y repeticiones en todas sus formas; «3x2d6» no", [per("1d4+1"), per(5), per("x1"), per("X1"), per("1x"), per("×2"), per("3x2d6"), per("x0")], ["1d4+1", "5", "x1", "x1", "x1", "x2", undefined, undefined]);
-	t("Sube, en la curación: también repeticiones; sin bono", [sp({ healing: { dice: "1d8", per_level: "x1" } }).healing?.per_level, sp({ healing: { dice: "1d8", per_level: "1d4+1" } }).healing?.per_level], ["x1", undefined]);
+	t("Sube, en la curación: también repeticiones; sin bono", [sp({ healing: { dice: "1d8", per_level: "x1" } }).healing[0].parts[0].per_level, sp({ healing: { dice: "1d8", per_level: "1d4+1" } }).healing[0].parts[0].per_level], ["x1", undefined]);
 	const at = (part: Record<string, unknown>, level: number) => {
 		const r = pc({ T: one({ type: "fire", ...part }) }, level);
 		return [join(r.spells[0]?.damage), join(r.weapons[0])];
@@ -100,7 +100,7 @@ const join = (p: { text: string }[] | undefined) => p?.map((x) => x.text).join("
 
 // ---------- 5.22: curación con texto ----------
 {
-	const heal = (x: unknown) => sp({ healing: { dice: x, mod: true } }).healing;
+	const heal = (x: unknown) => sp({ healing: { dice: x, mod: true } }).healing[0].parts[0];
 	t("Curación: los textos conocidos, en los dos idiomas; otro, tal cual; «2d», nada", [heal("mitad del Daño"), heal("half the damage"), heal("Todos los PG"), heal("todos los pv"), heal("All HP"), heal("La que quieras"), heal("2d")], [
 		{ text: "half_damage" }, { text: "half_damage" }, { text: "all_hp" }, { text: "all_hp" }, { text: "all_hp" }, { text: "La que quieras" }, { mod: true },
 	]);
@@ -163,7 +163,7 @@ const join = (p: { text: string }[] | undefined) => p?.map((x) => x.text).join("
 	t("«Sube»: se ve «×1»; «2X» queda «×2» y se guarda «x2»; «3x2d6», marcado", [seen, type(up, "2X"), up.value, p.per_level, type(up, "3x2d6")], ["×1", false, "×2", "x2", true]);
 	t("Lo que admiten, al pasar el ratón", [tip(dmg, "Sube") ?? null, tip(dmg, "Dados") ?? null, !!tip(heal, "Dados")], ["Dados (1d6), un número (5) o repeticiones (x1).", null, true]);
 	const [dice, ...rest] = inputs(heal);
-	const h = draft.healing as Obj;
+	const h = (draft.healing as { parts: Obj[] }[])[0].parts[0];
 	const first = [dice.value, rest.every((x) => x.disabled), h.bonus];
 	const num = [type(dice, "2d8"), rest.some((x) => x.disabled)];
 	const bad = type(dice, "2d");

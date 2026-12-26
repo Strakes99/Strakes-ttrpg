@@ -10,11 +10,12 @@ import { ABILITIES, DAMAGE_TYPES } from "./data";
  * (`readableTones`), y puesto en el `body` de cada ventana (`damageColorProps`).
  *
  * - Las claves: una por tipo, salvo los tres físicos, que comparten `physical`; `healing`, la curación (la columna
- *   «Daño / Curación» de la tabla de conjuros, paso 11), y `temp`, los PG temporales (en azul, como en el tracker).
+ *   «Daño / Curación» de la tabla de conjuros, paso 11), `temp`, los PG temporales (en azul, como en el tracker), y
+ *   `max`, los PG máximos de un conjuro (1.11; un verde más amarillo, entre el del veneno y el del ácido).
  * - Los nombres se buscan en todos los idiomas («fuego», «fire») y como palabras enteras: «envenenado» no es «veneno».
  */
 
-export const DAMAGE_COLOR_KEYS = ["acid", "poison", "fire", "radiant", "cold", "lightning", "thunder", "necrotic", "force", "psychic", "physical", "healing", "temp"] as const;
+export const DAMAGE_COLOR_KEYS = ["acid", "poison", "fire", "radiant", "cold", "lightning", "thunder", "necrotic", "force", "psychic", "physical", "healing", "temp", "max"] as const;
 export type DamageColorKey = (typeof DAMAGE_COLOR_KEYS)[number];
 
 /** Las claves de los ajustes: `red`, el rojo de «Rojo y verde», delante; después, cada tipo, la curación y los PG temporales. */
@@ -38,6 +39,7 @@ export const DAMAGE_COLOR_DEFAULTS: Record<DamageSettingKey, string> = {
 	physical: "#c99a6e",
 	healing: "#20c997",
 	temp: "#4dabf7",
+	max: "#6fce52",
 };
 
 /**

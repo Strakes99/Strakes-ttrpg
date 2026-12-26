@@ -35,6 +35,14 @@ export interface FormColumn {
 	build: (cell: HTMLElement, part: Obj) => void;
 }
 
+/** Lo propio de una tabla que no es de daño (la de la curación, 1.11): sus botones y lo que se desactiva. */
+export interface AmountTableOptions {
+	addPart: string;
+	addOption: string;
+	/** En las filas en las que se cumple (se mira al escribir en la primera columna), los campos de texto y las casillas de las demás se desactivan. */
+	onlyFirst?: (part: Obj) => boolean;
+}
+
 /** Valores del contenido (tipos de daño, condiciones…), en el idioma del contenido. */
 export const tk = (key: string, vars?: Record<string, string | number>) => TC(key as TranslationKey, vars);
 
@@ -951,9 +959,10 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	 * arriba; «más» y «o», delante de su fila (esa columna solo está con más de una fila). Cada fila, las columnas de
 	 * `columns` y su ×. Detrás de cada opción, «Añadir daño»; detrás de la última, también «Añadir daño alternativo».
 	 * Sin partes, un daño alternativo desaparece entero. Todo en una sola rejilla (1.11, punto 5.13: con una por opción, las
-	 * columnas a la medida de su contenido no coincidían), con los botones de cada opción a todo lo ancho.
+	 * columnas a la medida de su contenido no coincidían), con los botones de cada opción a todo lo ancho. También la
+	 * curación de los conjuros (1.11), con `own`.
 	 */
-	const damageTable = (parent: HTMLElement, obj: Obj, key: string, columns: FormColumn[]) => {
+	const damageTable = (parent: HTMLElement, obj: Obj, key: string, columns: FormColumn[], own?: AmountTableOptions) => {
 		const options = listAt(obj, key);
 		if (!options.length) options.push({ parts: [] });
 		const rows = options.reduce((n, opt) => n + listAt(opt, "parts").length, 0);
@@ -970,15 +979,27 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			const parts = listAt(opt, "parts");
 			parts.forEach((p, pi) => {
 				if (joined) grid.createDiv({ cls: "strakes-f-joiner", text: pi > 0 ? T("sbForm.plus") : oi > 0 ? T("sbForm.orOption") : "" });
-				for (const c of columns) c.build(grid.createDiv(`strakes-f-cell${c.center ? " is-center" : ""}`), p);
+				const cells = columns.map((c) => {
+					const cell = grid.createDiv(`strakes-f-cell${c.center ? " is-center" : ""}`);
+					c.build(cell, p);
+					return cell;
+				});
+				if (own?.onlyFirst) {
+					const { onlyFirst } = own;
+					const sync = () => {
+						for (const cell of cells.slice(1)) for (const x of Array.from(cell.querySelectorAll("input"))) setCheckDisabled(x, onlyFirst(p));
+					};
+					cells[0].addEventListener("input", sync);
+					sync();
+				}
 				iconRemove(grid, () => {
 					parts.splice(pi, 1);
 					if (!parts.length && options.length > 1) options.splice(oi, 1);
 				});
 			});
 			const buttons = row(grid, "strakes-f-buttons");
-			addButton(buttons, T("sbForm.addPart"), () => parts.push({}));
-			if (oi === options.length - 1 && rows > 0) addButton(buttons, T("sbForm.addOption"), () => options.push({ parts: [{}] }));
+			addButton(buttons, own?.addPart ?? T("sbForm.addPart"), () => parts.push({}));
+			if (oi === options.length - 1 && rows > 0) addButton(buttons, own?.addOption ?? T("sbForm.addOption"), () => options.push({ parts: [{}] }));
 		});
 	};
 

@@ -16,6 +16,7 @@ const withOpts = <E extends HTMLElement>(el: E, o?: Opts): E => {
 	if (x.text !== undefined) el.textContent = x.text;
 	if (x.type) el.setAttribute("type", x.type);
 	for (const [k, v] of Object.entries(x.attr ?? {})) el.setAttribute(k, v);
+	if (o && typeof o === "object" && "value" in o) (el as HTMLInputElement).value = String((o as { value?: unknown }).value ?? "");
 	return el;
 };
 const P = dom.window.HTMLElement.prototype as unknown as Record<string, unknown>;

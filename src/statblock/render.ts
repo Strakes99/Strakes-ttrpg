@@ -579,7 +579,7 @@ export async function renderStatblock(
 		const text = (t: string): Pieces => (t ? [{ text: t }] : []);
 		const of: Record<string, () => Pieces> = {
 			// Completos, «Fuerza», «Ataque» (paso 11c.3i3d, pedido al probarlo).
-			save: () => text(d.save),
+			save: () => text(d.save && d.saveHalf && b.saveHalf ? `${d.save} ${TC("statblock.spellTable.saveHalf")}` : d.save),
 			attack: () => text(d.attack ? TC("statblock.spellTable.attack") : ""),
 			damage: () => limitTypes(d.damage, b.maxTypes),
 			healing: () => d.healing,

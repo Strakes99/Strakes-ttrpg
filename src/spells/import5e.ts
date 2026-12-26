@@ -148,13 +148,13 @@ function damageField(s: Obj, text: string, higher: string): Obj[] {
  * cura (el texto dice «regain… hit points» o «restoring… Hit Points», como *Sanar*; *Rociada de Color* y *Dormir* de 2014 también usan `scaledice`). «+caract.»
  * si detrás de los dados dice «plus/+ your spellcasting ability modifier».
  */
-function healingField(text: string, higher: string): Obj | undefined {
+function healingField(text: string, higher: string): Obj[] | undefined {
 	const ups = scaling(higher, "scaledice");
 	const plain = text.replace(/\{@\w+ ([^}|]*)[^}]*\}/g, "$1");
 	if (ups.length !== 1 || !(/\b(?:regains?|restor\w*)\b[^.]*hit points/i.test(plain) || /(?<![\p{L}])(?:recuper|restablec|restaur)[^.]*puntos de golpe/iu.test(plain))) return undefined;
 	const [dice, step] = ups[0];
 	const mod = new RegExp(`\\{@dice ${escapeRe(dice)}[^}]*\\}${MOD}${MOD_ES}`, "i").exec(text)?.slice(1).find(Boolean);
-	return { dice: /^\d+$/.test(dice) ? Number(dice) : dice, ...(mod ? { mod: true } : {}), per_level: /^\d+$/.test(step) ? Number(step) : step };
+	return [{ parts: [{ dice: /^\d+$/.test(dice) ? Number(dice) : dice, ...(mod ? { mod: true } : {}), per_level: /^\d+$/.test(step) ? Number(step) : step }] }];
 }
 
 /**

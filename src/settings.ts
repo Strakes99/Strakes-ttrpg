@@ -611,7 +611,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 		// los enlaces.
 		const save = debounce(() => void this.plugin.saveSettings(), 300, true);
 		const damageName = (k: DamageSettingKey): string =>
-			k === "red" ? T("settings.damageColorRed") : k === "physical" ? T("settings.damageColorPhysical") : k === "healing" ? T("settings.damageColorHealing") : k === "temp" ? T("settings.damageColorTemp") : TC(`statblock.damage.${k}`);
+			k === "red" ? T("settings.damageColorRed") : k === "physical" ? T("settings.damageColorPhysical") : k === "healing" ? T("settings.damageColorHealing") : k === "temp" ? T("settings.damageColorTemp") : k === "max" ? T("settings.damageColorMax") : TC(`statblock.damage.${k}`);
 		/** Un color con su botón para volver al de serie (desactivado si no se ha cambiado). */
 		const damageRow = (k: DamageSettingKey): SettingGroupItem<string> => ({
 			name: damageName(k),
