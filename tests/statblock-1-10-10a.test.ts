@@ -193,11 +193,11 @@ void (async () => {
 	const spellParent = dom.window.document.createElement("div");
 	await renderStatblock({} as never, spellParent, spellLayout(spell, { template: withFields, catalog }), "x.md", {} as never, 1);
 	t("conjuro: el daño, cada parte con su color; los «más» y los «o», sin él", dmg(spellParent), [
-		["8d6 de fuego", "strakes-dmg is-fire"],
-		["4d6 de frío", "strakes-dmg is-cold"],
+		["8d6 fuego", "strakes-dmg is-fire"],
+		["4d6 frío", "strakes-dmg is-cold"],
 		["2d8 + mod.", "strakes-dmg is-healing"],
 	]);
-	t("conjuro: el texto no cambia", text(Array.from(spellParent.querySelectorAll(".strakes-stat-line")).find((l) => text(l)?.includes("8d6")) as Element), "Daño 8d6 de fuego más 2d6 sagrado o 4d6 de frío");
+	t("conjuro: el texto no cambia", text(Array.from(spellParent.querySelectorAll(".strakes-stat-line")).find((l) => text(l)?.includes("8d6")) as Element), "Daño 8d6 fuego más 2d6 sagrado o 4d6 frío");
 	// «Propio» empieza en el color que se veía: un color de CSS, en hexadecimal de seis cifras.
 	// En la página: fuera de ella no hay estilos calculados.
 	dom.window.document.body.appendChild(parent);

@@ -1,6 +1,7 @@
 import { AbstractInputSuggest, App, Menu, setIcon } from "obsidian";
 import { notify } from "../ui/notify";
 import { currentLanguage, T, TC, TranslationKey } from "../i18n";
+import { DAMAGE_TYPES } from "./data";
 import { isObj } from "./readers";
 import { wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems, LINK_ICONS, LINK_NAME_ICON, MENU_LINK_KINDS, MenuLinkKind } from "../links/linkMenu";
@@ -23,6 +24,15 @@ import { showMenu } from "../ui/menu";
  */
 
 export type Obj = Record<string, unknown>;
+
+/** Una columna de la tabla de daño o de la curación: su nombre (con `tip`, lo que dice al pasar el ratón), su ancho y su celda. */
+export interface FormColumn {
+	label: string;
+	tip?: string;
+	width: string;
+	center?: boolean;
+	build: (cell: HTMLElement, part: Obj) => void;
+}
 
 /** Valores del contenido (tipos de daño, condiciones…), en el idioma del contenido. */
 export const tk = (key: string, vars?: Record<string, string | number>) => TC(key as TranslationKey, vars);
@@ -602,6 +612,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			toValue?: (x: string) => string;
 			/** Lo que se guarda en la lista por lo escrito, ya con `toValue` (paso 11c.7d: un enlace con cantidad, `{ item, count }`). */
 			toItem?: (x: string) => unknown;
+			/** Con un solo valor, guarda un texto en lugar de una lista (el tipo de daño; 1.11, punto 5.11). */
+			single?: boolean;
 			/** Al escribir «[[», sugiere las notas de la bóveda, como el editor (paso 11c.7d; maqueta del 11c.7, §7). */
 			notes?: boolean;
 			/**
@@ -632,7 +644,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		const objects = opts.objects;
 		/** Los elementos tal como están (con `objects`, textos y objetos; si no, solo textos). */
 		const items = (): unknown[] => {
-			if (!objects) return stringsAt(obj, key);
+			if (!objects && !opts.single) return stringsAt(obj, key);
 			const v = obj[key];
 			return Array.isArray(v) ? v : v === undefined || v === null || v === "" ? [] : [v];
 		};
@@ -646,6 +658,11 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			return display(x);
 		};
 		const texts = () => items().map(textOf).filter(Boolean);
+		const store = (list: unknown[]) => {
+			if (!opts.single || list.length > 1) obj[key] = list;
+			else if (list.length) obj[key] = list[0];
+			else delete obj[key];
+		};
 		/**
 		 * Vuelve a dibujar las etiquetas. `focus`: el botón ✦ u ○ ● ★ que se acaba de pulsar (etiqueta y `flag` o `mark`), que
 		 * recupera el foco: con el teclado, se sigue en él (pedido al probar el 11c.8d).
@@ -702,7 +719,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				}
 				chip.createSpan({ text: opts.label ? opts.label(text) : text });
 				tagRemove(chip, () => {
-					obj[key] = items().filter((_y, j) => j !== i);
+					store(items().filter((_y, j) => j !== i));
 					draw();
 					changed();
 				});
@@ -732,7 +749,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				field.addClass("is-invalid");
 				return;
 			} else if (opts.toValue) v = opts.toValue(v);
-			if (!texts().some((x) => x.toLowerCase() === v.toLowerCase())) obj[key] = [...items(), opts.toItem ? opts.toItem(v) : v];
+			if (!texts().some((x) => x.toLowerCase() === v.toLowerCase())) store([...items(), opts.toItem ? opts.toItem(v) : v]);
 			field.value = "";
 			draw();
 			changed();
@@ -917,44 +934,58 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		return el;
 	};
 
+	/** El nombre de una columna; `tip`, lo que admite, al pasar el ratón (1.11: «Dados» de la curación, «Sube»). */
+	const columnLabel = (grid: HTMLElement, c: FormColumn) => {
+		const l = grid.createDiv({ cls: `strakes-f-label${c.center ? " is-center" : ""}`, text: c.label });
+		if (c.tip) l.setAttr("aria-label", c.tip);
+	};
+
 	/**
 	 * La tabla de daño (regla 3 de la maqueta V2; la de los conjuros desde el paso 11c.3f, la de los ataques en el 11c.3h):
 	 * `obj[key]`, opciones unidas por «o» y en cada una sus partes, unidas por «más». Los nombres de las columnas, una vez
 	 * arriba; «más» y «o», delante de su fila (esa columna solo está con más de una fila). Cada fila, las columnas de
 	 * `columns` y su ×. Detrás de cada opción, «Añadir daño»; detrás de la última, también «Añadir daño alternativo».
-	 * Sin partes, un daño alternativo desaparece entero.
+	 * Sin partes, un daño alternativo desaparece entero. Todo en una sola rejilla (1.11, punto 5.13: con una por opción, las
+	 * columnas a la medida de su contenido no coincidían), con los botones de cada opción a todo lo ancho.
 	 */
-	const damageTable = (parent: HTMLElement, obj: Obj, key: string, columns: { label: string; width: string; center?: boolean; build: (cell: HTMLElement, part: Obj) => void }[]) => {
+	const damageTable = (parent: HTMLElement, obj: Obj, key: string, columns: FormColumn[]) => {
 		const options = listAt(obj, key);
 		if (!options.length) options.push({ parts: [] });
 		const rows = options.reduce((n, opt) => n + listAt(opt, "parts").length, 0);
 		const joined = rows > 1;
-		const template = [...(joined ? ["2.2em"] : []), ...columns.map((c) => c.width), "var(--input-height)"].join(" ");
-		let header = false;
+		const grid = parent.createDiv("strakes-f-table strakes-f-damage");
+		// La columna de «más» y «o», tan ancha como la palabra más larga que haya.
+		grid.setCssProps({ "--strakes-f-columns": [...(joined ? ["max-content"] : []), ...columns.map((c) => c.width), "var(--input-height)"].join(" ") });
+		if (rows) {
+			if (joined) grid.createDiv();
+			for (const c of columns) columnLabel(grid, c);
+			grid.createDiv();
+		}
 		options.forEach((opt, oi) => {
 			const parts = listAt(opt, "parts");
-			if (parts.length) {
-				const grid = parent.createDiv("strakes-f-table strakes-f-damage");
-				grid.setCssProps({ "--strakes-f-columns": template });
-				if (!header) {
-					header = true;
-					if (joined) grid.createDiv();
-					for (const c of columns) grid.createDiv({ cls: `strakes-f-label${c.center ? " is-center" : ""}`, text: c.label });
-					grid.createDiv();
-				}
-				parts.forEach((p, pi) => {
-					if (joined) grid.createDiv({ cls: "strakes-f-joiner", text: pi > 0 ? T("sbForm.plus") : oi > 0 ? T("sbForm.orOption") : "" });
-					for (const c of columns) c.build(grid.createDiv(`strakes-f-cell${c.center ? " is-center" : ""}`), p);
-					iconRemove(grid, () => {
-						parts.splice(pi, 1);
-						if (!parts.length && options.length > 1) options.splice(oi, 1);
-					});
+			parts.forEach((p, pi) => {
+				if (joined) grid.createDiv({ cls: "strakes-f-joiner", text: pi > 0 ? T("sbForm.plus") : oi > 0 ? T("sbForm.orOption") : "" });
+				for (const c of columns) c.build(grid.createDiv(`strakes-f-cell${c.center ? " is-center" : ""}`), p);
+				iconRemove(grid, () => {
+					parts.splice(pi, 1);
+					if (!parts.length && options.length > 1) options.splice(oi, 1);
 				});
-			}
-			const buttons = row(parent, "strakes-f-buttons");
+			});
+			const buttons = row(grid, "strakes-f-buttons");
 			addButton(buttons, T("sbForm.addPart"), () => parts.push({}));
 			if (oi === options.length - 1 && rows > 0) addButton(buttons, T("sbForm.addOption"), () => options.push({ parts: [{}] }));
 		});
+	};
+
+	/** La columna «Tipo» de la tabla de daño: los del libro o propios; varios, a elegir (1.11, punto 5.11). */
+	const damageTypeColumn = (): FormColumn => {
+		const types = DAMAGE_TYPES.map((t) => ({ value: t as string, label: tk(`statblock.damage.${t}`) }));
+		const names = new Map(types.map((o) => [o.value, o.label]));
+		return {
+			label: T("spellForm.damageType"),
+			width: "minmax(7em, 18em)",
+			build: (c, p) => void tags(c, p, "type", { single: true, suggest: () => types, label: (x) => names.get(x.toLowerCase()) ?? x }),
+		};
 	};
 
 	/** Mover y quitar. `path` es la lista en las claves de lo gastado (`entries`, `spellcasting.0.levels`…), si lo tiene. */
@@ -1108,5 +1139,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		growText,
 		distanceField,
 		damageTable,
+		damageTypeColumn,
+		columnLabel,
 	};
 }

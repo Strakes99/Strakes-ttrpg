@@ -1,6 +1,6 @@
 import { bool, clean, isObj, list, opt, pick, Raw, str } from "../statblock/readers";
 import { CoinAmount, readCoins } from "./coins";
-import { AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DAMAGE_TYPES, checkId, parseDice, readChecks, readColumns } from "../statblock/data";
+import { AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DamageType, checkId, parseDice, readChecks, readColumns, readDamageType } from "../statblock/data";
 
 /**
  * Conjuros (1.8, paso 1): el formato de la nota y su lectura. Como los statblocks, las propiedades llevan los datos y
@@ -102,12 +102,13 @@ export interface Duration {
  * la característica para lanzar conjuros; `count`, cuántas veces se hace ese daño (los dardos de *Proyectil Mágico*, los
  * rayos de *Rayo Abrasador*: «3 × (1d4 + 1) de fuerza»; de 2 en adelante y solo con dados; pedido del desarrollador el
  * 2026-12-06); `per_level`, lo que sube por cada nivel de espacio por encima del suyo (en un truco, en los niveles 5, 11
- * y 17), con bono si hace falta («1d4+1»: un dardo más). Lleva dados o tipo.
+ * y 17): dados, con bono si hace falta («1d4+1»), un número («5») o repeticiones («x1», una vez más; 1.11, punto 5.9);
+ * `type`, uno o varios a elegir (1.11, punto 5.11). Lleva dados o tipo.
  */
 export interface SpellDamagePart {
 	dice?: string;
 	bonus?: number;
-	type?: string;
+	type?: DamageType;
 	mod?: boolean;
 	count?: number;
 	per_level?: string;
@@ -155,14 +156,46 @@ export interface SpellDamageOption {
 
 /**
  * La curación: como una parte de daño sin tipo. `dice` admite un número fijo (*Sanar*: 70); `bonus`, lo que se suma, y
- * `count`, cuántas veces (1.10, paso 11c.3i4, como el «Extra» y las «Veces» del daño).
+ * `count`, cuántas veces (1.10, paso 11c.3i4, como el «Extra» y las «Veces» del daño). `text`, la que no son dados (1.11,
+ * punto 5.22; en la nota, también en `dice`): uno de `HEALING_TEXTS` o lo escrito, y entonces lo demás no cuenta.
  */
 export interface Healing {
+	text?: string;
 	dice?: string;
 	bonus?: number;
 	mod?: boolean;
 	count?: number;
 	per_level?: string;
+}
+
+/** Las curaciones con texto que se reconocen y se traducen: por su id y escritas, en los dos idiomas. */
+export const HEALING_TEXTS = {
+	half_damage: ["mitad del daño", "mitad del daño infligido", "mitad del daño causado", "half damage", "half the damage", "half of the damage", "half the damage dealt"],
+	all_hp: ["pg", "pv", "puntos de golpe", "puntos de vida"].flatMap((x) => [`todos los ${x}`, `todos sus ${x}`]).concat(["hp", "hit points"].flatMap((x) => [`all ${x}`, `all its ${x}`, `all their ${x}`])),
+} as const satisfies Record<string, readonly string[]>;
+export type HealingText = keyof typeof HEALING_TEXTS;
+export const isHealingText = (x: string): x is HealingText => x in HEALING_TEXTS;
+/**
+ * Una curación escrita que no son dados ni un número: el id de una reconocida o el texto. Lo que empieza por un número son
+ * dados mal escritos («2d»): nada.
+ */
+export function healingText(v: unknown): string | undefined {
+	const text = str(v);
+	if (!text || parseDice(text) || /^[+\-−]?\s*\d/.test(text)) return undefined;
+	const plain = text.toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "").replace(/^la /, "");
+	const known = (Object.keys(HEALING_TEXTS) as HealingText[]).find((id) => id === plain || (HEALING_TEXTS[id] as readonly string[]).includes(plain));
+	return known ?? text;
+}
+
+/** Cuántas veces más se repite, si lo que sube son repeticiones («x1», «X1», «1x», «×1»); si no, nada. */
+export function parseRepeats(v: unknown): number | undefined {
+	const m = /^(?:[x×]\s*(\d{1,2})|(\d{1,2})\s*[x×])$/i.exec(str(v));
+	return m ? Number(m[1] ?? m[2]) || undefined : undefined;
+}
+/** Lo que sube, leído: repeticiones («x1») o dados o un número; con `bonus`, también «1d4+1». */
+export function readPerLevel(v: unknown, bonus: boolean): string | undefined {
+	const repeats = parseRepeats(v);
+	return repeats ? `x${repeats}` : bonus ? diceBonus(v) : dice(v);
 }
 
 /** Cuántas veces ha subido con el nivel del personaje (`level`): los niveles de `levels` que ya tiene. */
@@ -176,6 +209,19 @@ export function scaledDice(dice: string, perLevel: string | undefined, tier: num
 	const base = /^(\d+)d(\d+)$/.exec(dice);
 	const up = perLevel ? /^\+?(\d+)d(\d+)$/.exec(perLevel.trim()) : null;
 	return base && up && base[2] === up[2] && tier ? `${Number(base[1]) + Number(up[1]) * tier}d${base[2]}` : dice;
+}
+
+/**
+ * Una parte del daño, o la curación, subida `tier` veces (1.11, punto 5.9): con repeticiones, más veces («1d10» → «2 ×
+ * 1d10»); con un número, se suma en cada repetición (a los dados, como bono); con dados, `scaledDice`.
+ */
+export function scaledPart<P extends SpellDamagePart | Healing>(p: P, tier: number): P {
+	if (!tier || !p.dice || !p.per_level) return p;
+	const repeats = parseRepeats(p.per_level);
+	if (repeats) return { ...p, count: (p.count ?? 1) + repeats * tier };
+	if (!/^\d+$/.test(p.per_level)) return { ...p, dice: scaledDice(p.dice, p.per_level, tier) };
+	const more = Number(p.per_level) * tier;
+	return p.dice.includes("d") ? { ...p, bonus: (p.bonus ?? 0) + more || undefined } : { ...p, dice: String(Number(p.dice) + more) };
 }
 
 export interface Spell {
@@ -349,8 +395,6 @@ function readDuration(v: unknown): Duration | undefined {
 
 function readDamagePart(v: unknown): SpellDamagePart | undefined {
 	if (!isObj(v)) return undefined;
-	const type = str(v.type);
-	const known = (DAMAGE_TYPES as readonly string[]).includes(type.toLowerCase());
 	// Lo que se suma a los dados («10d6+40» o `bonus`), como en los statblocks. Sin dados no hay bono.
 	const d = parseDice(v.dice);
 	const extra = num(v.bonus);
@@ -359,10 +403,10 @@ function readDamagePart(v: unknown): SpellDamagePart | undefined {
 	const part = clean({
 		dice: d?.dice,
 		bonus: bonus || undefined,
-		type: type ? (known ? type.toLowerCase() : type) : undefined,
+		type: readDamageType(v.type),
 		mod: bool(v.mod) || undefined,
 		count: d && count !== undefined && Number.isInteger(count) && count > 1 ? count : undefined,
-		per_level: diceBonus(v.per_level),
+		per_level: readPerLevel(v.per_level, true),
 	});
 	return part.dice || part.type ? part : undefined;
 }
@@ -380,6 +424,8 @@ function readDamage(v: unknown): SpellDamageOption[] {
 
 function readHealing(v: unknown): Healing | undefined {
 	if (!isObj(v)) return undefined;
+	const text = healingText(v.dice);
+	if (text) return { text };
 	// Lo que se suma, como en el daño: `bonus` o detrás de los dados («2d8+4»).
 	const d = parseDice(v.dice);
 	const extra = num(v.bonus);
@@ -390,7 +436,7 @@ function readHealing(v: unknown): Healing | undefined {
 		bonus: bonus || undefined,
 		mod: bool(v.mod) || undefined,
 		count: d && count !== undefined && Number.isInteger(count) && count > 1 ? count : undefined,
-		per_level: dice(v.per_level),
+		per_level: readPerLevel(v.per_level, false),
 	});
 	return Object.keys(h).length ? h : undefined;
 }

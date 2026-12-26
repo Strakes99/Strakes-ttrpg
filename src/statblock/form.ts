@@ -12,6 +12,8 @@ import {
 	ATTACK_KINDS,
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
+	DamageType,
+	damageTypesOf,
 	DEFENSE_PHRASE_IDS,
 	defensePhrase,
 	defensePhraseText,
@@ -59,6 +61,7 @@ import {
 	spellItemLabel,
 	toolFromInput,
 	toolName,
+	listOr,
 } from "./layout";
 import { Draft } from "./notes";
 import { IndexMove, removeMove } from "./uses";
@@ -228,7 +231,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	});
 	// Las normas de la maqueta de formularios V2 (1.10, paso 11c.3g), como el de conjuros.
 	container.addClass("is-v2");
-	const { refreshers, peers, changed, rerender, mark, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconRemove, field, group, row, distanceField, growText, damageTable } = kit;
+	const { refreshers, peers, changed, rerender, mark, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconRemove, field, group, row, distanceField, growText, damageTable, damageTypeColumn } = kit;
 
 	/** Personaje jugador (1.10, paso 2). */
 	const pc = draft.pc === true;
@@ -1451,7 +1454,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 * (la calculada, en gris; se puede escribir), Tipo (los del libro o uno propio) y Texto detrás. `attack`, para las medias.
 	 */
 	const damageGroup = (parent: HTMLElement, obj: Obj, key: string, title: string, attack?: Obj) => {
-		const damageTypes = DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) }));
 		const average = (c: HTMLElement, p: Obj) => {
 			const manual = intField(c, p, "average");
 			refreshers.push((sb) => {
@@ -1466,7 +1468,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			...(attack ? [plusAbility()] : []),
 			{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
 			{ label: T("sbForm.average"), width: "minmax(2.5em, 3.5em)", build: average },
-			{ label: T("spellForm.damageType"), width: "minmax(4.5em, 8em)", build: (c, p) => void suggestField(c, p, "type", damageTypes, "is-grow") },
+			damageTypeColumn(),
 			{ label: T("sbForm.partTextPlaceholder"), width: "minmax(4em, 1fr)", build: (c, p) => void input(c, p, "text", { cls: "is-grow" }) },
 		]);
 	};
@@ -1889,9 +1891,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	/** Una línea en gris: lo que no está aquí, o lo que hace lo de encima. */
 	const hint = (parent: HTMLElement, text: string) => parent.createDiv({ cls: "strakes-f-hint", text });
 
-	/** El tipo de daño como se ve en el resumen de una tarjeta plegada: el del libro, en minúscula, o el propio. */
-	const damageLabel = (type: string | undefined) =>
-		!type ? "" : (DAMAGE_TYPES as readonly string[]).includes(type) ? tk(`statblock.damage.${type}`).toLocaleLowerCase(contentLanguage()) : type;
+	/** El tipo de daño (o los que se pueden elegir) como se ve en el resumen de una tarjeta plegada: los del libro, en minúscula, o los propios. */
+	const damageLabel = (type: DamageType | undefined) =>
+		listOr(damageTypesOf(type).map((x) => ((DAMAGE_TYPES as readonly string[]).includes(x) ? tk(`statblock.damage.${x}`).toLocaleLowerCase(contentLanguage()) : x)));
 
 	/**
 	 * Lo que se ve de una entrada plegada (maqueta V2, «Con la tarjeta plegada»): su sección y, según su tipo, el bonificador

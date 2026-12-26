@@ -42,13 +42,13 @@ const dmg = (level: number, scaling?: Record<string, unknown>) => values({ level
 
 // ---------- La ficha ----------
 {
-	t("por defecto, como antes", [dmg(1), dmg(0)], ["1d8 de fuerza (+1d8 por nivel)", "1d8 de fuerza (+1d8 en los niveles 5, 11 y 17)"]);
-	t("cada 2 niveles", dmg(2, { when: "every", every: 2 }), "1d8 de fuerza (+1d8 cada 2 niveles)");
-	t("cada N sin N: cada 2", dmg(2, { when: "every" }), "1d8 de fuerza (+1d8 cada 2 niveles)");
-	t("en los niveles del personaje: los escritos; uno solo, en singular", [dmg(0, { when: "character", levels: [3, 9] }), dmg(1, { when: "character", levels: [10] })], ["1d8 de fuerza (+1d8 en los niveles 3 y 9)", "1d8 de fuerza (+1d8 en el nivel 10)"]);
-	t("en un conjuro con nivel también, si se elige", dmg(1, { when: "character" }), "1d8 de fuerza (+1d8 en los niveles 5, 11 y 17)");
-	t("por nivel de espacio en un truco, si se elige", dmg(0, { when: "slot" }), "1d8 de fuerza (+1d8 por nivel)");
-	t("otra condición: lo escrito detrás; sin texto, solo lo que sube", [dmg(1, { when: "other", text: "por cada objetivo más" }), dmg(1, { when: "other" })], ["1d8 de fuerza (+1d8 por cada objetivo más)", "1d8 de fuerza (+1d8)"]);
+	t("por defecto, como antes", [dmg(1), dmg(0)], ["1d8 fuerza (+1d8 por nivel)", "1d8 fuerza (+1d8 en los niveles 5, 11 y 17)"]);
+	t("cada 2 niveles", dmg(2, { when: "every", every: 2 }), "1d8 fuerza (+1d8 cada 2 niveles)");
+	t("cada N sin N: cada 2", dmg(2, { when: "every" }), "1d8 fuerza (+1d8 cada 2 niveles)");
+	t("en los niveles del personaje: los escritos; uno solo, en singular", [dmg(0, { when: "character", levels: [3, 9] }), dmg(1, { when: "character", levels: [10] })], ["1d8 fuerza (+1d8 en los niveles 3 y 9)", "1d8 fuerza (+1d8 en el nivel 10)"]);
+	t("en un conjuro con nivel también, si se elige", dmg(1, { when: "character" }), "1d8 fuerza (+1d8 en los niveles 5, 11 y 17)");
+	t("por nivel de espacio en un truco, si se elige", dmg(0, { when: "slot" }), "1d8 fuerza (+1d8 por nivel)");
+	t("otra condición: lo escrito detrás; sin texto, solo lo que sube", [dmg(1, { when: "other", text: "por cada objetivo más" }), dmg(1, { when: "other" })], ["1d8 fuerza (+1d8 por cada objetivo más)", "1d8 fuerza (+1d8)"]);
 	t("la curación, igual", values({ level: 1, healing: { dice: "2d8", per_level: "2d8" }, scaling: { when: "every", every: 3 } }).healing?.value, "2d8 (+2d8 cada 3 niveles)");
 	setLocale("en");
 	t("inglés", [dmg(2, { when: "every", every: 2 }), dmg(0, { when: "character", levels: [5, 11, 17] }), dmg(0, { when: "character", levels: [10] })], ["1d8 Force (+1d8 every 2 levels)", "1d8 Force (+1d8 at levels 5, 11, and 17)", "1d8 Force (+1d8 at level 10)"]);
@@ -71,11 +71,11 @@ const dmg = (level: number, scaling?: Record<string, unknown>) => values({ level
 			spellRow,
 		});
 	const rows = (level: number) => layout(level).weaponTable?.map((r) => r.damage.map((p) => p.text).join(""));
-	t("nivel 4: el normal sin subir; el de 3, 6 y 9, una vez; el de otra condición, nunca", rows(4), ["1d10 de fuego", "2d6 de frío", "1d8 de ácido"]);
-	t("nivel 11: el normal, dos veces; el propio, tres", rows(11), ["3d10 de fuego", "4d6 de frío", "1d8 de ácido"]);
+	t("nivel 4: el normal sin subir; el de 3, 6 y 9, una vez; el de otra condición, nunca", rows(4), ["1d10 fuego", "2d6 frío", "1d8 ácido"]);
+	t("nivel 11: el normal, dos veces; el propio, tres", rows(11), ["3d10 fuego", "4d6 frío", "1d8 ácido"]);
 	const table = (level: number, pc = true) => layout(level, pc).spellTable?.[0].rows.map((r) => r.data?.damage.map((p) => p.text).join(""));
-	t("la tabla de conjuros también, con el nivel del PJ", table(11), ["3d10 de fuego", "4d6 de frío", "1d8 de ácido"]);
-	t("una criatura (sin nivel): sin subir", table(11, false), ["1d10 de fuego", "1d6 de frío", "1d8 de ácido"]);
+	t("la tabla de conjuros también, con el nivel del PJ", table(11), ["3d10 fuego", "4d6 frío", "1d8 ácido"]);
+	t("una criatura (sin nivel): sin subir", table(11, false), ["1d10 fuego", "1d6 frío", "1d8 ácido"]);
 }
 
 // ---------- El «Extra» y las repeticiones de la curación ----------

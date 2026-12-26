@@ -23,7 +23,7 @@ export const SPELL_BASE_FORMULAS: Record<string, string> = {
 	time: 'if(casting_time, list(casting_time).map(if(value.unit == "special", if(value.text, value.text, value.unit), value.amount + " " + value.unit)).join(" / "), "")',
 	range: 'if(range, if(range.type == "distance", range.amount + " " + range.unit, if(range.text, range.text, range.type)), "")',
 	duration: 'if(duration, if(duration.type == "timed", duration.amount + " " + duration.unit, if(duration.text, duration.text, duration.type)), "")',
-	damage: 'if(damage, damage.map(value.parts.map(if(value.dice, value.dice + " ", "") + value.type).join(" + ")).join(" / "), "")',
+	damage: 'if(damage, damage.map(value.parts.map(if(value.dice, value.dice + " ", "") + if(value.type, list(value.type).join(" or "), "")).join(" + ")).join(" / "), "")',
 	healing: 'if(healing, if(healing.dice, healing.dice.toString(), "") + if(healing.mod, " + mod", ""), "")',
 	cost: 'if(materials && components && list(components).join(" ").lower().contains("m"), list(materials).filter(value.cost).map(value.cost).join(" / "), "")',
 	consumed: 'if(materials && components && list(components).join(" ").lower().contains("m"), list(materials).filter(value.consumed).length > 0, false)',

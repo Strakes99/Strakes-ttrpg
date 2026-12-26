@@ -1,7 +1,7 @@
 import { extraButton, moveArrows, resetArrow, stepRow } from "../ui/settingRows";
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
+import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { ORIGIN_TYPES } from "./data";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
@@ -428,6 +428,15 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					}),
 				),
 		);
+	/** «Tipos de daño a elegir» de una tabla (1.11), debajo de la columna del daño. */
+	const maxTypes = () =>
+		dropdown(
+			opt("maxTypes"),
+			"maxTypes",
+			[["all", opt("maxTypesAll")], ...[2, 3, 4, 5].map((n): [string, string] => [String(n), T("templateEditor.opt.maxTypesUpTo", { n })]), ["1", opt("maxTypesNone")]],
+			(v) => (v === "all" ? v : Number(v)),
+			String(DEFAULT_MAX_TYPES),
+		).setDesc(opt("maxTypesDesc"));
 	const hint = (key: string) => place.at().createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
 	/** El texto de «Apariencia» con el que se ve el bloque (2026-12-05); `def`, el de por defecto, va primero. */
 	const textStyle = (def: TextPart) =>
@@ -1146,6 +1155,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				columnToggle(col, b, SPELL_TABLE_COLUMNS, c);
 				if (c === "range" && shown) under(tableRange);
 				if ((c === "save" || c === "effect") && shown) under(() => tableCells(c));
+				// Sin el daño en «Efecto», no aplica (C8).
+				if (c === "effect" && shown && cellItems(b, c).some((x) => x.key === "damage" && x.show !== "never")) under(maxTypes);
 			}
 			into("look");
 			titleRow("title", TC("statblock.spellTable.title"));
@@ -1165,6 +1176,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			hint("weaponTableColumns");
 			for (const c of WEAPON_TABLE_COLUMNS) {
 				columnToggle(row(T(`statblock.weaponTable.col.${c}` as TranslationKey), c === "notes" ? opt("weaponTableNotes") : undefined), b, WEAPON_TABLE_COLUMNS, c);
+				if (c === "damage" && !b.hide?.includes(c)) under(maxTypes);
 				if (c === "notes" && !b.hide?.includes(c)) under(() => showList(weaponNoteItems(b), WEAPON_NOTE_ITEMS, (key) => T(`templateEditor.opt.weaponNote.${key}` as TranslationKey), (list) => put(b, "notes", list)));
 			}
 			into("look");

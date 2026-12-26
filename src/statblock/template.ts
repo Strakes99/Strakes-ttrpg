@@ -380,6 +380,18 @@ export const SPELL_TABLE_COLUMNS = ["prepared", "ritual", "time", "concentration
 export type SpellTableColumn = (typeof SPELL_TABLE_COLUMNS)[number];
 
 /**
+ * «Tipos de daño a elegir» de las tablas de armas y de conjuros (1.11): cuántos se escriben; con más, «a elegir» y la lista
+ * al pasar el ratón. `all`, siempre escritos; 1, siempre «a elegir». Sin la clave, `DEFAULT_MAX_TYPES`.
+ */
+export const DEFAULT_MAX_TYPES = 3;
+export const MAX_TYPES = ["all", 1, 2, 3, 4, 5] as const;
+export type MaxTypes = (typeof MAX_TYPES)[number];
+const readMaxTypes = (v: unknown): { maxTypes?: MaxTypes } => {
+	const n = MAX_TYPES.find((x) => x === v);
+	return n !== undefined && n !== DEFAULT_MAX_TYPES ? { maxTypes: n } : {};
+};
+
+/**
  * «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): los conjuros de los niveles de los bloques de lanzamiento de conjuros,
  * una tabla por nivel («Trucos», «Conjuros de nivel 1»…, con «Nombres de entrada»), con los datos de la nota de cada conjuro.
  * `title` (pedido al probarlo): un título encima, con «Títulos de sección»; vacío, ninguno. `preparedOnly`: solo los
@@ -388,6 +400,8 @@ export type SpellTableColumn = (typeof SPELL_TABLE_COLUMNS)[number];
  */
 export interface SpellTableBlock {
 	type: "spellTable";
+	/** Los tipos de daño que se escriben en «Efecto». */
+	maxTypes?: MaxTypes;
 	/** Vacío, «Conjuros» (paso 11c.3i3a, T1); con `showTitle: false`, sin título. */
 	title?: string;
 	showTitle?: boolean;
@@ -420,6 +434,8 @@ export interface SpellTableBlock {
  */
 export interface WeaponTableBlock {
 	type: "weaponTable";
+	/** Los tipos de daño que se escriben en «Daño». */
+	maxTypes?: MaxTypes;
 	title?: string;
 	showTitle?: boolean;
 	attacks?: boolean;
@@ -1448,7 +1464,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "higherLevel":
 			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
 		case "spellTable": {
-			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin"], strings: ["title"], enums: { fold: ["open", "closed"] } });
+			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...readMaxTypes(raw.maxTypes), ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin"], strings: ["title"], enums: { fold: ["open", "closed"] } });
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
 			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
 			if (hide.length) t.hide = hide;
@@ -1471,7 +1487,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			return t;
 		}
 		case "weaponTable": {
-			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable" }, { bools: ["attacks", "cantrips", "showTitle"], strings: ["title"] });
+			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable", ...readMaxTypes(raw.maxTypes) }, { bools: ["attacks", "cantrips", "showTitle"], strings: ["title"] });
 			const notes = readCellItems(raw.notes, WEAPON_NOTE_ITEMS);
 			if (notes) t.notes = notes;
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];

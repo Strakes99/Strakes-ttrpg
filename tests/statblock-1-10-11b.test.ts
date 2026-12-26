@@ -87,7 +87,7 @@ void (async () => {
 	t("fila: daño con el modificador y el tipo; el versátil sin repetir el tipo", byName("{@weapon Lanza}")?.damage, [
 		{ text: "1d6 + 3 perforante", damage: "physical" },
 		{ text: " o " },
-		{ text: "1d8 + 3 a dos manos", damage: "physical" },
+		{ text: "1d8 + 3", damage: "physical" }, { text: " a dos manos" },
 	]);
 	t("fila: mágico en el daño; dados fijos", [byName("{@weapon Dagger|Daga de Plata}")?.damage[0].text, byName("Golpe sin armas")?.damage[0].text], ["1d4 + 4 perforante", "4 contundente"]);
 	const joined = (name: string) => byName(name)?.notes.map((x) => x.text).join("; ");
@@ -106,7 +106,7 @@ void (async () => {
 	t("nota: marcar la maestría de un ataque", [setMark(fm, { kind: "mastery", list: "entries", entry: 0 }, true), fm.entries[0].attack], [true, { kind: "melee", mastery_ready: true }]);
 	t("nota: quitarla borra la clave", [setMark(fm, { kind: "mastery", list: "entries", entry: 0 }, false), fm.entries[0].attack], [true, { kind: "melee" }]);
 	t("nota: sin cambios o sin ataque, nada", [setMark(fm, { kind: "mastery", list: "entries", entry: 0 }, false), setMark(fm, { kind: "mastery", list: "entries", entry: 1 }, true)], [false, false]);
-	t("fila: el truco sube al nivel 5, con el alcance en notas", [byName("{@spell Descarga de Fuego}")?.damage, byName("{@spell Descarga de Fuego}")?.notes], [[{ text: "2d10 de fuego", damage: "fire" }], [{ key: "distance", text: "Alcance: 120 pies" }]]);
+	t("fila: el truco sube al nivel 5, con el alcance en notas", [byName("{@spell Descarga de Fuego}")?.damage, byName("{@spell Descarga de Fuego}")?.notes], [[{ text: "2d10 fuego", damage: "fire" }], [{ key: "distance", text: "Alcance: 120 pies" }]]);
 	// Una lista sin característica (la de un PJ) usa la del primer bloque que la tenga; el truco repetido va una vez.
 	const list = { name: "Lista de Hechizos", levels: [{ level: 0, spells: [{ spell: "{@spell Descarga de Fuego}", prepared: true }] }] };
 	const withList = (blocks: unknown[]) =>

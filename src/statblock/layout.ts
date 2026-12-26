@@ -1,16 +1,15 @@
 import { contentLanguage, TC, TranslationKey, translationsOf } from "../i18n";
-import { damageClass, DamageColorKey } from "./damageColors";
 import en from "../i18n/locales/en.json";
 import { allConditions, ConditionCatalog, conditionById } from "../initiative/conditions";
 import { Adv, derive, Derived, signed, signedValue } from "./compute";
 import { altBonus, attackBonus, attackDistance, attackMarkdown, mod as abilityModOf, orList, partDice, PhraseContext, saveDc, saveMarkdown, singleTarget, targetsText } from "./attacks";
-import { damageOfType } from "./damageColors";
+import { damageClass, damageOfType, DamagePiece, typePieces } from "./damageColors";
 import { joinList } from "./joinList";
 import { UseRef } from "./uses";
 import type { MarkRef } from "./prepare";
 import type { SpellDamagePart } from "../spells/data";
 import { Recovery, RecoveryRest } from "./recovery";
-import { AnyFieldId, Block, CellShape, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, showsCurrentHp, RangeLook, SectionId, DISTANCE_UNITS, DistanceUnit, Units, unitsOf, sectionBlock, sectionBlocks, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
+import { AnyFieldId, Block, CellShape, EntryBlock, entryBlocks, FeetStyle, FieldId, innerBlocks, PropertyBlock, propertyBlock, propertyBlocks, showsCurrentHp, RangeLook, SectionId, DEFAULT_MAX_TYPES, DISTANCE_UNITS, DistanceUnit, MaxTypes, Units, unitsOf, sectionBlock, sectionBlocks, StatblockTemplate, TypeLineParts, WeaponNote, WeaponTableBlock } from "./template";
 import type { TemplateAppearance } from "./appearance";
 import { fillNameTags } from "./nameTags";
 import { ammoName, Weapon, WEAPON_IDS } from "./weapons";
@@ -22,6 +21,8 @@ import {
 	SKILLS,
 	CREATURE_TYPES,
 	DAMAGE_TYPES,
+	DamageType,
+	damageTypesOf,
 	defensePhrase,
 	TOOLS,
 	ARMOR_TRAINING,
@@ -555,7 +556,7 @@ export interface LabelValue {
 	 * dibuja así en lugar de `value`, que queda para los textos compuestos. `damage` (paso 10a): un trozo con el color de
 	 * ese daño (los campos «Daño» y «Curación» de los conjuros).
 	 */
-	pieces?: ({ text: string; damage?: DamageColorKey } | { boxes: Boxes } | { columns: { label: string; name: string; boxes: Boxes }[] })[];
+	pieces?: (DamagePiece | { boxes: Boxes } | { columns: { label: string; name: string; boxes: Boxes }[] })[];
 	/**
 	 * En campos (1.10, paso 11c.7d; las clases separadas, maqueta del 11c.7, §9): una fila por clase y, en cada una, sus
 	 * celdas alineadas en columnas, con su etiqueta delante si la tienen («Nivel 5»). Una celda vacía no se escribe.
@@ -704,8 +705,8 @@ export interface SpellRowData {
 	/** Las salvaciones: «Fuerza», «Destreza/Sabiduría» (completas desde el paso 11c.3i3d, pedido al probarlo). */
 	save: string;
 	/** El daño y la curación (por separado desde el paso 11c.3i3d), en trozos con su color. */
-	damage: { text: string; damage?: DamageColorKey }[];
-	healing: { text: string; damage?: DamageColorKey }[];
+	damage: DamagePiece[];
+	healing: DamagePiece[];
 	/** Las condiciones («{@condition blinded|Cegado}, …») y el efecto breve, para la columna «Efecto» (1.10, paso 11c.3i3d). */
 	conditions: string;
 	short: string;
@@ -729,7 +730,7 @@ export interface WeaponTableRow {
 	/** «+6». */
 	bonus: string;
 	/** «1d6 + 3 perforante o 1d8 + 3 a dos manos», en trozos con su color. */
-	damage: { text: string; damage?: DamageColorKey }[];
+	damage: DamagePiece[];
 	/**
 	 * Las notas (Markdown), cada una con su clave (paso 11c.3h2; `weaponNotes`): las propiedades con su detalle
 	 * (`{@property thrown|Arrojadiza} (20/60)`), el texto de la entrada…; en un truco, su alcance (`text`).
@@ -1813,23 +1814,46 @@ function spellTableLevels(sb: Statblock, d: Derived, template: StatblockTemplate
 /** Los bloques «Tabla de armas» de la plantilla (1.10, paso 11b). */
 const weaponTables = (blocks: readonly Block[]): WeaponTableBlock[] => blocks.flatMap((b) => (b.type === "weaponTable" ? [b] : weaponTables(innerBlocks(b))));
 
-/** El nombre de un tipo de daño en la tabla de armas: «perforante», «de fuego»; uno propio, tal cual. */
-const damageTypeName = (t: string | undefined) => (!t ? "" : known(DAMAGE_TYPES, t) ? tk(`sbAttack.dtype.${t.toLowerCase()}`) : t);
+/** El nombre de un tipo de daño fuera de las frases: «perforante», «fuego» (en las frases, «de fuego»; 1.11, punto 5.21); uno propio, tal cual. */
+export const damageTypeName = (t: string): string => (known(DAMAGE_TYPES, t) ? tk(`sbAttack.dtypeShort.${t.toLowerCase()}`) : t);
+
+/** Los trozos de una tabla con su límite de tipos escritos (`MaxTypes`): con más, «1d8 a elegir», con la lista al pasar el ratón. */
+export const limitTypes = (pieces: readonly DamagePiece[], max: MaxTypes = DEFAULT_MAX_TYPES): DamagePiece[] =>
+	pieces.flatMap((p) => (!p.choice ? [p] : max === "all" || p.choice.types <= max ? p.choice.pieces : [p.choice.short]));
+
+/**
+ * Los dados y el tipo de una parte del daño, en trozos con su color: «1d8 + 3 radiante o necrótico». `tail`, lo que sube,
+ * detrás: con un tipo, de su color; con varios, sin color (no es solo del último). Con `table`, varios tipos van en un trozo
+ * con `choice`: cada tabla los escribe o dice «a elegir» según su límite (`limitTypes`).
+ */
+export function damageWithType(roll: string, type: DamageType | undefined, tail = "", table = false): DamagePiece[] {
+	const types = damageTypesOf(type);
+	const names = types.map(damageTypeName);
+	const joined = listOr(names);
+	const text = (x: string) => [roll, x, tail].filter(Boolean).join(" ");
+	if (types.length < 2) return typePieces(text(joined), joined, names, types);
+	const pieces = [...typePieces([roll, joined].filter(Boolean).join(" "), joined, names, types), ...(tail ? [{ text: ` ${tail}` }] : [])];
+	if (!table) return pieces;
+	return [{ text: text(joined), choice: { types: types.length, pieces, short: { text: text(tk("statblock.damageChoice")), title: capitalize(joined) } } }];
+}
 
 /**
  * El daño de una fila de la tabla de armas (maqueta 15.3): cada parte, los dados con lo que se suma y su tipo, con su color;
  * las partes unidas por «más» y las opciones por «o». En una opción, el tipo que repite el de la anterior no se escribe, y su
  * texto va detrás: «1d6 + 3 perforante o 1d8 + 3 a dos manos».
  */
-function rowDamage(options: { dice: string; type?: string; text?: string }[][]): WeaponTableRow["damage"] {
+function rowDamage(options: { dice: string; type?: DamageType; text?: string }[][]): WeaponTableRow["damage"] {
 	const plus = tk("sbAttack.plus");
 	const or = ` ${tk("spell.or")} `;
 	return options.flatMap((parts, i) => [
 		...(i ? [{ text: or }] : []),
 		...parts.flatMap((p, j) => {
-			const repeated = i > 0 && p.type !== undefined && options[i - 1][j]?.type === p.type;
-			const text = [p.dice, repeated ? "" : damageTypeName(p.type), p.text ?? ""].filter(Boolean).join(" ");
-			return [...(j ? [{ text: plus }] : []), { text, damage: damageOfType(p.type) }];
+			const repeated = i > 0 && p.type !== undefined && String(options[i - 1][j]?.type) === String(p.type);
+			const pieces: DamagePiece[] = repeated
+				? [{ text: p.dice, damage: damageOfType(damageTypesOf(p.type)[0]) }]
+				: damageWithType(p.dice, p.type, "", true);
+			// El texto de detrás («a dos manos»), sin color, como en las frases (1.11, al probar el 1a).
+			return [...(j ? [{ text: plus }] : []), ...pieces, ...(p.text ? [{ text: ` ${p.text}` }] : [])];
 		}),
 	]);
 }

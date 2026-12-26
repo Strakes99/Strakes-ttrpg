@@ -1,13 +1,13 @@
 import { App, Component, getLinkpath, HoverParent, Keymap, MarkdownRenderer, Menu, setIcon } from "obsidian";
 import { contentLanguage, T, TC, TranslationKey } from "../i18n";
 import type { MarkRef } from "./prepare";
-import { damageClass, DamageColorKey, markColor, markDamageWords, textBefore } from "./damageColors";
+import { damageClass, DamagePiece, markColor, markDamageWords, textBefore } from "./damageColors";
 
 /** Los campos con tipos de daño (1.10, paso 10a): en las inmunidades, las dos juntas (2024) o solo las de daño (2014). */
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
-import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
+import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, limitTypes, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
 import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, WEAPON_TABLE_COLUMNS, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { dimToHtml } from "./highlight";
@@ -29,6 +29,14 @@ type OnHp = (key: "hp" | "tempHp", n: number | null) => void;
  * el modo de la entrada o del bloque en la clave: al cambiarlo, se empieza de cero.
  */
 const foldStates = new Map<string, Map<string, boolean>>();
+
+/** Trozos de daño o de curación, cada uno con su color y lo que dice al pasar el ratón. */
+function damagePieces(el: HTMLElement, pieces: DamagePiece[]): void {
+	for (const p of pieces) {
+		if (p.damage || p.title) el.createSpan({ ...(p.damage ? { cls: damageClass(p.damage) } : {}), text: p.text, ...(p.title ? { attr: { "aria-label": p.title } } : {}) });
+		else el.appendText(p.text);
+	}
+}
 
 /** Olvida lo plegado a mano de las notas que no están en `open` (las que se ven en algún sitio: `forgetClosedFolds`). */
 export function forgetFolds(open: ReadonlySet<string>): void {
@@ -201,10 +209,7 @@ export async function renderStatblock(
 			// Texto y casillas (1.10, paso 4: dados de golpe, inspiración, salvaciones contra la muerte).
 			for (const p of v.pieces) {
 				// Un trozo de daño o curación (los conjuros, paso 10a), con su color.
-				if ("text" in p) {
-					if (p.damage) el.createSpan({ cls: damageClass(p.damage), text: p.text });
-					else el.appendText(p.text);
-				}
+				if ("text" in p) damagePieces(el, [p]);
 				else if ("columns" in p) {
 					// Las salvaciones contra la muerte en columnas (1.10, paso 12a): «E» y «F», con su nombre al pasar el ratón.
 					const cols = el.createSpan(b?.large ? "strakes-stat-save-columns strakes-stat-as-value" : "strakes-stat-save-columns");
@@ -498,13 +503,6 @@ export async function renderStatblock(
 		}
 		return table.createEl("tbody");
 	};
-	/** El daño en trozos, con el color de cada tipo. */
-	const damagePieces = (el: HTMLElement, pieces: { text: string; damage?: DamageColorKey }[]) => {
-		for (const p of pieces) {
-			if (p.damage) el.createSpan({ cls: damageClass(p.damage), text: p.text });
-			else el.appendText(p.text);
-		}
-	};
 	/**
 	 * «Tabla de armas» (1.10, paso 11b; maqueta 15.3): las filas de sus clases (las armas siempre; los demás ataques y los
 	 * trucos, con sus opciones), con Arma, Ataque, Daño, Notas y, si alguna fila la tiene, Maestría, menos las que quite la plantilla (`hide`). Cada fila lleva al campo
@@ -546,7 +544,7 @@ export async function renderStatblock(
 				if (key === "name") td.setText(r.name);
 				else if (key === "bonus") td.setText(r.bonus);
 				else if (key === "damage") {
-					if (r.damage.length) damagePieces(td, r.damage);
+					if (r.damage.length) damagePieces(td, limitTypes(r.damage, b.maxTypes));
 					else td.setText("—");
 				} else if (key === "notes") {
 					// Con sus marcas de enlace (las propiedades), que `linkify` convierte, y el Markdown del texto de la entrada. En el
@@ -563,7 +561,7 @@ export async function renderStatblock(
 			}
 		}
 	};
-	type Pieces = { text: string; damage?: DamageColorKey }[];
+	type Pieces = DamagePiece[];
 	/**
 	 * Lo que sale en una columna con datos que se eligen (paso 11c.3i3d): cada dato, en el orden de la tabla, siempre, solo si
 	 * no ha salido nada antes o nunca; los vacíos no cuentan.
@@ -574,7 +572,7 @@ export async function renderStatblock(
 			// Completos, «Fuerza», «Ataque» (paso 11c.3i3d, pedido al probarlo).
 			save: () => text(d.save),
 			attack: () => text(d.attack ? TC("statblock.spellTable.attack") : ""),
-			damage: () => d.damage,
+			damage: () => limitTypes(d.damage, b.maxTypes),
 			healing: () => d.healing,
 			conditions: () => text(d.conditions),
 			short: () => text(d.short),

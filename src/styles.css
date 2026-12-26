@@ -5149,6 +5149,16 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
 }
+/* En el daño (1.11), «más» y «o», más cerca de su fila; los botones de cada opción, a todo lo ancho y sin ensanchar las columnas. */
+.strakes-f-damage > .strakes-f-joiner {
+	margin-inline-end: calc(var(--size-4-1) - var(--size-4-3));
+}
+.strakes-f-damage > .strakes-f-buttons {
+	grid-column: 1 / -1;
+	width: 0;
+	min-width: 100%;
+	margin-block: var(--size-4-1);
+}
 /* Un texto libre de una línea que crece hacia abajo (regla 10): sin asa ni barra; el alto, el de su texto. */
 .strakes-f-growtext {
 	display: block;

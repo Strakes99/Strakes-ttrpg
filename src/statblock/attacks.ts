@@ -1,7 +1,7 @@
 import type { TranslationKey } from "../i18n";
 import { abilityMod, signed } from "./compute";
-import { ABILITIES, Ability, AltBonus, AttackRoll, DAMAGE_TYPES, DamageOption, DamagePart, SaveRoll, SKILLS, Targets } from "./data";
-import { DamageColorKey, damageOfType } from "./damageColors";
+import { ABILITIES, Ability, AltBonus, AttackRoll, DAMAGE_TYPES, DamageOption, DamagePart, damageTypesOf, SaveRoll, SKILLS, Targets } from "./data";
+import { DamageColorKey, typePieces } from "./damageColors";
 
 /**
  * Ataques y salvaciones con campos (1.5.2, paso 2): los cálculos (bono de ataque, CD, promedio del daño) y la frase
@@ -113,8 +113,7 @@ function joinFail(damage: string, text: string): string {
  * El tipo de daño en la frase: el del libro (`sbAttack.dtype.*`: en inglés con mayúscula, «Slashing damage», como en
  * 2024; en español, «daño cortante» o «daño de fuego») o el texto propio.
  */
-function damageType(type: string | undefined, ctx: PhraseContext): string {
-	if (!type) return "";
+function damageType(type: string, ctx: PhraseContext): string {
 	if (!(DAMAGE_TYPES as readonly string[]).includes(type)) return type;
 	const text = ctx.t(k(`sbAttack.dtype.${type}`));
 	// En las frases de 2014, en minúscula («slashing damage»; en español ya lo están).
@@ -128,12 +127,22 @@ export function partDice(p: DamagePart, attackMod = 0): string {
 	return extra ? `${p.dice} ${extra < 0 ? "−" : "+"} ${Math.abs(extra)}` : p.dice;
 }
 
-/** Una parte: «6 (1d6 + 3) Slashing damage»; con dados fijos, «1 Piercing damage». */
+/**
+ * Una parte: «6 (1d6 + 3) Slashing damage»; con dados fijos, «1 Piercing damage». Con su color de daño (1.10, paso 10a): el
+ * de su tipo o, si es propio, el del primero que nombre. Con varios tipos a elegir (1.11), cada uno con el suyo y la «o» sin
+ * resaltar, como el «más».
+ */
 function partText(p: DamagePart, attackMod: number, ctx: PhraseContext): string {
-	const type = damageType(p.type, ctx);
+	const types = damageTypesOf(p.type);
+	const names = types.map((x) => damageType(x, ctx));
+	const type = orList(names, ctx);
 	const avg = partAverage(p, attackMod);
-	if (!/d/.test(p.dice)) return ctx.t(k(type ? "sbAttack.damageFlat" : "sbAttack.damageFlatNoType"), { n: avg, type });
-	return ctx.t(k(type ? "sbAttack.damage" : "sbAttack.damageNoType"), { avg, dice: partDice(p, attackMod), type });
+	const text = !/d/.test(p.dice)
+		? ctx.t(k(type ? "sbAttack.damageFlat" : "sbAttack.damageFlatNoType"), { n: avg, type })
+		: ctx.t(k(type ? "sbAttack.damage" : "sbAttack.damageNoType"), { avg, dice: partDice(p, attackMod), type });
+	return typePieces(text, type, names, types)
+		.map((x, i) => (i % 2 ? x.text : ctx.hl(x.text, x.damage)))
+		.join("");
 }
 
 /** Las opciones del daño: partes unidas por «plus», con su texto detrás, y las opciones por «, or». Resaltadas. */
@@ -144,9 +153,8 @@ export function damageText(options: DamageOption[], ctx: PhraseContext, attackMo
 			// Su texto de detrás, sin resaltar («… Slashing damage if the target is Bloodied plus …»).
 			o.parts
 				.map((p) => {
-					// Con su color de daño (1.10, paso 10a): el de su tipo o, si es propio, el del primero que nombre.
-					const hl = ctx.hl(partText(p, attackMod, ctx), damageOfType(p.type));
-					return p.text ? after(hl, p.text) : hl;
+					const text = partText(p, attackMod, ctx);
+					return p.text ? after(text, p.text) : text;
 				})
 				.join(ctx.t(k("sbAttack.plus"))),
 		)

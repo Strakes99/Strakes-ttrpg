@@ -96,7 +96,7 @@ void (async () => {
 		await renderStatblock({} as never, parent, layout, "x.md", {} as never, 1);
 		return Array.from(parent.querySelectorAll("td.is-effect")).map((td) => td.textContent);
 	};
-	t("Efecto: solo lo primero que haya (daño; si no, condiciones; si no, el efecto breve)", await effects(), ["8d6 de fuego", "{@condition unconscious|Inconsciente}, Atontado", "Teletransporte 30 pies", "—"]);
+	t("Efecto: solo lo primero que haya (daño; si no, condiciones; si no, el efecto breve)", await effects(), ["8d6 fuego", "{@condition unconscious|Inconsciente}, Atontado", "Teletransporte 30 pies", "—"]);
 	const ranges = async (table: Partial<SpellTableBlock> = {}) => {
 		const blocks = [{ type: "spellTable", ...table }] as StatblockTemplate["blocks"];
 		const layout = statblockLayout(readStatblock({ statblock: "dnd5e-2024", name: "X", spellcasting }, "X"), { template: { ...BUILTIN_TEMPLATE, blocks }, catalog, spellRow: spellRowFor(reader, catalog) });
@@ -118,7 +118,7 @@ void (async () => {
 		{ key: "conditions", show: "always" },
 		{ key: "short", show: "always" },
 	] as const;
-	t("Efecto: todo lo que haya, con comas", await effects({ cells: { effect: [...all] } }), ["8d6 de fuego, {@condition prone|Derribado}, Explosión", "{@condition unconscious|Inconsciente}, Atontado, Duermen", "Teletransporte 30 pies", "—"]);
+	t("Efecto: todo lo que haya, con comas", await effects({ cells: { effect: [...all] } }), ["8d6 fuego, {@condition prone|Derribado}, Explosión", "{@condition unconscious|Inconsciente}, Atontado, Duermen", "Teletransporte 30 pies", "—"]);
 	t(
 		"Efecto: en otro orden, el efecto breve primero y el daño solo si no hay nada antes; sin curación",
 		await effects({

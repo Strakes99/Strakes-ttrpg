@@ -2,8 +2,8 @@ import { TFile } from "obsidian";
 import { currentLanguage, T, TranslationKey } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
-import { ATTACK_KINDS, DAMAGE_TYPES, parseDice } from "../statblock/data";
-import { createFormKit, display, FormSection, Host, listAt, Obj, objAt, stringsAt, tk } from "../statblock/formKit";
+import { ATTACK_KINDS, parseDice } from "../statblock/data";
+import { createFormKit, display, FormColumn, FormSection, Host, listAt, Obj, objAt, setCheckDisabled, stringsAt, tk } from "../statblock/formKit";
 import { areaParts } from "../statblock/formArea";
 import { checkTags, configSlots, oneSlot, usedInNotes } from "../statblock/formShared";
 import { SpellFormVis, spellShownBy, spellTemplateUsage } from "../statblock/formVisibility";
@@ -11,7 +11,7 @@ import { Draft } from "../statblock/notes";
 import { allSpellTemplates, defaultSpellTemplate, spellTemplateFor } from "../statblock/template";
 import { coinsText, readCoins, storedCoins } from "./coins";
 import { autoHigherLevel } from "./layout";
-import { CANTRIP_LEVELS, CAST_UNITS, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, isSpell, normalizeSpellDraft, RANGE_TYPES, readSpell, SCHOOLS, Spell } from "./data";
+import { CANTRIP_LEVELS, CAST_UNITS, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, healingText, isHealingText, isSpell, normalizeSpellDraft, parseRepeats, RANGE_TYPES, readPerLevel, readSpell, SCHOOLS, Spell } from "./data";
 
 /**
  * Formulario de un conjuro (1.8, paso 5; rehecho en la 1.10, paso 11c.3f, con la maqueta de formularios V2). Usa las
@@ -42,9 +42,6 @@ export interface SpellFormContext {
 const opts = <K extends string>(ids: readonly K[], key: (id: K) => string): [string, string][] => ids.map((id): [string, string] => [id, T(key(id) as TranslationKey)]);
 
 /** Dibuja el formulario en `container`. */
-/** Una columna de la tabla del daño o de la fila de la curación. */
-type AmountColumn = { label: string; width: string; center?: boolean; build: (cell: HTMLElement, part: Obj) => void };
-
 export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): void {
 	const { draft, plugin } = ctx;
 	normalizeSpellDraft(draft);
@@ -61,31 +58,64 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		links: { plugin, file: () => ctx.file, draft: () => draft },
 	});
 	container.addClass("is-v2");
-	const { changed, rerender, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, addButton, iconRemove, field, group, row, growText, distanceField, damageTable, mark } = kit;
+	const { changed, rerender, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, addButton, iconRemove, field, group, row, growText, distanceField, damageTable, damageTypeColumn, columnLabel, mark } = kit;
 
 	const usage = spellTemplateUsage(spellTemplateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined));
 	const showAll = settings.statblockFormShowAll;
 
 	const one = oneSlot<SpellFormVis>;
-	/** Dados («2d8») o un número fijo; con `bonus`, también «1d4+1». Lo demás se marca. */
-	const diceField = (parent: HTMLElement, obj: Obj, key: string, bonus: boolean) =>
-		diceInput(parent, obj, key, (text) => {
-			const d = parseDice(text);
-			return !!d && (bonus || d.bonus === 0);
-		});
 	/**
-	 * Las columnas del daño y de la curación (paso 11c.3i4: las mismas, del mismo tamaño): dados, «+ Característica», extra,
-	 * `type` (el tipo, solo en el daño), repeticiones y lo que sube (`perLevelBonus`: con bono, «1d4+1»).
+	 * Lo que sube (1.11, punto 5.9): dados, un número o repeticiones, que al salir del campo quedan «×1» (en la nota, «x1»).
+	 * `bonus`, también «1d4+1». Lo demás se marca.
 	 */
-	const amountColumns = (perLevelBonus: boolean, type?: AmountColumn): AmountColumn[] => {
-		return [
-			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceField(c, p, "dice", true) },
-			plusAbility(),
-			{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
-			...(type ? [type] : []),
-			{ label: T("spellForm.count"), width: "auto", center: true, build: (c, p) => void input(c, p, "count", { kind: "int", cls: "is-num" }) },
-			{ label: T("spellForm.perLevel"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceField(c, p, "per_level", perLevelBonus) },
-		];
+	const perLevelField = (parent: HTMLElement, obj: Obj, bonus: boolean) => {
+		const el = diceInput(parent, obj, "per_level", (text) => !!readPerLevel(text, bonus));
+		tidyOnBlur(el, obj, "per_level", (text) => {
+			const n = parseRepeats(text);
+			return n ? { value: `x${n}`, shown: `×${n}` } : undefined;
+		});
+	};
+	/** Al salir de un campo (y al dibujarlo), lo que se reconoce se guarda como `value` y se ve como `shown`. */
+	const tidyOnBlur = (el: HTMLInputElement, obj: Obj, key: string, tidy: (text: string) => { value: string; shown: string } | undefined) => {
+		const show = () => {
+			const r = tidy(display(obj[key]));
+			if (r) el.value = r.shown;
+			return r;
+		};
+		show();
+		el.addEventListener("blur", () => {
+			const r = show();
+			if (!r || obj[key] === r.value) return;
+			obj[key] = r.value;
+			changed();
+		});
+	};
+	/**
+	 * Las columnas del daño y de la curación (paso 11c.3i4: las mismas): dados, «+ Característica», extra, `type` (el tipo, solo
+	 * en el daño), repeticiones y lo que sube. Las del daño admiten bono en lo que sube («1d4+1»); los «Dados» de la curación,
+	 * también texto (`healingDice`).
+	 */
+	const amountColumns = (dice: FormColumn, type?: FormColumn): FormColumn[] => [
+		dice,
+		plusAbility(),
+		{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
+		...(type ? [type] : []),
+		{ label: T("spellForm.count"), width: "auto", center: true, build: (c, p) => void input(c, p, "count", { kind: "int", cls: "is-num" }) },
+		{ label: T("spellForm.perLevel"), tip: T("spellForm.perLevelTip"), width: "minmax(3.5em, 4.5em)", build: (c, p) => perLevelField(c, p, !!type) },
+	];
+	const damageDice: FormColumn = { label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceInput(c, p, "dice", (text) => !!parseDice(text)) };
+	/** Los «Dados» de la curación (1.11, punto 5.22): dados, un número o texto; «Mitad del daño» y «Todos los PG» se guardan por su id. */
+	const healingDice: FormColumn = {
+		label: T("spellForm.dice"),
+		tip: T("spellForm.healingTip"),
+		width: "minmax(3.5em, 9em)",
+		build: (c, p) => {
+			const el = diceInput(c, p, "dice", (text) => !!parseDice(text) || !!healingText(text));
+			tidyOnBlur(el, p, "dice", (text) => {
+				const id = healingText(text);
+				return id && isHealingText(id) ? { value: id, shown: tk(`spell.healingText.${id}`) } : undefined;
+			});
+		},
 	};
 	/** Lo que ya se usa en las demás notas de conjuro (orígenes, fuentes), para sugerirlo; se lee al usarlo. */
 	const usedElsewhere = (read: (sp: Spell) => (string | undefined)[]) => usedInNotes(app, ctx.file, (fm) => (isSpell(fm) ? read(readSpell(fm, "")) : []));
@@ -351,18 +381,27 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		// El daño: una tabla con los nombres de sus columnas una vez, arriba. Las columnas se estrechan hasta su mínimo antes de
 		// salirse del formulario.
 		one(h, "damage", "damage", (el) => {
-			const damageTypes = DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) }));
-			const type: AmountColumn = { label: T("spellForm.damageType"), width: "minmax(4.5em, 9em)", build: (c, p) => void suggestField(c, p, "type", damageTypes, "is-grow") };
-			damageTable(group(el, T("sbForm.damage"), "is-grow"), draft, "damage", amountColumns(true, type));
+			damageTable(group(el, T("sbForm.damage"), "is-grow"), draft, "damage", amountColumns(damageDice, damageTypeColumn()));
 		});
-		// La curación: una fila con las mismas columnas que el daño (sin el tipo), del mismo tamaño (paso 11c.3i4).
+		// La curación: una fila con las mismas columnas que el daño (sin el tipo; paso 11c.3i4). Con texto, solo cuenta el texto:
+		// lo demás se desactiva (ocultarlo movería la fila).
 		one(h, "healing", "healing", (el) => {
 			const heal = objAt(draft, "healing");
-			const columns = amountColumns(false);
+			const columns = amountColumns(healingDice);
 			const grid = group(el, T("spellForm.healing")).createDiv("strakes-f-table strakes-f-damage");
 			grid.setCssProps({ "--strakes-f-columns": columns.map((c) => c.width).join(" ") });
-			for (const c of columns) grid.createDiv({ cls: `strakes-f-label${c.center ? " is-center" : ""}`, text: c.label });
-			for (const c of columns) c.build(grid.createDiv(`strakes-f-cell${c.center ? " is-center" : ""}`), heal);
+			for (const c of columns) columnLabel(grid, c);
+			const cells = columns.map((c) => {
+				const cell = grid.createDiv(`strakes-f-cell${c.center ? " is-center" : ""}`);
+				c.build(cell, heal);
+				return cell;
+			});
+			const sync = () => {
+				const off = !!healingText(heal.dice);
+				for (const cell of cells.slice(1)) for (const x of Array.from(cell.querySelectorAll("input"))) setCheckDisabled(x, off);
+			};
+			cells[0].addEventListener("input", sync);
+			sync();
 		});
 		scalingLine(h);
 		one(h, "conditions", "conditions", (el) => {

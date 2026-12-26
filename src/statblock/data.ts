@@ -315,9 +315,23 @@ export const AREA_SHAPES = ["cone", "cube", "cylinder", "emanation", "line", "sp
 export type AreaShape = (typeof AREA_SHAPES)[number];
 
 /**
+ * El tipo de una parte del daño: un id de `DAMAGE_TYPES` o un texto propio; varios, a elegir («radiante o necrótico»; 1.11,
+ * punto 5.11). En la nota, uno solo se guarda como texto.
+ */
+export type DamageType = string | string[];
+/** Los tipos de una parte, siempre en lista. */
+export const damageTypesOf = (type: DamageType | undefined): string[] => (!type ? [] : Array.isArray(type) ? type : [type]);
+/** El tipo leído de la nota: los del libro, en minúsculas; sin repetir. */
+export function readDamageType(v: unknown): DamageType | undefined {
+	const types = (Array.isArray(v) ? v : [v]).map(str).filter(Boolean);
+	const out = [...new Set(types.map((x) => ((DAMAGE_TYPES as readonly string[]).includes(x.toLowerCase()) ? x.toLowerCase() : x)))];
+	return out.length > 1 ? out : out[0];
+}
+
+/**
  * Una parte del daño («2d6 + 3 slashing»): `dice`, «NdM» o un número fijo («1» para «1 piercing damage»); `mod`,
- * suma la característica del ataque; `bonus`, un extra; `type`, un tipo de `DAMAGE_TYPES` (su id) o un texto
- * propio; `average`, el promedio escrito a mano (si no, se calcula de los dados); `text`, lo que va detrás de esa
+ * suma la característica del ataque; `bonus`, un extra; `type`, su tipo o los que se pueden elegir;
+ * `average`, el promedio escrito a mano (si no, se calcula de los dados); `text`, lo que va detrás de esa
  * parte («if the target is Bloodied», «if wielded with two hands»). Opción B del desarrollador (2026-12-02): el texto
  * va en cada parte, no en la opción, porque el de una opción siempre iba pegado a su última parte.
  */
@@ -325,7 +339,7 @@ export interface DamagePart {
 	dice: string;
 	mod?: boolean;
 	bonus?: number;
-	type?: string;
+	type?: DamageType;
 	average?: number;
 	text?: string;
 }
@@ -849,9 +863,7 @@ export function readDamagePart(v: unknown): DamagePart | undefined {
 	const m = parseDice(v.dice);
 	if (!m) return undefined;
 	const bonus = (int(v.bonus) ?? 0) + m.bonus;
-	const type = str(v.type);
-	const known = (DAMAGE_TYPES as readonly string[]).includes(type.toLowerCase());
-	return clean({ dice: m.dice, mod: bool(v.mod) || undefined, bonus: bonus || undefined, type: type ? (known ? type.toLowerCase() : type) : undefined, average: int(v.average), text: opt(v.text) });
+	return clean({ dice: m.dice, mod: bool(v.mod) || undefined, bonus: bonus || undefined, type: readDamageType(v.type), average: int(v.average), text: opt(v.text) });
 }
 
 function readDamage(v: unknown): DamageOption[] {

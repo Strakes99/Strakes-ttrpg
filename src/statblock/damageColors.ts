@@ -119,6 +119,40 @@ export function damageOfType(type: string | undefined): DamageColorKey | undefin
 	return damageKey(type) ?? damageMatches(type, true)[0]?.key;
 }
 
+/** Un trozo de daño o de curación, con su color; `title`, lo que dice al pasar el ratón. */
+export interface DamagePiece {
+	text: string;
+	damage?: DamageColorKey;
+	title?: string;
+	/**
+	 * En las tablas, un daño con varios tipos a elegir (1.11): cuántos, sus trozos y «1d8 a elegir», con la lista al pasar el
+	 * ratón. Cada tabla usa unos u otro según su límite (`limitTypes`).
+	 */
+	choice?: { types: number; pieces: DamagePiece[]; short: DamagePiece };
+}
+
+/**
+ * Un texto con varios tipos a elegir (1.11, punto 5.11), en trozos: cada tipo con su color, y lo de delante del primero y lo
+ * de detrás del último, con ellos; las comas y la «o», sin color. `joined` son los nombres (`names`, los de `types`) ya unidos,
+ * como salen en `text`. Con un tipo o ninguno, un solo trozo.
+ */
+export function typePieces(text: string, joined: string, names: readonly string[], types: readonly string[]): DamagePiece[] {
+	const from = joined ? text.lastIndexOf(joined) : -1;
+	if (types.length < 2 || from < 0) return [{ text, damage: damageOfType(types[0]) }];
+	const out: DamagePiece[] = [];
+	let pos = 0;
+	let search = from;
+	names.forEach((name, i) => {
+		const at = text.indexOf(name, search);
+		if (i) out.push({ text: text.slice(pos, at) });
+		search = at + name.length;
+		const end = i === names.length - 1 ? text.length : search;
+		out.push({ text: text.slice(i ? at : 0, end), damage: damageOfType(types[i]) });
+		pos = search;
+	});
+	return out;
+}
+
 // ---------------------------------------------------------------- curación y PG temporales en lo resaltado a mano
 // Decidido por el desarrollador el 2026-12-14 (tras la tercera prueba del paso 10a). Frases fijas, en todos los idiomas
 // (como los tipos): español, español alternativo («PV», «puntos de vida») e inglés.

@@ -116,10 +116,10 @@ t("ataque, salvación, daño y curación", [
 ], [
 	"Ataque: Cuerpo a cuerpo o a distancia",
 	"Salvación: Fuerza o Destreza",
-	"Daño: de ácido o de frío",
-	"Daño: 1d10 + mod. de fuerza más 2d6 radiante",
-	"Daño: 10d6 + 40 de fuerza más 1d4 − 1 + mod.",
-	"Daño: 3 × (1d4 + 1) de fuerza o 3 × 2d6 de fuego",
+	"Daño: ácido o frío",
+	"Daño: 1d10 + mod. fuerza más 2d6 radiante",
+	"Daño: 10d6 + 40 fuerza más 1d4 − 1 + mod.",
+	"Daño: 3 × (1d4 + 1) fuerza o 3 × 2d6 fuego",
 	"Curación: 2d8 + mod.",
 	"Curación: 70",
 ]);
@@ -219,11 +219,11 @@ t("las de serie de conjuro no se pueden guardar como del usuario", [isBuiltinTem
 		val({ level: 1, healing: { dice: "2d8", mod: true, per_level: "2d8" } }, "healing", own([prop("healing", { withPerLevel: true })])),
 		val({ level: 3, damage: [{ parts: [{ dice: "8d6", type: "fire", per_level: "1d6" }] }] }, "damage"),
 	], [
-		"Daño: 8d6 de fuego (+1d6 por nivel)",
-		"Daño: 1d10 de fuego (+1d10 en los niveles 5, 11 y 17)",
-		"Daño: 3 × (1d4 + 1) de fuerza (+1d4 + 1 por nivel)",
+		"Daño: 8d6 fuego (+1d6 por nivel)",
+		"Daño: 1d10 fuego (+1d10 en los niveles 5, 11 y 17)",
+		"Daño: 3 × (1d4 + 1) fuerza (+1d4 + 1 por nivel)",
 		"Curación: 2d8 + mod. (+2d8 por nivel)",
-		"Daño: 8d6 de fuego",
+		"Daño: 8d6 fuego",
 	]);
 	const card = spellLayout(sp({ level: 1, ritual: false, casting_time: { amount: 1, unit: "reaction" }, components: ["v", "m"], duration: { type: "timed", amount: 1, unit: "minute", concentration: true } }), { template: CARD, catalog });
 	t("Tarjeta: Casillas (letra y si lo es), componentes con círculos e icono de la reacción", [card.spell?.flags, card.spell?.components, card.spell?.castIcon, card.values.components?.parts], [
