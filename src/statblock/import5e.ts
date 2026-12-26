@@ -641,6 +641,11 @@ const numberWords = (one: string[], list: string[]): Record<string, number | "ea
 	...Object.fromEntries(list.map((w, i) => [w, i + 2])),
 });
 const DAMAGE_IDS = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"];
+/** Un tipo de daño o varios a elegir («necrotic or radiant», «de ácido, de frío o de fuego»; 1.11, punto 5.11). */
+const typeList = (words: string[], or: string): string => {
+	const one = `(?:${words.join("|")})(?![\\p{L}])`;
+	return `${one}(?:(?:, ${or} |, | ${or} )${one})*`;
+};
 /** Los tipos de daño de la traducción (como los escribe `sbAttack.dtype.*` en español). */
 export const DAMAGE_ES: Record<string, string> = {
 	"de ácido": "acid",
@@ -658,7 +663,6 @@ export const DAMAGE_ES: Record<string, string> = {
 	"de trueno": "thunder",
 };
 const ABILITY_ES: Record<string, string> = { fuerza: "str", destreza: "dex", constitución: "con", inteligencia: "int", sabiduría: "wis", carisma: "cha" };
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const DICE_PART = `(\\d+)(?: \\(\\{@damage ([^}|]+)\\}\\))?`;
 
 const PHRASES: PhraseLang[] = [
@@ -680,7 +684,7 @@ const PHRASES: PhraseLang[] = [
 			if (kind === "both" && reach && bothNormal) return { range: `${reach}, ${rangeOf(bothNormal, bothLong)}`, targets };
 			return null;
 		},
-		part: `${DICE_PART} (${DAMAGE_IDS.join("|")}) damage`,
+		part: `${DICE_PART} (${typeList(DAMAGE_IDS, "or")}) damage`,
 		types: Object.fromEntries(DAMAGE_IDS.map((id) => [id, id])),
 		join: " plus |,? or ",
 		or: /\bor\b/,
@@ -697,6 +701,7 @@ const PHRASES: PhraseLang[] = [
 		areas: [
 			[/^in a (\d+)-foot (cone|cube|emanation)\b/i, (a) => ({ shape: a[2].toLowerCase(), size: Number(a[1]) })],
 			[/^in a (\d+)-foot-radius sphere\b/i, (a) => ({ shape: "sphere", size: Number(a[1]) })],
+			[/^in a (\d+)-foot-radius, (\d+)-foot[- ](?:high|tall) cylinder\b/i, (a) => ({ shape: "cylinder", size: Number(a[1]), height: Number(a[2]) })],
 			[/^in a (\d+)-foot-long, (\d+)-foot-wide line\b/i, (a) => ({ shape: "line", size: Number(a[1]), width: Number(a[2]) })],
 		],
 		save2014: [
@@ -721,7 +726,7 @@ const PHRASES: PhraseLang[] = [
 			if (kind === "ranged") return { range: rangeOf(m[1], m[2]), targets: m[5] };
 			return null;
 		},
-		part: `${DICE_PART} de daño (${Object.keys(DAMAGE_ES).map(escapeRe).join("|")})`,
+		part: `${DICE_PART} de daño (${typeList(Object.keys(DAMAGE_ES), "o")})`,
 		types: DAMAGE_ES,
 		join: " más |,? o ",
 		or: /(^|[\s,])o\s/,
@@ -738,6 +743,7 @@ const PHRASES: PhraseLang[] = [
 			[/^en un (cono|cubo) de (\d+) pies(?![\p{L}])/iu, (a) => ({ shape: a[1].toLowerCase() === "cono" ? "cone" : "cube", size: Number(a[2]) })],
 			[/^en una emanación de (\d+) pies(?![\p{L}])/iu, (a) => ({ shape: "emanation", size: Number(a[1]) })],
 			[/^en una esfera de (\d+) pies de radio(?![\p{L}])/iu, (a) => ({ shape: "sphere", size: Number(a[1]) })],
+			[/^en un cilindro de (\d+) pies de radio y (\d+) pies de alt(?:o|ura)(?![\p{L}])/iu, (a) => ({ shape: "cylinder", size: Number(a[1]), height: Number(a[2]) })],
 			[/^en una línea de (\d+) pies de largo y (\d+) pies de ancho(?![\p{L}])/iu, (a) => ({ shape: "line", size: Number(a[1]), width: Number(a[2]) })],
 		],
 		save2014: [
@@ -763,7 +769,7 @@ interface RawPart {
 	dice: string;
 	/** Lo que se suma a los dados («1d8 + 3» → 3). */
 	plus: number;
-	type: string;
+	type: string | string[];
 	text?: string;
 }
 
@@ -787,8 +793,9 @@ function readDamageRaw(s: string, lang: PhraseLang): { options: RawPart[][]; end
 		const m = re.part.exec(s.slice(pos));
 		if (!m) return null;
 		const dice = m[2] !== undefined ? parseDice(m[2]) : { dice: m[1], plus: 0 };
-		const type = lang.types[m[3].toLowerCase()];
-		if (!dice || !type) return null;
+		const types = m[3].toLowerCase().split(/, (?:or|o) |, | (?:or|o) /).map((x) => lang.types[x]);
+		if (!dice || types.some((x) => !x)) return null;
+		const type = types.length > 1 ? types : types[0];
 		const current = options[options.length - 1];
 		current.push({ avg: Number(m[1]), ...dice, type });
 		pos += m[0].length;

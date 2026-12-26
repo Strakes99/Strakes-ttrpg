@@ -1,7 +1,8 @@
 import { arr, isObj, Raw as Obj, rawStr as str } from "../statblock/readers";
-import { ABILITIES, Ability, AREA_SHAPES, DAMAGE_TYPES, parseDice } from "../statblock/data";
-import { DAMAGE_ES, entriesToMarkdown, isSource2024, plainText } from "../statblock/import5e";
+import { ABILITIES, Ability, AREA_SHAPES } from "../statblock/data";
+import { entriesToMarkdown, isSource2024, plainText } from "../statblock/import5e";
 import { CAST_UNITS, DURATION_UNITS, SCHOOLS, SPELL_KEYS } from "./data";
+import { areaField, damageField, halfOnSuccess, healingField, spellText, targetsField } from "./importText";
 
 /**
  * Importar conjuros (1.8, paso 3; maqueta final de conjuros, sección 7): un conjuro del JSON (formato 5etools, sin
@@ -9,10 +10,8 @@ import { CAST_UNITS, DURATION_UNITS, SCHOOLS, SPELL_KEYS } from "./data";
  * de statblocks (`entriesToMarkdown`, `plainText`), que dejan las marcas de enlace y quitan las demás. El diálogo es el de
  * los statblocks (`statblock/importUi.ts`).
  *
- * Lo que sale del texto (los dados del daño, la curación, el ancho de una línea y los proyectiles) se busca en inglés y,
- * como en los statblocks, en el español de la traducción del desarrollador (2026-12-06): «{@damage 8d6} de daño de
- * fuego», «daño de fuego igual a {@damage 3d6}», «más tu modificador por característica de lanzamiento de conjuros»,
- * «recupera… puntos de golpe», «de 5 pies de ancho», «tres dardos» y «un dardo más».
+ * Lo que sale del texto (daño, curación, «si la supera», objetivos y el área de los conjuros con alcance) lo lee
+ * `importText.ts`, en inglés y en el español de la traducción del desarrollador.
  */
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -26,14 +25,6 @@ const SCHOOL: Record<string, (typeof SCHOOLS)[number]> = { A: "abjuration", C: "
 const ABILITY_BY_NAME: Record<string, Ability> = { strength: "str", dexterity: "dex", constitution: "con", intelligence: "int", wisdom: "wis", charisma: "cha" };
 /** Las áreas del alcance «Personal (…)»; radio y semiesfera (de 2014) pasan a emanación. */
 const AREA_RANGE: Record<string, string> = { radius: "emanation", hemisphere: "emanation" };
-const MOD = "(\\s*(?:plus|\\+)\\s*your spellcasting ability modifier)?";
-const MOD_ES = "(\\s*(?:más|\\+)\\s*tu modificador por característica de lanzamiento de conjuros)?";
-/** Cómo escribe la traducción cada tipo de daño («de fuego», «cortante»). */
-const DAMAGE_WORD_ES: Record<string, string> = Object.fromEntries(Object.entries(DAMAGE_ES).map(([es, id]) => [id, es]));
-/** Tras el tipo no sigue otro («de daño de ácido, frío o fuego», a elegir): como en inglés, esos dados no son de ninguno. */
-const NOT_LIST_ES = `(?!(?:,|\\s+[oy])\\s+(?:de\\s+)?(?:${Object.keys(DAMAGE_ES)
-	.map((w) => w.replace(/^de /, ""))
-	.join("|")})(?![\\p{L}]))`;
 
 /** Todos los textos de unas entradas, sin convertir (para buscar en ellos). */
 function rawTexts(v: unknown, out: string[] = []): string[] {
@@ -49,112 +40,6 @@ function withConcentration(v: unknown): unknown {
 	if (Array.isArray(v)) return v.map(withConcentration);
 	if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withConcentration(x)]));
 	return v;
-}
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * Los dados de un tipo de daño en el texto: «{@damage 8d6} fire damage» o «Fire damage equal to {@damage 3d6}», lo que
- * se les suma («10d6 + 40», *Desintegrar*; leído con `parseDice`, el de los statblocks) y si suma el modificador. En
- * español, «{@damage 8d6} de daño de fuego» o «daño de fuego igual a {@damage 3d6}», con el modificador detrás.
- */
-function damageDice(text: string, type: string): { dice: string; bonus?: number; mod: boolean } | null {
-	const read = (m: RegExpExecArray | null) => {
-		const d = m ? parseDice(m[1]) : undefined;
-		return m && d ? { dice: d.dice, ...(d.bonus ? { bonus: d.bonus } : {}), mod: !!m[2] } : null;
-	};
-	const es = DAMAGE_WORD_ES[type];
-	return (
-		read(new RegExp(`\\{@damage ([^}|]+)[^}]*\\}${MOD}\\s+${escapeRe(type)}\\s+damage`, "i").exec(text)) ??
-		read(new RegExp(`${escapeRe(type)}\\s+damage\\s+equal\\s+to\\s+\\{@damage ([^}|]+)[^}]*\\}${MOD}`, "i").exec(text)) ??
-		(es
-			? (read(new RegExp(`\\{@damage ([^}|]+)[^}]*\\}\\s+de\\s+daño\\s+${escapeRe(es)}(?![\\p{L}])${NOT_LIST_ES}${MOD_ES}`, "iu").exec(text)) ??
-				read(new RegExp(`daño\\s+${escapeRe(es)}\\s+igual\\s+a\\s+\\{@damage ([^}|]+)[^}]*\\}${MOD_ES}`, "iu").exec(text)))
-			: null)
-	);
-}
-
-/** Los aumentos `{@scaledamage BASE|niveles|AUMENTO}` o `{@scaledice …}` de un texto, sin repetir: [base, aumento]. */
-function scaling(text: string, tag: "scaledamage" | "scaledice"): [string, string][] {
-	const seen = new Map<string, [string, string]>();
-	for (const m of text.matchAll(new RegExp(`\\{@${tag} ([^}]*)\\}`, "g"))) {
-		const p = m[1].split("|").map((x) => x.trim());
-		if (p[0] && p[2]) seen.set(`${p[0]}|${p[2]}`, [p[0], p[2]]);
-	}
-	return [...seen.values()];
-}
-
-const NUMBER_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-const NUMBER_WORDS_ES: Record<string, number> = { dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
-
-/**
- * Cuántos proyectiles iguales lanza el conjuro: «three glowing darts» en el texto y «one more dart» (o «one additional
- * ray») en el nivel superior, los dos (*Proyectil Mágico*, *Rayo Abrasador*). Solo dardos y rayos: los «bolts» de
- * *Relámpago en Cadena* van cada uno a un objetivo y los «rays» de *Rociada Prismática* son efectos distintos.
- */
-function projectiles(text: string, higher: string): number | undefined {
-	const plain = (s: string) => s.replace(/\{@\w+ ([^}|]*)[^}]*\}/g, "$1");
-	const m = /\b(two|three|four|five|six|seven|eight|nine|ten)\s+(?:[\w-]+\s+){0,2}?(dart|ray)s\b/i.exec(plain(text));
-	if (m) return new RegExp(`\\bone\\s+(?:more|additional)\\s+${m[2]}\\b`, "i").test(plain(higher)) ? NUMBER_WORDS[m[1].toLowerCase()] : undefined;
-	// En español el adjetivo va detrás: «tres dardos brillantes», «un dardo más», «un rayo adicional».
-	const es = /(?<![\p{L}])(dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(dardo|rayo)s(?![\p{L}])/iu.exec(plain(text));
-	if (!es) return undefined;
-	return new RegExp(`(?<![\\p{L}])un\\s+${es[2]}\\s+(?:más|adicional)(?![\\p{L}])`, "iu").test(plain(higher)) ? NUMBER_WORDS_ES[es[1].toLowerCase()] : undefined;
-}
-
-/**
- * El daño: el tipo siempre (`damageInflict`) y los dados cuando el texto los dice. Los tipos con dados van en una opción
- * (unidos por «más») y los que no tienen, cada uno en la suya (unidos por «o»). «+caract.» si suma el modificador. Lo que
- * sube: el aumento de `{@scaledamage}` en los conjuros con nivel y el de `scalingLevelDice` en los trucos, en la parte con
- * esos dados (o en la única parte); con varios aumentos, nada.
- */
-function damageField(s: Obj, text: string, higher: string): Obj[] {
-	const types = arr(s.damageInflict)
-		.map((t) => str(t).toLowerCase())
-		.filter((t) => (DAMAGE_TYPES as readonly string[]).includes(t));
-	if (!types.length) return [];
-	const parts = types.map((type) => ({ type, ...damageDice(text, type) }));
-	let base: string | undefined;
-	let step: string | undefined;
-	if (s.level === 0) {
-		const sld = s.scalingLevelDice;
-		if (isObj(sld) && isObj(sld.scaling)) {
-			base = str(sld.scaling["1"]) || undefined;
-			step = base;
-		}
-	} else {
-		const ups = scaling(higher, "scaledamage");
-		if (ups.length === 1) [base, step] = ups[0];
-	}
-	const diced: Obj[] = parts.filter((p) => p.dice);
-	// Varios proyectiles con el mismo daño, y uno más por nivel: las veces (`count`) y, como lo que sube, el daño de uno.
-	const shots = diced.length === 1 ? projectiles(text, higher) : undefined;
-	if (shots) {
-		const p = diced[0];
-		p.count = shots;
-		if (!step) p.per_level = `${str(p.dice)}${typeof p.bonus === "number" ? (p.bonus > 0 ? `+${p.bonus}` : String(p.bonus)) : ""}`;
-	}
-	if (step) {
-		const target = diced.find((p) => p.dice === base) ?? (diced.length === 1 ? diced[0] : undefined);
-		if (target) Object.assign(target, { per_level: step });
-	}
-	// En el orden de la nota: dados, bono, tipo, «+caract.», las veces y lo que sube.
-	const part = (p: Obj) => Object.fromEntries(["dice", "bonus", "type", "mod", "count", "per_level"].map((k): [string, unknown] => [k, p[k]]).filter(([, v]) => v !== undefined && v !== false));
-	return [...(diced.length ? [{ parts: diced.map(part) }] : []), ...parts.filter((p) => !p.dice).map((p) => ({ parts: [part(p)] }))];
-}
-
-/**
- * La curación: de `{@scaledice BASE|niveles|AUMENTO}` en el nivel superior (la base y lo que sube), solo si el conjuro
- * cura (el texto dice «regain… hit points» o «restoring… Hit Points», como *Sanar*; *Rociada de Color* y *Dormir* de 2014 también usan `scaledice`). «+caract.»
- * si detrás de los dados dice «plus/+ your spellcasting ability modifier».
- */
-function healingField(text: string, higher: string): Obj[] | undefined {
-	const ups = scaling(higher, "scaledice");
-	const plain = text.replace(/\{@\w+ ([^}|]*)[^}]*\}/g, "$1");
-	if (ups.length !== 1 || !(/\b(?:regains?|restor\w*)\b[^.]*hit points/i.test(plain) || /(?<![\p{L}])(?:recuper|restablec|restaur)[^.]*puntos de golpe/iu.test(plain))) return undefined;
-	const [dice, step] = ups[0];
-	const mod = new RegExp(`\\{@dice ${escapeRe(dice)}[^}]*\\}${MOD}${MOD_ES}`, "i").exec(text)?.slice(1).find(Boolean);
-	return [{ parts: [{ dice: /^\d+$/.test(dice) ? Number(dice) : dice, ...(mod ? { mod: true } : {}), per_level: /^\d+$/.test(step) ? Number(step) : step }] }];
 }
 
 /**
@@ -188,7 +73,7 @@ function castingTime(time: unknown): unknown {
 	return list.length > 1 ? list.slice(0, 2) : list[0];
 }
 
-/** Alcance y área: las áreas del JSON son el alcance «Personal (…)»; el ancho de una línea sale del texto. */
+/** Alcance y área: las áreas del JSON son el alcance «Personal (…)»; el ancho de una línea sale del texto (el área de los demás, `areaField`). */
 function rangeAndArea(range: unknown, text: string): { range?: Obj; area?: Obj } {
 	if (!isObj(range)) return {};
 	const type = str(range.type);
@@ -259,6 +144,12 @@ export function convertSpell(s: Obj): ImportedSpell {
 	const higher = rawTexts(higherEntries).join("\n");
 	const times = arr(s.time).filter(isObj);
 	const trigger = times.map((t) => str(t.condition)).find(Boolean);
+	const body = spellText(entries);
+	const ranged = rangeAndArea(s.range, text);
+	const saves = arr(s.savingThrow)
+		.map((x) => ABILITY_BY_NAME[str(x).toLowerCase()])
+		.filter((a): a is Ability => !!a)
+		.sort((a, b) => ABILITIES.indexOf(a) - ABILITIES.indexOf(b));
 	const attacks = arr(s.spellAttack).map((a) => str(a).toUpperCase());
 	const comps = components(s.components);
 	const data: Obj = {
@@ -269,19 +160,19 @@ export function convertSpell(s: Obj): ImportedSpell {
 		ritual: isObj(s.meta) && s.meta.ritual === true ? true : undefined,
 		casting_time: castingTime(s.time),
 		trigger: trigger ? plainText(trigger) : undefined,
-		...rangeAndArea(s.range, text),
+		range: ranged.range,
+		area: ranged.area ?? areaField(body),
+		targets: targetsField(body, higher),
 		components: comps.components,
 		materials: comps.materials,
 		duration: duration(s.duration),
 		description: entriesToMarkdown(entries),
 		higher_level: entriesToMarkdown(higherEntries),
 		attack: attacks.includes("M") && attacks.includes("R") ? "both" : attacks.includes("M") ? "melee" : attacks.includes("R") ? "ranged" : undefined,
-		save: arr(s.savingThrow)
-			.map((x) => ABILITY_BY_NAME[str(x).toLowerCase()])
-			.filter((a): a is Ability => !!a)
-			.sort((a, b) => ABILITIES.indexOf(a) - ABILITIES.indexOf(b)),
-		damage: damageField(s, text, higher),
-		healing: healingField(text, higher),
+		save: saves,
+		save_success: saves.length && halfOnSuccess(body) ? "half" : undefined,
+		damage: damageField(s, body, higher),
+		healing: healingField(body, higher),
 		scaling: scalingField(s, higher),
 		conditions: arr(s.conditionInflict).map((c) => str(c).toLowerCase()).filter(Boolean),
 		source: source || undefined,

@@ -24,7 +24,7 @@ const fireball = convertSpell({
 	miscTags: ["OBJ"],
 });
 t("Bola de Fuego: todas las propiedades, en su orden", [Object.keys(fireball.data), fireball.data], [
-	["spell", "name", "level", "school", "casting_time", "range", "components", "materials", "duration", "description", "higher_level", "save", "damage", "source", "page"],
+	["spell", "name", "level", "school", "casting_time", "range", "area", "components", "materials", "duration", "description", "higher_level", "save", "damage", "source", "page"],
 	{
 		spell: "dnd5e-2024",
 		name: "Fireball",
@@ -32,6 +32,7 @@ t("Bola de Fuego: todas las propiedades, en su orden", [Object.keys(fireball.dat
 		school: "evocation",
 		casting_time: { amount: 1, unit: "action" },
 		range: { type: "distance", amount: 150, unit: "feet" },
+		area: { shape: "sphere", size: 20 },
 		components: ["v", "s", "m"],
 		materials: [{ text: "a ball of bat guano and sulfur" }],
 		duration: { type: "instant" },
@@ -95,29 +96,29 @@ t("Concentración como condición; nivel superior sin su título", [
 	conv({ entries: ["You lose {@status concentration||Concentration}."] }).description,
 	conv({ entriesHigherLevel: [{ type: "entries", name: "Cantrip Upgrade", entries: ["The damage increases by {@damage 1d10}."] }] }).higher_level,
 ], ["You lose {@condition Concentration}.", "The damage increases by 1d10."]);
-t("daño: con dados «más»; sin dados, «o»; +caract. delante o detrás del tipo", [
+t("daño: dos con dados, «más»; de un tipo elegido, los tipos en una parte; +caract. delante o detrás del tipo", [
 	conv({ damageInflict: ["bludgeoning", "cold"], entries: ["takes {@damage 2d10} Bludgeoning damage and {@damage 4d6} Cold damage"] }).damage,
 	conv({ damageInflict: ["acid", "cold"], entries: ["takes {@damage 3d8} damage of the chosen type"] }).damage,
 	conv({ damageInflict: ["force"], entries: ["the target takes Force damage equal to {@damage 1d8} plus your spellcasting ability modifier"] }).damage,
 	conv({ damageInflict: ["force"], entries: ["takes {@damage 2d6} + your spellcasting ability modifier force damage"] }).damage,
 ], [
 	[{ parts: [{ dice: "2d10", type: "bludgeoning" }, { dice: "4d6", type: "cold" }] }],
-	[{ parts: [{ type: "acid" }] }, { parts: [{ type: "cold" }] }],
+	[{ parts: [{ dice: "3d8", type: ["acid", "cold"] }] }],
 	[{ parts: [{ dice: "1d8", type: "force", mod: true }] }],
 	[{ parts: [{ dice: "2d6", type: "force", mod: true }] }],
 ]);
-t("daño: con un bono (Desintegrar), dados y bono; varios aumentos, nada; truco con scalingLevelDice", [
+t("daño: con un bono (Desintegrar), dados y bono; varios aumentos, el de sus dados; truco con scalingLevelDice", [
 	conv({ damageInflict: ["force"], entries: ["takes {@damage 10d6 + 40} Force damage"] }).damage,
 	conv({ damageInflict: ["cold"], entries: ["{@damage 10d6} Cold damage or {@damage 5d6} Cold damage"], entriesHigherLevel: ["{@scaledamage 10d6|6-9|2d6} and {@scaledamage 5d6|6-9|1d6}"] }).damage,
 	conv({ level: 0, damageInflict: ["fire"], entries: ["takes {@damage 1d10} Fire damage"], scalingLevelDice: { label: "Fire damage", scaling: { 1: "1d10", 5: "2d10", 11: "3d10", 17: "4d10" } } }).damage,
-], [[{ parts: [{ dice: "10d6", bonus: 40, type: "force" }] }], [{ parts: [{ dice: "10d6", type: "cold" }] }], [{ parts: [{ dice: "1d10", type: "fire", per_level: "1d10" }] }]]);
-t("varios dardos o rayos iguales y uno más por nivel: las veces y el daño de uno como lo que sube; sin «uno más», nada", [
+], [[{ parts: [{ dice: "10d6", bonus: 40, type: "force" }] }], [{ parts: [{ dice: "10d6", type: "cold", per_level: "2d6" }] }], [{ parts: [{ dice: "1d10", type: "fire", per_level: "1d10" }] }]]);
+t("varios dardos o rayos iguales y uno más por nivel: las veces y «x1» como lo que sube; sin «uno más», nada", [
 	conv({ damageInflict: ["force"], entries: ["You create three glowing darts of magical force. Each dart strikes a creature, dealing {@damage 1d4 + 1} Force damage."], entriesHigherLevel: ["The spell creates one more dart for each spell slot level above 1."] }).damage,
 	conv({ damageInflict: ["fire"], entries: ["You hurl three fiery rays. Each ray deals {@damage 2d6} Fire damage."], entriesHigherLevel: ["You create one additional ray for each spell slot level above 2."] }).damage,
 	conv({ damageInflict: ["lightning"], entries: ["Three bolts then leap. A target takes {@damage 10d8} Lightning damage."], entriesHigherLevel: ["One additional bolt leaps."] }).damage,
 ], [
-	[{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3, per_level: "1d4+1" }] }],
-	[{ parts: [{ dice: "2d6", type: "fire", count: 3, per_level: "2d6" }] }],
+	[{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3, per_level: "x1" }] }],
+	[{ parts: [{ dice: "2d6", type: "fire", count: 3, per_level: "x1" }] }],
 	[{ parts: [{ dice: "10d8", type: "lightning" }] }],
 ]);
 t("curación: de scaledice, con +caract.; un número; sin curar (Dormir de 2014), nada", [
@@ -147,7 +148,7 @@ t("español: «de fuerza» no vale por «de fuego»", es({ entries: ["Recibe {@d
 t(
 	"español: dardos, con uno más por nivel",
 	es({ entries: ["Creas tres dardos brillantes de fuerza mágica. Cada dardo inflige {@damage 1d4 + 1} de daño de fuerza."], entriesHigherLevel: [{ type: "entries", name: "x", entries: ["El conjuro crea un dardo más por cada nivel de espacio por encima de 1."] }], damageInflict: ["force"] }).damage,
-	[{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3, per_level: "1d4+1" }] }],
+	[{ parts: [{ dice: "1d4", bonus: 1, type: "force", count: 3, per_level: "x1" }] }],
 );
 t(
 	"español: la curación con el modificador",
@@ -155,7 +156,7 @@ t(
 	[{ parts: [{ dice: "2d8", mod: true, per_level: "2d8" }] }],
 );
 t("español: el ancho de una línea", es({ range: { type: "line", distance: { type: "feet", amount: 100 } }, entries: ["Una línea de 100 pies de largo y 5 pies de ancho."] }).area, { shape: "line", size: 100, width: 5 });
-t("español: una lista de tipos a elegir no da los dados al primero", es({ entries: ["Recibe {@damage 5d8} de daño de ácido, frío, fuego, relámpago o trueno."], damageInflict: ["acid", "cold"] }).damage, [{ parts: [{ type: "acid" }] }, { parts: [{ type: "cold" }] }]);
+t("español: una lista de tipos a elegir, en una parte", es({ entries: ["Recibe {@damage 5d8} de daño de ácido, frío, fuego, relámpago o trueno."], damageInflict: ["acid", "cold"] }).damage, [{ parts: [{ dice: "5d8", type: ["acid", "cold"] }] }]);
 t("español: «o la mitad» tras el tipo no es una lista", es({ entries: ["Recibe {@damage 8d6} de daño de fuego, o la mitad del daño si la supera."], damageInflict: ["fire"] }).damage, [{ parts: [{ dice: "8d6", type: "fire" }] }]);
 t(
 	"{@filter} y {@classFeature}: su primer texto, no la tercera parte",
