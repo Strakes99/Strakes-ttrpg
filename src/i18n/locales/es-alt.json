@@ -196,5 +196,6 @@
 	"changeStatblock.hp": "Puntos de Vida",
 	"changeStatblock.slots": "Espacios de hechizo",
 	"changeStatblock.usesDesc": "Rasgos, acciones, hechizos con usos propios, dados de golpe e inspiración",
-	"templateEditor.opt.saveHalfDesc": "Detrás de la salvación: «Destreza (mitad)», «(nada)» o el texto escrito en el hechizo."
+	"templateEditor.opt.saveHalfDesc": "Detrás de la salvación: «Destreza (mitad)», «(nada)» o el texto escrito en el hechizo.",
+	"templateEditor.opt.spellOrder": "Orden de los hechizos"
 }

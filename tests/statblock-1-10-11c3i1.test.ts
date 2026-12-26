@@ -305,3 +305,16 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	optionsOf(b).row("Ataque").toggle?.change(true);
 	t("12b: encendidas, sin guardar nada", b, { type: "weaponTable" });
 }
+
+// ---------- «Orden» (1.11, paso 2b) ----------
+{
+	const b = { type: "weaponTable", cantrips: true } as Block;
+	const o = optionsOf(b);
+	const mix = "Mezclar los trucos con los ataques";
+	const before = o.names().includes(mix);
+	o.row("Orden").dropdown?.change("alpha");
+	const after = o.names().includes(mix);
+	o.row("Trucos con tirada de ataque").toggle?.change(false);
+	t("Orden: «Mezclar», solo con «Alfabético» y con trucos y ataques", [before, after, o.names().includes(mix)], [false, true, false]);
+	t("Orden: también en la tabla de conjuros y en la sección, con las listas apagadas", [optionsOf({ type: "spellTable" } as Block).names().includes("Orden"), optionsOf({ type: "section", field: "spellcasting", spellLists: "none" } as Block).names().includes("Orden de los conjuros"), optionsOf({ type: "section", field: "actions" } as Block).names().includes("Orden de los conjuros")], [true, true, false]);
+}

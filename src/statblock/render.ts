@@ -7,7 +7,7 @@ import { damageClass, DamagePiece, markColor, markDamageWords, textBefore } from
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
-import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, limitTypes, rangeWithArea, SpellCount, SpellLine, SpellRowData, StatblockLayout } from "./layout";
+import { AbilityBox, Boxes, LabelValue, plainLinks, plainTags, TableRow, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, limitTypes, rangeWithArea, SpellCount, SpellLine, SpellRowData, StatblockLayout, WeaponTableRow } from "./layout";
 import { pinTitles } from "./pinTitles";
 import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, WEAPON_TABLE_COLUMNS, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
@@ -548,7 +548,10 @@ export async function renderStatblock(
 			markSymbol(td, m.on ? "on" : "off", onMark ? TC(m.on ? "statblock.masteryUnmark" : "statblock.masteryMark") : TC(m.on ? "statblock.state.mastery" : "statblock.state.noMastery"), onMark && (() => onMark(m.ref, !m.on)));
 			td.createSpan(m.on ? { text: m.link } : { cls: "strakes-stat-mastery-off", text: m.link });
 		};
-		const rows = (layout.weaponTable ?? []).filter((r) => (r.kind !== "cantrip" && b.attacks !== false) || (r.kind === "cantrip" && b.cantrips));
+		const inNote = (layout.weaponTable ?? []).filter((r) => (r.kind !== "cantrip" && b.attacks !== false) || (r.kind === "cantrip" && b.cantrips));
+		// «Orden» (1.11, punto 5.10): alfabético, con los trucos detrás de los ataques o entre ellos.
+		const cantrip = (r: WeaponTableRow) => r.kind === "cantrip";
+		const rows = !b.order ? inNote : b.mixCantrips ? byName(inNote) : [...byName(inNote.filter((r) => !cantrip(r))), ...byName(inNote.filter(cantrip))];
 		if (!rows.length) return;
 		const withMastery = rows.some((r) => r.mastery);
 		const shown = (c: (typeof WEAPON_TABLE_COLUMNS)[number]) => !b.hide?.includes(c) && (c !== "mastery" || withMastery);
@@ -608,7 +611,7 @@ export async function renderStatblock(
 	};
 	const spellTable = (parentEl: HTMLElement, b: SpellTableBlock) => {
 		const n = spellTables++;
-		const all = layout.spellTable ?? [];
+		const all = (layout.spellTable ?? []).map((t) => (b.order ? { ...t, rows: byName(t.rows) } : t));
 		const only = (unprepared: boolean) => all.map((t) => ({ ...t, rows: t.rows.filter((r) => (r.state === "unprepared") === unprepared) })).filter((t) => t.rows.length);
 		const main = b.preparedOnly ? only(false) : all.filter((t) => t.rows.length);
 		// «Conjuros sin preparar: Aparte» (paso 12a): las mismas tablas, en un desplegable cerrado al final.
@@ -1607,6 +1610,15 @@ async function renderEntry(
 	if (e.spell.footer) await markdown(mark(inside.createDiv(), `${e.target}:footer`), e.spell.footer);
 }
 
+/** En orden alfabético por el nombre que se ve (sin sus marcas), en el idioma del contenido; los iguales, como estaban. */
+function byName<T extends { name: string }>(list: readonly T[]): T[] {
+	const collator = new Intl.Collator(contentLanguage(), { numeric: true });
+	return list
+		.map((x) => ({ x, name: plainLinks(plainTags(x.name)).replace(/[*_]/g, "").trim() }))
+		.sort((a, b) => collator.compare(a.name, b.name))
+		.map(({ x }) => x);
+}
+
 /**
  * Lo que la sección de lanzamiento de conjuros cambia en sus bloques (1.10, paso 9; maqueta 6.3 y 6.5): con «Listas de
  * conjuros», en los niveles, solo los preparados y los siempre preparados de un PJ, o ningún conjuro (un nivel sin conjuros
@@ -1616,6 +1628,8 @@ async function renderEntry(
  */
 function sectionSpells(spell: NonNullable<LayoutEntry["spell"]>, b: SectionBlock): NonNullable<LayoutEntry["spell"]> {
 	const mode = b.spellLists;
+	// «Orden de los conjuros» (1.11, punto 5.10): cada conjuro lleva sus casillas y su sitio en la nota.
+	if (b.order) spell = { ...spell, lines: spell.lines.map((l) => ({ ...l, spells: byName(l.spells) })) };
 	const lines = !mode
 		? spell.lines
 		: spell.lines

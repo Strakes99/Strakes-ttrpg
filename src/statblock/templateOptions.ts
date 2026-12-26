@@ -336,6 +336,11 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		toggle(opt("lineAfter"), "lineAfter", false, opt("lineDesc"));
 	};
 	/** Una lista; la primera opción es la de por defecto (no se escribe). */
+	/** «Orden» de las tablas y de las listas de conjuros (1.11, punto 5.10). */
+	const orders: [string, string][] = [
+		["", opt("orderNote")],
+		["alpha", opt("orderAlpha")],
+	];
 	/** Un desplegable; `def`, el valor por defecto (sin la clave): el primero, salvo que se diga otro. */
 	const dropdown = (name: string, key: string, options: [string, string][], parse: (v: string) => unknown = (v) => v, def = options[0][0]) => {
 		const now = (b as unknown as Record<string, unknown>)[key] as string | number | undefined;
@@ -988,6 +993,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						toggle(opt("spellList"), "spellList", false);
 						if (lists === "folded") under(() => pc(toggle(opt("spellRestList"), "spellRestList", false)));
 					});
+				// Fuera de lo de arriba: también ordena las listas al día, que se ven siempre.
+				dropdown(opt("spellOrder"), "order", orders).setDesc(opt("orderSpellsDesc"));
 				pc(
 					dropdown(
 						opt("spellCounts"),
@@ -1148,6 +1155,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			);
 			resetArrow(unprepared, !b.preparedOnly, readOnly, () => ctx.commit(() => put(b, "preparedOnly", undefined)));
 			pc(unprepared);
+			dropdown(opt("order"), "order", orders).setDesc(opt("orderSpellsDesc"));
 			toggle(opt("requiredMaterial"), "required", true, opt("requiredMaterialDesc"));
 			hint("spellTableColumns");
 			for (const c of SPELL_TABLE_COLUMNS) {
@@ -1178,6 +1186,9 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			explain("weaponTableDesc");
 			toggle(opt("weaponTableAttacks"), "attacks", true, opt("weaponTableAttacksDesc"));
 			toggle(opt("weaponTableCantrips"), "cantrips", false, opt("weaponTableCantripsDesc"));
+			dropdown(opt("order"), "order", orders).setDesc(opt("orderWeaponsDesc"));
+			// Solo con las dos cosas que mezclar (C8).
+			if (b.order && b.attacks !== false && b.cantrips) under(() => toggle(opt("mixCantrips"), "mixCantrips", false));
 			// Lo que va en «Notas» (paso 11c.3h2; desde el 11c.7a, pedido al probarlo, como «Efecto» de la tabla de conjuros): la
 			// fila de la columna y debajo, con escalón, la lista, como en la tabla de conjuros (U6, paso 11c.8c).
 			// Cada columna, con su interruptor (paso 12b), como en la tabla de conjuros.

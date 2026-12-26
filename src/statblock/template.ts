@@ -243,6 +243,8 @@ export interface SectionBlock {
 	spellRestList?: boolean;
 	/** «Trucos y preparados» (1.10, paso 9; maqueta 6.5): `marked`, «3 / 4» (los marcados y el máximo). Sin ella, el máximo. */
 	spellCounts?: "marked";
+	/** La de lanzamiento de conjuros, «Orden de los conjuros» (1.11, punto 5.10): `alpha`, alfabético dentro de cada nivel o lista; sin ella, como en la nota. */
+	order?: "alpha";
 	/** Con `cards` (1.10, paso 7c; maqueta 17.2): el nombre de cada tarjeta, centrado. */
 	centerTitle?: boolean;
 	/**
@@ -417,6 +419,8 @@ export interface SpellTableBlock {
 	preparedOnly?: true | "folded";
 	hide?: SpellTableColumn[];
 	fold?: "open" | "closed";
+	/** «Orden» (1.11, punto 5.10): `alpha`, alfabético por el nombre que se ve; sin ella, como en la nota, que no cambia. */
+	order?: "alpha";
 	/**
 	 * Lo que sale en las columnas «Salvación» y «Efecto» y en qué orden (1.10, paso 11c.3i3d; pedido al probarlo): cada dato
 	 * siempre, solo si no ha salido nada antes o nunca. Sin la clave de una columna, como en `TABLE_CELLS`.
@@ -455,6 +459,10 @@ export interface WeaponTableBlock {
 	notes?: CellItem[];
 	/** Las columnas que no se ven (paso 12b), como en la tabla de conjuros. */
 	hide?: WeaponTableColumn[];
+	/** «Orden» (1.11, punto 5.10): `alpha`, alfabético por el nombre que se ve; sin ella, como en la nota, que no cambia. */
+	order?: "alpha";
+	/** Con `order`, los trucos entre los ataques; sin ella, detrás de ellos. */
+	mixCantrips?: boolean;
 }
 /** Las columnas de la tabla de armas que se pueden quitar, en su orden. El nombre siempre se ve. */
 export const WEAPON_TABLE_COLUMNS = ["bonus", "damage", "notes", "mastery"] as const;
@@ -1453,7 +1461,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS) ?? oneOf(raw.field, ORIGIN_TYPES);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field, ...readBigData(raw.bigData) }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "abilityLine", "statsInRow", "spellList", "spellRestList", "spells"], strings: ["label"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "section", field, ...readBigData(raw.bigData) }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "abilityLine", "statsInRow", "spellList", "spellRestList", "spells"], strings: ["label"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], order: ["alpha"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
@@ -1472,7 +1480,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "higherLevel":
 			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
 		case "spellTable": {
-			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...readMaxTypes(raw.maxTypes), ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin", "required", "saveHalf"], strings: ["title"], enums: { fold: ["open", "closed"] } });
+			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...readMaxTypes(raw.maxTypes), ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin", "required", "saveHalf"], strings: ["title"], enums: { fold: ["open", "closed"], order: ["alpha"] } });
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
 			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
 			if (hide.length) t.hide = hide;
@@ -1496,7 +1504,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			return t;
 		}
 		case "weaponTable": {
-			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable", ...readMaxTypes(raw.maxTypes) }, { bools: ["attacks", "cantrips", "showTitle"], strings: ["title"] });
+			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable", ...readMaxTypes(raw.maxTypes) }, { bools: ["attacks", "cantrips", "showTitle", "mixCantrips"], strings: ["title"], enums: { order: ["alpha"] } });
 			const notes = readCellItems(raw.notes, WEAPON_NOTE_ITEMS);
 			if (notes) t.notes = notes;
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
