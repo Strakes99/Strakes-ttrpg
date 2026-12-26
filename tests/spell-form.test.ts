@@ -16,6 +16,7 @@ const ALL: SpellFormVis[] = [
 	"trigger",
 	"range",
 	"area",
+	"targets",
 	"components",
 	"materials",
 	"duration",
@@ -40,7 +41,7 @@ const effects = ["attack", "save", "damage", "healing", "conditions", "origin"];
 t("2024: sin efectos, origen ni libro (el ritual, por el tiempo de lanzamiento; el área y los materiales, por sus campos)", hidden(builtinSpellTemplates()[0]), [...effects, "book"]);
 t("2014: igual (el ritual, por la línea de nivel)", hidden(builtin("spell-dnd5e-2014")), [...effects, "book"]);
 t("Compacta: con el libro", hidden(builtin("spell-compact")), effects);
-t("Tarjeta: sin escuela (no lleva línea de nivel)", hidden(builtin("spell-card")), ["school", ...effects, "book"]);
+t("Tarjeta: sin escuela (no lleva línea de nivel)", hidden(builtin("spell-card")), ["school", "targets", ...effects, "book"]);
 t("sin nada: solo lo de siempre", hidden({ blocks: [] }), ALL.filter((v) => v !== "always"));
 t(
 	"opciones: sin desencadenante, área ni materiales en sus campos, esos se van",
@@ -87,7 +88,7 @@ t("draftFromFrontmatter de conjuro: sin las ajenas", Object.keys(draftFromFrontm
 		components: ["v", "s", "m"],
 		save: ["dex"],
 		ritual: true,
-		materials: [{ text: "a bit of fleece" }, { text: "a diamond", cost: "300 gp", consumed: true }],
+		materials: [{ text: "a bit of fleece" }, { text: "a diamond", required: true }],
 		duration: { type: "timed", amount: 1, unit: "minute", concentration: true },
 		healing: { dice: "2d8", mod: true },
 	});
@@ -105,7 +106,7 @@ t("draftFromFrontmatter de conjuro: sin las ajenas", Object.keys(draftFromFrontm
 	};
 	normalizeSpellDraft(more);
 	t("normalizeSpellDraft: material suelto como objeto, «ends» en minúsculas, «+ caract.» del daño", more, {
-		materials: [{ text: "a gem", consumed: true }],
+		materials: [{ text: "a gem", required: true }],
 		duration: { type: "permanent", ends: ["dispel", "trigger"] },
 		damage: [{ parts: [{ dice: "1d6", type: "fire", mod: true }] }],
 	});

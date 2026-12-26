@@ -228,10 +228,10 @@ export const FIELD_GROUPS: Record<TemplateKind, readonly FieldGroup[]> = {
 	spell: [
 		{ title: "sbForm.section.general", fields: ["level", "school", "origin"] },
 		{ title: "spellForm.section.casting", fields: ["castingTime", "ritual", "trigger"] },
-		{ title: "spellForm.section.rangeArea", fields: ["range", "area"] },
+		{ title: "spellForm.section.rangeArea", fields: ["range", "area", "targets", "attack", "save"] },
 		{ title: "spellForm.section.components", fields: ["components", "materials"] },
 		{ title: "spellForm.section.duration", fields: ["duration", "concentration"] },
-		{ title: "spellForm.section.effects", fields: ["attack", "save", "damage", "healing", "conditions", "shortEffect"] },
+		{ title: "spellForm.section.description", fields: ["damage", "healing", "conditions", "shortEffect"] },
 		{ title: "spellForm.section.book", fields: ["book"] },
 	],
 };

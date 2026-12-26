@@ -12,7 +12,8 @@ export interface AreaPart {
 
 /**
  * El área, la misma en la salvación de un statblock y en un conjuro (G5 del 11d, paso 11c.8d; S9): «Área» (vacía,
- * «Ninguna»; las formas y «Especial»); con una forma, Tamaño, en pies o millas (o en m o km), y, con «Línea», Ancho; con
+ * «Ninguna»; las formas y «Especial»); con una forma, su medida, con su nombre («Radio», «Largo», «Lado»…; 1.11, punto
+ * 5.19), en pies o millas (o en m o km), y, con «Línea», Ancho y, con «Cilindro», Alto; con
  * «Especial», lo que se dice en su lugar (vacío, «Especial» en gris; sin enlaces, K2 de la revisión final del 11c). Cada
  * trozo, para la fila de quien la usa.
  */
@@ -26,9 +27,9 @@ export function areaParts(kit: Pick<FormKit<unknown[]>, "keySelect" | "field" | 
 		parts.push({
 			build: (el) => {
 				// La unidad, detrás del último.
-				const line = shape === "line";
-				distanceField(field(el, T("sbForm.size")), area, "size", { system, miles: true, onUnit: rerender, ...(line ? { unit: "none" as const } : {}) });
-				if (line) distanceField(field(el, T("spellForm.width")), area, "width", { system, miles: true, onUnit: rerender });
+				const second = shape === "line" ? "width" : shape === "cylinder" ? "height" : undefined;
+				distanceField(field(el, T(`sbForm.shapeSize.${shape}` as TranslationKey)), area, "size", { system, miles: true, onUnit: rerender, ...(second ? { unit: "none" as const } : {}) });
+				if (second) distanceField(field(el, T(`spellForm.${second}`)), area, second, { system, miles: true, onUnit: rerender });
 			},
 		});
 	return parts;

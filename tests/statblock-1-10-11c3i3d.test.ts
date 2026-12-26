@@ -59,7 +59,7 @@ const range = (fm: Record<string, unknown>, opts: Record<string, unknown>, extra
 {
 	t("campo de conjuro: su etiqueta y lo escrito, con los pies de la plantilla", [val({ short_effect: "Teletransporte 30 pies" }, "shortEffect", own([prop("shortEffect")], { feet: "symbol" }))], ["Teletransporte 30'"]);
 	t("vacío, nada", val({}, "shortEffect", own([prop("shortEffect")])), undefined);
-	t("en el grupo Efectos de «Campo», al final", FIELD_GROUPS.spell.find((g) => g.title === "spellForm.section.effects")?.fields.at(-1), "shortEffect");
+	t("en el grupo Descripción de «Campo», al final", FIELD_GROUPS.spell.find((g) => g.title === "spellForm.section.description")?.fields.at(-1), "shortEffect");
 	t(
 		"el formulario: se ve con el campo en la plantilla",
 		[spellShownBy(spellTemplateUsage({ blocks: [prop("shortEffect")] }), "shortEffect"), spellShownBy(spellTemplateUsage({ blocks: [prop("damage")] }), "shortEffect")],
@@ -333,8 +333,6 @@ function optionsOf(b: Block, extra: Partial<OptionsContext> = {}) {
 // ---------- S24: lo que depende de otra opción, con sangría, un escalón por nivel ----------
 {
 	const depth = (r: Row) => (r.el?.classList.contains("strakes-tpl-sub") ? Number(r.el.style.getPropertyValue("--strakes-tpl-depth")) : 0);
-	const o = optionsOf(prop("components", { withCost: true }));
-	t("Componentes: Materiales, 0; Coste y Se consume, 1; Convertir el coste, 2", ["Materiales", "Coste", "Convertir el coste", "«Se consume»"].map((n) => depth(o.row(n))), [0, 1, 2, 1]);
 	const r = optionsOf(prop("range"));
 	t("Alcance: Área, 0; lo que depende de ella, 1", ["Área", "Área abreviada", "Separación"].map((n) => depth(r.row(n))), [0, 1, 1]);
 	const tb = optionsOf({ type: "spellTable" } as SpellTableBlock, { kind: "statblock" });

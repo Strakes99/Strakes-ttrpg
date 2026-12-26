@@ -1,6 +1,5 @@
 import { bool, clean, isObj, list, opt, pick, Raw, str } from "../statblock/readers";
-import { CoinAmount, readCoins } from "./coins";
-import { AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, DamageType, checkId, parseDice, readChecks, readColumns, readDamageType } from "../statblock/data";
+import { AREA_SHAPES, AreaShape, ATTACK_KINDS, AttackKind, Columns, CREATURE_TYPES, DamageType, checkId, parseDice, readChecks, readColumns, readDamageType } from "../statblock/data";
 
 /**
  * Conjuros (1.8, paso 1): el formato de la nota y su lectura. Como los statblocks, las propiedades llevan los datos y
@@ -59,23 +58,40 @@ export interface SpellRange {
 }
 
 /**
- * El área: las formas de 2024, en pies (por defecto) o en millas; `width`, el ancho de una línea. Admite decimales.
+ * El área: las formas de 2024, en pies (por defecto) o en millas; `width`, el ancho de una línea; `height`, el alto de un
+ * cilindro (1.11, punto 5.19). Admite decimales.
  * `special` (1.10, paso 11c.3f): con `text`, lo que se dice en su lugar; sin él, «especial».
  */
 export interface SpellArea {
 	shape: AreaShape | "special";
 	size?: number;
 	width?: number;
+	height?: number;
 	unit?: "miles";
 	text?: string;
 }
 
-/** Un material: su texto, su coste en piezas de cobre y si el conjuro lo consume. */
+/** A quién puede afectar un conjuro, de lo que se conoce (con su plural, su género y su idioma): criaturas, objetos y los tipos de criatura. */
+export const TARGET_KINDS = ["creature", "object", ...CREATURE_TYPES] as const;
+/**
+ * Los objetivos de un conjuro (1.11, punto 5.17): `count`, cuántos; `what`, uno de `TARGET_KINDS` o un texto (sin él,
+ * «objetivos»); `willing`, voluntarios; `per_level`, cuántos se añaden cada vez que sube (`scaling`). Los rayos y dardos no
+ * van aquí, sino en las repeticiones del daño: pueden ir todos al mismo objetivo.
+ */
+export interface SpellTargets {
+	count: number;
+	what?: string;
+	willing?: boolean;
+	per_level?: number;
+}
+
+/**
+ * Un material: su texto y si es obligatorio (1.11, punto 5.20: tiene coste o se consume, y un canalizador mágico no lo
+ * sustituye). Hasta la 1.10, `cost` y `consumed`: con cualquiera de los dos cuenta como obligatorio.
+ */
 export interface Material {
 	text: string;
-	/** El coste con sus monedas (paso 8: en la nota, «300 gp»; antes, en cobre). */
-	cost?: CoinAmount[];
-	consumed?: boolean;
+	required?: boolean;
 }
 
 /**
@@ -242,6 +258,7 @@ export interface Spell {
 	trigger?: string;
 	range?: SpellRange;
 	area?: SpellArea;
+	targets?: SpellTargets;
 	components: SpellComponent[];
 	materials: Material[];
 	duration?: Duration;
@@ -283,6 +300,7 @@ export const SPELL_KEYS = [
 	"trigger",
 	"range",
 	"area",
+	"targets",
 	"components",
 	"materials",
 	"duration",
@@ -354,21 +372,36 @@ function readArea(v: unknown): SpellArea | undefined {
 	if (v.shape === "special") return clean({ shape: "special" as const, text: opt(v.text) });
 	const shape = pick(v.shape, AREA_SHAPES);
 	if (!shape) return undefined;
-	return clean({ shape, size: positive(v.size), width: positive(v.width), unit: pick(v.unit, DISTANCE_UNITS) === "miles" ? ("miles" as const) : undefined });
+	return clean({ shape, size: positive(v.size), width: positive(v.width), height: positive(v.height), unit: pick(v.unit, DISTANCE_UNITS) === "miles" ? ("miles" as const) : undefined });
 }
+
+/** Un entero de 1 en adelante, o nada. */
+const whole = (v: unknown): number | undefined => {
+	const n = positive(v);
+	return n !== undefined && Number.isInteger(n) ? n : undefined;
+};
+function readSpellTargets(v: unknown): SpellTargets | undefined {
+	if (!isObj(v)) return undefined;
+	const count = whole(v.count);
+	if (!count) return undefined;
+	const what = str(v.what);
+	const id = pick(what.toLowerCase(), TARGET_KINDS);
+	return clean({ count, what: id ?? (what || undefined), willing: bool(v.willing) || undefined, per_level: whole(v.per_level) });
+}
+
+/** ¿Es obligatorio un material? `required` o, en las notas de antes de la 1.11, con coste (distinto de cero) o consumido. */
+const requiredMaterial = (m: Raw): boolean => bool(m.required) || bool(m.consumed) || ((typeof m.cost === "string" || typeof m.cost === "number") && /[1-9]/.test(String(m.cost)));
 
 function readMaterials(v: unknown): Material[] {
 	const items: unknown[] = Array.isArray(v) ? v : isObj(v) || typeof v === "string" ? [v] : [];
 	const out: Material[] = [];
 	for (const x of items) {
-		// Un texto suelto es un material sin coste.
+		// Un texto suelto es un material sin más.
 		const m: unknown = typeof x === "string" ? { text: x } : x;
 		if (!isObj(m)) continue;
 		const text = str(m.text);
 		if (!text) continue;
-		// «300 gp», «24 sp 2 cp» (abreviaturas en inglés); un número solo es oro. Lo que no se entiende, sin coste.
-		const cost = typeof m.cost === "string" || typeof m.cost === "number" ? readCoins(String(m.cost), "en") : undefined;
-		out.push(clean({ text, cost: cost?.length ? cost : undefined, consumed: bool(m.consumed) || undefined }));
+		out.push(clean({ text, required: requiredMaterial(m) || undefined }));
 	}
 	return out;
 }
@@ -485,6 +518,7 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
 		trigger: opt(fm.trigger),
 		range: readRange(fm.range),
 		area: readArea(fm.area),
+		targets: readSpellTargets(fm.targets),
 		components: picks(fm.components, COMPONENTS),
 		materials: readMaterials(fm.materials),
 		duration: readDuration(fm.duration),
@@ -506,7 +540,8 @@ export function readSpell(fm: Raw, fallbackName: string): Spell {
 /**
  * Pasa al formato del formulario lo que `readSpell` acepta escrito de otra manera, para que el formulario lo enseñe y no
  * lo pierda al guardar otro cambio (revisión del paso 8): materiales como texto suelto («a feather») a `{ text }`,
- * componentes y salvaciones en mayúsculas (`[V, S, M]`, `DEX`) en minúsculas, y «yes»/«true» de las casillas a `true`.
+ * componentes y salvaciones en mayúsculas (`[V, S, M]`, `DEX`) en minúsculas, y «yes»/«true» de las casillas a `true`. El
+ * coste y «se consume» de los materiales de antes de la 1.11 pasan a `required`.
  */
 export function normalizeSpellDraft(draft: Record<string, unknown>): void {
 	type Obj = Record<string, unknown>;
@@ -530,9 +565,9 @@ export function normalizeSpellDraft(draft: Record<string, unknown>): void {
 	const materials = items(draft.materials);
 	if (materials)
 		draft.materials = materials.map((x) => {
-			const o: unknown = typeof x === "string" ? { text: x } : x;
-			flag(o, "consumed");
-			return o;
+			if (!isObject(x)) return typeof x === "string" ? { text: x } : x;
+			const { cost: _cost, consumed: _consumed, required: _required, ...rest } = x;
+			return requiredMaterial(x) ? { ...rest, required: true } : rest;
 		});
 	const d = draft.duration;
 	if (isObject(d)) {
@@ -540,6 +575,7 @@ export function normalizeSpellDraft(draft: Record<string, unknown>): void {
 		// «Dispel» escrito a mano: el formulario compara en minúsculas (segunda revisión del paso 8).
 		lower(d, "ends");
 	}
+	flag(draft.targets, "willing");
 	flag(draft.healing, "mod");
 	// «+ caract.» de cada parte del daño (segunda revisión del paso 8).
 	for (const option of items(draft.damage) ?? []) if (isObject(option) && Array.isArray(option.parts)) for (const part of option.parts) flag(part, "mod");

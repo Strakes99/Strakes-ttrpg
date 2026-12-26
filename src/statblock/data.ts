@@ -357,7 +357,8 @@ export interface Targets {
 	count?: number | "each";
 	up_to?: boolean;
 	what?: string;
-	area?: { shape: AreaShape; size?: number; width?: number; unit?: "miles" } | { shape: "special"; text?: string };
+	/** `width`, el ancho de una línea; `height`, el alto de un cilindro (1.11, punto 5.19). */
+	area?: { shape: AreaShape; size?: number; width?: number; height?: number; unit?: "miles" } | { shape: "special"; text?: string };
 	text?: string;
 }
 /**
@@ -890,8 +891,9 @@ function readTargets(v: unknown): Targets | undefined {
 		// Con decimales (paso 11c.3h2: «Tamaño y Ancho admiten decimales»).
 		const size = num(v.area.size);
 		const width = num(v.area.width);
+		const height = num(v.area.height);
 		// En millas, como en los conjuros (G5, paso 11c.8d).
-		if (shape) area = clean({ shape, size: size && size > 0 ? size : undefined, width: width && width > 0 ? width : undefined, unit: v.area.unit === "miles" ? ("miles" as const) : undefined });
+		if (shape) area = clean({ shape, size: size && size > 0 ? size : undefined, width: width && width > 0 ? width : undefined, height: height && height > 0 ? height : undefined, unit: v.area.unit === "miles" ? ("miles" as const) : undefined });
 	}
 	const t = clean({
 		count,

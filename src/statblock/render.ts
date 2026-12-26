@@ -645,6 +645,8 @@ export async function renderStatblock(
 								// Con su marca de conjuro, `linkify` lo convierte al final en un enlace con la ficha del conjuro.
 								td.setText(r.link ?? r.name);
 								if (r.note) td.appendText(r.note);
+								// Un material que un canalizador mágico no sustituye (1.11, punto 5.20).
+								if (d?.required && b.required !== false) setIcon(td.createSpan({ cls: "strakes-stat-icon is-required", attr: { "aria-label": TC("statblock.spellTable.requires", { text: d.required }) } }), "gem");
 								break;
 							case "origin":
 								// Sin origen, «—» (J8).

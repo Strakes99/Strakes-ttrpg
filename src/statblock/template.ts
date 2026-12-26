@@ -29,7 +29,7 @@ export type FieldId = (typeof FIELD_IDS)[number];
  * Los campos de las plantillas de conjuro (1.8, paso 2; maqueta final de conjuros, 5.3): los valores los calcula
  * `spells/layout.ts`. «Libro» (`book`) es el libro y la página juntos: «XPHB, p. 274».
  */
-export const SPELL_FIELD_IDS = ["level", "school", "castingTime", "trigger", "ritual", "range", "area", "components", "materials", "duration", "concentration", "attack", "save", "damage", "healing", "conditions", "shortEffect", "origin", "book"] as const;
+export const SPELL_FIELD_IDS = ["level", "school", "castingTime", "trigger", "ritual", "range", "area", "targets", "components", "materials", "duration", "concentration", "attack", "save", "damage", "healing", "conditions", "shortEffect", "origin", "book"] as const;
 export type SpellFieldId = (typeof SPELL_FIELD_IDS)[number];
 /** Un campo de una plantilla de statblock o de conjuro. */
 export type AnyFieldId = FieldId | SpellFieldId;
@@ -181,15 +181,11 @@ export interface PropertyBlock extends CellShape {
 	/**
 	 * 1.8, paso 4b (maqueta final, 5.4; por defecto, no): Tiempo de lanzamiento `withIcon` (el icono de acción de las
 	 * secciones detrás de Acción, Acción adicional o Reacción); Componentes `withCircles` («V ● S ● M ○», con la forma de
-	 * «Casillas o círculos» de la apariencia); Materiales `withCost` («(5 po)») y `withConsumed` («se consume»); Daño y
+	 * «Casillas o círculos» de la apariencia); Daño y
 	 * Curación `withPerLevel` («(+1d6 por nivel)»).
 	 */
 	withIcon?: boolean;
 	withCircles?: boolean;
-	withCost?: boolean;
-	/** Materiales (paso 8 de la 1.8): el coste en oro, plata y cobre («2 po, 4 pp, 2 pc»); sin ella, como se escribió. Las plantillas de serie, sí. */
-	convertCost?: boolean;
-	withConsumed?: boolean;
 	withPerLevel?: boolean;
 }
 
@@ -326,11 +322,13 @@ export interface RangeLook {
 	join: "parens" | "comma" | "space";
 	short: boolean;
 	self: boolean;
+	/** Los objetivos detrás (1.11, punto 5.17), solo en la tabla: «9 m (3 criaturas)». */
+	targets: boolean;
 }
 /** El de la columna «Alcance» de la tabla de conjuros, por defecto (maqueta de formularios V2): «150' Esfera 20'», «Cono 30'». */
-export const TABLE_RANGE: RangeLook = { area: "always", join: "space", short: true, self: false };
+export const TABLE_RANGE: RangeLook = { area: "always", join: "space", short: true, self: false, targets: false };
 /** El de una propiedad Alcance (sin bloque, el de por defecto: «Personal (cono de 60 pies)»). */
-export const propertyRange = (b?: PropertyBlock): RangeLook => ({ area: b?.rangeArea ?? "self", join: b?.areaJoin === "comma" ? "comma" : b?.areaJoin === "space" ? "space" : "parens", short: b?.shortArea === true, self: b?.withoutSelf !== true });
+export const propertyRange = (b?: PropertyBlock): RangeLook => ({ area: b?.rangeArea ?? "self", join: b?.areaJoin === "comma" ? "comma" : b?.areaJoin === "space" ? "space" : "parens", short: b?.shortArea === true, self: b?.withoutSelf !== true, targets: false });
 
 /** Las columnas de la tabla de conjuros con datos que se eligen (paso 11c.3i3d): cada dato, siempre, si no hay nada antes o nunca. */
 export type CellColumn = "save" | "effect";
@@ -405,6 +403,8 @@ export interface SpellTableBlock {
 	/** Vacío, «Conjuros» (paso 11c.3i3a, T1); con `showTitle: false`, sin título. */
 	title?: string;
 	showTitle?: boolean;
+	/** «Material requerido» (1.11, punto 5.20): con `false`, sin el símbolo detrás del nombre. Por defecto, sí. */
+	required?: boolean;
 	/** «Conjuros sin preparar» de un PJ: `true`, ocultos; `folded` (paso 12a), aparte, en un desplegable cerrado al final. */
 	preparedOnly?: true | "folded";
 	hide?: SpellTableColumn[];
@@ -1089,7 +1089,7 @@ const SPELL_TEMPLATE_IDS: readonly string[] = [SPELL_TEMPLATE_2024, "spell-dnd5e
 /**
  * Las plantillas de conjuro de serie (1.8, paso 2; maqueta final de conjuros, 2.1 a 2.4): «D&D 2024» (la de por defecto),
  * «D&D 2014», «Compacta» y, desde el paso 4b, «Tarjeta». Ninguna muestra el origen, el ataque, la salvación,
- * el daño, la curación, las condiciones ni el coste. Se hacen al pedirlas porque el título del nivel superior de la de
+ * el daño, la curación ni las condiciones; los objetivos (1.11), todas menos la Tarjeta. Se hacen al pedirlas porque el título del nivel superior de la de
  * 2014 («A niveles superiores», también en los trucos) es un texto propio del bloque y sale del idioma del contenido.
  * Etiquetas largas en las tres («Tiempo de lanzamiento») y el nombre sin versalitas.
  */
@@ -1105,7 +1105,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 			name: "D&D 2024",
 			blocks: [
 				{ type: "group", keepTogether: true, blocks: [title, { type: "levelLine" }] },
-				{ type: "group", blocks: [prop("castingTime", { withRitual: true }), prop("range"), prop("components"), prop("duration")] },
+				{ type: "group", blocks: [prop("castingTime", { withRitual: true }), prop("range"), prop("targets"), prop("components"), prop("duration")] },
 				{ type: "description" },
 				{ type: "higherLevel" },
 			],
@@ -1118,7 +1118,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 				{
 					type: "group",
 					keepTogether: true,
-					blocks: [title, { type: "levelLine", ordinal: true, withRitual: true }, { type: "line" }, prop("castingTime", { withNumber: true }), prop("range"), prop("components"), prop("duration"), { type: "line" }],
+					blocks: [title, { type: "levelLine", ordinal: true, withRitual: true }, { type: "line" }, prop("castingTime", { withNumber: true }), prop("range"), prop("targets"), prop("components"), prop("duration"), { type: "line" }],
 				},
 				{ type: "description" },
 				{ type: "higherLevel", title: atHigher, cantripTitle: atHigher },
@@ -1133,7 +1133,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 			blocks: [
 				{ type: "group", keepTogether: true, blocks: [{ type: "inline", blocks: [title, prop("book", { labelAt: "none", align: "end" })] }, { type: "levelLine" }] },
 				{ type: "line" },
-				{ type: "group", labelColumn: true, blocks: [prop("castingTime", { withRitual: true }), prop("range"), prop("components"), prop("duration")] },
+				{ type: "group", labelColumn: true, blocks: [prop("castingTime", { withRitual: true }), prop("range"), prop("targets"), prop("components"), prop("duration")] },
 				{ type: "line" },
 				{ type: "description" },
 				{ type: "higherLevel" },
@@ -1174,7 +1174,7 @@ export function builtinSpellTemplates(): StatblockTemplate[] {
 						{ type: "line" },
 					],
 				},
-				{ type: "group", blocks: [prop("materials", { lineAfter: true, convertCost: true }), prop("trigger", { lineAfter: true })] },
+				{ type: "group", blocks: [prop("materials", { lineAfter: true }), prop("trigger", { lineAfter: true })] },
 				{ type: "description", indent: true },
 				{ type: "higherLevel", title: cardHigher, cantripTitle: cardHigher, lineBefore: true },
 			],
@@ -1394,7 +1394,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "modFirst", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withCost", "convertCost", "withConsumed", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns", "hpShort"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "modFirst", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withPerLevel", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns", "hpShort"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["check", "row"], align: ["center", "end"], subAt: ["below"], usesDisplay: ["boxes", "counter"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"] },
 			});
@@ -1464,7 +1464,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "higherLevel":
 			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
 		case "spellTable": {
-			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...readMaxTypes(raw.maxTypes), ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin"], strings: ["title"], enums: { fold: ["open", "closed"] } });
+			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...readMaxTypes(raw.maxTypes), ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin", "required"], strings: ["title"], enums: { fold: ["open", "closed"] } });
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
 			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
 			if (hide.length) t.hide = hide;
@@ -1475,6 +1475,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			if (r.join === "parens" || r.join === "comma") range.join = r.join;
 			if (r.short === false) range.short = false;
 			if (r.self === true) range.self = true;
+			if (r.targets === true) range.targets = true;
 			if (Object.keys(range).length) t.range = range;
 			// «Salvación» y «Efecto»: sus datos válidos, una vez cada uno; los que falten, detrás, como por defecto.
 			const rawCells = raw.cells && typeof raw.cells === "object" ? (raw.cells as Record<string, unknown>) : {};

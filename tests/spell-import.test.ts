@@ -80,10 +80,10 @@ t("duraciones: concentración, «hasta» sin ella, permanente", [
 ], [{ type: "timed", amount: 10, unit: "minute", concentration: true }, { type: "timed", amount: 1, unit: "hour", up_to: true }, { type: "permanent", ends: ["dispel", "trigger"] }, { type: "special" }]);
 
 // ---------- Componentes, texto y efectos ----------
-t("materiales: coste del cobre del JSON a sus monedas y si se consume («optional» no)", [
+t("materiales: requerido, con coste o si se consume («optional» no)", [
 	conv({ components: { v: true, m: { text: "a diamond worth 300+ GP, which the spell consumes", cost: 30000, consume: true } } }).materials,
 	conv({ components: { m: { text: "incense worth 25+ GP", cost: 2500, consume: "optional" } } }).materials,
-], [[{ text: "a diamond worth 300+ GP, which the spell consumes", cost: "300 gp", consumed: true }], [{ text: "incense worth 25+ GP", cost: "25 gp" }]]);
+], [[{ text: "a diamond worth 300+ GP, which the spell consumes", required: true }], [{ text: "incense worth 25+ GP", required: true }]]);
 t("ritual, ataque, salvación y condiciones", [conv({ meta: { ritual: true } }).ritual, conv({ spellAttack: ["M"] }).attack, conv({ spellAttack: ["R", "M"] }).attack, conv({ savingThrow: ["wisdom", "strength"] }).save, conv({ conditionInflict: ["blinded"] }).conditions], [
 	true,
 	"melee",

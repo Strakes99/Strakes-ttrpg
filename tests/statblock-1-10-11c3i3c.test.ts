@@ -78,7 +78,7 @@ const byValue = (list: SuggestOption[], v: string) => list.find((o) => o.value =
 	t(
 		"conjuro: los del formulario de conjuros",
 		FIELD_GROUPS.spell.map((g) => T(g.title)),
-		["General", "Tiempo de lanzamiento", "Alcance y área", "Componentes", "Duración", "Efectos", "Fuente"],
+		["General", "Tiempo de lanzamiento", "Alcance y objetivos", "Componentes", "Duración", "Descripción", "Fuente"],
 	);
 	t("Desafío: con los de PJ de su sección", FIELD_GROUPS.statblock[1].fields, ["challenge", "pb", "classes", "level", "experience", "hitDice"]);
 }

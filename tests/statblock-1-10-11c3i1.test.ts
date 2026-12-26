@@ -168,7 +168,6 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	const dur = prop("duration");
 	optionsOf(dur, { kind: "spell" }).row("«Concentración»").toggle?.change(false);
 	t("«Concentración» apagada guarda withoutConcentration", dur.withoutConcentration, true);
-	t("C9: sin el coste, no se convierte", [optionsOf(prop("materials"), { kind: "spell" }).names().includes("Convertir el coste"), optionsOf(prop("materials", { withCost: true }), { kind: "spell" }).names().includes("Convertir el coste")], [false, true]);
 	t("C29: componentes, «Casilla en cada letra»", optionsOf(prop("components"), { kind: "spell" }).names().includes("Casilla en cada letra"), true);
 }
 

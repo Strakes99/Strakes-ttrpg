@@ -178,20 +178,6 @@ t("las de serie de conjuro no se pueden guardar como del usuario", [isBuiltinTem
 	const CARD = builtinSpellTemplates()[3];
 	const own = (blocks: StatblockTemplate["blocks"], over: Partial<StatblockTemplate> = {}): StatblockTemplate => ({ id: "o", name: "O", kind: "spell", columns: 1, blocks, ...over });
 	const prop = (field: string, o: Record<string, unknown> = {}) => ({ type: "property" as const, field: field as "level", ...o });
-	const mats = { components: ["v", "m"], materials: [{ text: "un diamante", cost: "300 gp", consumed: true }, { text: "una llama" }] };
-	t("materiales: con el coste y con «se consume», cada uno por su cuenta", [
-		val(mats, "materials", own([prop("materials")])),
-		val(mats, "materials", own([prop("materials", { withCost: true })])),
-		val(mats, "materials", own([prop("materials", { withCost: true, withConsumed: true })])),
-		val(mats, "components", own([prop("materials", { withCost: true })])),
-	], ["Material: un diamante, una llama", "Material: un diamante (300 po), una llama", "Material: un diamante (300 po, se consume), una llama", "Componentes: V, M (un diamante, una llama)"]);
-	// Paso 8: el coste como se escribió o, con «Convertir el coste», en oro, plata y cobre.
-	const mixed = { components: ["m"], materials: [{ text: "polvo", cost: "24 sp 2 cp" }] };
-	t("materiales: el coste como se escribió o convertido (la Tarjeta de serie convierte)", [
-		val(mixed, "materials", own([prop("materials", { withCost: true })])),
-		val(mixed, "materials", own([prop("materials", { withCost: true, convertCost: true })])),
-		JSON.stringify(CARD.blocks).includes('"convertCost":true'),
-	], ["Material: polvo (24 pp, 2 pc)", "Material: polvo (2 po, 4 pp, 2 pc)", true]);
 	t("alcance con el área abreviada (2026-12-06), con los pies de la plantilla", [
 		val({ range: { type: "self" }, area: { shape: "line", size: 120, width: 5 } }, "range", own([prop("range", { shortArea: true })], { feet: "symbol" })),
 		val({ range: { type: "self" }, area: { shape: "line", size: 120, width: 5 } }, "range", own([prop("range", { shortArea: true })])),
@@ -237,9 +223,9 @@ t("las de serie de conjuro no se pueden guardar como del usuario", [isBuiltinTem
 		undefined,
 	]);
 	t("Tarjeta: de serie, pies con «'», círculos y etiquetas cortas", [CARD.id, CARD.name, CARD.feet, CARD.longLabels, CARD.appearance?.counters, isBuiltinTemplate("spell-card")], ["spell-card", "Tarjeta", "symbol", false, "circle", true]);
-	const raw = { name: "R", kind: "spell", blocks: [{ type: "group", boxed: true, blocks: [prop("ritual", { style: "check", withIcon: "x" }), prop("castingTime", { withIcon: true }), prop("components", { withCircles: true }), prop("materials", { withCost: true, withConsumed: true }), prop("damage", { withPerLevel: true })] }, { type: "description", lineAfter: true }] };
+	const raw = { name: "R", kind: "spell", blocks: [{ type: "group", boxed: true, blocks: [prop("ritual", { style: "check", withIcon: "x" }), prop("castingTime", { withIcon: true }), prop("components", { withCircles: true }), prop("materials", { withCost: true }), prop("damage", { withPerLevel: true })] }, { type: "description", lineAfter: true }] };
 	t("leer: las opciones nuevas", normalizeTemplate(raw, "r")?.blocks, [
-		{ type: "group", blocks: [prop("ritual", { style: "check" }), prop("castingTime", { withIcon: true }), prop("components", { withCircles: true }), prop("materials", { withCost: true, withConsumed: true }), prop("damage", { withPerLevel: true })], boxed: true },
+		{ type: "group", blocks: [prop("ritual", { style: "check" }), prop("castingTime", { withIcon: true }), prop("components", { withCircles: true }), prop("materials"), prop("damage", { withPerLevel: true })], boxed: true },
 		{ type: "description", lineAfter: true },
 	]);
 }

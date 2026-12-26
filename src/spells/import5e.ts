@@ -1,5 +1,4 @@
 import { arr, isObj, Raw as Obj, rawStr as str } from "../statblock/readers";
-import { copperToCoins, storedCoins } from "./coins";
 import { ABILITIES, Ability, AREA_SHAPES, DAMAGE_TYPES, parseDice } from "../statblock/data";
 import { DAMAGE_ES, entriesToMarkdown, isSource2024, plainText } from "../statblock/import5e";
 import { CAST_UNITS, DURATION_UNITS, SCHOOLS, SPELL_KEYS } from "./data";
@@ -214,12 +213,12 @@ function rangeAndArea(range: unknown, text: string): { range?: Obj; area?: Obj }
 	return { range: { type: "self" }, area };
 }
 
-/** Componentes y materiales (uno, con su texto, su coste en cobre y si se consume). */
+/** Componentes y materiales (uno, con su texto; obligatorio si tiene coste o se consume). */
 function components(c: unknown): { components: string[]; materials: Obj[] } {
 	if (!isObj(c)) return { components: [], materials: [] };
 	const list = (["v", "s", "m"] as const).filter((k) => !!c[k]);
 	const m = c.m;
-	const materials = typeof m === "string" ? [{ text: plainText(m) }] : isObj(m) && str(m.text) ? [{ text: plainText(str(m.text)), ...(num(m.cost) ? { cost: storedCoins(copperToCoins(num(m.cost) ?? 0)) } : {}), ...(m.consume === true ? { consumed: true } : {}) }] : [];
+	const materials = typeof m === "string" ? [{ text: plainText(m) }] : isObj(m) && str(m.text) ? [{ text: plainText(str(m.text)), ...(num(m.cost) || m.consume === true ? { required: true } : {}) }] : [];
 	return { components: list, materials };
 }
 

@@ -1,5 +1,5 @@
 import { TFile } from "obsidian";
-import { currentLanguage, T, TranslationKey } from "../i18n";
+import { T, TranslationKey } from "../i18n";
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
 import { ATTACK_KINDS, parseDice } from "../statblock/data";
@@ -9,9 +9,8 @@ import { checkTags, configSlots, oneSlot, usedInNotes } from "../statblock/formS
 import { SpellFormVis, spellShownBy, spellTemplateUsage } from "../statblock/formVisibility";
 import { Draft } from "../statblock/notes";
 import { allSpellTemplates, defaultSpellTemplate, spellTemplateFor } from "../statblock/template";
-import { coinsText, readCoins, storedCoins } from "./coins";
-import { autoHigherLevel } from "./layout";
-import { CANTRIP_LEVELS, CAST_UNITS, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, healingText, isHealingText, isSpell, normalizeSpellDraft, parseRepeats, RANGE_TYPES, readPerLevel, readSpell, SCHOOLS, Spell } from "./data";
+import { autoHigherLevel, targetName } from "./layout";
+import { CANTRIP_LEVELS, CAST_UNITS, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, healingText, isHealingText, isSpell, normalizeSpellDraft, parseRepeats, RANGE_TYPES, readPerLevel, readSpell, SCHOOLS, Spell, TARGET_KINDS } from "./data";
 
 /**
  * Formulario de un conjuro (1.8, paso 5; rehecho en la 1.10, paso 11c.3f, con la maqueta de formularios V2). Usa las
@@ -195,7 +194,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		one(h, "trigger", "trigger", (el) => void growText(field(el, T("spellForm.trigger"), "is-grow"), draft, "trigger"));
 	};
 
-	// ------------------------------------------------------------ Alcance y área
+	// ------------------------------------------------------------ Alcance y objetivos (1.11, punto 5.18; antes, Alcance y área)
 
 	const rangeArea = (h: Host<SpellFormVis>) => {
 		const range = objAt(draft, "range");
@@ -214,6 +213,32 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		]);
 		// La misma pieza que el área de las salvaciones de los statblocks (G5, paso 11c.8d).
 		h.line(areaParts(kit, objAt(draft, "area"), system).map((p) => ({ vis: "area" as const, target: "area", ...(p.grow ? { cls: "is-grow" } : {}), build: p.build })));
+		// Los objetivos (1.11, punto 5.17): sin «Cantidad», no se muestra nada.
+		const tg = objAt(draft, "targets");
+		const who = TARGET_KINDS.map((id) => ({ value: id as string, label: targetName(id, true) }));
+		one(h, "targets", "targets", (el) => {
+			const r = row(group(el, T("spellForm.targets")));
+			intField(field(r, T("spellForm.amount")), tg, "count");
+			const f = suggestField(field(r, T("spellForm.targetsWhat")), tg, "what", who, "", targetName(undefined, true));
+			// En singular («criatura») también es la de la lista.
+			tidyOnBlur(f, tg, "what", (text) => {
+				const typed = text.trim().toLowerCase();
+				const o = who.find((x) => [x.value, x.label.toLowerCase(), targetName(x.value, false).toLowerCase()].includes(typed));
+				return o && { value: o.value, shown: o.label };
+			});
+			boolCheck(r, T("spellForm.willing"), tg, "willing");
+			intField(field(r, T("spellForm.perLevel")), tg, "per_level");
+		});
+		h.line([
+			{ vis: "attack", target: "attack", build: (el) => void keySelect(field(el, T("sbForm.attackKind")), draft, "attack", [["", "—"], ...opts(ATTACK_KINDS, (k) => `sbForm.kind.${k}`)]) },
+			{
+				vis: "save",
+				target: "save",
+				cls: "is-grow",
+				// Las seis características y, detrás, las habilidades; o lo que se escriba.
+				build: (el) => void tags(field(el, T("spellForm.saveOrCheck"), "is-grow"), draft, "save", checkTags()),
+			},
+		]);
 	};
 
 	// ------------------------------------------------------------ Componentes
@@ -238,41 +263,18 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 			const list = listAt(draft, "materials");
 			if (list.length) {
 				const grid = g.createDiv("strakes-f-table strakes-f-materials");
-				grid.setCssProps({ "--strakes-f-columns": "minmax(8em, 1fr) 6.5em auto auto" });
+				grid.setCssProps({ "--strakes-f-columns": "minmax(8em, 1fr) auto auto" });
 				grid.createDiv({ cls: "strakes-f-label", text: T("spellForm.text") });
-				grid.createDiv({ cls: "strakes-f-label", text: T("spellForm.cost") });
 				grid.createDiv();
 				grid.createDiv();
 				list.forEach((m, i) => {
 					growText(grid, m, "text");
-					costField(grid, m);
-					boolCheck(grid.createDiv("strakes-f-cell"), T("spellForm.consumed"), m, "consumed");
+					// Obligatorio (1.11, punto 5.20; antes, el coste y «Se consume»).
+					boolCheck(grid.createDiv("strakes-f-cell"), T("spellForm.required"), m, "required").parentElement?.setAttr("aria-label", T("spellForm.requiredTip"));
 					kit.cardButtons(grid.createDiv("strakes-f-cell"), list, i);
 				});
 			}
 			addButton(row(g, "strakes-f-buttons"), T("spellForm.addMaterial"), () => list.push({ text: "" }));
-		});
-	};
-
-	/**
-	 * El coste: se escribe en cualquier moneda y combinación («25 po», «24 pp + 2 pc») y se guarda con sus monedas, en
-	 * inglés («24 sp 2 cp»; paso 8, antes en cobre); al salir del campo se ve ordenado en el idioma de la interfaz
-	 * («24 pp, 2 pc»), sin convertir. Lo que no se entiende se marca y no se guarda.
-	 */
-	const costField = (parent: HTMLElement, m: Obj) => {
-		const el = parent.createEl("input", { type: "text", cls: "strakes-sb-input" });
-		const show = () => (el.value = typeof m.cost === "string" || typeof m.cost === "number" ? coinsText(readCoins(String(m.cost), "en") ?? []) : "");
-		show();
-		el.addEventListener("input", () => {
-			const text = el.value.trim();
-			const parts = text ? readCoins(text, currentLanguage()) : undefined;
-			el.toggleClass("is-invalid", !!text && parts === undefined);
-			if (parts?.length) m.cost = storedCoins(parts);
-			else delete m.cost;
-			kit.changed();
-		});
-		el.addEventListener("blur", () => {
-			if (!el.hasClass("is-invalid")) show();
 		});
 	};
 
@@ -353,31 +355,10 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		]);
 	};
 
-	// ------------------------------------------------------------ Descripción
+	// ------------------------------------------------------------ Descripción (desde la 1.11, punto 5.18, con lo de «Efectos»)
 
 	const description = (h: Host<SpellFormVis>) => {
 		one(h, "description", "description", (el) => void textarea(field(el, T("spellForm.text"), "is-grow"), draft, "description"));
-		// Vacío, en gris, el que se escribe solo con lo que sube (paso 11c.3i4).
-		one(h, "higherLevel", "higherLevel", (el) => void textarea(field(el, T("spellForm.higherLevel"), "is-grow"), draft, "higher_level", (sp) => autoHigherLevel(sp)));
-	};
-
-	// ------------------------------------------------------------ Efectos
-
-	const effects = (h: Host<SpellFormVis>) => {
-		// Una línea dice para qué sirven (con los campos de la sección, donde estén).
-		one(h, "effectsHint", undefined, (el) => void el.createDiv({ cls: "strakes-sb-hint", text: T("spellForm.effectsHint") }));
-		h.line([
-			{ vis: "attack", target: "attack", build: (el) => void keySelect(field(el, T("sbForm.attackKind")), draft, "attack", [["", "—"], ...opts(ATTACK_KINDS, (k) => `sbForm.kind.${k}`)]) },
-			{
-				vis: "save",
-				target: "save",
-				cls: "is-grow",
-				// Las seis características y, detrás, las habilidades; o lo que se escriba.
-				build: (el) => {
-					tags(field(el, T("spellForm.saveOrCheck"), "is-grow"), draft, "save", checkTags());
-				},
-			},
-		]);
 		// El daño: una tabla con los nombres de sus columnas una vez, arriba. Las columnas se estrechan hasta su mínimo antes de
 		// salirse del formulario.
 		one(h, "damage", "damage", (el) => {
@@ -403,17 +384,19 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 			cells[0].addEventListener("input", sync);
 			sync();
 		});
-		scalingLine(h);
 		one(h, "conditions", "conditions", (el) => {
 			const all = allConditions(settings).map((c) => ({ value: c.custom ? c.name : c.id, label: c.name }));
 			const names = new Map(all.map((o) => [o.value.toLowerCase(), o.label]));
 			tags(field(el, T("spellForm.conditions"), "is-grow"), draft, "conditions", { suggest: () => all, label: (x) => names.get(x.toLowerCase()) ?? x });
 		});
 		one(h, "shortEffect", "shortEffect", (el) => void growText(field(el, T("spellForm.shortEffect"), "is-grow"), draft, "short_effect"));
+		scalingLine(h);
+		// Vacío, en gris, el que se escribe solo con lo que sube (paso 11c.3i4).
+		one(h, "higherLevel", "higherLevel", (el) => void textarea(field(el, T("spellForm.higherLevel"), "is-grow"), draft, "higher_level", (sp) => autoHigherLevel(sp)));
 	};
 
 	/**
-	 * Cuándo sube lo que sube del daño y de la curación (1.10, paso 11c.3i4): una vez por conjuro, debajo de los dos. Lo de
+	 * Cuándo sube lo que sube del daño, de la curación y de los objetivos (1.10, paso 11c.3i4): una vez por conjuro. Lo de
 	 * por defecto (por nivel de espacio; en un truco, en los niveles del personaje) no se escribe en la nota; al cambiar,
 	 * se quita lo de la opción anterior. Detrás, lo que pide cada una: cada cuántos niveles, en qué niveles o la condición.
 	 */
@@ -483,8 +466,6 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 	// ------------------------------------------------------------ las secciones
 
 	const hasValue = (...keys: string[]) => keys.some((k) => display(draft[k]).trim() !== "");
-	// Lo que hay, leído (el formulario deja listas y objetos vacíos en el borrador, que no se guardan).
-	const sp = readSpell(draft, ctx.fallbackName);
 	const sections: FormSection<SpellFormVis>[] = [
 		{ key: "sbForm.section.config", target: "config", build: config },
 		{ key: "sbForm.section.general", target: "general", build: general },
@@ -493,12 +474,6 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		{ key: "spellForm.section.components", target: "components", build: components },
 		{ key: "spellForm.section.duration", target: "duration", build: duration },
 		{ key: "spellForm.section.description", target: "description", build: description },
-		{
-			key: "spellForm.section.effects",
-			target: "effects",
-			empty: !sp.attack && !sp.save.length && !sp.damage.length && !sp.healing && !sp.conditions.length && !sp.short_effect,
-			build: effects,
-		},
 		{ key: "spellForm.section.book", target: "book", empty: !hasValue("source", "page"), build: book },
 	];
 	kit.renderSections(sections, (v) => spellShownBy(usage, v), showAll, false);

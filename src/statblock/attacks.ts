@@ -190,7 +190,9 @@ export function targetsText(tg: Targets | undefined, ctx: PhraseContext, one?: (
 	} else if (tg.area) {
 		const a = tg.area;
 		const shaped =
-			a.shape === "line" && a.size
+			a.shape === "cylinder" && a.size && a.height
+				? ctx.t(k("sbAttack.cylinder"), { size: ctx.areaSize(a.size, a.unit === "miles"), height: ctx.areaSize(a.height, a.unit === "miles") })
+				: a.shape === "line" && a.size
 				? ctx.t(k(a.width ? "sbAttack.line" : "sbAttack.lineNoWidth"), { length: ctx.areaSize(a.size, a.unit === "miles"), width: a.width ? ctx.areaSize(a.width, a.unit === "miles") : "" })
 				: a.size
 					? ctx.t(k(`sbAttack.shape.${a.shape}`), { size: ctx.areaSize(a.size, a.unit === "miles") })

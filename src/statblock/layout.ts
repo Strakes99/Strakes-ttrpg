@@ -676,6 +676,8 @@ export interface RangeParts {
 	/** El área, normal y abreviada: «esfera de 20 pies de radio», «esfera 20 pies»; sin área, no están. */
 	area?: string;
 	short?: string;
+	/** Los objetivos (1.11): «3 criaturas», «1 criatura voluntaria». */
+	targets?: string;
 }
 
 /**
@@ -683,6 +685,11 @@ export interface RangeParts {
  * alcance, o con alcance Personal sin «“Personal” delante», solo el área, con mayúscula.
  */
 export function rangeWithArea(r: RangeParts, look: RangeLook): string {
+	const text = areaInRange(r, look);
+	if (!look.targets || !r.targets) return text;
+	return text ? `${text} (${r.targets})` : r.targets;
+}
+function areaInRange(r: RangeParts, look: RangeLook): string {
 	const area = look.short ? r.short : r.area;
 	if (!area || look.area === "none" || (look.area === "self" && !r.self)) return r.text;
 	if (!r.text || (r.self && !look.self)) return capitalize(area);
@@ -693,6 +700,8 @@ export function rangeWithArea(r: RangeParts, look: RangeLook): string {
 
 /** Lo de la nota de un conjuro que sale en su fila de la «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4). */
 export interface SpellRowData {
+	/** Los materiales obligatorios (1.11, punto 5.20), sin marcas de enlace: lo que dice el símbolo de detrás del nombre. */
+	required?: string;
 	ritual: boolean;
 	concentration: boolean;
 	/** El tiempo abreviado: «A», «AA», «R», «1 min», «1 hora»; `icon`, el de su acción (el del primero). */

@@ -192,17 +192,6 @@ const tpl = (blocks: Block[], extra: Partial<StatblockTemplate> = {}) => normali
 	t("C1: sin el aviso del primer bloque", blockOptions(prop("ac")).some((n) => /primer bloque/.test(n)), false);
 }
 
-// ---------- C24: coste, conversión y «se consume» también en «Componentes» ----------
-{
-	const comps = blockOptions(prop("components"), "spell");
-	t("C24: debajo de «Materiales», apagadas", comps.slice(comps.indexOf("Materiales"), comps.indexOf("Materiales") + 3), ["Materiales", "Coste", "«Se consume»"]);
-	t("C24: «Convertir el coste», solo con el coste", blockOptions(prop("components", { withCost: true }), "spell").includes("Convertir el coste"), true);
-	t("C24: sin materiales, ninguna", blockOptions(prop("components", { withMaterials: false }), "spell").includes("Coste"), false);
-	const sp = readSpell({ spell: "dnd5e-2024", name: "D", components: ["v", "m"], materials: [{ text: "un diamante", cost: "300 po", consumed: true }] }, "D");
-	const t3 = tpl([prop("components", { withCost: true, withConsumed: true })], { kind: "spell" });
-	t("C24: en la hoja, con el coste y «se consume»", spellLayout(sp, { template: t3, catalog }).values.components?.value, "V, M (un diamante (300 po, se consume))");
-}
-
 // ---------- C29: de dónde sale el aspecto de las casillas ----------
 {
 	rows = [];

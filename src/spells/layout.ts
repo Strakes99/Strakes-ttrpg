@@ -1,12 +1,11 @@
-import { TC, TranslationKey } from "../i18n";
+import { contentLanguage, TC, TranslationKey } from "../i18n";
 import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
-import { DAMAGE_TYPES, DamageType, damageTypesOf } from "../statblock/data";
+import { CREATURE_TYPES, DAMAGE_TYPES, DamageType, damageTypesOf } from "../statblock/data";
 import type { DamagePiece } from "../statblock/damageColors";
-import { areaSizeText, blockValues, capitalize, checkLabel, damageWithType, fmt, listAnd, milesText, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
+import { areaSizeText, blockValues, capitalize, checkLabel, damageWithType, fmt, listAnd, milesText, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, plainLinks, plainTags, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
 import { PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE, Units, unitsOf } from "../statblock/template";
-import { coinsText, coinsValue, formatCoins } from "./coins";
-import { characterTier, COMPONENTS, CastingTime, Duration, Healing, isHealingText, Material, parseRepeats, Scaling, scaledPart, scalingOf, Spell, SpellArea, SpellDamagePart } from "./data";
+import { characterTier, COMPONENTS, CastingTime, Duration, Healing, isHealingText, parseRepeats, Scaling, scaledPart, scalingOf, Spell, SpellArea, SpellDamagePart, SpellTargets, TARGET_KINDS } from "./data";
 
 /**
  * La maqueta de un conjuro (1.8, paso 2; maqueta final de conjuros, secciones 2 y 5): el valor de cada campo de las
@@ -70,6 +69,8 @@ function areaText(a: SpellArea, u: Units): string {
 	const text =
 		a.size === undefined
 			? tk(`sbAttack.shapeOnly.${a.shape}`)
+			: a.shape === "cylinder" && a.height !== undefined
+				? tk("sbAttack.cylinder", { size: size(a.size), height: size(a.height) })
 			: a.shape === "line"
 				? tk(a.width !== undefined ? "sbAttack.line" : "sbAttack.lineNoWidth", { length: size(a.size), width: a.width !== undefined ? size(a.width) : "" })
 				: tk(`sbAttack.shape.${a.shape}`, { size: size(a.size) });
@@ -77,7 +78,7 @@ function areaText(a: SpellArea, u: Units): string {
 }
 
 /**
- * El área abreviada (`shortArea`, 2026-12-06): la forma y sus medidas, con los pies de la plantilla: «línea 120'×5'»,
+ * El área abreviada (`shortArea`, 2026-12-06): la forma y sus medidas, con los pies de la plantilla: «línea 120'×5'», «cilindro 10'×40'»,
  * «cono 60'», «Line 120 ft × 5 ft». Sin espacios alrededor del «×» solo con una unidad y con su símbolo pegado («'», «□»).
  */
 function shortAreaText(a: SpellArea, u: Units): string {
@@ -88,12 +89,38 @@ function shortAreaText(a: SpellArea, u: Units): string {
 	const length = (n: number) => lengthText(n, a.unit === "miles", u);
 	const glued = u.main === "feet" ? u.feet === "symbol" : u.main === "squares" && u.squares === "symbol";
 	const by = glued && !u.also.length ? "×" : " × ";
-	return `${name} ${length(a.size)}${a.width !== undefined ? by + length(a.width) : ""}`;
+	const second = a.shape === "line" ? a.width : a.shape === "cylinder" ? a.height : undefined;
+	return `${name} ${length(a.size)}${second !== undefined ? by + length(second) : ""}`;
 }
 
 /** Un área especial (paso 11c.3f): lo escrito, con las distancias según la plantilla; sin texto, «especial». */
 function specialArea(a: SpellArea, u: Units): string {
 	return a.text ? keepLinks(distancesIn(a.text, u)) : tk("spell.area.special");
+}
+
+/** ¿Es `what` un objetivo conocido (`TARGET_KINDS`), con su plural, su género y su idioma? */
+const knownTarget = (what: string) => (TARGET_KINDS as readonly string[]).includes(what);
+/**
+ * A quién, en singular o en plural: «criaturas», «humanoide»; un texto propio, tal cual; sin nada, «objetivos». Los tipos de
+ * criatura, en minúscula en español y con mayúscula en inglés, como en los libros.
+ */
+export function targetName(what: string | undefined, plural: boolean): string {
+	if (what && !knownTarget(what)) return keepLinks(what);
+	if (!what || !(CREATURE_TYPES as readonly string[]).includes(what)) return tk(`spell.target.${what ?? "target"}${plural ? ".pl" : ""}`);
+	const name = tk(`statblock.type.${what}${plural ? ".pl" : ""}`);
+	return contentLanguage() === "en" ? name : name.toLocaleLowerCase(contentLanguage());
+}
+/**
+ * Los objetivos (1.11, punto 5.17): «3 criaturas», «1 criatura voluntaria», «2 objetivos voluntarios». «Voluntario», con el
+ * género de lo conocido o, en un texto propio, el de su primera palabra (acabada en «-a» o «-as», femenino).
+ */
+export function spellTargets(tg: SpellTargets | undefined): string {
+	if (!tg) return "";
+	const { count, what } = tg;
+	const name = targetName(what, count !== 1);
+	if (!tg.willing) return `${count} ${name}`;
+	const gender = !what ? "m" : !knownTarget(what) ? (/^\S*as?$/i.test(plainLinks(plainTags(what)).trim().split(/\s/)[0]) ? "f" : "m") : (CREATURE_TYPES as readonly string[]).includes(what) ? tk(`statblock.type.${what}.gender`) : what === "creature" ? "f" : "m";
+	return `${count} ${tk(`spell.willing${gender === "f" ? ".f" : ""}`, { count, who: name })}`;
 }
 
 /** El alcance sin el área: «Personal», «Toque», «150 pies»; «Especial» con su texto, lo escrito. */
@@ -116,40 +143,25 @@ function rangeValue(sp: Spell, b: PropertyBlock | undefined, u: Units): string {
 }
 
 /** El alcance y el área por separado (`RangeParts`), para unirlos según la plantilla o la tabla. */
-function rangeParts(sp: Spell, u: Units): RangeParts {
+function rangeParts(sp: Spell, u: Units, targets?: SpellTargets): RangeParts {
 	const r = sp.range;
 	return {
 		text: r ? rangeOnly(r, u) : "",
 		self: r?.type === "self",
 		...(sp.area ? { area: areaText(sp.area, u), short: shortAreaText(sp.area, u) } : {}),
+		...(targets ? { targets: spellTargets(targets) } : {}),
 	};
 }
 
-/**
- * Un material: su texto y, si se piden (paso 4b, `withCost` y `withConsumed` del bloque Materiales; las plantillas de
- * serie no los muestran), entre paréntesis el coste y «se consume»: «un diamante (300 po, se consume)». El coste, como
- * se escribió o, con `convertCost` (paso 8; la Tarjeta de serie lo lleva), en oro, plata y cobre.
- */
-function costText(m: Material, b?: PropertyBlock): string {
-	if (!m.cost) return "";
-	return b?.convertCost === true ? formatCoins(coinsValue(m.cost), (k) => tk(k)) : coinsText(m.cost, (k) => tk(k));
-}
-function materialText(m: Material, b?: PropertyBlock): string {
-	const extra = [b?.withCost === true ? costText(m, b) : "", b?.withConsumed === true && m.consumed ? tk("spell.consumed") : ""].filter(Boolean);
-	const text = keepLinks(m.text);
-	return extra.length ? `${text} (${extra.join(", ")})` : text;
-}
-
 /** Los materiales, unidos por comas. */
-const materialsText = (sp: Spell, b?: PropertyBlock) => sp.materials.map((m) => materialText(m, b)).join(", ");
+const materialsText = (sp: Spell) => sp.materials.map((m) => keepLinks(m.text)).join(", ");
 
 /**
- * «V, S, M» y, con los materiales (`withMaterials`), «V, S, M (un trozo de hierro y una llama)»; con el coste y «se consume»
- * del propio bloque (1.10, paso 11c.3i2, C24), como en el bloque Materiales.
+ * «V, S, M» y, con los materiales (`withMaterials`), «V, S, M (un trozo de hierro y una llama)».
  */
 function componentsValue(sp: Spell, b: PropertyBlock | undefined): LabelValue["parts"] & { value: string } {
 	const text = sp.components.map((c) => tk(`spell.component.${c}`)).join(", ");
-	const materials = b?.withMaterials !== false && sp.components.includes("m") ? materialsText(sp, b) : "";
+	const materials = b?.withMaterials !== false && sp.components.includes("m") ? materialsText(sp) : "";
 	return { value: text && materials ? `${text} (${materials})` : text, main: text, ...(materials ? { sub: materials } : {}) };
 }
 
@@ -227,7 +239,7 @@ const levelTail = (p: SpellDamagePart | Healing, withLevel: boolean, sc: Scaling
 
 /**
  * «Usar un espacio de conjuro de nivel superior» escrito solo (1.10, paso 11c.3i4; pedido del desarrollador el
- * 2026-12-19), para cuando la nota no lo trae: lo que sube del daño y de la curación, según cuándo sube, como en el
+ * 2026-12-19), para cuando la nota no lo trae: lo que sube del daño, de la curación y de los objetivos (1.11), según cuándo sube, como en el
  * manual: «El daño aumenta en 1d6 por cada nivel de espacio de conjuro por encima de 3.», «El daño aumenta en 1d10 cuando
  * alcanzas el nivel 5 (2d10), 11 (3d10) y 17 (4d10).». Sin nada que suba, nada; tampoco por nivel de espacio en un truco,
  * en uno de nivel 9 o sin nivel.
@@ -235,6 +247,24 @@ const levelTail = (p: SpellDamagePart | Healing, withLevel: boolean, sc: Scaling
 export function autoHigherLevel(sp: Spell): string {
 	const sc = scalingOf(sp.level, sp.scaling);
 	if ((sc.when === "slot" || sc.when === "every") && (sp.level === undefined || sp.level < 1 || sp.level >= 9)) return "";
+	/** «{{change}} por cada nivel…»; `total`, lo que queda la vez `n` que sube, si se sabe. */
+	const close = (change: string, total: (n: number) => string = () => "") => {
+		switch (sc.when) {
+			case "slot":
+				return tk("spell.higher.slot", { change, level: sp.level ?? 0 });
+			case "every":
+				return tk("spell.higher.every", { change, n: sc.every, level: sp.level ?? 0 });
+			case "character": {
+				const levels = sc.levels.map((l, i) => {
+					const t = total(i + 1);
+					return t && t !== total(0) ? `${l} (${t})` : String(l);
+				});
+				return tk("spell.higher.character", { change, count: levels.length, levels: listAnd(levels) });
+			}
+			case "other":
+				return sc.text ? tk("spell.higher.other", { change, text: keepLinks(sc.text) }) : tk("spell.higher.plain", { change });
+		}
+	};
 	const sentence = (what: string, parts: (SpellDamagePart | Healing)[]) => {
 		const ups = parts.filter((p) => p.per_level);
 		if (!ups.length) return "";
@@ -245,27 +275,12 @@ export function autoHigherLevel(sp: Spell): string {
 		const typed = dice.length > 1;
 		const amounts = listAnd([...new Set(dice.map((p) => [spacedDice(p.per_level ?? ""), typed && "type" in p ? damageType(p.type) : ""].filter(Boolean).join(" ")))]);
 		const gain = listAnd([...(amounts ? [tk("spell.higher.increases", { dice: amounts })] : []), ...[...repeats].map((count) => tk("spell.higher.repeats", { count }))]);
-		const args = { what: tk(what), gain };
-		switch (sc.when) {
-			case "slot":
-				return tk("spell.higher.slot", { ...args, level: sp.level ?? 0 });
-			case "every":
-				return tk("spell.higher.every", { ...args, n: sc.every, level: sp.level ?? 0 });
-			case "character": {
-				// Con una sola parte que sube, lo que queda en cada nivel, sin el modificador: «5 (2d10)», «5 (2 × 1d10)».
-				const one = ups.length === 1 && ups[0].dice ? { ...ups[0], mod: undefined } : undefined;
-				const base = one ? rollText(one) : "";
-				const levels = sc.levels.map((l, i) => {
-					const total = one ? rollText(scaledPart(one, i + 1)) : "";
-					return total !== base ? `${l} (${total})` : String(l);
-				});
-				return tk("spell.higher.character", { ...args, count: levels.length, levels: listAnd(levels) });
-			}
-			case "other":
-				return sc.text ? tk("spell.higher.other", { ...args, text: keepLinks(sc.text) }) : tk("spell.higher.plain", args);
-		}
+		// Con una sola parte que sube, lo que queda en cada nivel, sin el modificador: «5 (2d10)», «5 (2 × 1d10)».
+		const one = ups.length === 1 && ups[0].dice ? { ...ups[0], mod: undefined } : undefined;
+		return close(`${tk(what)} ${gain}`, (n) => (one ? rollText(scaledPart(one, n)) : ""));
 	};
-	return [sentence("spell.higher.damage", sp.damage.flatMap((o) => o.parts)), sentence("spell.higher.healing", sp.healing ? [sp.healing] : [])].filter(Boolean).join(" ");
+	const targets = sp.targets?.per_level ? close(tk("spell.higher.targets", { count: sp.targets.per_level })) : "";
+	return [sentence("spell.higher.damage", sp.damage.flatMap((o) => o.parts)), sentence("spell.higher.healing", sp.healing ? [sp.healing] : []), targets].filter(Boolean).join(" ");
 }
 
 /** Las opciones del daño, en trozos: las partes unidas por «más» y las opciones, por «o», sin color; cada parte, con `part`. */
@@ -319,9 +334,11 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 		ritual: lv("ritual", yes(sp.ritual)),
 		range: lv("range", rangeValue(sp, block("range"), u)),
 		area: lv("area", sp.area ? capitalize(areaText(sp.area, u)) : ""),
+		// Siempre con lo que sube (1.11, punto 5.17): «3 criaturas (+1 por nivel)».
+		targets: lv("targets", [spellTargets(sp.targets), sp.targets?.per_level ? `(${perLevelText(String(sp.targets.per_level), scaling)})` : ""].filter(Boolean).join(" ")),
 		components: componentsLv(),
 		// Sin M no hay materiales (2026-12-06: lo escrito se conserva en la nota, pero no se dibuja).
-		materials: lv("materials", sp.components.includes("m") ? materialsText(sp, block("materials")) : ""),
+		materials: lv("materials", sp.components.includes("m") ? materialsText(sp) : ""),
 		duration: lv("duration", durationValue(sp.duration, block("duration"))),
 		concentration: lv("concentration", yes(sp.duration?.concentration === true)),
 		attack: lv("attack", sp.attack ? tk(`sbForm.kind.${sp.attack}`) : ""),
@@ -372,13 +389,16 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 	const heal = sp.healing ? scaledPart(sp.healing, tier) : undefined;
 	const first = sp.casting_time[0];
 	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
-	const range = rangeParts(sp, unitsOf(template));
+	// Los objetivos, también con lo que sube con el nivel del personaje.
+	const range = rangeParts(sp, unitsOf(template), sp.targets && { ...sp.targets, count: sp.targets.count + (sp.targets.per_level ?? 0) * tier });
+	const required = sp.components.includes("m") ? sp.materials.filter((m) => m.required).map((m) => plainLinks(plainTags(m.text))).join(", ") : "";
 	const damage = damagePieces(parts, (p) => damageWithType(rollText(p), p.type, "", true));
 	// La curación con su palabra detrás, también en su color (1.10, paso 11c.3d, H3): «2d8 + mod. curación»; con texto (1.11,
 	// punto 5.22), delante: «cura la mitad del daño».
 	const heals = (text: string) => tk("statblock.spellTable.heals", { what: isHealingText(text) ? tk(`statblock.spellTable.heals.${text}`) : healingLabel(text) });
 	const healing: SpellRowData["healing"] = heal ? [{ text: heal.text ? heals(heal.text) : `${rollText(heal)} ${tk("statblock.spellTable.healingWord")}`, damage: "healing" }] : [];
 	return {
+		...(required ? { required } : {}),
 		ritual: sp.ritual,
 		concentration: sp.duration?.concentration === true,
 		time: sp.casting_time.map(shortCast).join(", "),

@@ -699,19 +699,6 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			}
 			if (b.field === "components") {
 				toggle(opt("withMaterials"), "withMaterials", true, opt("withMaterialsDesc"));
-				// Las de los materiales, también aquí (C24), apagadas por defecto: justo debajo de lo que las enciende.
-				if (b.withMaterials !== false)
-					under(() => {
-						toggle(opt("withCost"), "withCost", false, opt("withCostDesc"));
-						if (b.withCost) under(() => toggle(opt("convertCost"), "convertCost", false, opt("convertCostDesc")));
-						toggle(opt("withConsumed"), "withConsumed", false, opt("withConsumedDesc"));
-					});
-			}
-			if (b.field === "materials") {
-				toggle(opt("withCost"), "withCost", false, opt("withCostDesc"));
-				// Sin el coste, nada que convertir (C9).
-				if (b.withCost) under(() => toggle(opt("convertCost"), "convertCost", false, opt("convertCostDesc")));
-				toggle(opt("withConsumed"), "withConsumed", false, opt("withConsumedDesc"));
 			}
 			if (b.field === "damage" || b.field === "healing") toggle(opt("withPerLevel"), "withPerLevel", false, opt("withPerLevelDesc"));
 			if (b.field === "range") {
@@ -1086,7 +1073,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					});
 					resetArrow(s, look[k] === TABLE_RANGE[k], readOnly, () => set(k, TABLE_RANGE[k]));
 				};
-				const flag = (name: string, k: "short" | "self", desc: string) =>
+				const flag = (name: string, k: "short" | "self" | "targets", desc: string) =>
 					row(name, desc).addToggle((t) =>
 						t
 							.setValue(look[k])
@@ -1104,8 +1091,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					opt("rangeAreaDesc"),
 				);
 				// Sin el área, ni abreviada, ni separación, ni «Personal» delante (C8).
-				if (look.area === "none") return;
-				under(() => {
+				if (look.area !== "none") under(() => {
 					flag(opt("shortArea"), "short", opt("shortAreaDesc"));
 					choose(
 						opt("areaJoin"),
@@ -1119,6 +1105,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					);
 					flag(opt("selfBeforeArea"), "self", opt("selfBeforeAreaDesc"));
 				});
+				// Los objetivos (1.11, punto 5.17), también sin el área.
+				flag(opt("rangeTargets"), "targets", opt("rangeTargetsDesc"));
 			};
 			/** Los datos de «Salvación» y «Efecto» (paso 11c.3i3d, pedido al probarlo), con `showList`. */
 			const tableCells = (c: CellColumn) =>
@@ -1143,6 +1131,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			);
 			resetArrow(unprepared, !b.preparedOnly, readOnly, () => ctx.commit(() => put(b, "preparedOnly", undefined)));
 			pc(unprepared);
+			toggle(opt("requiredMaterial"), "required", true, opt("requiredMaterialDesc"));
 			hint("spellTableColumns");
 			for (const c of SPELL_TABLE_COLUMNS) {
 				// «Origen» (paso 11c.7e; maqueta del 11c.7, §8): apagada por defecto, detrás de «Preparado», como en la tabla.
