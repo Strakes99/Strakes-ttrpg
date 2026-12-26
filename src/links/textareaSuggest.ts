@@ -3,6 +3,7 @@ import type StrakesTTRPG from "../main";
 import { kindSuggestions, LinkSuggestItem, nameSuggestions, nameTagSuggestions, renderLinkSuggestion } from "./linkSuggestions";
 import { applyKind, applyName, insideCodeOrMath, removeUses, skipsClose, TagContext, tagContext, tagUses } from "./linkSuggest";
 import { frontmatterEnd } from "./renameTags";
+import { typeText, wrappedTags } from "./wrapSelection";
 
 /**
  * Sugerencias de las marcas de enlace en los cuadros de texto de los formularios de statblocks y conjuros (1.9, paso 5),
@@ -139,10 +140,15 @@ export function attachLinkSuggest(field: HTMLTextAreaElement | HTMLInputElement,
 		const found = tagContext(line, ch) ?? tag;
 		if (!item || !found) return close();
 		const edit = item.type === "kind" ? applyKind(line, ch, found, item.kind) : applyName(line, ch, found, item.write, item.source);
-		el.setRangeText(edit.text, start + edit.from, start + edit.to);
-		el.setSelectionRange(start + edit.cursor, start + edit.cursor);
 		if (item.type !== "kind") close();
-		// Lo guarda el formulario; con un tipo, salen los nombres.
+		// Como si se escribiera, para que Ctrl+Z lo deshaga; con su `input` lo guarda el formulario y, con un tipo, salen los nombres.
+		typeText(el, start + edit.from, start + edit.to, edit.text);
+		let cursor = start + edit.cursor;
+		// Una marca puesta a lo seleccionado (1.11, punto 5.12): el cursor, detrás del texto, para sugerir los nombres que lo llevan.
+		if (item.type === "kind" && wrappedTags.has(el)) cursor += /^[^{}|\n]*(?=\})/.exec(el.value.slice(cursor))?.[0].length ?? 0;
+		wrappedTags.delete(el);
+		if (cursor === el.selectionStart) return;
+		el.setSelectionRange(cursor, cursor);
 		el.dispatchEvent(new Event("input"));
 	};
 
@@ -187,7 +193,7 @@ export function attachLinkSuggest(field: HTMLTextAreaElement | HTMLInputElement,
 		const pos = el.selectionStart;
 		if (pos !== el.selectionEnd || insideCodeOrMath(el.value, pos)) return;
 		e.preventDefault();
-		el.setRangeText("{@}", pos, pos);
+		typeText(el, pos, pos, "{@}");
 		el.setSelectionRange(pos + 2, pos + 2);
 		el.dispatchEvent(new Event("input"));
 	});

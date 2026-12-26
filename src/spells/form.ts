@@ -5,7 +5,8 @@ import type StrakesTTRPG from "../main";
 import { ATTACK_KINDS, parseDice } from "../statblock/data";
 import { createFormKit, display, FormColumn, FormSection, Host, listAt, Obj, objAt, setCheckDisabled, stringsAt, tk } from "../statblock/formKit";
 import { areaParts } from "../statblock/formArea";
-import { checkTags, configSlots, oneSlot, usedInNotes } from "../statblock/formShared";
+import { checkTags, configSlots, linkedOptions, oneSlot, usedInNotes } from "../statblock/formShared";
+import { plainLinks } from "../statblock/layout";
 import { SpellFormVis, spellShownBy, spellTemplateUsage } from "../statblock/formVisibility";
 import { Draft } from "../statblock/notes";
 import { allSpellTemplates, defaultSpellTemplate, spellTemplateFor } from "../statblock/template";
@@ -144,7 +145,9 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 				build: (el) => void keySelect(field(el, T("spellForm.school")), draft, "school", [["", "—"], ...opts(SCHOOLS, (s) => `spellForm.schoolName.${s}`)]),
 			},
 		]);
-		one(h, "origin", "origin", (el) => void tags(field(el, T("spellForm.origin"), "is-grow"), draft, "origin", { suggest: usedElsewhere((sp) => sp.origin) }));
+		// Con enlaces a notas (1.11, punto 5.14), que se ven sin corchetes.
+		const origins = usedElsewhere((sp) => sp.origin);
+		one(h, "origin", "origin", (el) => void tags(field(el, T("spellForm.origin"), "is-grow"), draft, "origin", { suggest: () => linkedOptions(origins()), notes: "add", label: plainLinks }));
 	};
 
 	// ------------------------------------------------------------ Tiempo de lanzamiento
@@ -191,7 +194,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 			addButton(row(el, "strakes-f-buttons"), T("spellForm.addTime"), () => times.push({ amount: 1 }));
 		});
 		// El desencadenante, siempre a la vista (2026-12-06, pedido del desarrollador).
-		one(h, "trigger", "trigger", (el) => void growText(field(el, T("spellForm.trigger"), "is-grow"), draft, "trigger"));
+		one(h, "trigger", "trigger", (el) => void growText(field(el, T("spellForm.trigger"), "is-grow"), draft, "trigger", "", "buttons"));
 	};
 
 	// ------------------------------------------------------------ Alcance y objetivos (1.11, punto 5.18; antes, Alcance y área)
@@ -389,7 +392,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 			const names = new Map(all.map((o) => [o.value.toLowerCase(), o.label]));
 			tags(field(el, T("spellForm.conditions"), "is-grow"), draft, "conditions", { suggest: () => all, label: (x) => names.get(x.toLowerCase()) ?? x });
 		});
-		one(h, "shortEffect", "shortEffect", (el) => void growText(field(el, T("spellForm.shortEffect"), "is-grow"), draft, "short_effect"));
+		one(h, "shortEffect", "shortEffect", (el) => void growText(field(el, T("spellForm.shortEffect"), "is-grow"), draft, "short_effect", "", "buttons"));
 		scalingLine(h);
 		// Vacío, en gris, el que se escribe solo con lo que sube (paso 11c.3i4).
 		one(h, "higherLevel", "higherLevel", (el) => void textarea(field(el, T("spellForm.higherLevel"), "is-grow"), draft, "higher_level", (sp) => autoHigherLevel(sp)));

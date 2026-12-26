@@ -48,6 +48,18 @@ export function toggleHighlight(text: string, start: number, end: number, MARK: 
 	return { from, to, insert };
 }
 
+/**
+ * Un texto con formato en una sola línea (1.11, punto 5.15: el «Efecto breve» y el «Desencadenante»): sin saltos, y lo que al
+ * principio haría una lista, un título, una cita, un bloque de código o una raya, tal cual.
+ */
+export function inlineOnly(text: string): string {
+	return text
+		.replace(/\s*[\r\n]+\s*/g, " ")
+		.trim()
+		.replace(/^(?=(?:#{1,6}|[-+*])(?:\s|$)|>|`{3}|~{3}|([-*_])(?:\s*\1){2,}\s*$)/, "\\")
+		.replace(/^(\d+)(?=[.)](?:\s|$))/, "$1\\");
+}
+
 /** `--texto--`: pegado al texto de dentro, en una línea, sin `---`, `<!--` ni `-->`, ni entre letras o números («5--6»). */
 const DIM = /(?<![-!<\\\p{L}\p{N}])--(?=[^\s-])([^\n]*?[^\s\-\\])--(?![->\p{L}\p{N}])/gu;
 

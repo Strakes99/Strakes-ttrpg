@@ -124,6 +124,8 @@ export interface DamagePiece {
 	text: string;
 	damage?: DamageColorKey;
 	title?: string;
+	/** Con formato de una línea (1.11, punto 5.15: el efecto breve). */
+	markdown?: true;
 	/**
 	 * En las tablas, un daño con varios tipos a elegir (1.11): cuántos, sus trozos y «1d8 a elegir», con la lista al pasar el
 	 * ratón. Cada tabla usa unos u otro según su límite (`limitTypes`).

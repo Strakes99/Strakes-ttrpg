@@ -3,6 +3,7 @@ import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
 import { CREATURE_TYPES, DAMAGE_TYPES, DamageType, damageTypesOf } from "../statblock/data";
 import type { DamagePiece } from "../statblock/damageColors";
+import { inlineOnly } from "../statblock/highlight";
 import { areaSizeText, blockValues, capitalize, checkLabel, damageWithType, fmt, listAnd, milesText, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, plainLinks, plainTags, RangeParts, rangeWithArea, SpellRowData, StatblockLayout } from "../statblock/layout";
 import { PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE, Units, unitsOf } from "../statblock/template";
 import { characterTier, COMPONENTS, CastingTime, Duration, Healing, isHealingText, parseRepeats, Scaling, scaledPart, scalingOf, Spell, SpellArea, SpellDamagePart, SpellTargets, TARGET_KINDS } from "./data";
@@ -46,13 +47,18 @@ function castText(c: CastingTime, withNumber: boolean): string {
 	return tk(`spell.cast.${c.unit}`);
 }
 
-/** El tiempo de lanzamiento: los tiempos unidos por «o» («Acción u 8 horas»), con el ritual y el desencadenante si se piden. */
-function castingTimeValue(sp: Spell, b: PropertyBlock | undefined): string {
+/** El desencadenante, con formato de una línea (1.11, punto 5.15). */
+const triggerText = (sp: Spell) => (sp.trigger ? inlineOnly(keepLinks(sp.trigger)) : "");
+/** El efecto breve, con las distancias según la plantilla y formato de una línea (1.11, punto 5.15). */
+const shortEffectText = (sp: Spell, u: Units) => (sp.short_effect ? inlineOnly(keepLinks(distancesIn(sp.short_effect, u))) : "");
+
+/** El tiempo de lanzamiento: los tiempos unidos por «o» («Acción u 8 horas»), con el ritual y el desencadenante (`trigger`) si se piden. */
+function castingTimeValue(sp: Spell, b: PropertyBlock | undefined): { text: string; trigger: string } {
 	const times = sp.casting_time.map((c) => castText(c, b?.withNumber === true));
 	if (b?.withRitual === true && sp.ritual) times.push(tk("spell.ritualCast"));
 	const text = times.length ? listOr(times) : "";
-	const trigger = b?.withTrigger !== false && sp.trigger ? keepLinks(sp.trigger) : "";
-	return text && trigger ? `${text}, ${trigger}` : text;
+	const trigger = b?.withTrigger !== false && text ? triggerText(sp) : "";
+	return { text: trigger ? `${text}, ${trigger}` : text, trigger };
 }
 
 /** Una longitud: en pies, con la unidad de la plantilla (y metros, si toca); en millas, «5 millas» (y «(8 km)»). */
@@ -304,6 +310,12 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 	// Con etiquetas largas, «Tiempo de lanzamiento» en lugar de «Lanzamiento»; los demás campos no tienen forma larga.
 	const label = (field: SpellFieldId) => tk(longLabels && field === "castingTime" ? "spell.labelLong.castingTime" : `spell.label.${field}`);
 	const lv = (field: SpellFieldId, value: string): LabelValue | undefined => (value ? { label: label(field), value, field } : undefined);
+	/** Un valor cuyo final, `markdown`, lleva formato. */
+	const formatted = (field: SpellFieldId, value: string, markdown = value): LabelValue | undefined => {
+		const v = lv(field, value);
+		return v && markdown ? { ...v, markdown } : v;
+	};
+	const cast = castingTimeValue(sp, block("castingTime"));
 	const yes = (on: boolean) => (on ? tk("spell.yes") : "");
 	const scaling = scalingOf(sp.level, sp.scaling);
 	// Con círculos (paso 4b), en partes: las letras se dibujan con sus círculos y los materiales van detrás (o, en un
@@ -329,8 +341,8 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 	const values: Record<SpellFieldId, LabelValue | undefined> = {
 		level: lv("level", sp.level === undefined ? "" : sp.level === 0 ? tk("spell.cantrip") : String(sp.level)),
 		school: lv("school", sp.school ? tk(`spell.school.${sp.school}`) : ""),
-		castingTime: lv("castingTime", castingTimeValue(sp, block("castingTime"))),
-		trigger: lv("trigger", sp.trigger ? keepLinks(sp.trigger) : ""),
+		castingTime: formatted("castingTime", cast.text, cast.trigger),
+		trigger: formatted("trigger", triggerText(sp)),
 		ritual: lv("ritual", yes(sp.ritual)),
 		range: lv("range", rangeValue(sp, block("range"), u)),
 		area: lv("area", sp.area ? capitalize(areaText(sp.area, u)) : ""),
@@ -350,7 +362,7 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 		),
 		conditions: lv("conditions", sp.conditions.map((c) => conditionName(c, opts.catalog)).join(", ")),
 		// «Efecto breve» (1.10, paso 11c.3i3d): lo escrito, con las distancias según la plantilla.
-		shortEffect: lv("shortEffect", sp.short_effect ? keepLinks(distancesIn(sp.short_effect, u)) : ""),
+		shortEffect: formatted("shortEffect", shortEffectText(sp, u)),
 		origin: lv("origin", sp.origin.join(", ")),
 		book: lv("book", book),
 	};
@@ -410,7 +422,7 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 		healing,
 		// Para «Efecto» (paso 11c.3i3d): sin daño ni curación, las condiciones y el efecto breve.
 		conditions: sp.conditions.map((c) => (catalog ? conditionName(c, catalog) : keepLinks(c))).join(", "),
-		short: sp.short_effect ? keepLinks(distancesIn(sp.short_effect, unitsOf(template))) : "",
+		short: shortEffectText(sp, unitsOf(template)),
 		// Para la tabla de armas (1.10, paso 11b): los trucos con tirada de ataque.
 		// Con lo que sube con el nivel del personaje ya subido (paso 11c.3i4).
 		...(sp.attack ? { attack: { damage: parts } } : {}),

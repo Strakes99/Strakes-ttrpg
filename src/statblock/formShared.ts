@@ -5,6 +5,7 @@ import { display, FormKit, Host, Obj, Slot, SuggestOption, tk } from "./formKit"
 import { ABILITIES, checkId, SKILLS } from "./data";
 import type { Draft } from "./notes";
 import type { StatblockTemplate, TemplateKind } from "./template";
+import { plainLinks } from "./layout";
 import { openTemplateEditor } from "./TemplateEditorView";
 
 /** Lo que los formularios de statblocks y de conjuros tienen igual y no es una pieza suelta (1.10, paso 14a; S9). */
@@ -32,6 +33,20 @@ export function usedInNotes(app: App, except: TFile | null, read: (fm: Obj) => (
 		}
 		return found;
 	};
+}
+
+/**
+ * Unas sugerencias que pueden ser enlaces a notas (1.11, punto 5.14): se ven y se buscan por su nombre, sin corchetes, y un
+ * texto que también se usa como enlace no se repite: sale solo el enlace.
+ */
+export function linkedOptions(options: SuggestOption[]): SuggestOption[] {
+	const links = new Set<string>();
+	const named = options.map((o) => {
+		const label = plainLinks(o.value);
+		if (label !== o.value) links.add(label.toLowerCase());
+		return { ...o, label };
+	});
+	return named.filter((o) => o.label !== o.value || !links.has(o.label.toLowerCase())).sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /**

@@ -180,6 +180,16 @@ export async function renderStatblock(
 		}
 		el.appendText(text.slice(at));
 	};
+	/** Lo que se dibuja de forma asíncrona (el Markdown): se espera a todo antes de los enlaces y los colores. */
+	const renders: Promise<void>[] = [];
+	/** Un texto con formato de una línea, en su propio `span` (guarda el sitio mientras se dibuja). */
+	const formattedText = (el: HTMLElement, text: string) => void renders.push(inlineMarkdown(el.createSpan(), text, markdown));
+	/** El texto de un valor, con sus enlaces de nota y, si su final lleva formato (1.11, punto 5.15), con él. */
+	const valueText = (el: HTMLElement, v: LabelValue, text: string) => {
+		if (!v.markdown || !text.endsWith(v.markdown)) return withNoteLinks(el, text);
+		withNoteLinks(el, text.slice(0, -v.markdown.length));
+		formattedText(el, v.markdown);
+	};
 	/**
 	 * La letra de la ventaja o la desventaja de un valor (la Iniciativa), delante del número, con la pieza de las tablas
 	 * (1.10, paso 11c.8c, W7): «V +2 (12)», con «Ventaja» al pasar el ratón.
@@ -220,7 +230,7 @@ export async function renderStatblock(
 					}
 				} else el.appendChild(renderBoxes(p.boxes, onUse));
 			}
-		} else withNoteLinks(el, main ? (v.parts?.main ?? v.value) : v.value);
+		} else valueText(el, v, main ? (v.parts?.main ?? v.value) : v.value);
 		if (v.field && DAMAGE_FIELDS.has(v.field)) damageLines.push(el);
 		if (sp?.castIcon && b?.field === "castingTime" && b.withIcon) {
 			// Un espacio entre el texto y el icono (pedido del desarrollador el 2026-12-06).
@@ -361,7 +371,7 @@ export async function renderStatblock(
 			fillWithSub(el, b, v, () => {
 				if (v.pieces) return fillValue(el, b, v, true);
 				advBefore(el, v);
-				withNoteLinks(el, v.parts?.main ?? v.value);
+				valueText(el, v, v.parts?.main ?? v.value);
 			});
 			subBelow(el, b, v);
 			return el;
@@ -466,14 +476,13 @@ export async function renderStatblock(
 				}
 				// Con los enlaces de nota (paso 11c.7d; visto al revisar las rejillas, 2026-12-22).
 				advBefore(span, x.v);
-				withNoteLinks(span, x.v.value);
+				valueText(span, x.v, x.v.value);
 			}
 		}
 	};
 	// Un div y no un hr: algunos temas adornan los hr (ITS, con un símbolo en medio). Ver `styles.css`.
 	const rule = (parentEl: HTMLElement) => parentEl.createDiv("strakes-stat-rule");
 
-	const renders: Promise<void>[] = [];
 	/** Cuántos bloques «Plegable» de la plantilla van dibujados (para su clave en `remember`). */
 	let collapsibles = 0;
 	/** Cuántas «Tablas de conjuros» van dibujadas (para la clave de sus niveles plegados). */
@@ -575,7 +584,8 @@ export async function renderStatblock(
 			damage: () => limitTypes(d.damage, b.maxTypes),
 			healing: () => d.healing,
 			conditions: () => text(d.conditions),
-			short: () => text(d.short),
+			// Con formato (1.11, punto 5.15).
+			short: () => (d.short ? [{ text: d.short, markdown: true }] : []),
 		};
 		const out: Pieces[] = [];
 		for (const x of cellItems(b, c)) {
@@ -682,7 +692,11 @@ export async function renderStatblock(
 								// Los datos de la tabla, en su orden, con comas (paso 11c.3i3d).
 								const shown = d ? cell(b, "effect", d) : [];
 								if (!shown.length) td.setText(none);
-								else damagePieces(td, shown.flatMap((p, i) => (i ? [{ text: ", " }, ...p] : p)));
+								else
+									for (const p of shown.flatMap((p, i) => (i ? [{ text: ", " }, ...p] : p))) {
+										if (p.markdown) formattedText(td, p.text);
+										else damagePieces(td, [p]);
+									}
 								break;
 							}
 						}

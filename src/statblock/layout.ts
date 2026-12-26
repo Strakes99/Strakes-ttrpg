@@ -549,6 +549,8 @@ export interface LabelValue {
 	 */
 	parts?: { main: string; sub?: string };
 	value: string;
+	/** El final de `value` que lleva formato de una línea (1.11, punto 5.15: el efecto breve y el desencadenante). */
+	markdown?: string;
 	/** Campo del formulario al que lleva un clic en la vista previa («ac», «senses»…). */
 	field?: string;
 	/**

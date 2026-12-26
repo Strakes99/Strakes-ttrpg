@@ -1,4 +1,5 @@
 import { App, Component, MarkdownRenderer, Modal, Setting, setIcon, setTooltip } from "obsidian";
+import { attachWrap } from "../links/wrapSelection";
 import { notify } from "../ui/notify";
 import { currentLanguage, T } from "../i18n";
 import type StrakesTTRPG from "../main";
@@ -423,6 +424,7 @@ export class ConditionModal extends Modal {
 			)
 			.addTextArea((t) => {
 				t.setValue(d.description).onChange((v) => (d.description = v));
+				attachWrap(t.inputEl);
 				t.inputEl.rows = builtin ? 10 : 6;
 				t.inputEl.addClass("strakes-cond-textarea");
 			});

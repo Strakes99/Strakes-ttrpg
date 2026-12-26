@@ -1,4 +1,5 @@
 import { App, Modal, Setting, setIcon, setTooltip } from "obsidian";
+import { attachWrap } from "../links/wrapSelection";
 import { T, TC, TranslationKey } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { CustomArmor, CustomRule, CustomWeapon, EquipmentOverride, RuleOverride, uid } from "../types";
@@ -484,6 +485,7 @@ export class RuleModal extends EquipmentModal {
 			.setDesc(T("equipment.textDesc"))
 			.addTextArea((t) => {
 				t.setValue(this.text).onChange((v) => (this.text = v));
+				attachWrap(t.inputEl);
 				t.inputEl.rows = 8;
 				t.inputEl.addClass("strakes-cond-textarea");
 			});

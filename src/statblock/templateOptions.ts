@@ -1,5 +1,6 @@
 import { extraButton, moveArrows, resetArrow, stepRow } from "../ui/settingRows";
 import { AbstractInputSuggest, App, Setting } from "obsidian";
+import { attachWrap } from "../links/wrapSelection";
 import { T, TC, TranslationKey } from "../i18n";
 import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
@@ -369,7 +370,13 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			return c;
 		};
 		const s = row(name, desc);
-		if (area) s.addTextArea((c) => void setup(c).inputEl.addClass("strakes-tpl-textarea"));
+		if (area)
+			s.addTextArea((c) => {
+				setup(c);
+				c.inputEl.addClass("strakes-tpl-textarea");
+				// Admite Markdown: un signo rodea lo seleccionado (1.11, paso 1c).
+				attachWrap(c.inputEl);
+			});
 		else s.addText((c) => void setup(c));
 		if (!required) arrow = resetArrow(s, typeof now !== "string" || !now.trim(), readOnly, () => ctx.commit(() => put(b, key, undefined)));
 		return s;

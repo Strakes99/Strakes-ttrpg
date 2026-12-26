@@ -6,6 +6,7 @@ import { isObj } from "./readers";
 import { wrapLinkTag } from "../links/linkTags";
 import { addLinkAsItems, LINK_ICONS, LINK_NAME_ICON, MENU_LINK_KINDS, MenuLinkKind } from "../links/linkMenu";
 import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSuggest";
+import { attachWrap, typeText } from "../links/wrapSelection";
 import { TextMark, toggleHighlight } from "./highlight";
 import { IndexMove, removeMove, swapMove } from "./uses";
 import { resizeObserverFor } from "../ui/dom";
@@ -300,9 +301,9 @@ function highlightSelection(el: HTMLTextAreaElement, mark: TextMark = "=="): voi
 		notify(T(mark === "--" ? "sbForm.selectToDim" : "sbForm.selectToHighlight"));
 		return;
 	}
-	el.setRangeText(edit.insert, edit.from, edit.to, "select");
-	el.dispatchEvent(new Event("input"));
-	el.focus();
+	// Como si se escribiera, para que Ctrl+Z lo deshaga (1.11, paso 1c).
+	typeText(el, edit.from, edit.to, edit.insert);
+	el.setSelectionRange(edit.from, edit.from + edit.insert.length);
 }
 
 /** La selección de un cuadro de texto al abrir un menú, y cómo cambiarla luego por otro texto. */
@@ -311,11 +312,7 @@ function textSelection(el: HTMLTextAreaElement): { selected: string; before: str
 	return {
 		selected: value.slice(start, end),
 		before: value.slice(0, start),
-		insert: (text) => {
-			el.setRangeText(text, start, end, "end");
-			el.dispatchEvent(new Event("input"));
-			el.focus();
-		},
+		insert: (text) => typeText(el, start, end, text),
 	};
 }
 
@@ -497,7 +494,10 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			changed();
 		});
 		// Después de guardar el texto en el borrador, como en los cuadros de texto.
-		if (opts.links && ctx.links) attachLinkSuggest(el, ctx.links);
+		if (opts.links && ctx.links) {
+			attachLinkSuggest(el, ctx.links);
+			attachWrap(el);
+		}
 		const computed = opts.computed;
 		if (computed) refreshers.push((...args) => (el.placeholder = computed(...args)));
 		return el;
@@ -529,6 +529,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		});
 		// Después de guardar el texto en el borrador: las sugerencias lo leen con la última tecla.
 		if (ctx.links) attachLinkSuggest(el, ctx.links);
+		attachWrap(el);
 		if (placeholder) refreshers.push((...args) => (el.placeholder = placeholder(...args)));
 		return el;
 	};
@@ -614,8 +615,11 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			toItem?: (x: string) => unknown;
 			/** Con un solo valor, guarda un texto en lugar de una lista (el tipo de daño; 1.11, punto 5.11). */
 			single?: boolean;
-			/** Al escribir «[[», sugiere las notas de la bóveda, como el editor (paso 11c.7d; maqueta del 11c.7, §7). */
-			notes?: boolean;
+			/**
+			 * Al escribir «[[», sugiere las notas de la bóveda, como el editor (paso 11c.7d; maqueta del 11c.7, §7). La elegida queda
+			 * escrita, para ponerle la cantidad detrás; con `"add"`, se añade ya (1.11, punto 5.14: el origen mágico).
+			 */
+			notes?: boolean | "add";
 			/**
 			 * Elementos que también pueden ser objetos con su texto en `item` (el equipo, 1.10, paso 3: `{ item, attuned: true }`).
 			 * Con `flag`, cada etiqueta lleva un icono que lo marca (el objeto) o lo desmarca (vuelve a ser un texto).
@@ -726,7 +730,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			});
 		};
 		/** Escribiendo un enlace: «[[» sin cerrar (paso 11c.7d). */
-		const linking = () => opts.notes === true && /^\s*\[\[[^\]]*$/.test(field.value);
+		const linking = () => !!opts.notes && /^\s*\[\[[^\]]*$/.test(field.value);
 		/**
 		 * Las notas de la bóveda para «[[», una vez mientras se escribe en el campo (1.10, paso 11c.8a, L5): antes se recorrían
 		 * todas con cada tecla. Al salir del campo se olvidan.
@@ -775,7 +779,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				options,
 				(value) => {
 					// Una nota: queda escrita, para poder añadirle la cantidad detrás («[[Poción]] (3)»); Intro la añade.
-					if (opts.notes && value.startsWith("[[")) {
+					if (opts.notes === true && value.startsWith("[[")) {
 						field.value = `${value} `;
 						field.focus();
 					} else add(value);
@@ -871,6 +875,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		// derecho, como en los cuadros de texto (11c.6); con `"buttons"`, sus botones (11c.8d).
 		if (links && ctx.links) {
 			attachLinkSuggest(el, ctx.links);
+			attachWrap(el);
 			textMenu(el, ctx.linkName === true);
 			const at = links !== "buttons" ? null : head === "float" ? host : (head ?? fieldLabel(parent));
 			if (at) textTools(el, at, ctx.linkName === true, head === "float");
