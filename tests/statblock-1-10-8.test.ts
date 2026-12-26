@@ -1,6 +1,6 @@
 // 1.10, paso 8: opciones de clase de las entradas (maqueta 5.4): lectura, claves de lo gastado, plantilla, maqueta y dibujo.
 import { dom } from "./jsdom-dom";
-import { MarkdownRenderer } from "obsidian";
+import { Component, MarkdownRenderer } from "obsidian";
 import { setTranslateContent } from "../src/i18n";
 import { readStatblock } from "../src/statblock/data";
 import { statblockLayout } from "../src/statblock/layout";
@@ -44,7 +44,7 @@ const layoutOf = (entry: Record<string, unknown>, template: Partial<StatblockTem
 	statblockLayout(readStatblock(note(entry), "X"), { template: { ...BUILTIN_TEMPLATE, ...template }, catalog });
 async function draw(entry: Record<string, unknown>, template: Partial<StatblockTemplate> = {}): Promise<HTMLElement> {
 	const parent = dom.window.document.createElement("div");
-	await renderStatblock({} as never, parent, layoutOf(entry, template), "x.md", {} as never, 1);
+	await renderStatblock({ workspace: { on: () => ({}) } } as never, parent, layoutOf(entry, template), "x.md", new Component() as never, 1);
 	return parent.querySelector(".strakes-statblock") as HTMLElement;
 }
 // El símbolo de una marca va unido a su nombre con U+2060 (sin anchura; 11c.6): aquí, como el espacio que se ve.

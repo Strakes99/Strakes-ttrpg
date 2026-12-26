@@ -1,6 +1,6 @@
 // 1.10, paso 9a: conjuros preparados de un PJ (maqueta 6.1 a 6.3): lectura, maqueta, opciones de la sección y dibujo.
 import { dom } from "./jsdom-dom";
-import { MarkdownRenderer } from "obsidian";
+import { Component, MarkdownRenderer } from "obsidian";
 import { setTranslateContent } from "../src/i18n";
 import { readStatblock } from "../src/statblock/data";
 import { statblockLayout } from "../src/statblock/layout";
@@ -41,7 +41,7 @@ const sections = (template: Partial<StatblockTemplate>) => [{ type: "section", f
 const layoutOf = (pc: boolean, section: Record<string, unknown> = {}) => statblockLayout(readStatblock(note(pc), "X"), { template: { ...BUILTIN_TEMPLATE, blocks: sections(section) }, catalog });
 async function draw(pc: boolean, section: Record<string, unknown> = {}, onMark?: (ref: unknown, on: boolean) => void): Promise<HTMLElement> {
 	const parent = dom.window.document.createElement("div");
-	await renderStatblock({} as never, parent, layoutOf(pc, section), "x.md", {} as never, 1, undefined, false, undefined, undefined, onMark as never);
+	await renderStatblock({ workspace: { on: () => ({}) } } as never, parent, layoutOf(pc, section), "x.md", new Component() as never, 1, undefined, false, undefined, undefined, onMark as never);
 	return parent.querySelector(".strakes-statblock") as HTMLElement;
 }
 // El símbolo de una marca va unido a su nombre con U+2060 (sin anchura; 11c.6): aquí, como el espacio que se ve.
@@ -71,8 +71,8 @@ void (async () => {
 	t("maqueta PJ: el estado de cada conjuro", spell?.lines.filter((l) => l.level).map((l) => l.spells.map((s) => s.state)), [["prepared", "always", "unprepared"], ["prepared", "always", "unprepared"], []]);
 	t("maqueta PJ: las listas al día, sin estado", spell?.lines.find((l) => !l.level)?.spells.map((s) => s.state), [undefined]);
 	t("maqueta PJ: las cuentas, sin los siempre preparados", spell?.counts, [
-		{ label: "Trucos conocidos", marked: 1, max: 3 },
-		{ label: "Conjuros preparados", marked: 1, max: 2 },
+		{ kind: "cantrips", label: "Trucos conocidos", marked: 1, max: 3 },
+		{ kind: "prepared", label: "Conjuros preparados", marked: 1, max: 2 },
 	]);
 	const creature = layoutOf(false).sections.flatMap((s) => s.entries)[0].spell;
 	t("maqueta criatura: sin estado ni cuentas", [creature?.lines.flatMap((l) => l.spells.map((s) => s.state ?? null)).every((s) => s === null), creature?.counts], [true, undefined]);
@@ -108,16 +108,16 @@ void (async () => {
 	// desplegable cerrado con los no preparados de cada nivel, sin gris y sin el número de espacios.
 	const folded = await draw(true, { spellLists: "folded" });
 	const restEl = folded.querySelector("details.strakes-stat-spell-rest") as HTMLDetailsElement;
-	t("plegados: el desplegable, cerrado, con la cuenta", [text(restEl.querySelector("summary")), restEl.open], ["Sin preparar (2)", false]);
+	t("plegados: el desplegable, cerrado, con la cuenta", [text(restEl.querySelector("summary")), restEl.open], ["Sin preparar (2) · Trucos 1/3 · Conjuros 1/2", false]);
 	t("plegados: dentro, los no preparados de cada nivel, sin gris", [Array.from(restEl.querySelectorAll(".strakes-stat-spell-line")).map(text), restEl.querySelectorAll(".strakes-stat-spell-unprepared").length], [["Trucos: ○ {@spell Látigo de Espinas}", "Nivel 1: ○ {@spell Enredar}"], 0]);
 	t("plegados: fuera, como «Solo los preparados»", Array.from(folded.querySelectorAll(":scope .strakes-stat-entry > .strakes-stat-spell-line")).length, 4);
 	// Abierto, sigue abierto al redibujar aunque cambie la cuenta (preparar desde la hoja; visto al probar el 9a).
 	(restEl.querySelector("summary") as HTMLElement).dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
 	const fewer = { ...druid, levels: druid.levels.map((l) => (l.level === 1 ? { ...l, spells: l.spells.map((s) => (s === "{@spell Enredar}" ? { spell: s, prepared: true } : s)) } : l)) };
 	const again = dom.window.document.createElement("div");
-	await renderStatblock({} as never, again, statblockLayout(readStatblock({ ...note(true), spellcasting: [fewer] }, "X"), { template: { ...BUILTIN_TEMPLATE, blocks: sections({ spellLists: "folded" }) }, catalog }), "x.md", {} as never, 1);
+	await renderStatblock({ workspace: { on: () => ({}) } } as never, again, statblockLayout(readStatblock({ ...note(true), spellcasting: [fewer] }, "X"), { template: { ...BUILTIN_TEMPLATE, blocks: sections({ spellLists: "folded" }) }, catalog }), "x.md", new Component() as never, 1);
 	const reopened = again.querySelector("details.strakes-stat-spell-rest") as HTMLDetailsElement;
-	t("plegados: abierto, sigue abierto con otra cuenta", [text(reopened.querySelector("summary")), reopened.open], ["Sin preparar (1)", true]);
+	t("plegados: abierto, sigue abierto con otra cuenta", [text(reopened.querySelector("summary")), reopened.open], ["Sin preparar (1) · Trucos 1/3 · Conjuros 2/2", true]);
 	t("plegados: sin no preparados, sin desplegable", (await draw(false, { spellLists: "folded" })).querySelector(".strakes-stat-spell-rest"), null);
 
 	// Preparar desde la hoja: clic derecho en un conjuro de un nivel (no en los siempre preparados).
@@ -154,13 +154,13 @@ void (async () => {
 	const optLayout = (show?: string) => statblockLayout(readStatblock({ statblock: "dnd5e-2024", name: "X", pc: true, entries: [superiority] }, "X"), { template: { ...BUILTIN_TEMPLATE, ...(show ? { optionsShow: show as "folded" } : {}) }, catalog });
 	const optDraw = async (show?: string, onMark?: (ref: unknown, on: boolean) => void) => {
 		const parent = dom.window.document.createElement("div");
-		await renderStatblock({} as never, parent, optLayout(show), "x.md", {} as never, 1, undefined, false, undefined, undefined, onMark as never);
+		await renderStatblock({ workspace: { on: () => ({}) } } as never, parent, optLayout(show), "x.md", new Component() as never, 1, undefined, false, undefined, undefined, onMark as never);
 		return parent;
 	};
 	const optFolded = await optDraw("folded");
 	const optRest = optFolded.querySelector("details.strakes-stat-options-rest") as HTMLDetailsElement;
 	t("opciones plegadas: las elegidas fuera", Array.from(optFolded.querySelectorAll(".strakes-stat-options > .strakes-stat-option")).map(text), ["● Riposte"]);
-	t("opciones plegadas: las demás dentro, sin gris", [text(optRest.querySelector("summary")), Array.from(optRest.querySelectorAll(".strakes-stat-option")).map(text), optRest.querySelectorAll(".is-unchosen").length], ["Sin elegir (2)", ["○ Amenazar", "○ Trampa"], 0]);
+	t("opciones plegadas: las demás dentro, sin gris", [text(optRest.querySelector("summary")), Array.from(optRest.querySelectorAll(".strakes-stat-option")).map(text), optRest.querySelectorAll(".is-unchosen").length], ["Sin elegir (2) · Elegidas 1/2", ["○ Amenazar", "○ Trampa"], 0]);
 	const optMarks: unknown[] = [];
 	const optSheet = await optDraw("all", (r, on) => optMarks.push([r, on]));
 	const optItems = Array.from(optSheet.querySelectorAll(".strakes-stat-option")) as HTMLElement[];
@@ -182,7 +182,7 @@ void (async () => {
 	const foldDraw = async (template: Partial<StatblockTemplate> = {}) => {
 		const parent = dom.window.document.createElement("div");
 		const sb = readStatblock({ statblock: "dnd5e-2024", name: "X", entries: [{ kind: "traits", name: "Rasgo", text: "T.", collapsible: "open" }] }, "X");
-		await renderStatblock({} as never, parent, statblockLayout(sb, { template: { ...BUILTIN_TEMPLATE, ...template }, catalog }), "x.md", {} as never, 1);
+		await renderStatblock({ workspace: { on: () => ({}) } } as never, parent, statblockLayout(sb, { template: { ...BUILTIN_TEMPLATE, ...template }, catalog }), "x.md", new Component() as never, 1);
 		return parent;
 	};
 	clickSummary((await foldDraw()).querySelector("details.strakes-stat-entry-fold"));

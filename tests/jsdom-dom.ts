@@ -55,3 +55,11 @@ for (const [k, v] of Object.entries({ win: dom.window, doc: dom.window.document 
 	el.appendChild(withOpts(dom.window.document.createElement("p"), { text }));
 	return Promise.resolve();
 };
+// Lo que usan los títulos fijos (1.11, paso 2a).
+(dom.window.HTMLElement.prototype as unknown as Record<string, unknown>).toggleClass ??= function (this: HTMLElement, c: string, on: boolean) {
+	this.classList.toggle(c, on);
+};
+(globalThis as Record<string, unknown>).ResizeObserver ??= class {
+	observe(): void {}
+	disconnect(): void {}
+};

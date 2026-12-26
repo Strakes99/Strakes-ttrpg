@@ -1,7 +1,7 @@
 // 1.10, paso 9b: la tarjeta de lanzamiento de conjuros (maqueta 6.5): «Mostrar como» de los niveles, «Espacios en la tarjeta»,
 // la característica, el ataque y la CD en celdas, y el subtítulo «Conjuros preparados».
 import { dom } from "./jsdom-dom";
-import { MarkdownRenderer } from "obsidian";
+import { Component, MarkdownRenderer } from "obsidian";
 import { setTranslateContent } from "../src/i18n";
 import { readStatblock } from "../src/statblock/data";
 import { statblockLayout } from "../src/statblock/layout";
@@ -43,7 +43,7 @@ const layoutOf = (section: Record<string, unknown> = {}, pact?: Record<string, u
 	statblockLayout(readStatblock(note(pact), "X"), { template: { ...BUILTIN_TEMPLATE, ...template, blocks: sections(section) }, catalog });
 async function draw(section: Record<string, unknown> = {}, pact?: Record<string, unknown>, template: Partial<StatblockTemplate> = {}): Promise<HTMLElement> {
 	const parent = dom.window.document.createElement("div");
-	await renderStatblock({} as never, parent, layoutOf(section, pact, template), "x.md", {} as never, 1);
+	await renderStatblock({ workspace: { on: () => ({}) } } as never, parent, layoutOf(section, pact, template), "x.md", new Component() as never, 1);
 	return parent.querySelector(".strakes-statblock") as HTMLElement;
 }
 // El símbolo de una marca va unido a su nombre con U+2060 (sin anchura; 11c.6): aquí, como el espacio que se ve.
@@ -214,7 +214,7 @@ void (async () => {
 		{ template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "section", field: "traits", cards: true, bigData: { labelAt: "none" } }] as StatblockTemplate["blocks"] }, catalog },
 	);
 	const namedParent = dom.window.document.createElement("div");
-	await renderStatblock({} as never, namedParent, named, "x.md", {} as never, 1);
+	await renderStatblock({ workspace: { on: () => ({}) } } as never, namedParent, named, "x.md", new Component() as never, 1);
 	t("solo valor: un contador sin su nombre ni etiquetas", [namedParent.querySelector(".strakes-stat-bignum-group-label"), namedParent.querySelectorAll(".strakes-stat-bignum-label").length, namedParent.querySelectorAll(".strakes-stat-bignum").length], [null, 0, 2]);
 	// En una entrada con datos destacados, también.
 	const feat = statblockLayout(
@@ -222,6 +222,6 @@ void (async () => {
 		{ template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "section", field: "traits", cards: true, bigData: { labelAt: "above", large: true } }] as StatblockTemplate["blocks"] }, catalog },
 	);
 	const featParent = dom.window.document.createElement("div");
-	await renderStatblock({} as never, featParent, feat, "x.md", {} as never, 1);
+	await renderStatblock({ workspace: { on: () => ({}) } } as never, featParent, feat, "x.md", new Component() as never, 1);
 	t("etiqueta encima: en las entradas", Array.from(featParent.querySelectorAll(".strakes-stat-bignum")).map((c) => c.firstElementChild?.className.split(" ")[0]), ["strakes-stat-bignum-label", "strakes-stat-bignum-label"]);
 })();

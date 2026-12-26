@@ -2678,6 +2678,7 @@
 	"statblock.weaponTable.save": "{{dc}} {{what}}",
 	"statblock.cantripsKnown": "Trucos conocidos",
 	"statblock.spellsPrepared": "Conjuros preparados",
+	"statblock.countSpells": "Conjuros",
 	"statblock.unpreparedFold_one": "Sin preparar ({{count}})",
 	"statblock.unpreparedFold_other": "Sin preparar ({{count}})",
 	"statblock.unchosenFold_one": "Sin elegir ({{count}})",

@@ -791,6 +791,7 @@ export interface SpellPrep {
  * preparados», con los marcados (sin los siempre preparados) y el máximo escrito.
  */
 export interface SpellCount {
+	kind: "cantrips" | "prepared";
 	label: string;
 	marked: number;
 	max: number;
@@ -908,6 +909,8 @@ export interface LayoutOptions {
 	/** En tarjetas (maqueta de las opciones en la hoja, T1–T4): las elegidas (`cards`) y las sin elegir (`unchosenCards`); nunca con «Solo los nombres». */
 	cards?: boolean;
 	unchosenCards?: boolean;
+	/** Las elegidas y el máximo escrito (1.11, punto 5.6), para la cuenta del título. */
+	count?: { marked: number; max: number };
 }
 
 /** Cómo se dibujan las opciones de clase: desplegadas, plegadas (el nombre y, al pulsar, su texto) o solo los nombres. */
@@ -1004,6 +1007,8 @@ export interface StatblockLayout {
 	spell?: SpellExtras;
 	/** Los niveles de la «Tabla de conjuros» (1.10, paso 11a), si la plantilla la tiene y hay conjuros en algún nivel. */
 	spellTable?: SpellTableLevel[];
+	/** Las cuentas de trucos y preparados de cada bloque de un PJ con su máximo escrito (1.11, punto 5.6), para los títulos de la tabla. */
+	spellTableCounts?: { name: string; counts: SpellCount[] }[];
 	/** Las filas de la «Tabla de armas» (1.10, paso 11b), si la plantilla la tiene; cada bloque elige las suyas por `kind`. */
 	weaponTable?: WeaponTableRow[];
 }
@@ -1619,7 +1624,7 @@ function entryOptions(e: StatEntry, o: { short: boolean; below?: boolean; option
 		const ref: MarkRef = { kind: "option", list: e.list, entry: e.index, option: x.index };
 		return { name, text: text ? hardBreaks(text.split("\n")) : "", chosen: x.chosen, ...(boxes ? { boxes } : {}), ...(recovery.length ? { recovery } : {}), ref };
 	});
-	return { title: list.max ? `${title} (${chosen}/${list.max})` : title, look: o.optionsLook ?? "open", items, ...(o.optionsShow === "folded" ? { rest: true } : {}), ...(o.optionsShow && o.optionsUnchosen ? { unchosenLook: o.optionsUnchosen } : {}), ...(o.optionsList ? { list: true } : {}), ...((o.optionsUnchosen ? o.optionsUnchosenList : o.optionsList) ? { unchosenList: true } : {}), ...cards(o) };
+	return { title: list.max ? `${title} (${chosen}/${list.max})` : title, ...(list.max ? { count: { marked: chosen, max: list.max } } : {}), look: o.optionsLook ?? "open", items, ...(o.optionsShow === "folded" ? { rest: true } : {}), ...(o.optionsShow && o.optionsUnchosen ? { unchosenLook: o.optionsUnchosen } : {}), ...(o.optionsList ? { list: true } : {}), ...((o.optionsUnchosen ? o.optionsUnchosenList : o.optionsList) ? { unchosenList: true } : {}), ...cards(o) };
 }
 
 /**
@@ -2041,6 +2046,15 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 	return rows;
 }
 
+/** Las cuentas de un bloque de un PJ (1.10, paso 9): solo las que tienen su máximo escrito. Los siempre preparados no cuentan. */
+function spellCounts(b: SpellcastingBlock): SpellCount[] {
+	const marked = (cantrips: boolean) => b.levels.filter((l) => (l.level === 0) === cantrips).reduce((n, l) => n + l.marks.filter((m) => m.prepared && !m.always).length, 0);
+	return [
+		...(b.cantrips_max ? [{ kind: "cantrips" as const, label: tk("statblock.cantripsKnown"), marked: marked(true), max: b.cantrips_max }] : []),
+		...(b.prepared_max ? [{ kind: "prepared" as const, label: tk("statblock.spellsPrepared"), marked: marked(false), max: b.prepared_max }] : []),
+	];
+}
+
 /**
  * Un bloque de conjuros. `showStats`: si muestra la CD y el ataque calculados (paso 7a: solo el primer bloque con su
  * característica; los escritos, siempre).
@@ -2111,15 +2125,8 @@ function spellcastingBlock(b: SpellcastingBlock, d: Derived, showStats: boolean,
 		lines.push({ target: `${target}:level:${l.index}`, level: true, num: l.level, label, ...(bareLabel && bareLabel !== label ? { bareLabel } : {}), ...(plain !== label ? { plainLabel: plain } : {}), spells, ...(slots ? { boxes: slots } : {}), ...(recovery.length ? { recovery } : {}) });
 	}
 	const slotsRecovery = slotRecoveryLines(b.levels, short);
-	// Las cuentas de un PJ (1.10, paso 9): solo las que tienen su máximo escrito. Los siempre preparados no cuentan.
-	const marked = (cantrips: boolean) => b.levels.filter((l) => (l.level === 0) === cantrips).reduce((n, l) => n + l.marks.filter((m) => m.prepared && !m.always).length, 0);
-	const counts: SpellCount[] = pc
-		? [
-				...(b.cantrips_max ? [{ label: tk("statblock.cantripsKnown"), marked: marked(true), max: b.cantrips_max }] : []),
-				...(b.prepared_max ? [{ label: tk("statblock.spellsPrepared"), marked: marked(false), max: b.prepared_max }] : []),
-			]
-		: [];
 	const footer = keepLinks(b.footer).trim();
+	const counts = pc ? spellCounts(b) : [];
 	const name = entryHeading(blockName, extra);
 	// Plegable, hace falta: es lo que se pulsa.
 	const defaultName = !b.name.trim() && !own.some(Boolean) && !foldOf(b.collapsible).collapsible;
@@ -2403,6 +2410,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		if (own.length || spells.length) sections.push({ key: o, title: tk(`statblock.section.${o}`), entries: own, ...(spells.length ? { spells } : {}) });
 	}
 	const spellTable = hasSpellTable(template.blocks) ? spellTableLevels(sb, d, template, opts.spellRow) : [];
+	const tableCounts = spellTable.length && sb.pc ? sb.spellcasting.map((b) => ({ name: plainLinks(plainTags(b.name || tk("statblock.spellcastingName"))), counts: spellCounts(b) })).filter((x) => x.counts.length) : [];
 	const values = fieldValues(sb, d, opts, undefined, lineD);
 	return {
 		name: sb.name,
@@ -2422,6 +2430,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		placed: [...placed.entries()].sort(([a], [b]) => a - b).map(([, p]) => p),
 		...(template.appearance ? { appearance: template.appearance } : {}),
 		...(spellTable.length ? { spellTable } : {}),
+		...(tableCounts.length ? { spellTableCounts: tableCounts } : {}),
 		...(weaponTable.length ? { weaponTable } : {}),
 	};
 }

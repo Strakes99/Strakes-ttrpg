@@ -2678,6 +2678,7 @@
 	"statblock.weaponTable.save": "{{dc}} {{what}}",
 	"statblock.cantripsKnown": "Cantrips known",
 	"statblock.spellsPrepared": "Prepared spells",
+	"statblock.countSpells": "Spells",
 	"statblock.unpreparedFold_one": "Unprepared ({{count}})",
 	"statblock.unpreparedFold_other": "Unprepared ({{count}})",
 	"statblock.unchosenFold_one": "Unchosen ({{count}})",

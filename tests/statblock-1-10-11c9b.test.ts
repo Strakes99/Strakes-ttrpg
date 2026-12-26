@@ -6,7 +6,7 @@
 // - Intro en el texto de una opción y el texto atenuado a mano (`--texto--`, estilo «Atenuado»).
 import { dom } from "./jsdom-dom";
 import { readFileSync } from "fs";
-import { MarkdownRenderer, Setting } from "obsidian";
+import { Component, MarkdownRenderer, Setting } from "obsidian";
 import { T, setTranslateContent } from "../src/i18n";
 import { readStatblock } from "../src/statblock/data";
 import { statblockLayout } from "../src/statblock/layout";
@@ -76,7 +76,7 @@ const optionsOf = (extra: Partial<StatblockTemplate>) => statblockLayout(readSta
 async function draw(extra: Partial<StatblockTemplate>): Promise<HTMLElement> {
 	const el = dom.window.document.createElement("div");
 	dom.window.document.body.append(el);
-	await renderStatblock({} as never, el, statblockLayout(readStatblock(note, "Damien"), { template: template(extra), catalog }), "x.md", {} as never, 1);
+	await renderStatblock({ workspace: { on: () => ({}) } } as never, el, statblockLayout(readStatblock(note, "Damien"), { template: template(extra), catalog }), "x.md", new Component() as never, 1);
 	return el;
 }
 const clean = (s: string | null | undefined) => s?.replace(/[*○●\u2060]/g, "").trim();
@@ -172,7 +172,7 @@ void (async () => {
 	const drawSpells = async (section: Record<string, unknown>) => {
 		const parent = dom.window.document.createElement("div");
 		const layout = statblockLayout(readStatblock(spellNote, "X"), { template: { ...BUILTIN_TEMPLATE, blocks: [{ type: "section", field: "spellcasting", ...section }] } as StatblockTemplate, catalog });
-		await renderStatblock({} as never, parent, layout, "x.md", {} as never, 1);
+		await renderStatblock({ workspace: { on: () => ({}) } } as never, parent, layout, "x.md", new Component() as never, 1);
 		return parent;
 	};
 	const level = (el: Element) => el.querySelector(".strakes-stat-spell-line:not(.strakes-stat-spell-rest *)");

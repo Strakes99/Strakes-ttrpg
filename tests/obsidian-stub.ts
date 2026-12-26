@@ -86,6 +86,8 @@ export class MarkdownRenderer {}
 /** Con sus hijos en `children`, para comprobar qué se descarga al redibujar. */
 export class Component {
 	children: unknown[] = [];
+	register(): void {}
+	registerEvent(): void {}
 	addChild<T>(c: T): T {
 		this.children.push(c);
 		return c;

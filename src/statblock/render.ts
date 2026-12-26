@@ -7,7 +7,8 @@ import { damageClass, DamagePiece, markColor, markDamageWords, textBefore } from
 const DAMAGE_FIELDS = new Set(["vulnerabilities", "resistances", "immunities"]);
 import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
-import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, limitTypes, rangeWithArea, SpellLine, SpellRowData, StatblockLayout } from "./layout";
+import { AbilityBox, Boxes, LabelValue, plainLinks, TableRow, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, limitTypes, rangeWithArea, SpellCount, SpellLine, SpellRowData, StatblockLayout } from "./layout";
+import { pinTitles } from "./pinTitles";
 import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, WEAPON_TABLE_COLUMNS, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { dimToHtml } from "./highlight";
@@ -508,9 +509,9 @@ export async function renderStatblock(
 	 * encima, con «Títulos de sección» (vacío, el de por defecto, `def`; sin él con `showTitle: false`; paso 11c.3i3a, T1), y cada tabla con su cabecera (`full`: el nombre entero de una
 	 * columna abreviada, en `aria-label`) y el estilo de las tablas de Obsidian (`.strakes-stat-data-table`).
 	 */
-	const tableWrap = (parentEl: HTMLElement, cls: string, b: Block & { title?: string; showTitle?: boolean }, def: string) => {
+	const tableWrap = (parentEl: HTMLElement, cls: string, b: Block & { title?: string; showTitle?: boolean }, def: string, counts?: TitleCount[]) => {
 		const wrap = tag(parentEl.createDiv(cls), b);
-		if (b.showTitle !== false) wrap.createDiv({ cls: "strakes-stat-section-title", text: b.title?.trim() || def });
+		if (b.showTitle !== false) withCounts(wrap.createDiv({ cls: "strakes-stat-section-title", text: b.title?.trim() || def }), counts);
 		return wrap;
 	};
 	const dataTable = (parentEl: HTMLElement, cls: string, target: string | undefined, columns: { key: string; label: string; full?: string }[]) => {
@@ -624,8 +625,10 @@ export async function renderStatblock(
 		const none = "—";
 		const range: RangeLook = { ...TABLE_RANGE, ...b.range };
 		const dot = (on: boolean) => (on ? "●" : "");
+		// Lo que se lleva preparado (1.11, punto 5.6): en el título del desplegable de los demás o, sin él, en el de la tabla.
+		const counts = spellTitleCounts(layout.spellTableCounts ?? []);
 		// «Título» (pedido al probarlo): como el de una sección; los niveles van por debajo.
-		const wrap = tableWrap(parentEl, "strakes-stat-spell-tables", b, TC("statblock.spellTable.title"));
+		const wrap = tableWrap(parentEl, "strakes-stat-spell-tables", b, TC("statblock.spellTable.title"), b.preparedOnly ? undefined : counts);
 		const draw = (host: HTMLElement, list: typeof levels, key: string) => {
 			for (const t of list) {
 				const details = b.fold ? host.createEl("details", { cls: "strakes-stat-spell-level" }) : null;
@@ -725,7 +728,7 @@ export async function renderStatblock(
 		draw(wrap, main, `spellTable:${n}`);
 		if (rest.length) {
 			const count = rest.reduce((sum, t) => sum + t.rows.length, 0);
-			draw(restFold(wrap, "strakes-stat-spell-rest", TC("statblock.unpreparedFold", { count }), `spellTable:${n}:rest`, fold), rest, `spellTable:${n}:rest`);
+			draw(restFold(wrap, "strakes-stat-spell-rest", TC("statblock.unpreparedFold", { count }), `spellTable:${n}:rest`, fold, counts), rest, `spellTable:${n}:rest`);
 		}
 	};
 	const section = (parentEl: HTMLElement, s: LayoutSection, b?: SectionBlock) => {
@@ -1231,6 +1234,7 @@ export async function renderStatblock(
 	for (const next of Array.from(sb.querySelectorAll(".strakes-stat-bignums + .strakes-stat-bignums"))) next.previousElementSibling?.addClass("is-followed");
 	// El triángulo de Obsidian en los plegables (B4, 11c.3j4), con todo ya dibujado (las opciones esperan a su Markdown).
 	addFoldIcons(sb);
+	pinTitles(app, sb, component);
 	linkify?.(sb);
 	// Las palabras de los tipos de daño de las vulnerabilidades, resistencias e inmunidades (1.10, paso 10a; maqueta 13.4),
 	// después de los enlaces: así las condiciones de las inmunidades quedan como están.
@@ -1598,7 +1602,7 @@ async function renderEntry(
 	// «Los preparados y los demás plegados» (paso 9a, al probarlo): los no preparados, en un desplegable cerrado.
 	if (rest.length) {
 		const count = rest.reduce((n, l) => n + l.spells.length, 0);
-		spellLines(restFold(inside, "strakes-stat-spell-rest", TC("statblock.unpreparedFold", { count }), `${e.target}:spell-rest`, fold), rest, false, spell.restList);
+		spellLines(restFold(inside, "strakes-stat-spell-rest", TC("statblock.unpreparedFold", { count }), `${e.target}:spell-rest`, fold, spellTitleCounts([{ name: "", counts: spell.counts ?? [] }])), rest, false, spell.restList);
 	}
 	if (e.spell.footer) await markdown(mark(inside.createDiv(), `${e.target}:footer`), e.spell.footer);
 }
@@ -1766,10 +1770,43 @@ const optionCards = new WeakMap<HTMLElement, OptionCard>();
 /** La ficha de un nombre de opción (`strakes-stat-option-card`), si la tiene. */
 export const optionCardOf = (el: HTMLElement): OptionCard | undefined => optionCards.get(el);
 
+/** Una cuenta en el título de una lista (1.11, punto 5.6): «Conjuros 7/9»; con varias clases, una por cada una. */
+interface TitleCount {
+	label: string;
+	of: { name?: string; marked: number; max: number }[];
+}
+/**
+ * Las de los conjuros, por tipo: «Trucos 4/5 · Conjuros 7/9»; con varios bloques, cada uno con su nombre, «Trucos: Mago 4/4,
+ * Clérigo 3/3 · Conjuros: Mago 6/6, Clérigo 8/8» (el que no tiene máximo de un tipo no sale en él).
+ */
+const spellTitleCounts = (blocks: { name: string; counts: SpellCount[] }[]): TitleCount[] =>
+	(["cantrips", "prepared"] as const).flatMap((kind) => {
+		const of = blocks.flatMap((b) => b.counts.filter((c) => c.kind === kind).map((c) => ({ ...(blocks.length > 1 ? { name: b.name } : {}), marked: c.marked, max: c.max })));
+		return of.length ? [{ label: TC(kind === "cantrips" ? "statblock.cantrips" : "statblock.countSpells"), of }] : [];
+	});
+/**
+ * Las cuentas detrás del título, que con ellas se queda arriba mientras se recorre su lista (`pinTitles.ts`). Por encima
+ * del máximo, en el color de aviso. Sin cuentas, el título de siempre.
+ */
+function withCounts(title: HTMLElement, counts: TitleCount[] = []): HTMLElement {
+	if (!counts.length) return title;
+	title.addClass("strakes-stat-pin");
+	for (const c of counts) {
+		title.appendText(" · ");
+		const named = c.of.some((x) => x.name);
+		if (named) title.createSpan({ cls: "strakes-stat-count-label", text: `${c.label}:` });
+		c.of.forEach((x, i) => {
+			if (named) title.appendText(i ? ", " : " ");
+			title.createSpan({ cls: x.marked > x.max ? "strakes-stat-count is-over" : "strakes-stat-count", text: `${x.name ?? c.label} ${x.marked}/${x.max}` });
+		});
+	}
+	return title;
+}
+
 /** Un desplegable cerrado con lo que no se usa (1.10, paso 9a, al probarlo): «Sin preparar (12)», «Sin elegir (5)». */
-function restFold(host: HTMLElement, cls: string, label: string, target: string, fold?: Fold): HTMLDetailsElement {
+function restFold(host: HTMLElement, cls: string, label: string, target: string, fold?: Fold, counts?: TitleCount[]): HTMLDetailsElement {
 	const details = host.createEl("details", { cls: `strakes-stat-rest ${cls}` });
-	const summary = details.createEl("summary", { text: label });
+	const summary = withCounts(details.createEl("summary", { text: label }), counts);
 	// Sin el texto en la clave de lo plegado: lleva la cuenta, que cambia al preparar o elegir desde la hoja, y el desplegable
 	// volvía a salir cerrado (visto al probar el 9a).
 	fold?.(details, summary, { target, name: "", collapsible: "closed", markdown: "", body: "" });
@@ -1908,11 +1945,16 @@ async function renderOptions(
 	// Con «Opciones en lista» (pedido al probar el 11c.9), los nombres, uno por línea, bajo el título.
 	if (namesOnly(chosen) && !o.list) await namesLine(wrap, chosen, o.title);
 	else {
-		wrap.createDiv({ cls: "strakes-stat-options-title strakes-stat-key", text: o.title });
+		const title = wrap.createDiv({ cls: "strakes-stat-options-title strakes-stat-key", text: o.title });
+		// Con las sin elegir entre ellas, la cuenta del título, a la vista mientras se elige (1.11, punto 5.6).
+		if (o.count && !o.rest && o.items.some((x) => !x.chosen)) {
+			title.addClass("strakes-stat-pin");
+			title.toggleClass("is-over", o.count.marked > o.count.max);
+		}
 		await itemLines(wrap, chosen);
 	}
 	if (!others.length) return;
-	const rest = restFold(wrap, "strakes-stat-options-rest", TC("statblock.unchosenFold", { count: others.length }), `${e.target}:options-rest`, fold);
+	const rest = restFold(wrap, "strakes-stat-options-rest", TC("statblock.unchosenFold", { count: others.length }), `${e.target}:options-rest`, fold, o.count && [{ label: TC("statblock.optionsChosen"), of: [o.count] }]);
 	if (namesOnly(others) && !o.unchosenList) await namesLine(rest, others);
 	else await itemLines(rest, others);
 }

@@ -3,7 +3,7 @@
 // como las elegidas (O6). Con «Con las demás», también (O4), en el orden de la nota. En el editor (desde la versión 3 de la
 // maqueta), detrás de «Forma de las opciones» y su casilla, sin escalón y con la etiqueta «PJ»; con «Ocultas», no sale.
 import { dom } from "./jsdom-dom";
-import { MarkdownRenderer, Setting } from "obsidian";
+import { Component, MarkdownRenderer, Setting } from "obsidian";
 import { T, setTranslateContent } from "../src/i18n";
 import { readStatblock } from "../src/statblock/data";
 import { statblockLayout } from "../src/statblock/layout";
@@ -50,7 +50,7 @@ const template = (extra: Partial<StatblockTemplate>) => ({ ...BUILTIN_TEMPLATE, 
 const optionsOf = (extra: Partial<StatblockTemplate>) => statblockLayout(readStatblock(note, "Damien"), { template: template(extra), catalog }).sections.flatMap((s) => s.entries).find((e) => e.options)?.options;
 async function draw(extra: Partial<StatblockTemplate>): Promise<HTMLElement> {
 	const el = dom.window.document.createElement("div");
-	await renderStatblock({} as never, el, statblockLayout(readStatblock(note, "Damien"), { template: template(extra), catalog }), "x.md", {} as never, 1);
+	await renderStatblock({ workspace: { on: () => ({}) } } as never, el, statblockLayout(readStatblock(note, "Damien"), { template: template(extra), catalog }), "x.md", new Component() as never, 1);
 	return el;
 }
 const texts = ["Un libro.", "Más daño.", "Armadura.", "Ves en la oscuridad.", "Ventaja."];

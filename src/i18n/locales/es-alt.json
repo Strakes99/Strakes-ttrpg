@@ -173,6 +173,7 @@
 	"initiativeView.invalidAc": "La Armadura debe ser un número entero",
 	"encounters.colAc": "A",
 	"statblock.spellsPrepared": "Hechizos preparados",
+	"statblock.countSpells": "Hechizos",
 	"statblock.spellSlotsCard": "Espacios de hechizo",
 	"templateEditor.opt.spellLists": "Listas de hechizos por nivel",
 	"templateEditor.opt.spellListsDesc": "Las listas al día se ven siempre; apágala si los hechizos van en una tabla.",

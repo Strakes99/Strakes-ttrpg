@@ -2835,6 +2835,30 @@ details.strakes-stat-spell-level > summary {
 .strakes-stat-rest > summary {
 	cursor: var(--cursor);
 }
+/* El título con la cuenta de preparados o elegidos (1.11, punto 5.6): fijo arriba mientras se recorre su lista, con el fondo
+   que tiene detrás para tapar lo que pasa por debajo. Lo que sube y el fondo los mide `pinTitles.ts`. */
+.strakes-stat-pin {
+	position: sticky;
+	top: var(--strakes-pin-top, 0);
+	z-index: 1;
+	background: var(--strakes-pin-background, var(--background-primary));
+}
+.strakes-stat-count {
+	white-space: nowrap;
+}
+/* Con varias clases, el tipo delante de las suyas: «Trucos: Mago 4/4, Clérigo 3/3». */
+.strakes-stat-count-label {
+	font-weight: var(--font-bold);
+}
+.strakes-stat-pin.is-over,
+.strakes-stat-count.is-over {
+	color: var(--text-warning);
+}
+/* En Live Preview, Obsidian le pone `overflow: hidden` al bloque con el ratón encima, y nada de dentro se queda fijo: con
+   `clip` corta igual y sí. */
+.markdown-source-view.mod-cm6 .cm-embed-block.strakes-pin-host:hover {
+	overflow: clip;
+}
 /* «Datos en grande» (1.10, paso 7c; maqueta 17.2): una fila de celdas de lado a lado de la tarjeta, con una línea encima,
    otra debajo y una entre celdas; el número arriba («Texto grande») y la etiqueta debajo («Etiquetas de cuadro»). Con
    muchas celdas, pasan a otra fila. */
