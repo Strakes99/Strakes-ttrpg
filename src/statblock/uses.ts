@@ -126,14 +126,15 @@ export function removeMove(i: number): IndexMove {
 /**
  * Las claves de lo gastado tras mover o quitar algo en la lista `list` (`traits`, `spellcasting`,
  * `spellcasting.0.per_day`…): cambia el índice que va justo detrás de `list.` (y con él lo que cuelga de
- * ese elemento, p. ej. `spellcasting.1.levels.2` al mover el bloque 1) y quita lo del elemento quitado.
+ * ese elemento, p. ej. `spellcasting.1.levels.2` al mover el bloque 1) y quita lo del elemento quitado. `spell`: solo lo de
+ * ese conjuro («cada uno»), al pasarlo a otra lista al día (1.11, punto 5.10).
  */
-export function remapListKeys(used: Map<string, number>, list: string, move: IndexMove): Map<string, number> {
+export function remapListKeys(used: Map<string, number>, list: string, move: IndexMove, spell?: string): Map<string, number> {
 	const re = new RegExp(`^${list.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.(\\d+)(?=$|[./])`);
 	const out = new Map<string, number>();
 	for (const [key, n] of used) {
 		const m = re.exec(key);
-		if (!m) {
+		if (!m || (spell !== undefined && key.slice(m[0].length) !== `/${spell}`)) {
 			out.set(key, n);
 			continue;
 		}
@@ -229,6 +230,8 @@ interface BlockChange {
 export interface UsedMove extends BlockChange {
 	list: string;
 	move: IndexMove;
+	/** Solo lo de este conjuro (ver `remapListKeys`). */
+	spell?: string;
 }
 
 /** Hasta qué posición se busca al darle la vuelta a un movimiento (más que cualquier lista de una nota). */
@@ -248,10 +251,10 @@ export function reverseMove(move: IndexMove): IndexMove {
  * al quitar algo vuelve con ello.
  */
 export function replayMoves(used: Map<string, number>, moves: readonly UsedMove[], back: boolean): Map<string, number> {
-	if (!back) return moves.reduce((now, m) => remapListKeys(now, m.list, m.move), used);
+	if (!back) return moves.reduce((now, m) => remapListKeys(now, m.list, m.move, m.spell), used);
 	return [...moves].reverse().reduce((now, m) => {
-		const out = remapListKeys(now, m.list, reverseMove(m.move));
-		for (const [key, n] of parseUsed(m.before)) if (!remapListKeys(new Map([[key, n]]), m.list, m.move).size) out.set(key, n);
+		const out = remapListKeys(now, m.list, reverseMove(m.move), m.spell);
+		for (const [key, n] of parseUsed(m.before)) if (!remapListKeys(new Map([[key, n]]), m.list, m.move, m.spell).size) out.set(key, n);
 		return out;
 	}, used);
 }
@@ -316,9 +319,9 @@ export async function renameUsedKeys(app: App, file: TFile, keys: ReadonlyMap<st
 }
 
 /** Lo gastado de la nota tras mover o quitar algo en una de sus listas (ver `remapListKeys`). */
-export async function remapUsed(app: App, file: TFile, list: string, move: IndexMove): Promise<UsedMove | null> {
-	const change = await changeBlock(app, file, (body) => serializeUsed(remapListKeys(parseUsed(body), list, move)));
-	return change && { ...change, list, move };
+export async function remapUsed(app: App, file: TFile, list: string, move: IndexMove, spell?: string): Promise<UsedMove | null> {
+	const change = await changeBlock(app, file, (body) => serializeUsed(remapListKeys(parseUsed(body), list, move, spell)));
+	return change && { ...change, list, move, ...(spell !== undefined ? { spell } : {}) };
 }
 
 /** Deshace (`back`) o rehace esos movimientos en lo gastado de la nota (deshacer y rehacer del formulario; `replayMoves`). */

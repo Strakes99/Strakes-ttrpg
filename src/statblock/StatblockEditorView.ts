@@ -97,9 +97,9 @@ export class StatblockEditorView extends NoteFormView {
 			fallbackName: this.fallbackName(),
 			changed: () => this.onFormChange(),
 			rerender: () => this.renderAll(),
-			remapUsed: (list, move) => {
+			remapUsed: (list, move, spell) => {
 				const file = this.file;
-				if (file) void this.trackUsed(this.flushKeys().then(() => remapUsed(this.app, file, list, move))).then(() => this.schedulePreview());
+				if (file) void this.trackUsed(this.flushKeys().then(() => remapUsed(this.app, file, list, move, spell))).then(() => this.schedulePreview());
 			},
 			openSections: this.openSections,
 			stashed: this.stashed,

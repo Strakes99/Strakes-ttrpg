@@ -8,6 +8,7 @@ import { addLinkAsItems, LINK_ICONS, LINK_NAME_ICON, MENU_LINK_KINDS, MenuLinkKi
 import { attachLinkSuggest, TextareaSuggestSource } from "../links/textareaSuggest";
 import { attachWrap, typeText } from "../links/wrapSelection";
 import { TextMark, toggleHighlight } from "./highlight";
+import { TagGroup, TagList, tagDrag, tagDrop } from "./tagDrag";
 import { IndexMove, removeMove, swapMove } from "./uses";
 import { resizeObserverFor } from "../ui/dom";
 import { addFoldIcon } from "../ui/fold";
@@ -416,7 +417,7 @@ export interface KitContext<A extends unknown[]> {
 	/** Secciones abiertas o cerradas a mano (por su `target`): ver `FormContext.openSections`. */
 	openSections: Map<string, boolean>;
 	/** Al mover o quitar algo de la lista `list` de la nota: que lo gastado siga a su elemento (los statblocks). */
-	remapUsed?(list: string, move: IndexMove): void;
+	remapUsed?(list: string, move: IndexMove, spell?: string): void;
 	/** Lo que reciben los placeholders calculados, leído del borrador tras cada cambio. */
 	compute(): A;
 	/** «Nombre de la criatura» en el botón de enlaces de los cuadros de texto (los statblocks). */
@@ -605,7 +606,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	 * Etiquetas (tamaño, tipo, subtipos, idiomas, equipo, origen…; regla 2 de la maqueta, conjunto abierto): cada una con
 	 * su ×; se añaden con Intro, al elegir una sugerencia o al salir del campo. `only` filtra cuáles se muestran (las demás
 	 * de la lista se conservan); `label` traduce las conocidas; `suggest` ofrece opciones (sin las que ya están); `strict`,
-	 * solo las sugeridas (lo demás se marca y no se añade).
+	 * solo las sugeridas (lo demás se marca y no se añade). Se cambian de orden arrastrándolas o con las flechas (`tagDrag.ts`).
 	 */
 	const tags = (
 		parent: HTMLElement,
@@ -628,6 +629,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			 * escrita, para ponerle la cantidad detrás; con `"add"`, se añade ya (1.11, punto 5.14: el origen mágico).
 			 */
 			notes?: boolean | "add";
+			/** Las listas entre las que se arrastran las etiquetas (1.11, punto 5.10); sin él, solo dentro de la suya. */
+			group?: TagGroup;
 			/**
 			 * Elementos que también pueden ser objetos con su texto en `item` (el equipo, 1.10, paso 3: `{ item, attuned: true }`).
 			 * Con `flag`, cada etiqueta lleva un icono que lo marca (el objeto) o lo desmarca (vuelve a ser un texto).
@@ -675,12 +678,15 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			else if (list.length) obj[key] = list[0];
 			else delete obj[key];
 		};
+		/** Las etiquetas dibujadas, con su posición en la lista. */
+		let shown: { el: HTMLElement; i: number }[] = [];
 		/**
 		 * Vuelve a dibujar las etiquetas. `focus`: el botón ✦ u ○ ● ★ que se acaba de pulsar (etiqueta y `flag` o `mark`), que
-		 * recupera el foco: con el teclado, se sigue en él (pedido al probar el 11c.8d).
+		 * recupera el foco: con el teclado, se sigue en él (pedido al probar el 11c.8d); `chip`, la etiqueta que se acaba de mover.
 		 */
-		const draw = (focus?: { i: number; kind: "flag" | "mark" }) => {
+		const draw = (focus?: { i: number; kind: "flag" | "mark" | "chip" }) => {
 			chips.empty();
+			shown = [];
 			items().forEach((x, i) => {
 				const text = textOf(x);
 				if (!text || (opts.only && !opts.only(text))) return;
@@ -730,13 +736,27 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 					});
 				}
 				chip.createSpan({ text: opts.label ? opts.label(text) : text });
+				shown.push({ el: chip, i });
 				tagRemove(chip, () => {
 					store(items().filter((_y, j) => j !== i));
 					draw();
 					changed();
 				});
 			});
+			for (const c of shown) tagDrag(list, c.el, c.i);
+			if (focus?.kind === "chip") shown.find((c) => c.i === focus.i)?.el.focus();
 		};
+		const list: TagList = {
+			wrap,
+			chips: () => shown,
+			items,
+			textOf,
+			store,
+			redraw: (i) => draw(i === undefined ? undefined : { i, kind: "chip" }),
+			changed,
+			...(opts.group ? { group: opts.group } : {}),
+		};
+		tagDrop(list);
 		/** Escribiendo un enlace: «[[» sin cerrar (paso 11c.7d). */
 		const linking = () => !!opts.notes && /^\s*\[\[[^\]]*$/.test(field.value);
 		/**

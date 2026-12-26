@@ -4665,6 +4665,38 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	background-color: var(--background-modifier-hover);
 	font-size: var(--font-ui-smaller);
 }
+/* Cambiar de orden (1.11, punto 5.10): se arrastra la etiqueta, o se mueve con las flechas la que tiene el foco (al pulsarla,
+   también con el ratón: por eso `:focus`). Una línea dice dónde cae; en un campo vacío, el campo entero. */
+.strakes-sb-tag.is-movable {
+	position: relative;
+	cursor: grab;
+}
+.strakes-sb-tag.is-movable:focus {
+	outline: none;
+	box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+.strakes-sb-tag.is-dragging {
+	opacity: 0.5;
+}
+.strakes-sb-tag.is-drop-before::before,
+.strakes-sb-tag.is-drop-after::after {
+	content: "";
+	position: absolute;
+	/* Más alta que las etiquetas y del color del texto: con ITS, las etiquetas son del color de acento y no se veía. */
+	inset-block: calc(-1 * var(--size-2-1));
+	width: 2px;
+	background-color: var(--text-normal);
+}
+.strakes-sb-tag.is-drop-before::before {
+	inset-inline-start: calc((var(--size-4-1) + 2px) / -2);
+}
+.strakes-sb-tag.is-drop-after::after {
+	inset-inline-end: calc((var(--size-4-1) + 2px) / -2);
+}
+.strakes-sb-tags.is-drop-inside {
+	border-radius: var(--radius-s);
+	box-shadow: 0 0 0 2px var(--interactive-accent);
+}
 /* La × de cada etiqueta: un botón `clickable-icon` (G3 del 11d, 11c.8d), pequeño, sin pasar del alto de la etiqueta. */
 .strakes-sb-tag > .strakes-sb-tag-remove.clickable-icon {
 	height: auto;

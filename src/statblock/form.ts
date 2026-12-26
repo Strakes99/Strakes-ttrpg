@@ -57,6 +57,7 @@ import {
 	parseAlignment,
 	plainLinks,
 	plainTags,
+	spellEntry,
 	spellItemFromInput,
 	spellItemLabel,
 	toolFromInput,
@@ -64,7 +65,7 @@ import {
 	listOr,
 } from "./layout";
 import { Draft } from "./notes";
-import { IndexMove, removeMove } from "./uses";
+import { IndexMove, removeMove, swapMove } from "./uses";
 import { notify } from "../ui/notify";
 import { showMenu } from "../ui/menu";
 import { createFormKit, display, distanceFactor, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, setCheckDisabled, Slot, stringsAt, tagRemove, tk } from "./formKit";
@@ -127,7 +128,7 @@ export interface FormContext {
 	/** Tras un cambio de estructura (añadir, quitar o mover una entrada): vuelve a dibujar el formulario. */
 	rerender(): void;
 	/** Al mover o quitar algo de la lista `list` de la nota: que lo gastado siga a su entrada. */
-	remapUsed(list: string, move: IndexMove): void;
+	remapUsed(list: string, move: IndexMove, spell?: string): void;
 	/**
 	 * Secciones que el usuario abrió o cerró al contrario de como salen por defecto (por su `target`). Es de
 	 * la vista: se conserva al volver a dibujar el formulario y se vacía al abrir otra nota.
@@ -220,7 +221,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			ctx.rerender();
 		},
 		openSections: ctx.openSections,
-		remapUsed: (list, move) => ctx.remapUsed(list, move),
+		remapUsed: (list, move, spell) => ctx.remapUsed(list, move, spell),
 		compute: () => {
 			const sb = readStatblock(draft, ctx.fallbackName);
 			// Con el equipo, la desventaja en Sigilo de la armadura (paso 11c.7c).
@@ -1838,7 +1839,9 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			perDay.forEach((p, j) => {
 				const r = mark(lists.createDiv("strakes-f-spell-list"), `spell:${i}:perDay:${j}`);
 				usesRow(r, p, { each: true, will: true, display: true, end: (el) => void cardButtons(el, perDay, j, `spellcasting.${i}.per_day`) });
-				tags(field(r, T("sbForm.spells"), "is-grow"), p, "spells", spellTags());
+				// Entre las listas al día del bloque se pueden arrastrar; lo gastado de un conjuro («cada uno») va con él.
+				const path = `spellcasting.${i}.per_day`;
+				tags(field(r, T("sbForm.spells"), "is-grow"), p, "spells", { ...spellTags(), group: { id: path, index: j, moved: (text, to) => ctx.remapUsed(path, swapMove(j, to), spellEntry(text).name) } });
 			});
 			addButton(row(lists, "strakes-f-buttons"), T("sbForm.addList"), () => perDay.push({ uses: 1, spells: [] }));
 
