@@ -59,7 +59,7 @@ export abstract class NoteFormView extends FileView {
 	private unread = false;
 	private echoTimer: number | null = null;
 	/** Cambiaron los ajustes con el formulario oculto: se rehace al mostrarlo. */
-	private stale = false;
+	protected stale = false;
 	/** Lo último guardado (o leído) de la nota, limpio: para distinguir los cambios de fuera. */
 	private lastSaved = "";
 	/** Cuándo se escribió la nota por última vez desde el formulario. */
@@ -267,17 +267,25 @@ export abstract class NoteFormView extends FileView {
 	private followField(node: EventTarget | null): void {
 		const field = (node as Node | null)?.instanceOf(HTMLElement) ? (node as HTMLElement) : null;
 		if (!this.plugin.settings.formFollowField || !field) return;
-		const target = field.closest<HTMLElement>("[data-sb-target]")?.getAttr("data-sb-target");
+		const own = field.closest<HTMLElement>("[data-sb-target], [data-sb-flash-with]");
+		const target = own?.getAttr("data-sb-target") ?? own?.getAttr("data-sb-flash-with");
 		// Un campo sin destino propio (solo el de su sección) no mueve la vista previa.
 		if (!target || target.startsWith("section:") || target === this.followed) return;
 		this.followed = target;
-		let best: HTMLElement | null = null;
-		let rank = Infinity;
-		for (const el of Array.from(this.previewEl.querySelectorAll<HTMLElement>("[data-sb-target]"))) {
-			const i = this.focusCandidates(el.getAttr("data-sb-target") ?? "").indexOf(target);
-			if (i >= 0 && i < rank) [best, rank] = [el, i];
-			if (rank === 0) break;
-		}
+		const partOf = (t: string): HTMLElement | null => {
+			let best: HTMLElement | null = null;
+			let rank = Infinity;
+			for (const el of Array.from(this.previewEl.querySelectorAll<HTMLElement>("[data-sb-target]"))) {
+				const i = this.focusCandidates(el.getAttr("data-sb-target") ?? "").indexOf(t);
+				if (i >= 0 && i < rank) [best, rank] = [el, i];
+				if (rank === 0) break;
+			}
+			return best;
+		};
+		let best = partOf(target);
+		// Una opción de clase que la plantilla no enseña, o en un desplegable cerrado: su entrada.
+		const entry = /^(.+):option:\d+$/.exec(target)?.[1];
+		if (entry && (!best || best.getBoundingClientRect().height === 0)) best = partOf(entry);
 		const scroller = this.previewEl.parentElement;
 		if (!best || !scroller) return;
 		const box = best.getBoundingClientRect();

@@ -1,4 +1,4 @@
-import { Component, Editor, Events, MarkdownView, Menu, normalizePath, Notice, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
+import { Component, debounce, Editor, Events, MarkdownView, Menu, normalizePath, Notice, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
 import { initNotify, notify } from "./ui/notify";
 import { currentLanguage, setAltSpanish, setTranslateContent, T } from "./i18n";
 import { normalizeUserTemplates } from "./statblock/template";
@@ -37,7 +37,9 @@ import { applyRenames, listEncounters, writeEncounter } from "./initiative/encou
 import { askIconConflict, ImagePickerModal, isImageFile, loadImageSize } from "./ui/modals";
 import { registerStatblockBlock } from "./statblock/processor";
 import { registerSpellBlock } from "./spells/processor";
-import { linkifyElement } from "./links/linkify";
+import { isStatblock } from "./statblock/data";
+import { isSpell } from "./spells/data";
+import { linkifyElement, refreshBrokenLinks } from "./links/linkify";
 import { forgetNoteLooks } from "./links/popoverColumns";
 import { CreatureIndex, SpellIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
@@ -186,6 +188,9 @@ export default class StrakesTTRPG extends Plugin {
 		// Los índices solo se rehacen si cambia algo suyo (revisión del 14b de la 1.10, V3; antes, con cualquier nota).
 		const indexes = [this.creatures, this.spells];
 		const noteProps = new NoteProps(this.app);
+		// Al aparecer la nota de un conjuro o una criatura, sus enlaces rotos a la vista dejan de estarlo (1.11, punto 5.8).
+		const refreshLinks = debounce(() => refreshBrokenLinks(this), 100, true);
+		this.register(() => refreshLinks.cancel());
 		const learnProps = () => noteProps.learn(this.settings.combat.combatants);
 		this.registerEvent(this.events.on("combat", learnProps));
 		this.app.workspace.onLayoutReady(() => {
@@ -195,6 +200,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerEvent(
 			this.app.metadataCache.on("changed", (file, _data, cache) => {
 				for (const x of indexes) x.noteChanged(file, cache.frontmatter);
+				if (isSpell(cache.frontmatter) || isStatblock(cache.frontmatter)) refreshLinks();
 				// Las propiedades de la nota de un combatiente, editadas: se ve lo nuevo (statblock del turno, sus fichas; paso 9:
 				// antes, hasta el siguiente turno). Sus PG y sus casillas, que van en el bloque, los lleva `noteUses`.
 				if (this.settings.combat.combatants.some((c) => c.statblock === file.path) && noteProps.changed(file, cache.frontmatter)) this.events.trigger("combat");

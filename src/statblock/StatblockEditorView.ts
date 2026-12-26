@@ -6,10 +6,10 @@ import type StrakesTTRPG from "../main";
 import { ENTRY_SECTIONS, isStatblock, nameFromNote, readStatblock } from "./data";
 import { buildForm, Stash } from "./form";
 import { renderStatblock, statblockColumns } from "./render";
-import { templateFor } from "./template";
+import { showsCurrentHp, templateFor } from "./template";
 import { linkifyElement } from "../links/linkify";
 import { statblockLayout } from "./layout";
-import { applyUsed, readUsed, remapUsed, renameKeys, renameUsedKeys, replayUsed, UsedMove } from "./uses";
+import { applyUsed, isHpKey, readUsed, remapUsed, renameKeys, renameUsedKeys, replayUsed, UsedMove } from "./uses";
 import { convertDraft, Draft, STATBLOCK_KEYS } from "./notes";
 import { NoteFormView, openNoteForm } from "./NoteFormView";
 
@@ -31,8 +31,43 @@ export class StatblockEditorView extends NoteFormView {
 	/** Ataques y salvaciones quitados con el selector de una entrada (ver `FormContext.stashed`). */
 	private stashed = new WeakMap<object, Stash>();
 
+	/** Lo gastado y los PG con los que se dibujó la vista previa (`usedKey`), y si su plantilla enseña los PG. */
+	private drawnUsed = "";
+	private readsHp = false;
+
 	constructor(leaf: WorkspaceLeaf, plugin: StrakesTTRPG) {
 		super(leaf, plugin);
+	}
+
+	async onOpen(): Promise<void> {
+		await super.onOpen();
+		// La vista previa, al día con el tracker y con la hoja (1.11, punto 5.4): las casillas llegan por el bloque de la nota;
+		// los PG de un combatiente sin nombre propio, solo por el combate.
+		this.registerEvent(
+			this.app.metadataCache.on("changed", (file) => {
+				if (file === this.file) void this.followUsed();
+			}),
+		);
+		this.registerEvent(
+			this.plugin.events.on("combat", () => {
+				if (this.readsHp) void this.followUsed();
+			}),
+		);
+	}
+
+	/** Lo gastado y, si la plantilla los enseña, los PG: con lo que cambia la vista previa sin cambiar el formulario. */
+	private usedKey(path: string, used: ReadonlyMap<string, number>): string {
+		return JSON.stringify([[...used].filter(([k]) => !isHpKey(k)), this.readsHp ? (noteHp(this.plugin, path, used) ?? null) : null]);
+	}
+
+	/** Vuelve a dibujar la vista previa si cambiaron; con la pestaña oculta, al mostrarla. */
+	private async followUsed(): Promise<void> {
+		const { file } = this;
+		if (!file) return;
+		const used = await readUsed(this.app, file).catch(() => null);
+		if (!used || file !== this.file || this.usedKey(file.path, used) === this.drawnUsed) return;
+		if (this.previewEl.clientWidth > 0) this.schedulePreview();
+		else this.stale = true;
 	}
 
 	getViewType(): string {
@@ -129,6 +164,8 @@ export class StatblockEditorView extends NoteFormView {
 		const used = this.file ? await readUsed(this.app, this.file) : new Map<string, number>();
 		applyUsed(sb, this.pendingKeys.size ? renameKeys(used, this.pendingKeys) : used);
 		const template = templateFor(s, sb.layout);
+		this.readsHp = showsCurrentHp(template.blocks);
+		this.drawnUsed = this.usedKey(path, used);
 		const layout = statblockLayout(sb, { template, catalog: s, spellRow: spellRowFor(this.plugin.spells, s), hpNow: noteHp(this.plugin, path, used) });
 		const columns = statblockColumns(sb, template.columns);
 		return async (el, component) => {

@@ -4967,6 +4967,13 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	cursor: default;
 	border-bottom-color: var(--strakes-lb, var(--link-unresolved-decoration-color));
 }
+/* Un clic crea su nota (1.11, punto 5.8). */
+.strakes-link.is-creatable.is-unresolved,
+.strakes-link.is-creatable.is-unresolved:hover,
+.markdown-source-view.mod-cm6 .strakes-link.is-creatable.is-unresolved,
+.markdown-source-view.mod-cm6 .strakes-link.is-creatable.is-unresolved:hover {
+	cursor: var(--cursor-link);
+}
 /* Para leer el color del tema (ajustes → Enlaces: el selector muestra el del tema mientras no se elija otro). */
 .strakes-link-probe {
 	position: absolute;

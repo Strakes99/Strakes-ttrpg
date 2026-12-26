@@ -1537,7 +1537,7 @@ async function renderEntry(
 	// El origen (1.10, paso 6), a la derecha de la primera línea (flota; si no cabe, baja).
 	if (e.origin) (body.querySelector("p") ?? body).prepend(originSpan(e.origin));
 	// Las opciones de clase (1.10, paso 8), detrás del texto; plegada, dentro.
-	if (e.options) await renderOptions(inside, e, e.options, markdown, onUse, fold, onMark);
+	if (e.options) await renderOptions(inside, e, e.options, markdown, onUse, mark, fold, onMark);
 	if (!e.spell) return;
 	// La CD y el ataque y, en un PJ, las cuentas de trucos y preparados (1.10, paso 9): «4» o, con «Marcados y máximo», «3 / 4».
 	const spell = e.spell;
@@ -1843,10 +1843,13 @@ async function renderOptions(
 	o: LayoutOptions,
 	markdown: (el: HTMLElement, text: string) => Promise<void>,
 	onUse: ((ref: UseRef, used: number) => void) | undefined,
+	mark: (el: HTMLElement, target: string | undefined) => HTMLElement,
 	fold?: Fold,
 	onMark?: OnMark,
 ): Promise<void> {
 	const wrap = host.createDiv(`strakes-stat-options is-${o.look}`);
+	/** En la vista previa del formulario, cada opción lleva a la suya, no solo a su entrada (1.11, paso 3). */
+	const targetOf = (x: LayoutOption) => `${e.target}:option:${x.ref.kind === "option" ? x.ref.option : 0}`;
 	const chosen = o.rest ? o.items.filter((x) => x.chosen) : o.items;
 	const others = o.rest ? o.items.filter((x) => !x.chosen) : [];
 	// Aparte, las no elegidas no van en gris: ya están separadas.
@@ -1864,7 +1867,7 @@ async function renderOptions(
 			line.appendText(" ");
 		}
 		for (const [i, x] of items.entries()) {
-			const name = line.createSpan(cls("strakes-stat-option-name", x));
+			const name = mark(line.createSpan(cls("strakes-stat-option-name", x)), targetOf(x));
 			// El nombre, en un `span` propio (sin el símbolo ni las casillas): con su ficha.
 			const label = name.createSpan();
 			await inlineMarkdown(label, x.name, markdown);
@@ -1915,8 +1918,9 @@ async function renderOptions(
 			const recovery = (el: HTMLElement) => look !== "names" && x.recovery?.length && el.createDiv({ cls: "strakes-stat-recovery", text: x.recovery.join(" · ") });
 			if (look === "folded" && (x.text || x.recovery?.length)) {
 				const details = parent.createEl("details", { cls: optionCls("strakes-stat-option") });
+				mark(details, targetOf(x));
 				const summary = details.createEl("summary");
-				fold?.(details, summary, { target: `${e.target}:option:${x.ref.kind === "option" ? x.ref.option : 0}`, name: x.name, collapsible: "closed", markdown: "", body: "" });
+				fold?.(details, summary, { target: targetOf(x), name: x.name, collapsible: "closed", markdown: "", body: "" });
 				const name = summary.createSpan("strakes-stat-option-name");
 				await inlineMarkdown(name, x.name, markdown);
 				symbol(summary, x);
@@ -1926,7 +1930,7 @@ async function renderOptions(
 				if (x.text) await markdown(details.createDiv(), x.text);
 				continue;
 			}
-			const item = parent.createDiv(optionCls("strakes-stat-option"));
+			const item = mark(parent.createDiv(optionCls("strakes-stat-option")), targetOf(x));
 			// Solo el nombre, en lista: como en una línea (`namesLine`), con «Nombres de opción» y sin la negrita y la cursiva
 			// del Markdown, que pondrían otro estilo encima (A1 de la revisión final del 11c); con su ficha, en un `span` propio.
 			if (look === "names") {

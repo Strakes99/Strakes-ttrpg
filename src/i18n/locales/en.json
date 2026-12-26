@@ -2858,6 +2858,8 @@
 	"sbImport.back": "Back",
 	"sbImport.continue": "Continue",
 	"links.notFound": "Not found: «{{name}}»",
+	"links.createSpell": "Create the spell «{{name}}»",
+	"links.createCreature": "Create the statblock «{{name}}»",
 	"links.notCreated": "Not created",
 	"links.renamedTags_one": "Updated {{count}} link in {{notes}}.",
 	"links.renamedTags_other": "Updated {{count}} links in {{notes}}.",

@@ -2095,13 +2095,20 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.optionText") });
 		grid.createDiv();
 		items.forEach((x, j) => {
-			const box = check(grid.createDiv("strakes-f-cell is-center"), "", () => x.chosen === true, (v) => (v ? (x.chosen = true) : delete x.chosen), recount);
+			// Un clic en la opción en la vista previa lleva a su nombre y resalta su fila entera (1.11, paso 3).
+			const target = `entry:entries:${i}:option:${j}`;
+			const ofRow = <E extends HTMLElement>(el: E): E => {
+				el.setAttr("data-sb-flash-with", target);
+				return el;
+			};
+			const box = check(ofRow(grid.createDiv("strakes-f-cell is-center")), "", () => x.chosen === true, (v) => (v ? (x.chosen = true) : delete x.chosen), recount);
 			box.setAttr("aria-label", T("sbForm.optionChosen"));
-			input(grid, x, "name", { links: true });
+			mark(input(grid, x, "name", { links: true }), target);
 			// Sus botones de resaltar, atenuar y enlazar, en una barrita sobre el campo (A2 de la revisión final del 11c; antes, en la
 			// cabecera de la columna: con el teclado no se llegaba y, con muchas, quedaba fuera de la vista).
-			growText(grid, x, "text", "", "buttons", "float", true);
-			const buttons = grid.createDiv("strakes-f-cell");
+			const text = growText(grid, x, "text", "", "buttons", "float", true);
+			ofRow(text.closest<HTMLElement>(".strakes-f-cell") ?? text);
+			const buttons = ofRow(grid.createDiv("strakes-f-cell"));
 			if (!hasUses(x)) {
 				const add = buttons.createEl("button", { cls: "clickable-icon", attr: { "aria-label": T("sbForm.addUses") } });
 				setIcon(add, "circle-plus");
@@ -2115,7 +2122,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			cardButtons(buttons, items, j, path);
 			if (!hasUses(x)) return;
 			// Sus usos, debajo y a lo ancho de la tabla; la × los quita, con lo gastado (la opción se queda).
-			const sub = group(grid.createDiv("strakes-f-option-uses"), T("sbForm.optionUses", { name: plainTags(display(x.name)) || T("sbForm.optionUnnamed", { n: j + 1 }) }));
+			const sub = group(ofRow(grid.createDiv("strakes-f-option-uses")), T("sbForm.optionUses", { name: plainTags(display(x.name)) || T("sbForm.optionUnnamed", { n: j + 1 }) }));
 			usesRow(sub, x, {
 				display: true,
 				end: (r) =>

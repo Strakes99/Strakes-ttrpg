@@ -17,9 +17,9 @@ export function spellFrontmatter(plugin: StrakesTTRPG, file: TFile | null): Reco
 /**
  * Crea la nota de un conjuro (1.8, paso 1) en la carpeta de los ajustes, con su prefijo y sufijo, sin sobrescribir
  * nada (con un número si ya existe), con `spell` y `name` y el bloque que lo dibuja. Las propiedades quedan plegadas,
- * como en los statblocks.
+ * como en los statblocks. `source`: su libro.
  */
-export async function createSpellNote(plugin: StrakesTTRPG, name: string, folder?: string): Promise<TFile> {
+export async function createSpellNote(plugin: StrakesTTRPG, name: string, folder?: string, source?: string): Promise<TFile> {
 	const s = plugin.settings;
 	const dir = await ensureFolder(plugin, folder ?? s.spellFolder);
 	const path = freeNotePath(plugin, dir, `${s.spellPrefix}${name}${s.spellSuffix}`);
@@ -27,6 +27,7 @@ export async function createSpellNote(plugin: StrakesTTRPG, name: string, folder
 	await plugin.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
 		fm.spell = DEFAULT_SPELL_SYSTEM;
 		fm.name = name;
+		if (source) fm.source = source;
 	});
 	collapseProperties(plugin, file, await plugin.app.vault.read(file));
 	return file;
