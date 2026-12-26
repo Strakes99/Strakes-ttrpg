@@ -4,7 +4,8 @@ import { DAMAGE_ES } from "../statblock/import5e";
 
 /**
  * Lo que el importador de conjuros saca del texto (1.11, paso 1d): daño, curación, «si la supera», objetivos y área. En
- * inglés y en el español de la traducción del desarrollador, con el mismo resultado. Solo lo que está claro: ante la
+ * inglés y en el español de la traducción del desarrollador (también el alternativo: «puntos de vida», «hechizos»), con el
+ * mismo resultado. Solo lo que está claro: ante la
  * duda, nada (el campo se queda vacío y el dato sigue en la descripción).
  */
 
@@ -67,7 +68,7 @@ const N_ES = "una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce";
 const END = "(?![\\p{L}])";
 const START = "(?<![\\p{L}])";
 const MOD = "\\s*(?:plus|\\+)\\s*your spellcasting ability modifier";
-const MOD_ES = "\\s*(?:más|\\+)\\s*tu modificador por característica de lanzamiento de conjuros";
+const MOD_ES = "\\s*(?:más|\\+)\\s*tu modificador por característica de lanzamiento de (?:conjuros|hechizos)";
 
 // ================================================================ daño
 
@@ -245,14 +246,14 @@ function stepAfter(higherRaw: string, words: string): string | number | undefine
 	const text = plain(higherRaw);
 	const m =
 		new RegExp(`(?:${words})[^.]*?\\s(?:by|en)\\s+(?:an\\s+additional\\s+)?(?:⟦([^⟧]+)⟧|(\\d+)(?![\\d-]))`, "iu").exec(text) ??
-		/(?:gain|obtienes)\s+(?:⟦([^⟧]+)⟧|(\d+))\s+(?:additional\s+(?:temporary\s+)?hit points|puntos de golpe (?:temporales )?adicionales)/iu.exec(text);
+		/(?:gain|obtienes)\s+(?:⟦([^⟧]+)⟧|(\d+))\s+(?:additional\s+(?:temporary\s+)?hit points|puntos de (?:golpe|vida) (?:temporales )?adicionales)/iu.exec(text);
 	if (!m) return undefined;
 	return m[2] !== undefined || /^\d+$/.test(m[1]) ? Number(m[2] ?? m[1]) : m[1];
 }
 
 const AMOUNT = "(?:[⟨⟦]([^⟩⟧]+)[⟩⟧]|(\\d+))";
 const HP = "hit points?";
-const PG = "puntos? de golpe";
+const PG = "puntos? de (?:golpe|vida)";
 /** Cada curación que se reconoce; los grupos: 1, los dados; 2, el número; 3, si suma el modificador. */
 const HEAL = [
 	`\\b(?:regains?|restor(?:e|es|ing))\\s+(?:a\\s+number\\s+of\\s+)?${HP}\\s+equal\\s+to\\s+${AMOUNT}(${MOD})?`,
@@ -294,11 +295,11 @@ export function healingField(body: SpellText, higher: string): Obj[] | undefined
 	const heal = max ? undefined : first(HEAL, text);
 	if (heal) add(undefined, heal[1], heal[2], !!heal[3], stepAfter(higher, "healing|restore|regain|curación|recuper|restablec"));
 	const temp = first(TEMP, text);
-	if (temp) add("temp", temp[1], temp[2], !!temp[3], stepAfter(higher, "temporary hit points|puntos de golpe temporales"));
-	else if (/temporary hit points equal to your spellcasting ability modifier|puntos de golpe temporales igual a tu modificador por característica de lanzamiento de conjuros/i.test(text)) add("temp", undefined, undefined, true, undefined);
+	if (temp) add("temp", temp[1], temp[2], !!temp[3], stepAfter(higher, "temporary hit points|puntos de (?:golpe|vida) temporales"));
+	else if (/temporary hit points equal to your spellcasting ability modifier|puntos de (?:golpe|vida) temporales igual a tu modificador por característica de lanzamiento de (?:conjuros|hechizos)/i.test(text)) add("temp", undefined, undefined, true, undefined);
 	if (!parts.length) {
-		if (/\bregains?\s+hit points equal to half the (?:amount of )?(?:\w+ )?damage|recuperas?\s+(?:una cantidad de )?puntos de golpe igual a la mitad del daño/i.test(root)) parts.push({ dice: "half_damage" });
-		else if (/\bthe target regains all its hit points|el objetivo recupera todos sus puntos de golpe/i.test(root)) parts.push({ dice: "all_hp" });
+		if (/\bregains?\s+hit points equal to half the (?:amount of )?(?:\w+ )?damage|recuperas?\s+(?:una cantidad de )?puntos de (?:golpe|vida) igual a la mitad del daño/i.test(root)) parts.push({ dice: "half_damage" });
+		else if (/\bthe target regains all its hit points|el objetivo recupera todos sus puntos de (?:golpe|vida)/i.test(root)) parts.push({ dice: "all_hp" });
 	}
 	return parts.length ? [{ parts }] : undefined;
 }

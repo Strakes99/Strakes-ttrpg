@@ -6,9 +6,10 @@ import { t } from "./helpers";
 
 const base = { name: "Prueba", source: "XPHB", level: 1, school: "V", time: [{ number: 1, unit: "action" }], range: { type: "point", distance: { type: "feet", amount: 60 } }, components: { v: true }, duration: [{ type: "instant" }] };
 const conv = (o: Record<string, unknown>) => convertSpell({ ...base, ...o }).data;
-/** El campo `key`, en los dos idiomas: el mismo resultado; y se vuelve a leer sin perder nada. */
+/** El campo `key`, en los dos idiomas y en español alternativo: el mismo resultado; y se vuelve a leer sin perder nada. */
 function both(name: string, key: string, o: Record<string, unknown>, en: [unknown[], string?], es: [unknown[], string?], expected: unknown): void {
-	for (const [lang, [entries, higher]] of [["en", en], ["es", es]] as const) {
+	const altText = <T>(x: T): T => JSON.parse(JSON.stringify(x).replace(/de golpe/g, "de vida").replace(/conjuro/g, "hechizo")) as T;
+	for (const [lang, [entries, higher]] of [["en", en], ["es", es], ["es-alt", altText(es)]] as const) {
 		const data = conv({ ...o, entries, ...(higher ? { entriesHigherLevel: [{ type: "entries", name: "x", entries: [higher] }] } : {}) });
 		t(`${name} (${lang})`, data[key], expected);
 		if (expected) t(`${name}: se lee (${lang})`, !!(readSpell(data, "x") as unknown as Record<string, unknown>)[key], true);
