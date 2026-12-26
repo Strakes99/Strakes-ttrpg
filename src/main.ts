@@ -55,7 +55,7 @@ import { newSpell, spellFrontmatter } from "./spells/notes";
 import { openSpellEditor, SpellEditorView, VIEW_TYPE_SPELL } from "./spells/SpellEditorView";
 import { importSpells } from "./spells/importUi";
 import { createSpellBase } from "./spells/base";
-import { NoteFormView } from "./statblock/NoteFormView";
+import { isEditingForm, NoteFormView } from "./statblock/NoteFormView";
 import { collapseOpenProperties, migrateNotes, migratePresetProperty } from "./statblock/notes";
 import { importStatblocks } from "./statblock/importUi";
 import { openStatblockEditor, StatblockEditorView, VIEW_TYPE_STATBLOCK } from "./statblock/StatblockEditorView";
@@ -436,7 +436,7 @@ export default class StrakesTTRPG extends Plugin {
 			name: T("main.editStatblock"),
 			checkCallback: (checking) => {
 				const file = this.app.workspace.getActiveFile();
-				if (!file || !statblockFrontmatter(this, file)) return false;
+				if (!file || !statblockFrontmatter(this, file) || isEditingForm(this, file)) return false;
 				// En la pestaña de la nota, que queda sustituida por el formulario.
 				if (!checking) void openStatblockEditor(this, file, this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? "tab");
 				return true;
@@ -448,7 +448,7 @@ export default class StrakesTTRPG extends Plugin {
 			name: T("main.editSpell"),
 			checkCallback: (checking) => {
 				const file = this.app.workspace.getActiveFile();
-				if (!file || !spellFrontmatter(this, file)) return false;
+				if (!file || !spellFrontmatter(this, file) || isEditingForm(this, file)) return false;
 				if (!checking) void openSpellEditor(this, file, this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? "tab");
 				return true;
 			},
@@ -505,7 +505,7 @@ export default class StrakesTTRPG extends Plugin {
 
 	private registerMenus(): void {
 		this.registerEvent(
-			this.app.workspace.on("file-menu", (menu: Menu, file: TAbstractFile) => {
+			this.app.workspace.on("file-menu", (menu: Menu, file: TAbstractFile, _source: string, leaf?: WorkspaceLeaf) => {
 				if (file instanceof TFolder)
 					menu.addItem((i) =>
 						i
@@ -516,7 +516,7 @@ export default class StrakesTTRPG extends Plugin {
 					);
 				if (!(file instanceof TFile)) return;
 				// Menú de una nota de conjuro (maqueta final de conjuros, 6): abre su formulario.
-				if (spellFrontmatter(this, file))
+				if (spellFrontmatter(this, file) && !(leaf?.view instanceof NoteFormView))
 					menu.addItem((i) =>
 						i
 							.setTitle(T("spellForm.edit"))

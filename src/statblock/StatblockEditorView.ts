@@ -3,7 +3,7 @@ import { noteHp } from "../initiative/combatantStatblock";
 import { Component, PaneType, TFile, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
-import { ENTRY_SECTIONS, nameFromNote, readStatblock } from "./data";
+import { ENTRY_SECTIONS, isStatblock, nameFromNote, readStatblock } from "./data";
 import { buildForm, Stash } from "./form";
 import { renderStatblock, statblockColumns } from "./render";
 import { templateFor } from "./template";
@@ -37,6 +37,10 @@ export class StatblockEditorView extends NoteFormView {
 
 	getViewType(): string {
 		return VIEW_TYPE_STATBLOCK;
+	}
+
+	protected isKind(fm: unknown): boolean {
+		return isStatblock(fm);
 	}
 
 	getDisplayText(): string {

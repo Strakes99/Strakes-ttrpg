@@ -6,7 +6,7 @@ import { nameFromNote } from "../statblock/data";
 import { NoteFormView, openNoteForm } from "../statblock/NoteFormView";
 import { renderStatblock } from "../statblock/render";
 import { spellTemplateFor } from "../statblock/template";
-import { readSpell, SPELL_KEYS } from "./data";
+import { isSpell, readSpell, SPELL_KEYS } from "./data";
 import { buildSpellForm } from "./form";
 import { spellLayout } from "./layout";
 
@@ -27,6 +27,10 @@ export class SpellEditorView extends NoteFormView {
 
 	getViewType(): string {
 		return VIEW_TYPE_SPELL;
+	}
+
+	protected isKind(fm: unknown): boolean {
+		return isSpell(fm);
 	}
 
 	getDisplayText(): string {

@@ -1,15 +1,16 @@
-import { Component, ItemView, Keymap, PaneType, Scope, TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
+import { Component, FileView, Keymap, PaneType, Scope, TFile, ViewState, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { keepScroll } from "../ui/keepScroll";
 import { revealAndFlash } from "../ui/reveal";
 import { fitGrowTexts } from "./formKit";
+import { formOpenAction, OpenRequest } from "./formNav";
 import { addSplitHandle } from "../ui/splitHandle";
 import type { Columns } from "./data";
 import { addFollowAction, onResize, syncHistoryButtons } from "./previewActions";
 import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
 import type { UsedMove } from "./uses";
-import { cleanDraft, Draft, draftFromFrontmatter, frontmatterFromDisk, writeDraft } from "./notes";
+import { cleanDraft, Draft, draftFromFrontmatter, frontmatterFromDisk, frontmatterIf, writeDraft } from "./notes";
 
 /** Espera tras el último cambio antes de guardar en la nota (y de añadir un paso a deshacer). */
 const SAVE_DELAY_MS = 600;
@@ -25,15 +26,21 @@ const ECHO_MS = 1500;
  *  - Si la nota cambia por fuera (panel de propiedades, otro editor) y no hay cambios sin guardar, el
  *    formulario se vuelve a cargar con lo de la nota.
  *  - Un clic en la vista previa lleva a su campo (`focusTarget`).
+ *  - Es una vista de archivo (`FileView`, desde la 1.11): para Obsidian, su nota es la activa (se resalta en el explorador,
+ *    los paneles y los comandos la siguen) y cada nota es un paso de la flecha atrás.
+ *  - Otra nota del mismo tipo abierta en esta pestaña sale en su formulario (`openHere`).
  * Lo propio de cada tipo (el formulario, la vista previa, las claves) lo ponen `StatblockEditorView` y `SpellEditorView`.
  */
-export abstract class NoteFormView extends ItemView {
+export abstract class NoteFormView extends FileView {
 	/**
 	 * Abrir otra nota la pone en esta pestaña, como en una nota (visto por el desarrollador el 2026-12-10: salía siempre en
-	 * una nueva). `ItemView` lo trae en `false`: la vista no se sustituye. Lo pendiente se guarda al cerrarse (`onClose`).
+	 * una nueva). Lo pendiente se guarda al dejar la nota (`onUnloadFile`).
 	 */
 	navigation = true;
-	protected file: TFile | null = null;
+	/** Sin nota, el formulario lo dice en lugar de cerrarse. */
+	allowNoFile = true;
+	/** «Abrir la nota» o Escape: lo que se abre en esta pestaña es la nota, no su formulario (`openHere`). */
+	private leaving = false;
 	protected draft: Draft = {};
 	/**
 	 * Los pasos de deshacer: el borrador y, si con él se movió lo gastado de la nota (al quitar o mover una entrada), qué se
@@ -45,6 +52,8 @@ export abstract class NoteFormView extends ItemView {
 	private pendingUsed: UsedMove[] = [];
 	private usedWork: Promise<unknown> = Promise.resolve();
 	private saveTimer: number | null = null;
+	/** Lo que se está guardando o deshaciendo: hasta que acaba, no se cambia de nota. Nunca falla. */
+	private saving: Promise<unknown> = Promise.resolve();
 	private previewTimer: number | null = null;
 	/** La nota cambió cuando no se podía mirar (`onExternalChange`), y la espera para mirarla. */
 	private unread = false;
@@ -73,6 +82,8 @@ export abstract class NoteFormView extends ItemView {
 	protected abstract readonly keys: readonly string[];
 	/** La propiedad que dice de qué tipo es la nota (`statblock`, `spell`): sin ella, no se escribe nada. */
 	protected abstract readonly kindKey: string;
+	/** Si unas propiedades son de una nota de este tipo. */
+	protected abstract isKind(fm: unknown): boolean;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -100,21 +111,83 @@ export abstract class NoteFormView extends ItemView {
 		return parts.map((_, i) => parts.slice(0, parts.length - i).join(":"));
 	}
 
-	getState(): Record<string, unknown> {
-		return { file: this.file?.path ?? null };
+	async setState(state: unknown, result: ViewStateResult): Promise<void> {
+		const path = state && typeof state === "object" ? (state as { file?: unknown }).file : undefined;
+		await super.setState(typeof path === "string" ? state : {}, result);
+		if (this.file) return;
+		this.draft = {};
+		this.renderAll();
 	}
 
-	async setState(state: unknown, result: ViewStateResult): Promise<void> {
-		const path = state && typeof state === "object" && typeof (state as { file?: unknown }).file === "string" ? (state as { file: string }).file : null;
-		const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
-		await this.flushSave();
-		this.file = file instanceof TFile ? file : null;
+	/** Deja la nota (otra en esta pestaña, o se cierra): antes de cambiar `file`, guarda todo lo suyo. */
+	async onUnloadFile(_file: TFile): Promise<void> {
+		do {
+			await this.flushSave();
+			await this.saving;
+		} while (this.saveTimer !== null); // se escribió algo más mientras se guardaba
+	}
+
+	async onLoadFile(file: TFile): Promise<void> {
+		// Mientras se lee la nota nueva, el borrador de la anterior no se puede escribir en ella (`save` no guarda uno vacío).
+		this.draft = {};
+		this.scrollToTop();
 		const cached = this.noteDraft();
-		this.loadFromNote(true, cached[this.kindKey] !== undefined ? cached : await this.noteDraftFromDisk());
-		await super.setState(state, result);
+		const draft = cached[this.kindKey] !== undefined ? cached : await this.noteDraftFromDisk();
+		if (this.file !== file) return;
+		if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+		this.saveTimer = null;
+		this.loadFromNote(true, draft);
+	}
+
+	/** Otra nota empieza por arriba: `renderAll` conserva el desplazamiento, que sería el de la anterior. */
+	private scrollToTop(): void {
+		for (const el of [this.formEl, this.previewEl]) for (let p: HTMLElement | null = el ?? null; p && p !== this.containerEl; p = p.parentElement) p.scrollTop = 0;
+	}
+
+	/**
+	 * Mientras la pestaña muestra el formulario, lo que se abre en ella pasa por `openHere`. Obsidian no tiene un aviso
+	 * para esto (`file-open` llega con la nota ya en lectura y en el historial): se sustituye `setViewState` solo en esta
+	 * pestaña, y se quita al cerrarse la vista.
+	 */
+	private watchLeaf(): void {
+		const leaf = this.leaf;
+		const open = (request: ViewState, eState?: unknown) => this.openHere(request, eState);
+		leaf.setViewState = open;
+		this.register(() => {
+			if (leaf.setViewState === open) delete (leaf as { setViewState?: unknown }).setViewState;
+		});
+	}
+
+	/** Abre algo en esta pestaña (1.11, paso 0): ver `formOpenAction`. */
+	private openHere(request: ViewState, eState?: unknown): Promise<void> {
+		const { leaf } = this;
+		const { vault, workspace } = this.app;
+		const pass = (r: ViewState) => WorkspaceLeaf.prototype.setViewState.call(leaf, r, eState) as Promise<void>;
+		if (leaf.view !== this) return pass(request);
+		const action = formOpenAction(request as OpenRequest, {
+			path: this.file?.path ?? null,
+			leaving: this.leaving,
+			sameKind: (path) => !!frontmatterIf(this.plugin, vault.getFileByPath(path), (fm) => this.isKind(fm)),
+		});
+		if (action === "pass") return pass(request);
+		if (action === "stay") {
+			if (request.active) workspace.setActiveLeaf(leaf, { focus: true });
+			return Promise.resolve();
+		}
+		const type = this.getViewType();
+		const path = request.state?.file as string;
+		// Ya abierto en otra pestaña: a esa, y esta se queda como está. No al recorrer el explorador con las flechas del
+		// teclado (abre sin activar la pestaña): se perdería el foco.
+		const existing = request.active === false ? undefined : formLeaf(this.plugin, type, path);
+		if (existing) {
+			workspace.setActiveLeaf(existing, { focus: true });
+			return workspace.revealLeaf(existing);
+		}
+		return pass({ ...request, type, state: { file: path } });
 	}
 
 	async onOpen(): Promise<void> {
+		this.watchLeaf();
 		this.contentEl.empty();
 		this.contentEl.addClass("strakes-sb-editor");
 		this.formEl = this.contentEl.createDiv("strakes-sb-form");
@@ -136,8 +209,8 @@ export abstract class NoteFormView extends ItemView {
 
 		// La cabecera, igual en los dos formularios (paso 11c.3f): Abrir la nota · Columnas, Ancho completo, Seguir al campo,
 		// Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
-		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.redo());
-		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.undo());
+		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.track(this.redo()));
+		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.track(this.undo()));
 		addFollowAction(this, this.plugin, "sbForm.followField", "sbForm.unfollowField");
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		// La nota sustituye al formulario en esta misma pestaña (con Ctrl+clic, como en Obsidian, en otra).
@@ -162,15 +235,6 @@ export abstract class NoteFormView extends ItemView {
 		this.registerEvent(
 			this.app.metadataCache.on("changed", (file) => {
 				if (file === this.file) this.onExternalChange();
-			}),
-		);
-		this.registerEvent(
-			this.app.vault.on("rename", (file) => {
-				if (file !== this.file) return;
-				// El título de la pestaña sale del nombre de la nota; `updateHeader` no es pública (si falta, se
-				// actualiza al volver a abrirla). La ruta nueva se guarda en el estado del espacio de trabajo.
-				(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
-				this.app.workspace.requestSaveLayout();
 			}),
 		);
 		// En una pestaña que no se ve, al mostrarla (revisión del 14b, V5).
@@ -227,7 +291,14 @@ export abstract class NoteFormView extends ItemView {
 		await this.flushSave();
 		const mod = evt ? Keymap.isModEvent(evt) : false;
 		// Ya en modo lectura (1.9.3), sin pasar por el de edición.
-		await (mod ? this.app.workspace.getLeaf(mod) : this.leaf).openFile(this.file, { state: { mode: "preview" } });
+		const view = { state: { mode: "preview" } };
+		if (mod) return this.app.workspace.getLeaf(mod).openFile(this.file, view);
+		this.leaving = true;
+		try {
+			await this.leaf.openFile(this.file, view);
+		} finally {
+			this.leaving = false;
+		}
 	}
 
 	async onClose(): Promise<void> {
@@ -237,6 +308,7 @@ export abstract class NoteFormView extends ItemView {
 		if (this.echoTimer !== null) window.clearTimeout(this.echoTimer);
 		this.echoTimer = null;
 		this.previewComponent?.unload();
+		await super.onClose();
 	}
 
 	// ------------------------------------------------------------ datos
@@ -341,10 +413,20 @@ export abstract class NoteFormView extends ItemView {
 	protected async replayUsed(_moves: readonly UsedMove[], _back: boolean): Promise<void> {}
 
 	/** Guarda ya lo pendiente (al cerrar, al cambiar de nota, antes de deshacer). */
-	private async flushSave(): Promise<void> {
-		if (this.saveTimer === null) return;
+	private flushSave(): Promise<void> {
+		if (this.saveTimer === null) return Promise.resolve();
 		window.clearTimeout(this.saveTimer);
 		this.saveTimer = null;
+		return this.track(this.saveNow());
+	}
+
+	/** Apunta en `saving` algo que escribe en la nota, para no cambiar de nota a medias. */
+	private track<R>(work: Promise<R>): Promise<R> {
+		this.saving = Promise.allSettled([this.saving, work]);
+		return work;
+	}
+
+	private async saveNow(): Promise<void> {
 		await this.usedWork;
 		this.pushHistory();
 		await this.save();
@@ -451,9 +533,11 @@ export abstract class NoteFormView extends ItemView {
 	}
 
 	private async renderPreview(): Promise<void> {
-		if (!this.file) return;
+		const { file } = this;
+		if (!file) return;
 		// Lo que haya que leer, antes de vaciar la vista previa (para que no parpadee).
 		const draw = await this.preparePreview();
+		if (this.file !== file) return; // ya es otra nota
 		this.previewComponent?.unload();
 		const component = (this.previewComponent = new Component());
 		component.load();
@@ -465,6 +549,17 @@ export abstract class NoteFormView extends ItemView {
 	}
 }
 
+/** La pestaña que tiene abierto el formulario (`viewType`) de la nota de esa ruta. */
+function formLeaf(plugin: StrakesTTRPG, viewType: string, path: string): WorkspaceLeaf | undefined {
+	return plugin.app.workspace.getLeavesOfType(viewType).find((l) => (l.getViewState().state as { file?: unknown } | undefined)?.file === path);
+}
+
+/** Si lo que se está viendo es el formulario de esa nota. */
+export function isEditingForm(plugin: StrakesTTRPG, file: TFile): boolean {
+	const view = plugin.app.workspace.getMostRecentLeaf()?.view;
+	return view instanceof NoteFormView && view.file === file;
+}
+
 /**
  * Abre el formulario (`viewType`) de una nota. `where`: la pestaña donde se abre (la de la nota, que queda sustituida
  * por el formulario, como pidió el desarrollador; se vuelve con «Abrir la nota» o con la flecha atrás) o, como en
@@ -473,7 +568,7 @@ export abstract class NoteFormView extends ItemView {
  */
 export async function openNoteForm(plugin: StrakesTTRPG, viewType: string, file: TFile, where: WorkspaceLeaf | PaneType | boolean = "tab"): Promise<void> {
 	const { workspace } = plugin.app;
-	const existing = workspace.getLeavesOfType(viewType).find((l) => (l.getViewState().state as { file?: unknown } | undefined)?.file === file.path);
+	const existing = formLeaf(plugin, viewType, file.path);
 	if (existing) {
 		await workspace.revealLeaf(existing);
 		return;

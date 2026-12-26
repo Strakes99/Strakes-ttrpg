@@ -46,6 +46,35 @@ export class TFolder {}
 export class FileSystemAdapter {}
 // Lo que importan las vistas (1.10, paso 13: una prueba del formulario del tracker las carga).
 export class ItemView {}
+/** Como la de Obsidian 1.16.2 en lo que usan los formularios: cambiar de nota (1.11, paso 0). */
+export class FileView {
+	file: unknown = null;
+	app: { vault: { getAbstractFileByPath(path: string): unknown } };
+	constructor(public leaf: { app: FileView["app"] }) {
+		this.app = leaf?.app;
+	}
+	getState(): Record<string, unknown> {
+		return this.file ? { file: (this.file as { path: string }).path } : {};
+	}
+	async setState(state: { file?: string }, result: { history: boolean }): Promise<void> {
+		if (state.file !== undefined && (await this.loadFile(this.app.vault.getAbstractFileByPath(state.file)))) result.history = true;
+	}
+	async loadFile(file: unknown): Promise<boolean> {
+		if (this.file === file) return false;
+		if (this.file) await this.onUnloadFile(this.file);
+		this.file = file;
+		if (file) await this.onLoadFile(file);
+		return true;
+	}
+	async onLoadFile(_file: unknown): Promise<void> {}
+	async onUnloadFile(_file: unknown): Promise<void> {}
+	async onClose(): Promise<void> {
+		await this.loadFile(null);
+	}
+	register(cb: () => void): void {
+		(this as { cleanup?: () => void }).cleanup = cb;
+	}
+}
 export class Scope {}
 export class WorkspaceLeaf {}
 export class WorkspaceWindow {}
