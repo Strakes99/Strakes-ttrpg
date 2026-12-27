@@ -15,14 +15,17 @@ import type { Statblock } from "../statblock/data";
  */
 export function nextNumberedName(name: string, existing: readonly string[]): string {
 	const base = splitName(name).base;
-	const key = base.toLowerCase();
-	let max = 1;
+	return `${base} ${Math.max(1, lastNumber(base, existing)) + 1}`;
+}
+
+/** El mayor número usado con una base (sin número cuenta como 1); 0 si no hay ninguno. Un grupo nuevo sigue desde ahí. */
+export function lastNumber(base: string, existing: readonly string[]): number {
+	let max = 0;
 	for (const other of existing) {
 		const s = splitName(other);
-		if (s.base.toLowerCase() !== key) continue;
-		max = Math.max(max, s.number ? parseInt(s.number, 10) : 1);
+		if (s.base.toLowerCase() === base.toLowerCase()) max = Math.max(max, s.number ? parseInt(s.number, 10) : 1);
 	}
-	return `${base} ${max + 1}`;
+	return max;
 }
 
 export interface RollResult {
@@ -324,7 +327,7 @@ export class InitiativeTracker {
 	/**
 	 * Duplica un combatiente como uno nuevo: siguiente número libre del nombre (con Goblin 1…6,
 	 * «Goblin 4» da «Goblin 7»), PG completos, la misma iniciativa (queda a su lado; en un encuentro, también su
-	 * modificador) y si es PJ/aliado u oculto. Sin condiciones; el retrato es el recordado para ese nombre.
+	 * modificador), la CA escrita y si es PJ/aliado u oculto. Sin condiciones; el retrato es el recordado para ese nombre.
 	 */
 	duplicate(id: string): Combatant | null {
 		const c = this.combatants.find((x) => x.id === id);
@@ -336,6 +339,7 @@ export class InitiativeTracker {
 			...(c.initiativeMod !== undefined ? { initiativeMod: c.initiativeMod } : {}),
 			hp,
 			maxHp: c.maxHp,
+			...(c.ac !== undefined ? { ac: c.ac } : {}),
 			isPlayer: c.isPlayer,
 			hidden: c.hidden,
 			...(c.statblock ? { statblock: c.statblock } : {}),

@@ -216,6 +216,7 @@
 	"initiativeView.quickHp": "Change HP",
 	"initiativeView.quickHpTip": "Type and press Enter: +5 heals, 5 or −5 deals damage, T5 gives temporary HP",
 	"initiativeView.quickHpInvalid": "Type an amount: +5 heals, 5 or −5 deals damage, T5 gives temporary HP",
+	"initiativeView.invalidHp": "Invalid HP: type a whole number, or -5 or +3 for damage or healing",
 	"initiativeView.enterAnAmountGreaterThan": "Enter an amount greater than 0",
 	"initiativeView.heal": "Heal",
 	"initiativeView.damageTemporaryHpIsLost": "Damage (temporary HP is lost first)",

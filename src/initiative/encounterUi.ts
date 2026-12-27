@@ -140,6 +140,7 @@ export function loadEncounterDialog(plugin: StrakesTTRPG, enc: Encounter): void 
 export async function loadEncounterFrom(plugin: StrakesTTRPG, path: string): Promise<void> {
 	const enc = await readEncounter(plugin, path);
 	if (enc) loadEncounterDialog(plugin, enc);
+	else notify(T("encounters.cantRead"));
 }
 
 class LoadEncounterModal extends Modal {

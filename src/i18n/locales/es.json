@@ -216,6 +216,7 @@
 	"initiativeView.quickHp": "Cambiar los PG",
 	"initiativeView.quickHpTip": "Escribe y pulsa Intro: +5 cura, 5 o −5 daña, T5 da PG temporales",
 	"initiativeView.quickHpInvalid": "Escribe una cantidad: +5 cura, 5 o −5 daña, T5 da PG temporales",
+	"initiativeView.invalidHp": "PG no válidos: escribe un número entero, o -5 o +3 para daño o curación",
 	"initiativeView.enterAnAmountGreaterThan": "Escribe una cantidad mayor que 0",
 	"initiativeView.heal": "Curar",
 	"initiativeView.damageTemporaryHpIsLost": "Dañar (se gastan antes los PG temporales)",

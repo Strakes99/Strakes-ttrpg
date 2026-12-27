@@ -113,6 +113,7 @@ export class Menu {
 			setTitle: (t) => ((item.title = t), api),
 			setIcon: () => api,
 			setDisabled: (d) => ((item.disabled = d), api),
+			setWarning: () => api,
 			onClick: (f) => ((item.click = f), api),
 		};
 		build(api);
@@ -130,6 +131,7 @@ interface MenuItemStub {
 	setTitle(t: string): MenuItemStub;
 	setIcon(i: string): MenuItemStub;
 	setDisabled(d: boolean): MenuItemStub;
+	setWarning(on: boolean): MenuItemStub;
 	onClick(f: () => void): MenuItemStub;
 }
 

@@ -6,7 +6,7 @@ import { Combatant, Portrait } from "../types";
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { renderConditionChips, showConditionMenu } from "./conditionUi";
 import { isDefeatedEnemy } from "./conditions";
-import { InitiativeTracker, parseInitiative, parseQuickHp } from "./tracker";
+import { InitiativeTracker, lastNumber, parseInitiative, parseQuickHp } from "./tracker";
 import { showCombatantStatblock, showStatblockFile } from "../links/linkPopover";
 import { openStatblockEditor } from "../statblock/StatblockEditorView";
 import { addedInitiative, signedMod, StatblockStats, statblockStats } from "./statblockLink";
@@ -135,13 +135,19 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	hp.onchange = () => {
 		const v = hp.value.trim();
 		if (v === "") return tracker.update(c.id, { hp: null });
-		const delta = v.match(/^([+-])\s*(\d+)$/);
+		const delta = v.match(/^([+\-−])\s*(\d+)$/);
 		if (delta && c.hp !== null) {
 			const n = parseInt(delta[2], 10);
-			return delta[1] === "-" ? tracker.damage(c.id, n) : tracker.heal(c.id, n);
+			return delta[1] === "+" ? tracker.heal(c.id, n) : tracker.damage(c.id, n);
 		}
-		const n = parseInt(v, 10);
-		if (!isNaN(n)) tracker.update(c.id, { hp: n, maxHp: c.maxHp ?? n });
+		// Lo que no se entiende («15t»), con aviso y el valor de antes (1.11, 2.1).
+		if (!delta && !/^\d+$/.test(v)) {
+			notify(T("initiativeView.invalidHp"));
+			hp.value = c.hp === null ? "" : String(c.hp);
+			return;
+		}
+		const n = delta ? (delta[1] === "+" ? 1 : -1) * parseInt(delta[2], 10) : parseInt(v, 10);
+		tracker.update(c.id, { hp: n, maxHp: c.maxHp ?? n });
 	};
 	if (c.tempHp) {
 		const temp = hpWrap.createSpan({ cls: "strakes-init-temp", text: `(${c.tempHp})` });
@@ -154,8 +160,13 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	hpWrap.createSpan({ text: "/" });
 	const max = hpWrap.createEl("input", { type: "text", value: c.maxHp === null ? "" : String(c.maxHp), attr: { placeholder: T("initiativeView.max") } });
 	max.onchange = () => {
-		const n = parseInt(max.value, 10);
-		tracker.update(c.id, { maxHp: isNaN(n) ? null : n });
+		const v = max.value.trim();
+		if (v && !/^\d+$/.test(v)) {
+			notify(T("encounters.invalidNumber"));
+			max.value = c.maxHp === null ? "" : String(c.maxHp);
+			return;
+		}
+		tracker.update(c.id, { maxHp: v ? parseInt(v, 10) : null });
 	};
 
 	// Campo rápido de PG (1.5.1, paso 5): «+51» cura, «36» o «−36» daña, «T12» da temporales, con Intro. Con el
@@ -253,13 +264,15 @@ function chooseStatblock(ctx: RowsContext, c: Combatant): void {
 export function rowMenu(evt: MouseEvent, ctx: RowsContext, c: Combatant): void {
 	const { plugin, tracker } = ctx;
 	const app = plugin.app;
+	// Los encuentros no guardan retratos: el suyo es el recordado, como en su miniatura (1.11, 2.8).
+	const portrait = tracker.isEncounter ? recalledPortrait(plugin, c) : c.portrait;
 	const m = new Menu();
 	m.addItem((i) => i.setTitle(T("initiativeView.currentTurn")).setIcon("play").onClick(() => tracker.setCurrent(c.id)));
 	m.addItem((i) =>
 		i
-			.setTitle(c.portrait ? T("initiativeView.frameOrChangePortrait") : T("initiativeView.addPortrait"))
+			.setTitle(portrait ? T("initiativeView.frameOrChangePortrait") : T("initiativeView.addPortrait"))
 			.setIcon("image")
-			.onClick(() => editPortrait(app, c.portrait, (p) => tracker.setPortrait(c.id, p), c.name)),
+			.onClick(() => editPortrait(app, portrait, (p) => tracker.setPortrait(c.id, p), c.name)),
 	);
 	m.addItem((i) =>
 		i
@@ -450,7 +463,12 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		const statblock = linked ? { statblock: linked.file.path } : {};
 		const rolls: string[] = [];
 		// PG e iniciativa: lo escrito o, vacíos, los del statblock (PG medios; 1d20 + su modificador).
-		const hpN = hp.value.trim() ? parseInt(hp.value, 10) : (linked?.stats.hp ?? NaN);
+		const hpText = hp.value.trim();
+		if (hpText && !/^\d+$/.test(hpText)) {
+			notify(T("encounters.invalidNumber"));
+			return;
+		}
+		const hpN = hpText ? parseInt(hpText, 10) : (linked?.stats.hp ?? NaN);
 		const initText = addedInitiative(init.value, linked?.stats);
 		// CA: escrita, se queda; vacía, la de su statblock.
 		const acText = ac.value.trim();
@@ -464,11 +482,15 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 			notify(T("initiativeView.invalidInitiative"));
 			return;
 		}
+		// Varios, numerados detrás de los que ya haya con ese nombre, como al cargar un encuentro (1.11, 2.6).
+		const group = splitName(base).base;
+		const start = total > 1 ? lastNumber(group, tracker.combatants.map((c) => c.name)) : 0;
 		for (let k = 1; k <= total; k++) {
+			const own = total > 1 ? `${group} ${start + k}` : base;
 			const r = initText === null ? null : parseInitiative(initText)!;
-			if (r && !/^-?\d+$/.test(initText!.trim())) rolls.push(`${total > 1 ? `${base} ${k}` : base}: ${r.detail}`);
+			if (r && !/^-?\d+$/.test(initText!.trim())) rolls.push(`${own}: ${r.detail}`);
 			const added = tracker.add({
-				name: total > 1 ? `${base} ${k}` : base,
+				name: own,
 				initiative: r?.value ?? null,
 				hp: isNaN(hpN) ? null : hpN,
 				maxHp: isNaN(hpN) ? null : hpN,
@@ -501,7 +523,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		name.focus();
 	};
 	addBtn.onclick = submit;
-	for (const el of [name, init, hp, qty])
+	for (const el of [name, init, hp, ac, qty])
 		el.addEventListener("keydown", (e) => {
 			if (e.key !== "Enter" || (el === name ? enterPicksSuggestion(e, pickedAt) : e.isComposing)) return;
 			submit();

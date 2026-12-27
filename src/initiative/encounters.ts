@@ -2,7 +2,7 @@ import { normalizePath } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { CombatState, Combatant, ConditionEntry, Encounter, EncounterColumns, EncounterGroupIgnore, EncounterLoadOptions, EncounterLoadSettings, EncounterMarks, EncounterSaveOptions, Portrait, uid } from "../types";
 import { splitName } from "./portrait";
-import { parseInitiative } from "./tracker";
+import { lastNumber, parseInitiative } from "./tracker";
 import { initiativeInput } from "./statblockLink";
 
 /**
@@ -495,12 +495,7 @@ export function encounterCombatants(encounter: Encounter, existing: readonly Com
 		const noted = helpers.usesInNote?.(saved) === true;
 		const base = splitName(saved.name).base;
 		// Numeración: después del mayor número que ya tenga esa base (sin número cuenta como 1).
-		let start = 0;
-		if (count > 1)
-			for (const n of names) {
-				const s = splitName(n);
-				if (s.base.toLowerCase() === base.toLowerCase()) start = Math.max(start, s.number ? parseInt(s.number, 10) : 1);
-			}
+		const start = count > 1 ? lastNumber(base, names) : 0;
 		for (let k = 1; k <= count; k++) {
 			const name = count > 1 ? `${base} ${start + k}` : saved.name;
 			let initiative = use.initiative ? saved.initiative : null;
