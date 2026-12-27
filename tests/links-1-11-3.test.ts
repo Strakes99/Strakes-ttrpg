@@ -83,7 +83,7 @@ const fire = (el: HTMLElement, type: string) => {
 	el.dispatchEvent(ev);
 	return ev.defaultPrevented;
 };
-const hover = (el: HTMLElement) => (fire(el, "mouseover"), [el.getAttribute("aria-label"), el.classList.contains("is-creatable")]);
+const hover = (el: HTMLElement) => (fire(el, "pointerover"), [el.getAttribute("aria-label"), el.classList.contains("is-creatable")]);
 
 void (async () => {
 	// ---------- 5.8 ----------
@@ -143,9 +143,6 @@ void (async () => {
 		await tick();
 		const off = (name: string) => [[`No se encontró «${name}»`, false], false];
 		t("Pantalla de jugadores y editor de plantillas: no crea, y el clic sigue", [out, files.size - before, reached], [[off("Volar"), off("Volar")], 0, 2]);
-		const others = (["condition", "weapon"] as const).map((k) => [hover(link(k, "Nada")), fire(link(k, "Nada"), "click")]);
-		await tick();
-		t("Condiciones y armas rotas: como antes", [others, files.size - before], [[off("Nada"), off("Nada")], 0]);
 	}
 
 	// ---------- La opción de clase ----------

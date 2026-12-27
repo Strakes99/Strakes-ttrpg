@@ -5,8 +5,9 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { resizeObserverFor } from "../ui/dom";
 import { loadImageSize } from "../ui/modals";
-import { PinHoverParent } from "./hover";
-import { linktextOf, resolveWikilink } from "./links";
+import { onMiddleClick, PinHoverParent } from "./hover";
+import { inPlayerScreen, openWhere } from "../links/noteLinks";
+import { linktextOf } from "./links";
 import { isItemVisible, ItemType, MapData, MapPin, MapZone, nodeMap, normalizeMap, portalLinks, ROUTE_COLORS, routePath } from "./mapData";
 import { LabelState } from "../types";
 import { ensureZonePane, mapBounds, nodeMarker, pinIcon, portalArrowLayers, pinTooltipOptions, pinTooltipText, routeNameLabel, toLatLng, zoneNameLabel, zoneStyle } from "./render";
@@ -154,7 +155,7 @@ export class MapEmbed extends Component {
 
 		// Que los clics dentro del mapa no muevan el cursor del editor (Live Preview)
 		// ni abran el enlace del embed.
-		for (const type of ["mousedown", "pointerdown", "click", "dblclick", "contextmenu", "touchstart"])
+		for (const type of ["mousedown", "pointerdown", "click", "dblclick", "auxclick", "contextmenu", "touchstart"])
 			wrapper.addEventListener(type, (e) => e.stopPropagation());
 
 		this.mapEl = wrapper.createDiv("strakes-map-embed-canvas");
@@ -504,7 +505,8 @@ export class MapEmbed extends Component {
 			if (route.link) {
 				const link = route.link;
 				line.on("click", (e: L.LeafletMouseEvent) => this.openNote(link, e.originalEvent));
-				line.on("mouseover", (e: L.LeafletMouseEvent) => this.pinHover.show(this.app, route, e.originalEvent, undefined, this.file.path));
+				onMiddleClick(line, (e) => this.openNote(link, e));
+				line.on("mouseover", (e: L.LeafletMouseEvent) => this.previewNote(route, e.originalEvent));
 			}
 			content.addLayer(line);
 			// Como en la pantalla de jugadores: el nombre de la ruta una vez, sin tramos.
@@ -540,30 +542,35 @@ export class MapEmbed extends Component {
 			if (label) content.addLayer(label);
 		} else if (zone.name.trim()) poly.bindTooltip(zone.name, { sticky: true, className: "strakes-map-tooltip" });
 		// Con zonas solapadas en el punto, un menú para elegir cuál abrir (como en el editor).
-		poly.on("click", (e: L.LeafletMouseEvent) => {
-			const p = { x: e.latlng.lng, y: e.latlng.lat };
+		const pick = (at: L.LatLng, evt: MouseEvent) => {
+			const p = { x: at.lng, y: at.lat };
 			const zones = (this.data?.zones ?? []).filter((z) => !z.hidden && this.isVisible("zones", z.layerId) && pointInPolygon(p, z.points)).reverse();
 			const open = (z: MapZone) => {
-				if (z.link) this.openNote(z.link, e.originalEvent);
+				if (z.link) this.openNote(z.link, evt);
 			};
 			if (zones.length <= 1) return open(zones[0] ?? zone);
 			const m = new Menu();
 			for (const z of zones) m.addItem((i) => i.setTitle(z.name.trim() || T("mapEmbed.unnamedZone")).setIcon("pentagon").onClick(() => open(z)));
-			m.showAtMouseEvent(e.originalEvent);
-		});
-		poly.on("mouseover", (e: L.LeafletMouseEvent) => {
-			if (zone.link) this.pinHover.show(this.app, zone, e.originalEvent, undefined, this.file.path);
-		});
+			m.showAtMouseEvent(evt);
+		};
+		poly.on("click", (e: L.LeafletMouseEvent) => pick(e.latlng, e.originalEvent));
+		onMiddleClick(poly, (e) => this.map && pick(this.map.mouseEventToLatLng(e), e));
+		poly.on("mouseover", (e: L.LeafletMouseEvent) => this.previewNote(zone, e.originalEvent));
 		content.addLayer(poly);
 	}
 
-	/** Abre la nota enlazada de un marcador, una zona o una ruta (Ctrl/Cmd+clic: en pestaña nueva). */
+	/**
+	 * Abre la nota enlazada de un marcador, una zona o una ruta, como un `[[enlace]]` (1.11): si no existe, la crea; con
+	 * Ctrl/Cmd o el botón central, en otra pestaña. En la pantalla de jugadores, nada.
+	 */
 	private openNote(link: string, evt: MouseEvent): void {
-		if (!resolveWikilink(this.app, link, this.file.path)) {
-			notify(T("mapEmbed.noteNotFound", { link }));
-			return;
-		}
-		void this.app.workspace.openLinkText(linktextOf(link), this.file.path, Keymap.isModEvent(evt));
+		if (!this.mapEl || inPlayerScreen(this.mapEl)) return;
+		void this.app.workspace.openLinkText(linktextOf(link), this.file.path, openWhere(this.app, this.mapEl, evt));
+	}
+
+	/** La vista previa de Obsidian de esa nota. */
+	private previewNote(x: { link?: string }, evt: MouseEvent, targetEl?: HTMLElement): void {
+		if (this.mapEl && !inPlayerScreen(this.mapEl)) this.pinHover.show(this.app, x, evt, targetEl, this.file.path);
 	}
 
 	private pinMarker(pin: MapPin): L.Marker {
@@ -573,14 +580,13 @@ export class MapEmbed extends Component {
 		marker.on("click", (e: L.LeafletMouseEvent) => {
 			if (pin.link) this.openNote(pin.link, e.originalEvent);
 		});
+		onMiddleClick(marker, (e) => pin.link && this.openNote(pin.link, e));
 		// Clic derecho: si es portal / escalera, teletransporta directamente.
 		marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
 			L.DomEvent.stop(e.originalEvent);
 			if (pin.portal) this.goPortal(pin);
 		});
-		marker.on("mouseover", (e: L.LeafletMouseEvent) =>
-			this.pinHover.show(this.app, pin, e.originalEvent, marker.getElement(), this.file.path),
-		);
+		marker.on("mouseover", (e: L.LeafletMouseEvent) => this.previewNote(pin, e.originalEvent, marker.getElement()));
 		return marker;
 	}
 

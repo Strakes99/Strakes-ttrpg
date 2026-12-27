@@ -15,6 +15,7 @@ import { dimToHtml } from "./highlight";
 import { UseRef } from "./uses";
 import { addFoldIcons } from "../ui/fold";
 import { notify } from "../ui/notify";
+import { linkMenuOf, markBrokenNoteLinks, openWhere } from "../links/noteLinks";
 
 /** Prepara una entrada plegable (1.9.3): abierta o cerrada, y que se recuerde. */
 type Fold = (details: HTMLDetailsElement, summary: HTMLElement, e: LayoutEntry) => void;
@@ -175,7 +176,7 @@ export async function renderStatblock(
 				// revisada en la final del 11c); Ctrl/Cmd+clic abre la nota en otra pestaña.
 				if (preview && !Keymap.isModEvent(e)) return;
 				e.stopPropagation();
-				void app.workspace.openLinkText(target, sourcePath, Keymap.isModEvent(e));
+				void app.workspace.openLinkText(target, sourcePath, openWhere(app, a, e));
 			});
 			a.addEventListener("mouseover", (e) => app.workspace.trigger("hover-link", { event: e, source: "preview", hoverParent, targetEl: a, linktext: target, sourcePath }));
 		}
@@ -1239,6 +1240,7 @@ export async function renderStatblock(
 	addFoldIcons(sb);
 	pinTitles(app, sb, component);
 	linkify?.(sb);
+	markBrokenNoteLinks(app, sb, sourcePath);
 	// Las palabras de los tipos de daño de las vulnerabilidades, resistencias e inmunidades (1.10, paso 10a; maqueta 13.4),
 	// después de los enlaces: así las condiciones de las inmunidades quedan como están.
 	for (const el of damageLines) markDamageWords(el);
@@ -1674,12 +1676,16 @@ function markMenu(el: HTMLElement, onMark: OnMark | undefined, ref: MarkRef, on:
 		ev.preventDefault();
 		ev.stopPropagation();
 		const menu = new Menu();
-		menu.addItem((it) =>
-			it
-				.setTitle(T(on ? labels[1] : labels[0]))
+		// En el enlace de un conjuro, detrás, su menú (1.11). Obsidian ordena por secciones, y lo que no tiene va al final:
+		// `title` es la primera.
+		const link = linkMenuOf(ev);
+		menu.addItem((it) => {
+			it.setTitle(T(on ? labels[1] : labels[0]))
 				.setIcon(on ? "circle" : "circle-check")
-				.onClick(() => onMark(ref, !on)),
-		);
+				.onClick(() => onMark(ref, !on));
+			if (link) it.setSection("title");
+		});
+		link?.(menu);
 		menu.showAtMouseEvent(ev);
 	});
 }
@@ -1777,6 +1783,8 @@ const statblockLooks = new WeakMap<HTMLElement, ReturnType<typeof appearanceCss>
  * cuerpo, que dibuja la hoja (con su Markdown y su letra). `linkify` la conecta (`links/linkify.ts`).
  */
 export interface OptionCard {
+	/** Lo que enseña: dos iguales son la misma ficha, aunque la hoja se haya vuelto a dibujar. */
+	key: string;
 	title: (el: HTMLElement) => Promise<void>;
 	body: (el: HTMLElement) => Promise<void>;
 }
@@ -1887,6 +1895,7 @@ async function renderOptions(
 		if (!x.text && !x.recovery?.length) return;
 		el.addClass("strakes-stat-option-card");
 		optionCards.set(el, {
+			key: JSON.stringify([x.name, x.text, x.recovery]),
 			title: (to) => inlineMarkdown(to, x.name, markdown),
 			body: async (to) => {
 				const sb = el.closest<HTMLElement>(".strakes-statblock");

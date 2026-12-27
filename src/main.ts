@@ -188,9 +188,11 @@ export default class StrakesTTRPG extends Plugin {
 		// Los índices solo se rehacen si cambia algo suyo (revisión del 14b de la 1.10, V3; antes, con cualquier nota).
 		const indexes = [this.creatures, this.spells];
 		const noteProps = new NoteProps(this.app);
-		// Al aparecer la nota de un conjuro o una criatura, sus enlaces rotos a la vista dejan de estarlo (1.11, punto 5.8).
+		// Al aparecer lo que nombran (una nota o, en los ajustes, una condición, un arma…), los enlaces rotos a la vista dejan de
+		// estarlo (1.11, punto 5.8).
 		const refreshLinks = debounce(() => refreshBrokenLinks(this), 100, true);
 		this.register(() => refreshLinks.cancel());
+		for (const event of ["settings", "combat"] as const) this.registerEvent(this.events.on(event, () => refreshLinks()));
 		const learnProps = () => noteProps.learn(this.settings.combat.combatants);
 		this.registerEvent(this.events.on("combat", learnProps));
 		this.app.workspace.onLayoutReady(() => {

@@ -16,7 +16,8 @@ import { AMMO, ammoName, masteryName, masteryText, propertyName, propertyText, W
  * restablecer; propias: crear, editar y eliminar).
  */
 
-type Target<C> = { kind: "builtin"; id: string } | { kind: "custom"; item: C | null };
+/** `name`: el de una nueva, ya puesto (la de un enlace roto). */
+type Target<C> = { kind: "builtin"; id: string } | { kind: "custom"; item: C | null; name?: string };
 
 async function saveAll(plugin: StrakesTTRPG): Promise<void> {
 	await plugin.saveSettings();
@@ -174,7 +175,10 @@ export class WeaponModal extends EquipmentModal {
 				const { id: _id, name, ...data } = structuredClone(c);
 				this.d = data;
 				this.name = name;
-			} else this.d = { category: "simple", dice: "1d6", type: "slashing", properties: [] };
+			} else {
+				this.d = { category: "simple", dice: "1d6", type: "slashing", properties: [] };
+				this.name = target.name ?? "";
+			}
 		}
 	}
 
@@ -370,7 +374,10 @@ export class ArmorModal extends EquipmentModal {
 				const { id: _id, name, ...data } = structuredClone(c);
 				this.d = data;
 				this.name = name;
-			} else this.d = { category: "light", ac: 11, dex: true };
+			} else {
+				this.d = { category: "light", ac: 11, dex: true };
+				this.name = target.name ?? "";
+			}
 		}
 	}
 
@@ -473,7 +480,7 @@ export class RuleModal extends EquipmentModal {
 		} else {
 			const c = target.item;
 			this.id = c?.id ?? `custom-${uid()}`;
-			this.name = c?.name ?? "";
+			this.name = c?.name ?? target.name ?? "";
 			this.text = c?.text ?? "";
 		}
 	}

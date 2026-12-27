@@ -8,6 +8,7 @@ import { Combatant, ConditionOverride, ConditionRules, CustomCondition, HpTrigge
 import { IconColorControl, IconPicker } from "../ui/iconPicker";
 import { confirmDialog, modalFooter } from "../ui/modals";
 import { linkifyElement } from "../links/linkify";
+import { followNoteLinks, markBrokenNoteLinks } from "../links/noteLinks";
 import { GridMenuItem, showGridMenu } from "../ui/gridMenu";
 import { ActiveCondition, allConditions, BUILTIN_CONDITIONS, builtinInfo, combatantConditions, ConditionInfo } from "./conditions";
 import { entryTooltipLines, renderEntryDetails, resetEntryDetails } from "./conditionDetails";
@@ -210,11 +211,13 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		if (entry) renderEntryDetails(card, draft, cur, entry, act.info, fill);
 		// Descripción en Markdown (negrita, cursiva, encabezados…), con el renderizador de Obsidian.
 		const text = card.createDiv("strakes-cond-card-text");
+		followNoteLinks(app, text, () => "");
 		const description = act.info.description.trim();
 		// Con los enlaces {@condition}/{@creature} de la descripción (1.4, paso 6).
 		if (description)
 			void MarkdownRenderer.render(app, description, text, "", md).then(() => {
 				linkifyElement(plugin, text);
+				markBrokenNoteLinks(app, text, "");
 				place();
 			});
 		else text.setText(T("conditionUi.noDescription"));
@@ -295,7 +298,8 @@ export function showConditionMenu(evt: MouseEvent, c: Combatant, plugin: Strakes
 // ---------- Diálogo de condición (personalizada o integrada) ----------
 
 /** Qué se edita: una condición personalizada (nueva o existente) o una de las reglas básicas. */
-export type ConditionTarget = { kind: "custom"; cond: CustomCondition | null } | { kind: "builtin"; id: string };
+/** `name`: el de una nueva, ya puesto (la de un enlace roto). */
+export type ConditionTarget = { kind: "custom"; cond: CustomCondition | null; name?: string } | { kind: "builtin"; id: string };
 
 interface ConditionDraft {
 	name: string;
@@ -379,7 +383,7 @@ export class ConditionModal extends Modal {
 			this.customId = c?.id ?? `custom-${uid()}`;
 			this.draft = c
 				? { name: c.name, description: c.description, icon: c.icon, color: c.color, implies: [...(c.implies ?? [])], maxLevel: c.maxLevel, rules: structuredClone(c.rules ?? {}), hidden: false }
-				: { name: "", description: "", icon: "", color: DEFAULT_CUSTOM_COLOR, implies: [], rules: {}, hidden: false };
+				: { name: target.name ?? "", description: "", icon: "", color: DEFAULT_CUSTOM_COLOR, implies: [], rules: {}, hidden: false };
 		}
 	}
 

@@ -1,4 +1,5 @@
 import { App, HoverParent, HoverPopover } from "obsidian";
+import type * as L from "leaflet";
 import { linktextOf, parseWikilink, resolveWikilink } from "./links";
 
 /**
@@ -43,4 +44,28 @@ export class PinHoverParent implements HoverParent {
 			sourcePath,
 		});
 	}
+}
+
+const withMiddle = new WeakSet<Element>();
+/** Cuánto se puede mover el ratón entre pulsar y soltar para que cuente como un clic (y no como arrastrar el mapa). */
+const CLICK_PX = 5;
+
+/** El clic central en un marcador, una ruta o una zona, que Leaflet no da: como Ctrl+clic (1.11). */
+export function onMiddleClick(layer: L.Marker | L.Path, run: (e: MouseEvent) => void): void {
+	layer.on("add", () => {
+		const el = layer.getElement() as HTMLElement | SVGElement | undefined;
+		if (!el || withMiddle.has(el)) return;
+		withMiddle.add(el);
+		let from: { x: number; y: number } | null = null;
+		el.addEventListener("mousedown", (e: MouseEvent) => {
+			if (e.button !== 1) return;
+			e.preventDefault();
+			from = { x: e.clientX, y: e.clientY };
+		});
+		el.addEventListener("auxclick", (e: MouseEvent) => {
+			if (e.button !== 1 || !from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_PX) return;
+			e.preventDefault();
+			run(e);
+		});
+	});
 }

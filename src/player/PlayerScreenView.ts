@@ -41,6 +41,20 @@ export class PlayerScreenView extends ItemView {
 		root.addClass("strakes-player");
 		this.contentHost = root.createDiv("strakes-player-content");
 		this.initHost = root.createDiv("strakes-player-initiative");
+		// Los enlaces no hacen nada (1.11): con el ratón los para el CSS; aquí, con el teclado.
+		for (const type of ["click", "auxclick", "keydown"] as const)
+			this.registerDomEvent(
+				this.contentHost,
+				type,
+				(e) => {
+					const node = e.target as Node | null;
+					if (!node?.instanceOf(HTMLElement) || !node.closest("a, .strakes-stat-option-card")) return;
+					if (e.type === "keydown" && (e as KeyboardEvent).key === "Tab") return;
+					e.preventDefault();
+					e.stopPropagation();
+				},
+				{ capture: true },
+			);
 
 		const toolbar = root.createDiv("strakes-player-toolbar");
 		const fs = toolbar.createEl("button", { cls: "clickable-icon" });

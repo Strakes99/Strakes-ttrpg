@@ -1,24 +1,26 @@
-import { Keymap } from "obsidian";
+import { Keymap, TFile } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
-import { showLinkPopover, showOptionCard } from "./linkPopover";
+import { closePopoverOf, showLinkPopover, showOptionCard } from "./linkPopover";
 import { optionCardOf } from "../statblock/render";
 import { findCondition } from "./linkResolve";
 import { findArmor, findRule, findWeapon, weaponLinkName } from "../statblock/equipment";
 import { hasLinkTag, linkLabel, LinkTag, splitLinkTags } from "./linkTags";
 import { readableTones } from "./conditionColors";
-import { canCreateLinked, createLinked } from "./createLinked";
+import { CREATE_LABELS, createLinked } from "./createLinked";
+import { fileMenu, inPlayerScreen, onAnyClick, openWhere } from "./noteLinks";
 
 /**
  * Enlaces en lo ya dibujado (1.4, paso 6): convierte las marcas `{@condition …}`, `{@creature …}` y
  * `{@spell …}` de un elemento en enlaces. Lo usan el posprocesador de Markdown (modo lectura, notas
  * incrustadas, vistas previas, y todo lo que dibuja `MarkdownRenderer`), el statblock dibujado, las fichas
  * de condición y Live Preview (con `createLinkEl`).
- *  - Condición, criatura, arma y armadura (las dos, desde la 1.7), y maestría y propiedad (solo desde la ficha de un
- *    arma): con Ctrl/Cmd y el ratón encima, su ficha flotante (`linkPopover.ts`). Clic: la ficha (fijada) o, en una
- *    criatura, su nota (Ctrl/Cmd+clic, en otra pestaña, como en Obsidian).
- *  - Si no se encuentra, se ve atenuada y no hace nada; un conjuro o una criatura, con un clic, crea su nota (1.11, punto 5.8).
- *  - Conjuro (1.8, paso 6): como una condición, con la ficha del conjuro (su nota, `plugin.spells`), en cursiva.
+ *  - Con Ctrl/Cmd y el ratón encima, su ficha flotante (`linkPopover.ts`).
+ *  - Clic, como un `[[enlace]]` de Obsidian (1.11): un conjuro o una criatura abre su nota (Ctrl/Cmd+clic o el botón central,
+ *    en otra pestaña; clic derecho, su menú). Lo que no tiene nota (condición, arma, armadura, y maestría y propiedad, solo
+ *    desde la ficha de un arma), su ficha ya fijada.
+ *  - Si no se encuentra, se ve atenuado y el clic lo crea (`createLinked.ts`).
+ *  - En la pantalla de jugadores no hacen nada.
  */
 
 /**
@@ -61,14 +63,11 @@ function helpers(doc: Document): typeof window {
 	return win && typeof win.createEl === "function" ? win : window;
 }
 
-/** Donde un enlace roto no crea su nota: la pantalla de jugadores y la vista previa del editor de plantillas (su clic va al bloque). */
-const NO_CREATE = ".strakes-player, .strakes-tpl-preview";
-
-/** Los enlaces rotos dibujados que se pueden crear, para arreglarlos al aparecer su nota. También los que Obsidian quita de la vista. */
+/** Los enlaces rotos dibujados, para arreglarlos al aparecer su nota. También los que Obsidian quita de la vista. */
 const brokenLinks = new Set<{ el: WeakRef<HTMLElement>; tag: LinkTag }>();
 let pruneAt = 500;
 
-/** Pone al día los enlaces rotos ya dibujados cuya nota existe ahora (1.11, punto 5.8). */
+/** Pone al día los enlaces rotos ya dibujados que ahora llevan a algo (1.11, punto 5.8). */
 export function refreshBrokenLinks(plugin: StrakesTTRPG): void {
 	for (const b of brokenLinks) {
 		const el = b.el.deref();
@@ -104,26 +103,30 @@ function dressLink(plugin: StrakesTTRPG, el: HTMLElement, tag: LinkTag): boolean
 	return true;
 }
 
+/** La nota de un conjuro o una criatura; los demás no tienen. */
+function noteOf(plugin: StrakesTTRPG, tag: LinkTag): TFile | null {
+	return tag.kind === "spell" ? plugin.spells.find(tag.name, tag.source) : tag.kind === "creature" ? plugin.creatures.find(tag.name, tag.source) : null;
+}
+
 /** Elemento de un enlace. */
 export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document = activeDocument): HTMLElement {
 	const el = helpers(doc).createSpan({ cls: ["strakes-link", `is-${tag.kind}`] });
-	const creatable = canCreateLinked(tag);
-	if (!dressLink(plugin, el, tag)) {
-		// Los demás rotos no hacen nada.
-		if (!creatable) return el;
-		rememberBroken(el, tag);
-	}
+	if (!dressLink(plugin, el, tag)) rememberBroken(el, tag);
 	const broken = () => el.classList.contains("is-unresolved");
-	/** Roto y donde no se crea: como si no fuera un enlace. */
-	const inert = () => broken() && el.closest(NO_CREATE) !== null;
-	// Lo que hará el clic, antes de que Obsidian lo enseñe: al crearlo aún no se sabe dónde va a estar.
-	el.addEventListener("mouseover", () => {
+	/** Donde no hace nada: en la pantalla de jugadores y, roto, en el editor de plantillas (el clic va a su bloque). */
+	const inert = () => inPlayerScreen(el) || (broken() && el.closest(".strakes-tpl-preview") !== null);
+	// Lo que hará el clic: al crearlo aún no se sabe dónde va a estar. En `pointerover`, que llega antes que el `mouseover` con el
+	// que Obsidian lee y enseña el aviso.
+	el.addEventListener("pointerover", () => {
 		if (!broken()) return;
 		const off = inert();
 		el.classList.toggle("is-creatable", !off);
-		el.setAttr("aria-label", T(off ? "links.notFound" : tag.kind === "spell" ? "links.createSpell" : "links.createCreature", { name: tag.name }));
+		el.setAttr("aria-label", T(off ? "links.notFound" : CREATE_LABELS[tag.kind], { name: tag.name }));
 	});
 	// Ctrl/Cmd con el ratón encima (o al pulsarlo con el ratón ya encima): la ficha flotante.
+	const card = () => {
+		if (!broken() && !inert()) showLinkPopover(plugin, el, tag, false);
+	};
 	let over = false;
 	const onKey = (e: KeyboardEvent) => {
 		// Quitado con el ratón encima (su ficha flotante se cerró): no llega `mouseleave`, así que se deja de escuchar aquí
@@ -133,12 +136,12 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 			el.doc.removeEventListener("keydown", onKey);
 			return;
 		}
-		if (over && !broken() && !e.repeat && (e.key === "Control" || e.key === "Meta")) showLinkPopover(plugin, el, tag, false);
+		if (over && !e.repeat && (e.key === "Control" || e.key === "Meta")) card();
 	};
 	el.addEventListener("mouseenter", (e) => {
 		over = true;
 		el.doc.addEventListener("keydown", onKey);
-		if (!broken() && Keymap.isModifier(e, "Mod")) showLinkPopover(plugin, el, tag, false);
+		if (Keymap.isModifier(e, "Mod")) card();
 	});
 	el.addEventListener("mouseleave", () => {
 		over = false;
@@ -148,25 +151,28 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 	el.addEventListener("mousedown", (e) => {
 		if (!inert()) e.stopPropagation();
 	});
-	el.addEventListener("click", (e) => {
+	// Como un `[[enlace]]` (1.11): abre su nota o, roto, crea lo que falta. Lo que no tiene nota, su ficha ya fijada.
+	onAnyClick(el, (e) => {
 		if (inert()) return;
 		e.preventDefault();
 		e.stopPropagation();
+		const where = openWhere(plugin.app, el, e);
 		if (broken()) {
 			// Puede existir ya, con el enlace sin poner al día: entonces, como cualquier otro.
 			if (resolveLink(plugin, tag).found) refreshBrokenLinks(plugin);
 			else {
-				// Como un `[[enlace]]` sin crear de Obsidian; desde la vista previa de un formulario, siempre en otra pestaña.
-				const where = Keymap.isModEvent(e) || (el.closest(".strakes-sb-preview") ? "tab" : false);
-				createLinked(plugin, tag, where).catch((err) => console.error("Strakes TTRPG: could not create the note of a link", err));
+				createLinked(plugin, tag, where).catch((err) => console.error("Strakes TTRPG: could not create what a link names", err));
 				return;
 			}
 		}
-		if (tag.kind !== "creature") showLinkPopover(plugin, el, tag, true);
-		else {
-			const file = plugin.creatures.find(tag.name, tag.source);
-			if (file) void plugin.app.workspace.getLeaf(Keymap.isModEvent(e) || false).openFile(file);
-		}
+		const file = noteOf(plugin, tag);
+		if (!file) return showLinkPopover(plugin, el, tag, true);
+		closePopoverOf(el);
+		void plugin.app.workspace.getLeaf(where).openFile(file);
+	});
+	el.addEventListener("contextmenu", (e) => {
+		const file = broken() || inert() ? null : noteOf(plugin, tag);
+		if (file) fileMenu(plugin.app, el, e, file);
 	});
 	return el;
 }
@@ -181,7 +187,7 @@ const withCard = new WeakSet<HTMLElement>();
  */
 function connectOptionCard(plugin: StrakesTTRPG, el: HTMLElement): void {
 	const card = optionCardOf(el);
-	if (!card || withCard.has(el)) return;
+	if (!card || withCard.has(el) || inPlayerScreen(el)) return;
 	withCard.add(el);
 	// En una vista previa, solo Ctrl con el ratón encima: el clic lleva a su campo o a su estilo, como lo demás (A3 de la
 	// revisión final del 11c; S19).
@@ -211,7 +217,7 @@ function connectOptionCard(plugin: StrakesTTRPG, el: HTMLElement): void {
 	if (preview) return;
 	// En Live Preview y en un bloque de código dibujado, un clic o una tecla entrarían a editar: se paran.
 	el.addEventListener("mousedown", (e) => e.stopPropagation());
-	el.addEventListener("click", (e) => {
+	onAnyClick(el, (e) => {
 		e.preventDefault();
 		e.stopPropagation();
 		showOptionCard(plugin, el, card, true);

@@ -9,6 +9,7 @@ import { addSplitHandle } from "../ui/splitHandle";
 import type { Columns } from "./data";
 import { addFollowAction, onResize, syncHistoryButtons } from "./previewActions";
 import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
+import { followNoteLinks } from "../links/noteLinks";
 import type { UsedMove } from "./uses";
 import { cleanDraft, Draft, draftFromFrontmatter, frontmatterFromDisk, frontmatterIf, writeDraft } from "./notes";
 
@@ -193,6 +194,7 @@ export abstract class NoteFormView extends FileView {
 		this.formEl = this.contentEl.createDiv("strakes-sb-form");
 		const side = this.contentEl.createDiv("strakes-sb-preview");
 		this.previewEl = side.createDiv("strakes-sb-preview-inner markdown-rendered");
+		followNoteLinks(this.app, this.previewEl, () => this.file?.path ?? "");
 		// La línea entre los dos se arrastra (paso 11c.3f).
 		addSplitHandle(this, this.plugin, this.contentEl, this.formEl);
 		// Al entrar en un campo, la vista previa va a su parte (paso 11c.3f, regla 12).

@@ -6,6 +6,7 @@ import { notify } from "../ui/notify";
 import { confirmDialog, modalFooter, promptText } from "../ui/modals";
 import { StatblockPickerModal } from "../initiative/statblockPicker";
 import { linkifyElement } from "../links/linkify";
+import { followNoteLinks } from "../links/noteLinks";
 import { statblockFrontmatter } from "./actions";
 import { isStatblock, nameFromNote, readStatblock } from "./data";
 import { isSpell, readSpell } from "../spells/data";
@@ -257,6 +258,7 @@ export class TemplateEditorView extends ItemView {
 		const preview = body.createDiv("strakes-tpl-preview");
 		this.previewHeadEl = preview.createDiv("strakes-tpl-preview-head");
 		this.previewEl = preview.createDiv("strakes-tpl-preview-inner markdown-rendered");
+		followNoteLinks(this.app, this.previewEl, () => this.previewPath ?? "");
 		// La línea entre el panel y la vista previa, la misma que en los formularios (paso 11c.3f).
 		addSplitHandle(this, this.plugin, body, this.sideEl);
 		// La cabecera, como en los formularios (F22; T9, 11c.3j2): Columnas, Ancho completo, Seguir al bloque (11c.3j5),

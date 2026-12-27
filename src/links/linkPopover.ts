@@ -10,6 +10,8 @@ import { LiveBlock } from "../statblock/blockRender";
 import { noteColumns, popoverColumns, popoverFit, STATBLOCK_WIDTH } from "./popoverColumns";
 import { applyUsed, readUsed } from "../statblock/uses";
 import { createLinkEl, linkifyElement } from "./linkify";
+import { followNoteLinks, markBrokenNoteLinks } from "./noteLinks";
+import { keepScroll } from "../ui/keepScroll";
 import { findCondition } from "./linkResolve";
 import { LinkTag } from "./linkTags";
 import { TC, TranslationKey } from "../i18n";
@@ -181,6 +183,7 @@ class LinkPopover {
 		openPopovers.add(this);
 		this.component.load();
 		this.el = doc.body.createDiv("strakes-link-popover");
+		followNoteLinks(plugin.app, this.el, () => this.statblockFile?.path ?? "");
 		popoverOf.set(this.el, this);
 		if (!pinned) unpinnedOrder.push(this);
 		const head = (this.head = this.el.createDiv("strakes-link-popover-head"));
@@ -331,6 +334,7 @@ class LinkPopover {
 		if (description)
 			void MarkdownRenderer.render(this.plugin.app, description, text, "", this.component).then(() => {
 				linkifyElement(this.plugin, text);
+				markBrokenNoteLinks(this.plugin.app, text, "");
 				this.place();
 			});
 		else text.setText(T("conditionUi.noDescription"));
@@ -444,6 +448,7 @@ class LinkPopover {
 		if (description)
 			void MarkdownRenderer.render(this.plugin.app, description, text, "", this.component).then(() => {
 				linkifyElement(this.plugin, text);
+				markBrokenNoteLinks(this.plugin.app, text, "");
 				this.place();
 			});
 		else text.setText(T("conditionUi.noDescription"));
@@ -661,6 +666,29 @@ class LinkPopover {
 		fitInWindow(this.el);
 	}
 
+	/** ¿Es la que se queda abierta? */
+	get isPinned(): boolean {
+		return this.pinned;
+	}
+
+	/** ¿Se abrió desde este elemento? */
+	isFrom(anchor: HTMLElement): boolean {
+		return this.anchor === anchor;
+	}
+
+	/** Se vuelve a pedir una que ya está abierta: fijada, delante de las demás y resaltada un momento. */
+	bring(): void {
+		if (!this.pinned) this.setPinned(true, this.pinBtn);
+		const { doc } = this.el;
+		if (Array.from(doc.querySelectorAll(".strakes-link-popover")).pop() !== this.el) {
+			const restoreScroll = keepScroll(this.el.querySelector<HTMLElement>(".strakes-link-popover-body") ?? this.el);
+			doc.body.appendChild(this.el);
+			restoreScroll();
+		}
+		this.el.addClass("strakes-sb-flash");
+		window.setTimeout(() => this.el.removeClass("strakes-sb-flash"), 1200);
+	}
+
 	private setPinned(on: boolean, pin: HTMLElement): void {
 		// La familia de antes (revisión de la 1.7): al fijar una, la espera de las demás se había cancelado al entrar.
 		const oldRoot = this.root();
@@ -710,6 +738,8 @@ class LinkPopover {
 			this.hideTimer = null;
 			const members = this.family();
 			if (members.some((p) => p.dragging || p.el.matches(":hover")) || this.anchor.matches(":hover")) return;
+			// En la vista previa de Obsidian de uno de sus `[[enlaces]]`: al salir de ella se vuelve a mirar.
+			if (this.el.doc.querySelector(".hover-popover:hover")) return this.scheduleHide();
 			this.close();
 		}, HIDE_DELAY_MS);
 	}
@@ -750,6 +780,35 @@ class LinkPopover {
 	}
 }
 
+/** Lo que enseña la ficha de un enlace, para no abrir dos iguales («Prone» y «Derribado» son la misma). */
+function targetOf(plugin: StrakesTTRPG, tag: LinkTag): string {
+	const s = plugin.settings;
+	const id =
+		tag.kind === "condition"
+			? findCondition(tag.name, s)?.id
+			: tag.kind === "weapon"
+				? findWeapon(tag.name, s)?.info.id
+				: tag.kind === "armor"
+					? findArmor(tag.name, s)?.id
+					: tag.kind === "mastery" || tag.kind === "property"
+						? findRule(tag.kind, tag.name, s)?.id
+						: (tag.path ?? (tag.kind === "spell" ? plugin.spells : plugin.creatures).find(tag.name, tag.source)?.path);
+	return `${tag.kind}\n${id ?? tag.name}`;
+}
+
+/** Si ya hay una igual abierta en esa ventana (mejor, una fijada), la trae en lugar de abrir otra (1.11). */
+function bringOpen(doc: Document, same: (p: LinkPopover) => boolean): boolean {
+	const open = [...openPopovers].filter((p) => p.el.doc === doc && same(p));
+	const found = open.find((p) => p.isPinned) ?? open[0];
+	found?.bring();
+	return !!found;
+}
+
+/** Cierra la ficha sin fijar que abrió un enlace (al abrir su nota). */
+export function closePopoverOf(anchor: HTMLElement): void {
+	for (const p of [...openPopovers]) if (!p.isPinned && p.isFrom(anchor)) p.close();
+}
+
 /**
  * Abre la ficha flotante de un enlace. Sin fijar: si el enlace está dentro de otra ficha, es su hija (sustituye a la
  * hija que tuviera, 1.7); si no, sustituye a la que hubiera sin fijar (con sus hijas).
@@ -760,6 +819,7 @@ export function showLinkPopover(plugin: StrakesTTRPG, anchor: HTMLElement, tag: 
 	const host = hostEl ? popoverOf.get(hostEl) : undefined;
 	// Un enlace que ya no está (su ficha se cerró): nada.
 	if (!anchor.isConnected || (host && !openPopovers.has(host))) return;
+	if (pinned && bringOpen(anchor.doc, (p) => p.content.kind === "tag" && targetOf(plugin, p.content.tag) === targetOf(plugin, tag))) return;
 	if (!pinned) {
 		if (host) host.child?.close();
 		else hovering?.close();
@@ -781,6 +841,7 @@ export function showOptionCard(plugin: StrakesTTRPG, anchor: HTMLElement, card: 
 	const hostEl = anchor.closest<HTMLElement>(".strakes-link-popover");
 	const host = hostEl ? popoverOf.get(hostEl) : undefined;
 	if (!anchor.isConnected || (host && !openPopovers.has(host))) return;
+	if (pinned && bringOpen(anchor.doc, (p) => p.content.kind === "option" && p.content.card.key === card.key)) return;
 	if (!pinned) {
 		if (host) host.child?.close();
 		else hovering?.close();

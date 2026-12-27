@@ -11,7 +11,7 @@ import { constrainAngle, curvePoint, distToSegment, Pt } from "./geometry";
 import "./leafletPatch";
 import { ensureZonePane, nodeMarker, portalArrowLayers, pinIcon, pinTooltipOptions, pinTooltipText, segmentLabel, zoneNameLabel, zoneStyle } from "./render";
 import { displayArea, pointInPolygon, zoneArea } from "./zones";
-import { PinHoverParent } from "./hover";
+import { onMiddleClick, PinHoverParent } from "./hover";
 import { applyAutoNames } from "./autoName";
 import { linktextOf, parseWikilink, resolveWikilink } from "./links";
 import {
@@ -157,7 +157,6 @@ export class MapView extends TextFileView {
 		| null = null;
 	private calibrateFrom: Pt | null = null;
 	private pickTargetPin: MapPin | null = null;
-	private noteLeaf: WorkspaceLeaf | null = null;
 	private pinHover = new PinHoverParent(() => this.plugin.settings.pinPreviewTitle);
 	private needsFit = true;
 	/** Tiempo real: mientras está activo, los jugadores siguen esta vista. */
@@ -690,6 +689,7 @@ export class MapView extends TextFileView {
 		// Con el mapa en la pantalla de jugadores, lo que ellos no ven sale semitransparente.
 		if (this.isOnPlayerScreen() && !isPlayerVisible(this.mapData!, "pins", pin)) marker.on("add", () => marker.getElement()?.addClass("strakes-not-player"));
 		marker.on("click", (e: L.LeafletMouseEvent) => this.onPinClick(pin, e.originalEvent));
+		this.onMiddleLink(marker, pin);
 		marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
 			L.DomEvent.stop(e.originalEvent);
 			this.pinMenu(pin, e.originalEvent);
@@ -743,14 +743,16 @@ export class MapView extends TextFileView {
 				return;
 			}
 			if (this.mode === "route") return;
-			// Con la edición bloqueada y una nota enlazada, el clic la abre; si no, selecciona la ruta (para curvarla).
-			if (!this.editing && route.link) {
-				void this.openPinLink(route, Keymap.isModEvent(e.originalEvent));
+			// Con una nota enlazada, el clic la abre (con la edición activa, solo con Ctrl/Cmd); si no, selecciona la ruta (para curvarla).
+			const where = Keymap.isModEvent(e.originalEvent);
+			if (route.link && (!this.editing || where)) {
+				void this.openPinLink(route, where);
 				return;
 			}
 			this.selectedRouteId = this.selectedRouteId === route.id ? null : route.id;
 			this.renderAll();
 		});
+		this.onMiddleLink(line, route);
 		line.on("mouseover", (e: L.LeafletMouseEvent) => {
 			if (route.link) this.pinHover.show(this.app, route, e.originalEvent, undefined, this.file?.path ?? "");
 		});
@@ -1171,6 +1173,10 @@ export class MapView extends TextFileView {
 			if (label) g.zones.addLayer(label);
 		} else if (zone.name.trim()) poly.bindTooltip(zone.name, { sticky: true, className: "strakes-map-tooltip" });
 		poly.on("click", (e: L.LeafletMouseEvent) => this.onZoneClick(e));
+		// Con zonas solapadas, la de arriba no tiene por qué ser la que se quiere: el menú, como con el clic.
+		onMiddleClick(poly, (e) => {
+			if (this.mode === "navigate" && this.map) this.pickZone(this.zonesAt(this.pt(this.map.mouseEventToLatLng(e))), e, (z) => void this.openPinLink(z, Keymap.isModEvent(e)));
+		});
 		poly.on("contextmenu", (e: L.LeafletMouseEvent) => {
 			L.DomEvent.stop(e.originalEvent);
 			this.pickZone(this.zonesAt(this.pt(e.latlng)), e.originalEvent, (z) => this.zoneMenu(z, e.originalEvent));
@@ -1184,6 +1190,13 @@ export class MapView extends TextFileView {
 		else if (this.mode === "zone")
 			for (const p of zone.points)
 				g.zones.addLayer(L.circleMarker(this.ll(p), { pane: "markerPane", radius: 3, color: zone.borderColor, fillColor: "#fff", fillOpacity: 1, weight: 2, interactive: false }));
+	}
+
+	/** El clic central en un marcador o una ruta: su nota, en otra pestaña. */
+	private onMiddleLink(layer: L.Marker | L.Path, x: { link?: string }): void {
+		onMiddleClick(layer, (e) => {
+			if (this.mode === "navigate") void this.openPinLink(x, Keymap.isModEvent(e));
+		});
 	}
 
 	/** Zonas visibles en tu vista que contienen el punto, de la de más arriba a la de más abajo. */
@@ -1208,7 +1221,7 @@ export class MapView extends TextFileView {
 	/**
 	 * Clic en una zona. Fuera de Navegar no estorba: el clic va al mapa (colocar un marcador, una
 	 * ruta, medir, dibujar otra zona…). En Navegar, con la edición desbloqueada la selecciona (para
-	 * mover sus vértices); si no, abre su nota.
+	 * mover sus vértices; con Ctrl/Cmd, abre su nota); si no, abre su nota.
 	 */
 	private onZoneClick(e: L.LeafletMouseEvent): void {
 		if (this.mode !== "navigate") {
@@ -1217,10 +1230,12 @@ export class MapView extends TextFileView {
 		}
 		const evt = e.originalEvent;
 		this.pickZone(this.zonesAt(this.pt(e.latlng)), evt, (zone) => {
-			if (this.editing) {
+			const where = Keymap.isModEvent(evt);
+			if (zone.link && (!this.editing || where)) void this.openPinLink(zone, where);
+			else if (this.editing) {
 				this.selectedZoneId = this.selectedZoneId === zone.id ? null : zone.id;
 				this.renderAll();
-			} else if (zone.link) void this.openPinLink(zone, Keymap.isModEvent(evt));
+			}
 		});
 	}
 
@@ -1495,7 +1510,7 @@ export class MapView extends TextFileView {
 	private zoneMenu(zone: MapZone, evt: MouseEvent): void {
 		const m = new Menu();
 		if (zone.link) {
-			m.addItem((i) => i.setTitle(T("mapView.openNote")).setIcon("file-text").onClick(() => void this.openPinLink(zone, false)));
+			m.addItem((i) => i.setTitle(T("mapView.openNote")).setIcon("file-text").onClick(() => void this.openPinLink(zone, this.editing ? "tab" : false)));
 			m.addItem((i) =>
 				i
 					.setTitle(T("mapView.sendNoteToPlayerScreen"))
@@ -1739,7 +1754,7 @@ export class MapView extends TextFileView {
 		// Con una herramienta de dibujo, el clic izquierdo no abre notas ni enseña vistas previas: se
 		// cortan clic, doble clic y paso del ratón antes de que lleguen a marcadores, rutas y nodos.
 		// El clic derecho (menús) sigue funcionando.
-		for (const type of ["click", "dblclick", "mouseover"] as const)
+		for (const type of ["click", "dblclick", "auxclick", "mouseover"] as const)
 			this.registerDomEvent(
 				el,
 				type,
@@ -2696,8 +2711,10 @@ export class MapView extends TextFileView {
 				this.openPinModal(pin, false);
 				return;
 		}
-		// Clic principal: abrir la nota. El portal / escalera se usa con clic derecho.
-		if (pin.link) void this.openPinLink(pin, Keymap.isModEvent(evt));
+		// Clic principal: abrir la nota o, con la edición activa, editarlo (con Ctrl/Cmd, su nota). El portal / escalera se usa
+		// con clic derecho.
+		const where = Keymap.isModEvent(evt);
+		if (pin.link && (!this.editing || where)) void this.openPinLink(pin, where);
 		else if (this.editing) this.openPinModal(pin, false);
 	}
 
@@ -2722,32 +2739,13 @@ export class MapView extends TextFileView {
 		window.setTimeout(() => ring.remove(), 2200);
 	}
 
-	/** Abre la nota enlazada de un marcador, una ruta o una zona. */
 	/**
-	 * Abre la nota enlazada de un marcador, una ruta o una zona. `where` es lo que da `Keymap.isModEvent`,
-	 * como en Obsidian: Ctrl/Cmd → pestaña nueva, Ctrl/Cmd+Alt → división, Ctrl/Cmd+Alt+Mayús → ventana
-	 * nueva. Sin teclas (false), en la división reutilizada junto al mapa.
+	 * Abre la nota enlazada de un marcador, una ruta o una zona, como un `[[enlace]]` (1.11): si no existe, la crea. `where` es
+	 * lo que da `Keymap.isModEvent`: Ctrl/Cmd → pestaña nueva, Ctrl/Cmd+Alt → división, Ctrl/Cmd+Alt+Mayús → ventana nueva.
+	 * Sin teclas (false), en la pestaña del mapa.
 	 */
 	private async openPinLink(pin: { link?: string }, where: PaneType | boolean): Promise<void> {
-		if (!pin.link) return;
-		const source = this.file?.path ?? "";
-		const { subpath } = parseWikilink(pin.link);
-		const file = resolveWikilink(this.app, pin.link, source);
-		if (!file) {
-			notify(T("mapView.noteNotFound", { link: pin.link }));
-			return;
-		}
-		if (where) {
-			await this.app.workspace.openLinkText(linktextOf(pin.link), source, where);
-			return;
-		}
-		// Reutiliza una única división junto al mapa para no llenar de pestañas.
-		let alive = false;
-		this.app.workspace.iterateAllLeaves((l) => {
-			if (l === this.noteLeaf) alive = true;
-		});
-		if (!alive || !this.noteLeaf || this.noteLeaf === this.leaf) this.noteLeaf = this.app.workspace.getLeaf("split", "vertical");
-		await this.noteLeaf.openFile(file, { eState: subpath ? { subpath } : undefined });
+		if (pin.link) await this.app.workspace.openLinkText(linktextOf(pin.link), this.file?.path ?? "", where);
 	}
 
 	/** Envía a la pantalla de jugadores la nota enlazada de un marcador, una ruta o una zona. */
@@ -2789,7 +2787,7 @@ export class MapView extends TextFileView {
 			m.addSeparator();
 		}
 		if (pin.link) {
-			m.addItem((i) => i.setTitle(T("mapView.openNote")).setIcon("file-text").onClick(() => void this.openPinLink(pin, false)));
+			m.addItem((i) => i.setTitle(T("mapView.openNote")).setIcon("file-text").onClick(() => void this.openPinLink(pin, this.editing ? "tab" : false)));
 			m.addItem((i) =>
 				i
 					.setTitle(T("mapView.sendNoteToPlayerScreen"))
@@ -3049,7 +3047,7 @@ export class MapView extends TextFileView {
 		const data = this.mapData!;
 		const m = new Menu();
 		if (route.link) {
-			m.addItem((i) => i.setTitle(T("mapView.openNote")).setIcon("file-text").onClick(() => void this.openPinLink(route, false)));
+			m.addItem((i) => i.setTitle(T("mapView.openNote")).setIcon("file-text").onClick(() => void this.openPinLink(route, this.editing ? "tab" : false)));
 			m.addItem((i) =>
 				i
 					.setTitle(T("mapView.sendNoteToPlayerScreen"))

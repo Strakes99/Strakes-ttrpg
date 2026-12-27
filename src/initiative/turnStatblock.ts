@@ -7,6 +7,7 @@ import { isSpell, SPELL_NOTES_MS } from "../spells/data";
 import { combatantStatblockSource, drawCombatantStatblock, readCombatantStatblock } from "./combatantStatblock";
 import { columnsButton, pinCombatantStatblock, statblockHeightHandle } from "../links/linkPopover";
 import { noteLook, popoverFit } from "../links/popoverColumns";
+import { followNoteLinks } from "../links/noteLinks";
 import { fitPreviewWidth } from "../statblock/previewWidth";
 import { resizeObserverFor } from "../ui/dom";
 import { LiveBlock } from "../statblock/blockRender";
@@ -197,6 +198,7 @@ export class TurnStatblock {
 		}
 		// Con el formato de una nota de Obsidian (`markdown-rendered`; V4).
 		const body = host.createDiv(`${mode === "panel" ? "" : "strakes-link-popover-body "}strakes-turn-sb-body markdown-rendered`);
+		followNoteLinks(this.plugin.app, body, () => path ?? "");
 		this.body = { el: body, of };
 		if (mode === "float") this.floatHeight(host);
 		else {
