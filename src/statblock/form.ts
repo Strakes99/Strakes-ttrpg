@@ -239,21 +239,21 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	// Lo que muestra la plantilla del statblock.
 	const formTemplate = templateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined);
 	const usage = templateUsage(formTemplate, readStatblock(draft, "").spellcasting.map((b) => plainTags(b.name) || tk("statblock.spellcastingName")));
+	const showAll = settings.statblockFormShowAll;
 	/**
 	 * ¿Tiene la plantilla una tabla de armas con «Ataques» (1.10, paso 11c.7a)? Sin ella, «En la tabla de armas» y
-	 * «Propiedades» no hacen nada y no salen (S6; lo escrito se conserva).
+	 * «Propiedades» no hacen nada y no salen (S6; lo escrito se conserva), salvo con «Mostrar todos los campos» (1.11).
 	 */
-	const tableShowsAttacks = (function has(blocks: readonly Block[]): boolean {
+	const tableShowsAttacks = showAll || (function has(blocks: readonly Block[]): boolean {
 		return blocks.some((b) => (b.type === "weaponTable" && b.attacks !== false) || has(innerBlocks(b)));
 	})(formTemplate.blocks);
 	/**
 	 * ¿Pone la plantilla la concentración en alguna tabla (paso 11c.7c)? Sin ella, la casilla «Mostrar» no haría nada y no
 	 * sale (como «En la tabla de armas»).
 	 */
-	const tableShowsConcentration = (function has(blocks: readonly Block[]): boolean {
+	const tableShowsConcentration = showAll || (function has(blocks: readonly Block[]): boolean {
 		return blocks.some((b) => (b.type === "property" && b.field === "saves" && b.all === true && b.concentration === true) || (b.type === "abilitySkills" && b.concentration === true) || has(innerBlocks(b)));
 	})(formTemplate.blocks);
-	const showAll = settings.statblockFormShowAll;
 	const stash = (o: object): Stash => {
 		let s = ctx.stashed.get(o);
 		if (!s) ctx.stashed.set(o, (s = {}));
