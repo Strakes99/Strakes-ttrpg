@@ -69,6 +69,7 @@ import { FIELD_LABELS, pcTag, renderBlockOptions, sectionName } from "./template
 import { LookContext, renderAppearance, renderEntries, renderGeneral } from "./templateLook";
 import { keepScroll } from "../ui/keepScroll";
 import { revealAndFlash } from "../ui/reveal";
+import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { addSplitHandle } from "../ui/splitHandle";
 import { showMenu } from "../ui/menu";
 import { clearColorCache, LookMeasured, lookGroupAt, measureDefaultLook, textElementAt } from "./lookPick";
@@ -151,7 +152,7 @@ const lastPreview: Record<TemplateKind, string | null> = { statblock: null, spel
  *   recuerda la suya); «Añadir bloque», los campos y la Apariencia son los del tipo; cada tipo tiene su plantilla por
  *   defecto (la de conjuros, en la página Conjuros de los ajustes).
  */
-export class TemplateEditorView extends ItemView {
+export class TemplateEditorView extends ItemView implements HistoryOwner {
 	private selected: string = BUILTIN_TEMPLATE.id;
 	/** La nota de la vista previa de cada tipo de plantilla. */
 	private previewPaths: Record<TemplateKind, string | null> = { statblock: null, spell: null };
@@ -265,13 +266,14 @@ export class TemplateEditorView extends ItemView {
 		addSplitHandle(this, this.plugin, body, this.sideEl);
 		// La cabecera, como en los formularios (F22; T9, 11c.3j2): Columnas, Ancho completo, Seguir al bloque (11c.3j5),
 		// Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
-		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.goTo(this.historyIndex + 1));
-		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.goTo(this.historyIndex - 1));
+		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => this.stepHistory(false));
+		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => this.stepHistory(true));
 		// El mismo ajuste que «Seguir al campo» de los formularios (como los botones de ancho, uno para todos).
 		addFollowAction(this, this.plugin, "templateEditor.followBlock", "templateEditor.unfollowBlock");
 		// Como en el formulario (1.10): la vista previa con el ancho de la nota o el de los botones (el mismo ajuste).
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		onResize(this, preview, () => this.fitPreview());
+		registerHistoryKeys(this.plugin, this);
 		this.history = [{ data: this.data(), selected: this.selected }];
 		this.historyIndex = 0;
 
@@ -337,6 +339,11 @@ export class TemplateEditorView extends ItemView {
 			}),
 		);
 		this.renderAll();
+	}
+
+	/** Ctrl+Z y Ctrl+Y (`ui/history.ts`). */
+	stepHistory(back: boolean): void {
+		void this.goTo(this.historyIndex + (back ? -1 : 1));
 	}
 
 	async onClose(): Promise<void> {

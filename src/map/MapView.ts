@@ -1,4 +1,5 @@
 import * as L from "leaflet";
+import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { notify } from "../ui/notify";
 import { Keymap, Menu, PaneType, Scope, setIcon, setTooltip, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
 import { numberLocale, T } from "../i18n";
@@ -98,7 +99,7 @@ function modeHint(mode: Mode): string {
 }
 
 /** Vista de los archivos .smap: mapa de imagen con pines, capas, rutas y portales. */
-export class MapView extends TextFileView {
+export class MapView extends TextFileView implements HistoryOwner {
 	mapData: MapData | null = null;
 
 	private map: L.Map | null = null;
@@ -212,6 +213,7 @@ export class MapView extends TextFileView {
 		// JSON, p. ej. todo lo de una capa): carga la versión del disco tal cual. No está en la API pública.
 		(this as unknown as { isPlaintext: boolean }).isPlaintext = false;
 		this.scope = new Scope(this.app.scope);
+		registerHistoryKeys(plugin, this);
 		this.scope.register([], "Escape", () => {
 			this.escape();
 			return false;
@@ -473,6 +475,12 @@ export class MapView extends TextFileView {
 	private lastSnapshot: string | null = null;
 	private undoBtn: HTMLElement | null = null;
 	private redoBtn: HTMLElement | null = null;
+
+	/** Ctrl+Z y Ctrl+Y (`ui/history.ts`). */
+	stepHistory(back: boolean): void {
+		if (back) this.undo();
+		else this.redo();
+	}
 
 	private undo(): void {
 		// Dibujando una zona, deshacer quita el último vértice puesto (sin vértices, deshace como siempre).

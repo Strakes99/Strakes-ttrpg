@@ -303,6 +303,8 @@
 	"main.sendToPlayerScreen": "Send to player screen",
 	"main.createMapFromThisImage": "Create map from this image",
 	"main.sendSelectionToPlayerScreen": "Send selection to player screen",
+	"main.undo": "Undo",
+	"main.redo": "Redo",
 	"main.sendSectionToPlayerScreen": "Send section to player screen",
 	"main.chooseTheMapImage": "Choose the map image…",
 	"main.couldntReadTheImageIt": "Couldn't read the image; it will be retried when the map opens.",

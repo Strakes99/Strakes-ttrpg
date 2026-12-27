@@ -1,6 +1,7 @@
 import { ItemView, Menu, WorkspaceLeaf, WorkspaceWindow } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
+import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { confirmDialog } from "../ui/modals";
 import { watchStatusBarGap } from "../ui/statusBarGap";
 import { InitiativeDisplay, VIEW_TYPE_INITIATIVE } from "../types";
@@ -29,7 +30,7 @@ export function keepTyped(el: HTMLInputElement, text: string): void {
 }
 
 /** Panel del DM para gestionar el orden de iniciativa. */
-export class InitiativeView extends ItemView {
+export class InitiativeView extends ItemView implements HistoryOwner {
 	private listEl!: HTMLElement;
 	private headerEl!: HTMLElement;
 
@@ -47,7 +48,14 @@ export class InitiativeView extends ItemView {
 		return "swords";
 	}
 
+	/** Ctrl+Z y Ctrl+Y (`ui/history.ts`). */
+	stepHistory(back: boolean): void {
+		if (back) this.tracker.undo();
+		else this.tracker.redo();
+	}
+
 	async onOpen(): Promise<void> {
+		registerHistoryKeys(this.plugin, this);
 		const root = this.contentEl;
 		root.empty();
 		root.addClass("strakes-init");

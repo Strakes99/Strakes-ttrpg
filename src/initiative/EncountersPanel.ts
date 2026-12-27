@@ -1,4 +1,5 @@
 import { Component, setIcon, setTooltip, TFile } from "obsidian";
+import { HistoryOwner, historyKey, isTextField } from "../ui/history";
 import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
@@ -97,7 +98,7 @@ export interface DraftOrigin {
  * la que se abre (`activeDocument`), en la capa de las fichas flotantes: las fichas de condición y los statblocks que se
  * abren desde ella quedan encima. Una sola a la vez (`plugin.encountersPanel`).
  */
-export class EncountersPanel extends Component {
+export class EncountersPanel extends Component implements HistoryOwner {
 	/** La ventana flotante, su título y su contenido. */
 	readonly el: HTMLElement;
 	private titleEl: HTMLElement;
@@ -179,10 +180,42 @@ export class EncountersPanel extends Component {
 	/** Al frente de las fichas flotantes que ya hubiera. */
 	toFront(): void {
 		this.el.doc.body.appendChild(this.el);
+		this.touchedLast = true;
+	}
+
+	/** Lo último que se tocó fue esta ventana, y no una pestaña de Obsidian. */
+	private touchedLast = true;
+
+	/** Si Ctrl+Z es de esta ventana (1.11, paso 6a): con un encuentro abierto y siendo donde se está trabajando. */
+	get inUse(): boolean {
+		return this.touchedLast && !!this.open;
+	}
+
+	/**
+	 * No es una vista: Obsidian no sabe si está en uso ni le da teclas. Se mira dónde se pulsó por última vez (al redibujarse
+	 * pierde el foco); lo que se abre desde ella, fuera de las pestañas, no cuenta. Si la vista activa es del plugin, sus
+	 * teclas ya traen aquí el paso (`historyOwner`) y el evento no llega.
+	 */
+	private watchKeys(): void {
+		const { doc } = this.el;
+		const mark = (evt: Event) => {
+			const el = evt.target as HTMLElement | null;
+			if (el && this.el.contains(el)) this.touchedLast = true;
+			else if (el?.closest?.(".workspace")) this.touchedLast = false;
+		};
+		this.registerDomEvent(doc, "pointerdown", mark, true);
+		this.registerDomEvent(doc, "focusin", mark, true);
+		this.registerDomEvent(doc, "keydown", (evt) => {
+			const back = historyKey(evt);
+			if (back === null || evt.defaultPrevented || !this.inUse || isTextField(doc.activeElement) || doc.querySelector(".modal-container")) return;
+			evt.preventDefault();
+			this.stepHistory(back);
+		});
 	}
 
 	async show(): Promise<void> {
 		this.load();
+		this.watchKeys();
 		this.registerEvent(this.plugin.events.on("encounters", () => !this.open && this.scheduleRender()));
 		// Cualquier cambio de un tracker (también el de este encuentro) o de los ajustes: se redibuja.
 		this.registerEvent(this.plugin.events.on("combat", () => this.open && this.scheduleRender()));
@@ -280,7 +313,7 @@ export class EncountersPanel extends Component {
 	 * Deshacer (`back`) o rehacer un cambio del encuentro (2026-11-28, sustituye al candado): cualquier cambio de los
 	 * combatientes, las marcas, la ronda o el turno; no el nombre.
 	 */
-	private step(back: boolean): void {
+	stepHistory(back: boolean): void {
 		this.flushCommit(true);
 		const o = this.open;
 		if (!o) return;
@@ -642,8 +675,8 @@ export class EncountersPanel extends Component {
 		tools.createDiv("strakes-enc-spacer");
 		// Deshacer y rehacer cualquier cambio del encuentro (2026-11-28).
 		this.undoBtns = {
-			undo: iconButton(tools, "undo-2", T("encounters.undo"), () => this.step(true)) as HTMLButtonElement,
-			redo: iconButton(tools, "redo-2", T("encounters.redo"), () => this.step(false)) as HTMLButtonElement,
+			undo: iconButton(tools, "undo-2", T("encounters.undo"), () => this.stepHistory(true)) as HTMLButtonElement,
+			redo: iconButton(tools, "redo-2", T("encounters.redo"), () => this.stepHistory(false)) as HTMLButtonElement,
 		};
 		this.refreshUndo();
 		const group = tools.createEl("button", { text: T("encounters.optGroup") });

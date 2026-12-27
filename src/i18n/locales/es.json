@@ -303,6 +303,8 @@
 	"main.sendToPlayerScreen": "Enviar a la pantalla de jugadores",
 	"main.createMapFromThisImage": "Crear mapa con esta imagen",
 	"main.sendSelectionToPlayerScreen": "Enviar selección a la pantalla de jugadores",
+	"main.undo": "Deshacer",
+	"main.redo": "Rehacer",
 	"main.sendSectionToPlayerScreen": "Enviar sección a la pantalla de jugadores",
 	"main.chooseTheMapImage": "Elige la imagen del mapa…",
 	"main.couldntReadTheImageIt": "No se pudo leer la imagen; se intentará de nuevo al abrir el mapa.",

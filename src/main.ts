@@ -1,4 +1,5 @@
 import { Component, debounce, Editor, Events, MarkdownView, Menu, normalizePath, Notice, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
+import { addHistoryCommands } from "./ui/history";
 import { initNotify, notify } from "./ui/notify";
 import { currentLanguage, setAltSpanish, setTranslateContent, T } from "./i18n";
 import { normalizeUserTemplates } from "./statblock/template";
@@ -368,6 +369,7 @@ export default class StrakesTTRPG extends Plugin {
 	// ---------- Comandos ----------
 
 	private registerCommands(): void {
+		addHistoryCommands(this);
 		this.addCommand({ id: "open-player-screen", name: T("main.openPlayerScreen"), callback: () => this.openPlayerScreen(true) });
 		this.addCommand({
 			id: "player-screen-fullscreen",

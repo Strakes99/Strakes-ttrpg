@@ -3,6 +3,7 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { keepScroll } from "../ui/keepScroll";
 import { revealAndFlash } from "../ui/reveal";
+import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { fitGrowTexts } from "./formKit";
 import { formOpenAction, OpenRequest } from "./formNav";
 import { addSplitHandle } from "../ui/splitHandle";
@@ -32,7 +33,7 @@ const ECHO_MS = 1500;
  *  - Otra nota del mismo tipo abierta en esta pestaña sale en su formulario (`openHere`).
  * Lo propio de cada tipo (el formulario, la vista previa, las claves) lo ponen `StatblockEditorView` y `SpellEditorView`.
  */
-export abstract class NoteFormView extends FileView {
+export abstract class NoteFormView extends FileView implements HistoryOwner {
 	/**
 	 * Abrir otra nota la pone en esta pestaña, como en una nota (visto por el desarrollador el 2026-12-10: salía siempre en
 	 * una nueva). Lo pendiente se guarda al dejar la nota (`onUnloadFile`).
@@ -211,8 +212,8 @@ export abstract class NoteFormView extends FileView {
 
 		// La cabecera, igual en los dos formularios (paso 11c.3f): Abrir la nota · Columnas, Ancho completo, Seguir al campo,
 		// Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
-		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => void this.track(this.redo()));
-		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => void this.track(this.undo()));
+		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => this.stepHistory(false));
+		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => this.stepHistory(true));
 		addFollowAction(this, this.plugin, "sbForm.followField", "sbForm.unfollowField");
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
 		// La nota sustituye al formulario en esta misma pestaña (con Ctrl+clic, como en Obsidian, en otra).
@@ -233,6 +234,7 @@ export abstract class NoteFormView extends FileView {
 			void this.openNote();
 			return false;
 		});
+		registerHistoryKeys(this.plugin, this);
 
 		this.registerEvent(
 			this.app.metadataCache.on("changed", (file) => {
@@ -463,6 +465,11 @@ export abstract class NoteFormView extends FileView {
 			this.forgetSaved();
 			throw e;
 		}
+	}
+
+	/** Ctrl+Z y Ctrl+Y (`ui/history.ts`). */
+	stepHistory(back: boolean): void {
+		void this.track(back ? this.undo() : this.redo());
 	}
 
 	private async undo(): Promise<void> {

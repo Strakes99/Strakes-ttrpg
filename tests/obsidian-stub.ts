@@ -82,7 +82,13 @@ export class TextComponent {}
 export class PluginSettingTab {
 	constructor(public app: unknown, public plugin: unknown) {}
 }
-export class Scope {}
+/** Las teclas que registra una vista (1.11, paso 6a: una prueba las pulsa). */
+export class Scope {
+	keys: { modifiers: string[]; key: string; run: (evt?: unknown) => unknown }[] = [];
+	register(modifiers: string[], key: string, run: (evt?: unknown) => unknown): void {
+		this.keys.push({ modifiers, key, run });
+	}
+}
 export class WorkspaceLeaf {}
 export class WorkspaceWindow {}
 export class DropdownComponent {}
@@ -155,3 +161,5 @@ export const debounce = <A extends unknown[]>(fn: (...args: A) => unknown): ((..
 /** Los títulos, como los compara y los enlaza Obsidian 1.16.2 (1.11, paso 5c). */
 export const stripHeading = (heading: string): string => heading.replace(/[!"#$%&()*+,.:;<=>?@^`{|}~/[\]\\\r\n]/g, " ").replace(/\s+/g, " ").trim();
 export const stripHeadingForLink = (heading: string): string => heading.replace(/([:#|^\\\r\n]|%%|\[\[|]])/g, " ").replace(/\s+/g, " ").trim();
+
+export const Platform = { isMacOS: false, isLinux: false };
