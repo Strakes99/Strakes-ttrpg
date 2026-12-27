@@ -134,7 +134,7 @@ export class StatblockEditorView extends NoteFormView {
 			file: this.file,
 			fallbackName: this.fallbackName(),
 			changed: () => this.onFormChange(),
-			rerender: () => this.renderAll(),
+			rerender: () => this.redraw(),
 			remapUsed: (list, move, spell) => {
 				const file = this.file;
 				if (file) void this.trackUsed(this.flushKeys().then(() => remapUsed(this.app, file, list, move, spell))).then(() => this.schedulePreview());

@@ -177,6 +177,8 @@ export class SplitWindowView extends ItemView implements HistoryOwner {
 		});
 		registerHistoryKeys(this.plugin, this);
 		split.arrive(this);
+		// Arrastrada a otra ventana: sus observadores son de la de antes.
+		this.register(this.containerEl.onWindowMigrated(() => split.isOut && split.o.moved()));
 	}
 
 	async onClose(): Promise<void> {
@@ -191,6 +193,8 @@ export class SplitWindowView extends ItemView implements HistoryOwner {
 	private saveSize = debounce(
 		() => {
 			const { win } = this.containerEl;
+			// Acoplada en la ventana principal, su tamaño no es el del formulario (revisión de la 1.11, R7).
+			if (win === window) return;
 			const size = { width: win.outerWidth, height: win.outerHeight };
 			const s = this.plugin.settings;
 			if (!this.split?.isOut || !size.width || !size.height) return;

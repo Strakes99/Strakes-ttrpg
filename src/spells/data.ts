@@ -205,12 +205,12 @@ export const HEALING_TEXTS = {
 export type HealingText = keyof typeof HEALING_TEXTS;
 export const isHealingText = (x: string): x is HealingText => x in HEALING_TEXTS;
 /**
- * Una curación escrita que no son dados ni un número: el id de una reconocida o el texto. Lo que empieza por un número son
- * dados mal escritos («2d»): nada.
+ * Una curación escrita que no son dados ni un número: el id de una reconocida o el texto. Lo que empieza por un número o por
+ * «d» y un número son dados mal escritos («2d», «d8»): nada.
  */
 export function healingText(v: unknown): string | undefined {
 	const text = str(v);
-	if (!text || parseDice(text) || /^[+\-−]?\s*\d/.test(text)) return undefined;
+	if (!text || parseDice(text) || /^[+\-−]?\s*d?\d/i.test(text)) return undefined;
 	const plain = text.toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "").replace(/^la /, "");
 	const known = (Object.keys(HEALING_TEXTS) as HealingText[]).find((id) => id === plain || (HEALING_TEXTS[id] as readonly string[]).includes(plain));
 	return known ?? text;
@@ -592,6 +592,10 @@ export function normalizeSpellDraft(draft: Record<string, unknown>): void {
 	const saves = items(draft.save);
 	if (saves) draft.save = saves.map((x) => (typeof x === "string" ? (checkId(x) ?? x) : x));
 	flag(draft, "ritual");
+	const school = pick(draft.school, SCHOOLS);
+	if (school) draft.school = school;
+	const success = pick(draft.save_success, SAVE_SUCCESS);
+	if (success) draft.save_success = success;
 	// Un material suelto (texto u objeto) pasa a lista; un texto, a `{ text }`.
 	const materials = items(draft.materials);
 	if (materials)
@@ -619,7 +623,8 @@ export function normalizeSpellDraft(draft: Record<string, unknown>): void {
 				if (!isObject(part) || part.type === undefined) continue;
 				const type = pick(part.type, HEALING_TYPES);
 				if (type) part.type = type;
-				else delete part.type;
+				// Uno desconocido se deja como está: el formulario no lo enseña, pero no lo borra.
+				else if (str(part.type).toLowerCase() === "healing") delete part.type;
 			}
 	}
 	// «+ caract.» de cada parte del daño (segunda revisión del paso 8).

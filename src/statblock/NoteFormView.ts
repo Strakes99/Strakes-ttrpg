@@ -4,8 +4,8 @@ import type StrakesTTRPG from "../main";
 import { keepScroll } from "../ui/keepScroll";
 import { revealAndFlash } from "../ui/reveal";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
-import { fitGrowTexts } from "./formKit";
-import { formOpenAction, OpenRequest } from "./formNav";
+import { commitTags, fitGrowTexts } from "./formKit";
+import { formOpenAction } from "./formNav";
 import { addSplitHandle } from "../ui/splitHandle";
 import { SplitWindow } from "../ui/splitWindow";
 import type { Columns } from "./data";
@@ -127,6 +127,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 
 	/** Deja la nota (otra en esta pestaña, o se cierra): antes de cambiar `file`, guarda todo lo suyo. */
 	async onUnloadFile(_file: TFile): Promise<void> {
+		commitTags(this.formEl);
 		do {
 			await this.flushSave();
 			await this.saving;
@@ -170,7 +171,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 		const { vault, workspace } = this.app;
 		const pass = (r: ViewState) => WorkspaceLeaf.prototype.setViewState.call(leaf, r, eState) as Promise<void>;
 		if (leaf.view !== this) return pass(request);
-		const action = formOpenAction(request as OpenRequest, {
+		const action = formOpenAction(request, {
 			path: this.file?.path ?? null,
 			leaving: this.leaving,
 			sameKind: (path) => !!frontmatterIf(this.plugin, vault.getFileByPath(path), (fm) => this.isKind(fm)),
@@ -205,7 +206,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 			title: () => this.getDisplayText(),
 			out: "sbForm.formOut",
 			back: "sbForm.formBack",
-			moved: () => this.renderAll(),
+			moved: () => this.redraw(),
 		});
 		// La línea entre los dos se arrastra (paso 11c.3f).
 		addSplitHandle(this, this.plugin, this.contentEl, this.formEl);
@@ -318,6 +319,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 
 	private async openNote(evt?: MouseEvent): Promise<void> {
 		if (!this.file) return;
+		commitTags(this.formEl);
 		await this.flushSave();
 		const mod = evt ? Keymap.isModEvent(evt) : false;
 		// Ya en modo lectura (1.9.3), sin pasar por el de edición.
@@ -333,6 +335,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 
 	async onClose(): Promise<void> {
 		this.plugin.formLeaves.add(this.leaf);
+		commitTags(this.formEl);
 		this.split?.dispose();
 		await this.flushSave();
 		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
@@ -495,6 +498,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 	}
 
 	private async undo(): Promise<void> {
+		commitTags(this.formEl);
 		await this.flushSave();
 		if (this.historyIndex <= 0) return;
 		const used = this.history[this.historyIndex].used;
@@ -504,6 +508,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 	}
 
 	private async redo(): Promise<void> {
+		commitTags(this.formEl);
 		await this.flushSave();
 		if (this.historyIndex >= this.history.length - 1) return;
 		this.historyIndex++;
@@ -519,6 +524,12 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 	}
 
 	// ------------------------------------------------------------ dibujo
+
+	/** Vuelve a dibujar el formulario con el mismo borrador: antes, lo escrito en un campo de etiquetas entra en él. */
+	protected redraw(): void {
+		commitTags(this.formEl);
+		this.renderAll();
+	}
 
 	protected renderAll(): void {
 		if (!this.formEl) return;

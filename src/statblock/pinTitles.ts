@@ -2,6 +2,7 @@
 // La posición la pone el CSS (`.strakes-stat-pin`); aquí se mide lo que el CSS no puede saber: el margen interior de lo que
 // se desplaza (la nota, la ficha flotante, el panel del turno) y el color que hay detrás, con cualquier tema y marco.
 import { App, Component } from "obsidian";
+import { resizeObserverFor } from "../ui/dom";
 
 /** ¿Se ve algo del color? Lo transparente no cuenta. */
 const alpha = (color: string): number => {
@@ -43,8 +44,15 @@ export function pinTitles(app: App, host: HTMLElement, component: Component): vo
 		el.closest(".cm-embed-block")?.classList.add("strakes-pin-host");
 		el.setCssProps({ "--strakes-pin-top": scrollPadding(el), "--strakes-pin-background": backdrop(el) });
 	};
-	const observer = new ResizeObserver((list) => list.forEach((x) => measure(x.target as HTMLElement)));
-	for (const el of titles) observer.observe(el);
-	component.register(() => observer.disconnect());
+	// El de su ventana, y otro si la hoja pasa a otra (revisión de la 1.11, R6).
+	let observer: ResizeObserver | undefined;
+	const watch = () => {
+		observer?.disconnect();
+		observer = resizeObserverFor(titles[0], (list) => list.forEach((x) => measure(x.target as HTMLElement)));
+		for (const el of titles) observer.observe(el);
+	};
+	watch();
+	component.register(titles[0].onWindowMigrated(watch));
+	component.register(() => observer?.disconnect());
 	component.registerEvent(app.workspace.on("css-change", () => titles.forEach(measure)));
 }

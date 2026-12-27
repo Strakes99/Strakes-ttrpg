@@ -61,10 +61,10 @@ t("Un título con «#» no corta el enlace", ["Sala #3", "C# y D#", "^Nota"].map
 	t("Sin título encima, el menú del editor no la lleva", (none as unknown as { items: unknown[] }).items.length, 0);
 
 	/** Clic derecho en `selector` de una sección dibujada que empieza en `line` (null: no es de una nota abierta). */
-	const click = (html: string, selector: string, line: number | null) => {
+	const click = (html: string, selector: string, line: number | null, text = note) => {
 		const el = document.createElement("div");
 		el.innerHTML = html;
-		connectHeadingMenus(plugin, el, { sourcePath: file.path, getSectionInfo: () => (line === null ? null : { lineStart: line, lineEnd: line, text: "" }) } as never);
+		connectHeadingMenus(plugin, el, { sourcePath: file.path, getSectionInfo: () => (line === null ? null : { lineStart: line, lineEnd: line, text }) } as never);
 		const stub = Menu as unknown as { last: { items: { title: string; click?: () => void }[] } | null };
 		stub.last = null;
 		const evt = new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true });
@@ -75,6 +75,9 @@ t("Un título con «#» no corta el enlace", ["Sala #3", "C# y D#", "^Nota"].map
 	const menu = click(h2, "h2", 4);
 	menu.items[0]?.click?.();
 	t("Modo lectura: sobre un título, su sección", [menu.items.map((i) => i.title), menu.prevented, sent], [[T("main.sendSectionToPlayerScreen")], true, [second]]);
+	// La vista previa flotante de `[[Cripta#Tesoro]]` solo tiene ese trozo: su línea 0 no es la de la nota.
+	const piece = note.split("\n").slice(4).join("\n");
+	t("En un trozo de la nota, nada: enviaría otra sección", [click(h2, "h2", 0, piece), click(h2, "h2", 4, piece)].map((x) => [x.items.length, x.prevented]), [[0, false], [0, false]]);
 	t("Ni en un enlace, ni en un párrafo, ni fuera de una nota, ni en un título que no es de la nota", [click(h2, "a", 4), click("<p>x</p>", "p", 5), click(h2, "h2", null), click(h2, "h2", 5)].map((x) => [x.items.length, x.prevented]), [[0, false], [0, false], [0, false], [0, false]]);
 }
 

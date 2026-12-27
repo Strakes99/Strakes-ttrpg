@@ -157,6 +157,11 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 		e.preventDefault();
 		e.stopPropagation();
 		const where = openWhere(plugin.app, el, e);
+		// Su nota se borró con el enlace ya dibujado (revisión de la 1.11, R5).
+		if (!broken() && !dressLink(plugin, el, tag)) {
+			rememberBroken(el, tag);
+			if (inert()) return;
+		}
 		if (broken()) {
 			// Puede existir ya, con el enlace sin poner al día: entonces, como cualquier otro.
 			if (resolveLink(plugin, tag).found) refreshBrokenLinks(plugin);

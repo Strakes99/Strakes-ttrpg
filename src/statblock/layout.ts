@@ -2427,7 +2427,8 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	// Paso 4b: las entradas de los bloques «entrada» se apartan de su sección (`assignEntries`). Una entrada vale para el bloque
 	// de su tipo y, si va a «Entradas Sueltas», también para el de esa sección (paso 6).
 	const wanted = entryBlocks(template.blocks);
-	const all = [...madeEntries.map((x) => ({ ...x, spell: false })), ...madeCasting.map((x) => ({ ...x, home: "spellcasting" as const, sections: ["spellcasting" as SectionId], inTable: false, spell: true }))];
+	const castingSections: SectionId[] = ["spellcasting"];
+	const all = [...madeEntries.map((x) => ({ ...x, spell: false })), ...madeCasting.map((x) => ({ ...x, home: "spellcasting" as const, sections: castingSections, inTable: false, spell: true }))];
 	const named = all.map((x): NamedEntry => ({ name: plainTags(x.name).trim(), shown: plainTags(x.le.name ?? "").trim(), sections: x.sections, ...(x.spell ? { spell: true } : {}) }));
 	const placed: PlacedEntry[] = [];
 	const picked = new Set<LayoutEntry>();

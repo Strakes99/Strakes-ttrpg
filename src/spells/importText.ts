@@ -91,7 +91,7 @@ interface Clause {
 	mod: boolean;
 }
 
-const CLAUSES: { re: RegExp; read(m: RegExpExecArray): Omit<Clause, "index" | "end"> }[] = (
+const CLAUSES: { re: RegExp; read: (m: RegExpExecArray) => Omit<Clause, "index" | "end"> }[] = (
 	[
 		// «⟦8d6⟧ Fire damage», «⟦5d8⟧ Acid, Cold or Fire damage», «⟦2d6⟧ + your spellcasting ability modifier force damage».
 		[`(⟦[^⟧]+⟧|${FIXED_EN})(${MOD})?\\s+(?:extra\\s+)?(${LIST_EN})\\s+damage\\b(${MOD})?`, 1, 3, [2, 4]],
@@ -207,9 +207,11 @@ function scaleDamage(s: Obj, parts: Part[], higher: string): void {
 				})
 			: scaling(higher, "scaledamage");
 	for (const up of ups) {
-		const same = parts.filter((p) => p.per_level === undefined && up.bases.includes(String(p.dice)));
+		const free = parts.filter((p) => p.per_level === undefined);
+		const same = free.filter((p) => up.bases.includes(String(p.dice)));
 		const words = plain(up.before.slice(up.before.lastIndexOf("}") + 1)).toLowerCase();
-		const named = same.filter((p) => [p.type].flat().some((t) => new RegExp(`${START}(?:${[t, ...Object.keys(ES_WORDS).filter((w) => ES_WORDS[w] === t)].join("|")})${END}`, "u").test(words)));
+		// Con otros dados que los del texto (*Tormenta de Hielo* de 2024: 2d8 por 2d10), por el tipo que nombra la frase.
+		const named = (same.length ? same : free).filter((p) => [p.type].flat().some((t) => new RegExp(`${START}(?:${[t, ...Object.keys(ES_WORDS).filter((w) => ES_WORDS[w] === t)].join("|")})${END}`, "u").test(words)));
 		const targets = named.length ? named : same.length ? same : ups.length === 1 && parts.length === 1 ? parts : [];
 		for (const p of ONE_RISES.test(plain(higher)) ? targets.slice(0, 1) : targets) p.per_level = up.step;
 	}

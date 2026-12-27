@@ -75,6 +75,16 @@ export function stringsAt(obj: Obj, key: string): string[] {
 	return list;
 }
 
+/** El aviso a un campo de etiquetas para que añada ya lo escrito. */
+const COMMIT_TAG = "strakes-commit-tag";
+/**
+ * Lo escrito sin Intro en los campos de etiquetas pasa a ser etiqueta: antes de volver a dibujar o de cerrar el formulario, sin
+ * esperar los 200 ms de al salir del campo (revisión de la 1.11, R3: se perdía, o se guardaba sin verse).
+ */
+export function commitTags(form: HTMLElement | undefined): void {
+	for (const field of Array.from(form?.querySelectorAll<HTMLInputElement>(".strakes-sb-tag-input") ?? [])) if (field.value.trim()) field.dispatchEvent(new Event(COMMIT_TAG));
+}
+
 export const display = (v: unknown): string => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 
 /** Un número entero, o `undefined` si el texto no lo es. */
@@ -787,6 +797,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			changed();
 		};
 		field.addEventListener("input", () => field.removeClass("is-invalid"));
+		field.addEventListener(COMMIT_TAG, () => add(field.value));
 		field.addEventListener("keydown", (e) => {
 			if (e.key !== "Enter") return;
 			e.preventDefault();
@@ -1025,8 +1036,8 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 
 	/** La columna «Tipo» de la tabla de daño: los del libro o propios; varios, a elegir (1.11, punto 5.11). */
 	const damageTypeColumn = (): FormColumn => {
-		const types = DAMAGE_TYPES.map((t) => ({ value: t as string, label: tk(`statblock.damage.${t}`) }));
-		const names = new Map(types.map((o) => [o.value, o.label]));
+		const types = DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) }));
+		const names = new Map<string, string>(types.map((o) => [o.value, o.label]));
 		return {
 			label: T("spellForm.damageType"),
 			width: "minmax(7em, 18em)",

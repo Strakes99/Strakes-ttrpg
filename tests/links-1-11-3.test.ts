@@ -105,6 +105,12 @@ void (async () => {
 			[el, twin].map((x) => [x.className, x.textContent, x.getAttribute("aria-label")]),
 			[["strakes-link is-spell", "una bola", null], ["strakes-link is-spell", "Bola de Fuego", null]],
 		);
+		// Revisión de la 1.11, R5: su nota se borra con el enlace a la vista.
+		files.clear();
+		opened.length = 0;
+		fire(twin, "click");
+		await tick();
+		t("Borrada su nota, el clic la crea otra vez", [[...files.keys()], opened.length], [["SP-Bola de Fuego.md"], 1]);
 	}
 	{
 		opened.length = 0;

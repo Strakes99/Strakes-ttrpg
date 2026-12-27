@@ -3,7 +3,7 @@ import { ColumnBar, columnBar, ColumnBarOptions, Share, toShares, toWeights, wit
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { attachWrap } from "../links/wrapSelection";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, EntryBlock, SpellListLook, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock, gridTrack, SPELL_COLUMN_ORDER, SPELL_WIDTH_COLUMNS, SYMBOL_WIDTH, SpellTableBlock, WeaponTableBlock, drawnWidths, setTableWidths, tableColumns, tableColumnWeights, widthOwners } from "./template";
+import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, EntryBlock, SpellListLook, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock, gridTrack, SPELL_COLUMN_ORDER, SPELL_WIDTH_COLUMNS, SYMBOL_WIDTH, SpellTableBlock, WeaponTableBlock, drawnWidths, setTableWidths, tableColumns, tableColumnWeights, widthOwners } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { ORIGIN_TYPES } from "./data";
 import { assignEntries, NamedEntry } from "./layout";

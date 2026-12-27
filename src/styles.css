@@ -5099,8 +5099,8 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	cursor: default;
 	border-bottom-color: var(--strakes-lb, var(--link-unresolved-decoration-color));
 }
-/* En la pantalla de jugadores, los enlaces no hacen nada (1.11). */
-.strakes-player-content :is(a, .strakes-link, .strakes-stat-option-card) {
+/* En la pantalla de jugadores, los enlaces no hacen nada (1.11); el + y el − de un mapa, sí. */
+.strakes-player-content :is(a:not(.leaflet-control-zoom a), .strakes-link, .strakes-stat-option-card) {
 	pointer-events: none;
 }
 /* Una ficha que ya estaba abierta y se vuelve a pedir: se resalta un momento, con su sombra. */

@@ -34,7 +34,6 @@ import {
 	isOriginSection,
 	isPcField,
 	newTemplate,
-	SectionId,
 	SPELL_TEMPLATE_2024,
 	spellTemplateFor,
 	StatblockTemplate,
@@ -366,7 +365,8 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 
 	/** Ctrl+Z y Ctrl+Y (`ui/history.ts`). */
 	stepHistory(back: boolean): void {
-		void this.goTo(this.historyIndex + (back ? -1 : 1));
+		// Lo que se está escribiendo en la otra ventana es el último paso (revisión de la 1.11, R2).
+		void this.saveTyped().then(() => this.goTo(this.historyIndex + (back ? -1 : 1)));
 	}
 
 	/** Lo escrito en un campo que aún no se guardó (se cerró la pestaña, o la ventana de las opciones, sin salir de él). */

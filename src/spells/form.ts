@@ -226,7 +226,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		h.line(areaParts(kit, objAt(draft, "area"), system).map((p) => ({ vis: "area" as const, target: "area", ...(p.grow ? { cls: "is-grow" } : {}), build: p.build })));
 		// Los objetivos (1.11, punto 5.17): sin «Cantidad», no se muestra nada.
 		const tg = objAt(draft, "targets");
-		const who = TARGET_KINDS.map((id) => ({ value: id as string, label: targetName(id, true) }));
+		const who = TARGET_KINDS.map((id) => ({ value: id, label: targetName(id, true) }));
 		one(h, "targets", "targets", (el) => {
 			const r = row(group(el, T("spellForm.targets")));
 			intField(field(r, T("spellForm.amount")), tg, "count");

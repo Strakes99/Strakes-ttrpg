@@ -53,7 +53,7 @@ export class SpellEditorView extends NoteFormView {
 			fallbackName: this.fallbackName(),
 			file: this.file,
 			changed: () => this.onFormChange(),
-			rerender: () => this.renderAll(),
+			rerender: () => this.redraw(),
 			openSections: this.openSections,
 		});
 	}

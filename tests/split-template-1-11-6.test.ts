@@ -112,6 +112,16 @@ async function main(): Promise<void> {
 	drawn.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
 	t("Un clic en la vista previa trae la ventana y elige el bloque", [log, !!chosen, view.block === chosen], [["activa", "delante"], true, true]);
 
+	// Ctrl+Z en la pestaña con algo a medio escribir en la ventana: solo eso, y Ctrl+Y lo devuelve.
+	const at = view.historyIndex;
+	view.ownTemplate().columns = 2;
+	view.stepHistory(true);
+	await new Promise((r) => setTimeout(r, 0));
+	const undone = [view.historyIndex, view.ownTemplate().columns];
+	view.stepHistory(false);
+	await new Promise((r) => setTimeout(r, 0));
+	t("Deshacer con algo a medio escribir quita solo eso", [undone, view.ownTemplate().columns], [[at, own.columns], 2]);
+
 	// Lo escrito sin salir del campo (`live`) y la ventana cerrada con su X.
 	view.ownTemplate().columns = 3;
 	const before = view.historyIndex;

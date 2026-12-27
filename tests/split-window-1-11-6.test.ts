@@ -1,6 +1,6 @@
 // 1.11, paso 6b: el formulario en otra ventana, con su vista previa en la pestaña.
 import { readFileSync } from "node:fs";
-import "./jsdom-dom";
+import { migrated } from "./jsdom-dom";
 import { SplitWindow, SplitWindowView, VIEW_TYPE_SPLIT_WINDOW } from "../src/ui/splitWindow";
 import { DEFAULT_SETTINGS } from "../src/types";
 import { setLocale, t } from "./helpers";
@@ -23,7 +23,7 @@ function dress(view: AnyObj, leaf: AnyObj): AnyObj {
 		b.onclick = run;
 		return (actions[icon] = b);
 	};
-	return Object.assign(view, { leaf, app, containerEl, contentEl, actions, addAction });
+	return Object.assign(view, { leaf, app, containerEl, contentEl, actions, addAction, register: () => {} });
 }
 const app: AnyObj = {
 	scope: {},
@@ -82,11 +82,19 @@ async function main(): Promise<void> {
 	Object.defineProperty(window, "outerHeight", { value: 650, configurable: true });
 	Object.defineProperty(window, "screen", { value: { availWidth: 1920, availHeight: 1040 }, configurable: true });
 	win.view.onResize();
+	t("Acoplada en la ventana principal, su tamaño no se guarda", plugin.settings.formWindow, null);
+	// La suya: las mismas medidas, pero otra ventana.
+	Object.defineProperty(win.view.containerEl, "win", { value: Object.create(window, { outerWidth: { get: () => window.outerWidth }, outerHeight: { get: () => window.outerHeight }, screen: { get: () => window.screen } }) });
+	win.view.onResize();
 	t("Recuerda el tamaño", plugin.settings.formWindow, { width: 700, height: 650 });
 	Object.defineProperty(window, "outerWidth", { value: 1920, configurable: true });
 	Object.defineProperty(window, "outerHeight", { value: 1040, configurable: true });
 	win.view.onResize();
 	t("Maximizada, no", plugin.settings.formWindow, { width: 700, height: 650 });
+
+	taken();
+	migrated.get(win.view.containerEl)?.(window);
+	t("Al pasar a otra ventana, se vuelve a dibujar", taken(), ["dibuja"]);
 
 	win.view.scope.keys.find((k: AnyObj) => k.key === "Escape").run();
 	t("Al cerrar la ventana vuelve a su sitio, delante de la vista previa", [Array.from(a.owner.contentEl.children).map((x: any) => x.className), taken(), a.split.isOut, label(a.button), a.owner.containerEl.classList.contains("is-split-out")], [

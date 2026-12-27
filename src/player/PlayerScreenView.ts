@@ -49,7 +49,7 @@ export class PlayerScreenView extends ItemView {
 				type,
 				(e) => {
 					const node = e.target as Node | null;
-					if (!node?.instanceOf(HTMLElement) || !node.closest("a, .strakes-stat-option-card")) return;
+					if (!node?.instanceOf(HTMLElement) || !node.closest("a, .strakes-stat-option-card") || node.closest(".leaflet-control-zoom")) return;
 					if (e.type === "keydown" && (e as KeyboardEvent).key === "Tab") return;
 					e.preventDefault();
 					e.stopPropagation();
