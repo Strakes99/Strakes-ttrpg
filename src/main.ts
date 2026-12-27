@@ -13,6 +13,7 @@ import { emptyMap, unitOptions } from "./map/mapData";
 import { LaserState, Stroke } from "./map/drawing";
 import { EmbedContext, MapEmbed } from "./map/MapEmbed";
 import { MapView } from "./map/MapView";
+import { addSectionItem, connectHeadingMenus, sectionOfLine } from "./player/sectionMenu";
 import { PlayerScreenView } from "./player/PlayerScreenView";
 import { StrakesSettingTab } from "./settings";
 import {
@@ -170,6 +171,8 @@ export default class StrakesTTRPG extends Plugin {
 		// Enlaces {@condition}, {@creature}, {@spell} (1.4, paso 6): modo lectura (y todo lo que dibuja
 		// MarkdownRenderer) y Live Preview. El índice de criaturas se rehace tras cualquier cambio.
 		this.registerMarkdownPostProcessor((el) => linkifyElement(this, el));
+		// Enviar una sección desde su título, en modo lectura (1.11, paso 5c).
+		this.registerMarkdownPostProcessor((el, ctx) => connectHeadingMenus(this, el, ctx));
 		this.registerEditorExtension(linkLivePreview(this));
 		// Completar y sugerir las marcas al escribir (1.9, paso 4).
 		this.registerEditorExtension(linkAutocomplete(this));
@@ -389,15 +392,13 @@ export default class StrakesTTRPG extends Plugin {
 			editorCallback: (editor: Editor, view) => {
 				const file = view.file;
 				if (!file) return;
-				const headings = this.app.metadataCache.getFileCache(file)?.headings ?? [];
-				const line = editor.getCursor().line;
-				const h = [...headings].reverse().find((x) => x.position.start.line <= line);
-				if (!h) {
+				const section = sectionOfLine(this, file, editor.getCursor().line);
+				if (!section) {
 					notify(T("main.theCursorIsntUnderAny"));
 					void this.sendToPlayers({ kind: "note", path: file.path });
 					return;
 				}
-				void this.sendToPlayers({ kind: "note", path: file.path, subpath: `#${h.heading}` });
+				void this.sendToPlayers(section);
 			},
 		});
 		this.addCommand({
@@ -553,14 +554,17 @@ export default class StrakesTTRPG extends Plugin {
 		);
 		this.registerEvent(
 			this.app.workspace.on("editor-menu", (menu: Menu, editor: Editor, view) => {
+				if (!(view instanceof MarkdownView)) return;
 				const sel = editor.getSelection();
-				if (!sel.trim() || !(view instanceof MarkdownView)) return;
-				menu.addItem((i) =>
-					i
-						.setTitle(T("main.sendSelectionToPlayerScreen"))
-						.setIcon("monitor")
-						.onClick(() => void this.sendToPlayers({ kind: "text", markdown: sel, sourcePath: view.file?.path ?? "" })),
-				);
+				if (sel.trim())
+					menu.addItem((i) =>
+						i
+							.setTitle(T("main.sendSelectionToPlayerScreen"))
+							.setIcon("monitor")
+							.onClick(() => void this.sendToPlayers({ kind: "text", markdown: sel, sourcePath: view.file?.path ?? "" })),
+					);
+				if (view.file) addSectionItem(this, menu, sectionOfLine(this, view.file, editor.getCursor().line));
+				if (!sel.trim()) return;
 				// «Enlazar como» Conjuro / Criatura / Condición (2026-11-26; `links/linkMenu.ts`).
 				addLinkAsItems(menu, true, (kind) => editor.replaceSelection(wrapLinkTag(sel, kind)));
 			}),

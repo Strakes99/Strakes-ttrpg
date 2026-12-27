@@ -78,6 +78,10 @@ export class FileView {
 /** El editor de mapas (1.11, paso 5b: una prueba usa su historial). */
 export class TextFileView {}
 export class TextComponent {}
+/** La pestaña de ajustes (1.11, paso 5c: una prueba lee sus definiciones). */
+export class PluginSettingTab {
+	constructor(public app: unknown, public plugin: unknown) {}
+}
 export class Scope {}
 export class WorkspaceLeaf {}
 export class WorkspaceWindow {}
@@ -147,3 +151,7 @@ export const Keymap = { isModEvent: (): boolean => false, isModifier: (): boolea
 export const setTooltip = (): void => {};
 export class ColorComponent {}
 export const debounce = <A extends unknown[]>(fn: (...args: A) => unknown): ((...args: A) => void) & { cancel: () => void } => Object.assign((...args: A) => void fn(...args), { cancel: () => {} });
+
+/** Los títulos, como los compara y los enlaza Obsidian 1.16.2 (1.11, paso 5c). */
+export const stripHeading = (heading: string): string => heading.replace(/[!"#$%&()*+,.:;<=>?@^`{|}~/[\]\\\r\n]/g, " ").replace(/\s+/g, " ").trim();
+export const stripHeadingForLink = (heading: string): string => heading.replace(/([:#|^\\\r\n]|%%|\[\[|]])/g, " ").replace(/\s+/g, " ").trim();

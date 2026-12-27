@@ -113,9 +113,9 @@
 	opacity: 0.95;
 }
 
-/* Ventana emergente de jugadores: sin cabecera de vista (la barra de pestañas
-   se conserva para poder arrastrar la ventana; la pantalla completa la oculta). */
-body.strakes-player-window .view-header {
+/* Ventana emergente de jugadores: su vista, sin cabecera (la barra de pestañas se conserva para poder arrastrar la
+   ventana; la pantalla completa la oculta). Otra pestaña que se lleve a esa ventana conserva la suya (1.11, 4.3). */
+body.strakes-player-window .workspace-leaf-content[data-type="strakes-player-screen"] > .view-header {
 	display: none;
 }
 

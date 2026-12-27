@@ -142,7 +142,7 @@
 	"settings.spellFolderDesc": "Dónde se crean las notas de hechizo; vacío, en la raíz de la bóveda.",
 	"settings.spellPrefixDesc": "Delante del nombre de las notas de hechizo («SP-Bola de Fuego»).",
 	"settings.spellSuffixDesc": "Detrás del nombre de las notas de hechizo.",
-	"settings.spellTemplateDesc": "La que usan todos los hechizos, salvo los que elijan otra con la propiedad layout.",
+	"settings.spellTemplateDesc": "La que usan todos los hechizos, salvo los que elijan otra en su formulario.",
 	"settings.spellTemplate": "Plantilla de hechizos",
 	"sbForm.spellAttack": "Con hechizo",
 	"sbForm.dc": "Dificultad",

@@ -1,4 +1,5 @@
 import { Component, ItemView, MarkdownRenderer, resolveSubpath, setIcon, setTooltip, TFile, WorkspaceLeaf } from "obsidian";
+import { sectionAt, SectionPlace } from "./section";
 import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
@@ -177,7 +178,7 @@ export class PlayerScreenView extends ItemView {
 					markdown = T("playerScreenView.noteNotFound", { path: content.path });
 				} else {
 					sourcePath = file.path;
-					const read = await this.readNote(file, content.subpath);
+					const read = await this.readNote(file, content.subpath, content.place);
 					if (read === null) {
 						// La sección enviada ya no existe (encabezado renombrado o borrado): en lugar de
 						// enseñar la nota entera a los jugadores, se vacía la pantalla y se avisa al DM.
@@ -219,15 +220,19 @@ export class PlayerScreenView extends ItemView {
 
 	/**
 	 * Lee la nota sin frontmatter y, si hay subpath (#encabezado o #^bloque), solo esa sección.
-	 * null si la sección ya no existe en la nota.
+	 * null si la sección ya no existe en la nota. `place`: cuál de las que tienen ese título.
 	 */
-	private async readNote(file: TFile, subpath?: string): Promise<string | null> {
+	private async readNote(file: TFile, subpath?: string, place?: SectionPlace): Promise<string | null> {
 		const text = await this.app.vault.cachedRead(file);
 		const cache = this.app.metadataCache.getFileCache(file);
 		if (subpath) {
 			// Sin índice todavía no se sabe dónde está la sección: nada (nunca la nota entera). Al
 			// indexarla, el evento «changed» la vuelve a dibujar.
 			if (!cache) return "";
+			if (place) {
+				const at = sectionAt(cache.headings ?? [], place);
+				return at && text.slice(at.start, at.end);
+			}
 			const res = resolveSubpath(cache, subpath);
 			if (!res) return null;
 			return text.slice(res.start.offset, res.end ? res.end.offset : undefined);

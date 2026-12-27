@@ -3,7 +3,7 @@ import { App, ColorComponent, debounce, PluginSettingTab, RGB, Setting, SettingD
 import { notify } from "./ui/notify";
 import { setTranslateContent, T, TC, TranslationKey } from "./i18n";
 import type StrakesTTRPG from "./main";
-import type { EncounterGroupIgnore } from "./types";
+import { DEFAULT_SETTINGS, EncounterGroupIgnore } from "./types";
 import { ConditionModal, deleteCustomCondition, renderConditionIcon } from "./initiative/conditionUi";
 import { allConditions, CC_BY_URL, customInfo, SRD_URL } from "./initiative/conditions";
 import { decimalInput, parseDecimal } from "./ui/dom";
@@ -51,6 +51,15 @@ const GROUP_IGNORE: (keyof EncounterGroupIgnore)[] = ["statblock", "isPlayer", "
 function firstLine(markdown: string): string {
 	const line = markdown.split("\n").find((l) => l.trim()) ?? "";
 	return line.replace(/^#+\s*/, "").replace(/\*\*|__|\*|`/g, "").trim();
+}
+
+/**
+ * Una carpeta escrita en los ajustes, sin la «/» final. En la de los mapas, «/» es la raíz de la bóveda, porque vacía es la
+ * carpeta de la imagen (1.11, 4.4); en las demás, la raíz es vacía.
+ */
+export function folderValue(key: string, value: string): string {
+	const folder = value.trim().replace(/\/+$/, "");
+	return key === "mapFolder" && !folder && value.trim() ? "/" : folder;
 }
 
 /**
@@ -102,7 +111,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 			await this.save();
 			return;
 		}
-		if ((key === "mapFolder" || key === "statblockFolder" || key === "pcFolder" || key === "spellFolder") && typeof value === "string") value = value.trim().replace(/\/+$/, "");
+		if ((key === "mapFolder" || key === "statblockFolder" || key === "pcFolder" || key === "spellFolder") && typeof value === "string") value = folderValue(key, value);
 		(this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
 		if (key === "translateContent") setTranslateContent(value === true);
 		await this.save();
@@ -119,8 +128,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 
 	getSettingDefinitions(): SettingDefinitionItem<string>[] {
 		/** Número entero dentro de un rango (píxeles; o segundos, la duración de los avisos); fuera de él, Obsidian muestra el error y no lo guarda. */
-		const px = (min: number, max: number) => ({
+		const px = (key: "cardSize" | "cardGap" | "initiativeTextSize" | "attunementLimit" | "noticeDuration", min: number, max: number) => ({
 			type: "number" as const,
+			key,
+			// Al vaciar el campo, su valor por defecto; sin él, Obsidian guarda 0 (1.11, 4.2).
+			defaultValue: DEFAULT_SETTINGS[key],
 			min,
 			max,
 			step: 1,
@@ -151,17 +163,17 @@ export class StrakesSettingTab extends PluginSettingTab {
 					{
 						name: T("settings.cardSize"),
 						desc: T("settings.cardsModeWidthAndHeight"),
-						control: { key: "cardSize", ...px(60, 800) },
+						control: px("cardSize", 60, 800),
 					},
 					{
 						name: T("settings.cardSpacing"),
 						desc: T("settings.cardsModeSpaceBetweenCards"),
-						control: { key: "cardGap", ...px(0, 200) },
+						control: px("cardGap", 0, 200),
 					},
 					{
 						name: T("settings.textSize"),
 						desc: T("settings.initiativeTextOnThePlayer"),
-						control: { key: "initiativeTextSize", ...px(8, 96) },
+						control: px("initiativeTextSize", 8, 96),
 					},
 					{
 						name: T("settings.listPosition"),
@@ -410,7 +422,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 					{
 						name: T("settings.attunementLimit"),
 						desc: T("settings.attunementLimitDesc"),
-						control: { key: "attunementLimit", ...px(0, 99) },
+						control: px("attunementLimit", 0, 99),
 					},
 					{
 						name: T("settings.statblockFormShowAll"),
@@ -450,7 +462,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 						control: { type: "dropdown", key: "formDistanceUnit", options: { feet: T("settings.formDistanceFeet"), meters: T("settings.formDistanceMeters"), squares: T("settings.formDistanceSquares") } },
 					},
 					// Avisos (2026-11-28): Obsidian no deja elegir cuánto duran; el plugin, los suyos.
-					{ name: T("settings.noticeDuration"), desc: T("settings.noticeDurationDesc"), control: { key: "noticeDuration", ...px(0, 600) } },
+					{ name: T("settings.noticeDuration"), desc: T("settings.noticeDurationDesc"), control: px("noticeDuration", 0, 600) },
 					{ name: T("settings.noticeHistory"), desc: T("settings.noticeHistoryDesc"), control: { type: "toggle", key: "noticeHistory" } },
 				],
 			},

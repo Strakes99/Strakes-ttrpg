@@ -1,5 +1,6 @@
 // Tipos y valores por defecto compartidos por todo el plugin.
 import type { Armor } from "./statblock/armor";
+import type { SectionPlace } from "./player/section";
 import type { Weapon } from "./statblock/weapons";
 import type { LinkColors } from "./links/linkColors";
 import type { ConditionLinkColors } from "./links/conditionColors";
@@ -362,7 +363,8 @@ export interface MapRegion {
 }
 
 export type PlayerContent =
-	| { kind: "note"; path: string; subpath?: string }
+	/** `place`: cuál de las secciones con ese título, si se repite. */
+	| { kind: "note"; path: string; subpath?: string; place?: SectionPlace }
 	| { kind: "image"; path: string }
 	| { kind: "text"; markdown: string; sourcePath: string }
 	/** Mapa (.smap): `region` es lo que deben ver los jugadores (null = el mapa entero). */
