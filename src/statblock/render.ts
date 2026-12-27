@@ -9,7 +9,7 @@ import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
 import { AbilityBox, Boxes, LabelValue, plainLinks, plainTags, TableRow, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, limitTypes, rangeWithArea, SpellCount, SpellLine, SpellRowData, StatblockLayout, WeaponTableRow } from "./layout";
 import { pinTitles } from "./pinTitles";
-import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, WEAPON_TABLE_COLUMNS, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellListLook, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, WEAPON_TABLE_COLUMNS, SPELL_COLUMN_ORDER, drawnWidths, Columns, gridCells, gridTrack, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellListLook, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { dimToHtml } from "./highlight";
 import { UseRef } from "./uses";
@@ -515,12 +515,18 @@ export async function renderStatblock(
 		if (b.showTitle !== false) withCounts(wrap.createDiv({ cls: "strakes-stat-section-title", text: b.title?.trim() || def }), counts);
 		return wrap;
 	};
-	const dataTable = (parentEl: HTMLElement, cls: string, target: string | undefined, columns: { key: string; label: string; full?: string }[]) => {
+	const dataTable = (parentEl: HTMLElement, cls: string, target: string | undefined, columns: { key: string; label: string; full?: string }[], widths?: Map<string, number>) => {
 		const table = mark(parentEl.createEl("table", { cls: `strakes-stat-data-table ${cls}` }), target);
 		const head = table.createEl("thead").createEl("tr");
 		for (const c of columns) {
 			const th = head.createEl("th", { cls: `is-${c.key}`, text: c.label });
 			if (c.full) th.setAttr("aria-label", c.full);
+			// «Anchos de columna» (1.11, paso 4c): su parte de lo que dejan las de un símbolo.
+			const width = widths?.get(c.key);
+			if (width !== undefined) {
+				th.addClass("has-width");
+				th.setCssProps({ "--sb-col-width": `${width}%` });
+			}
 		}
 		return table.createEl("tbody");
 	};
@@ -560,7 +566,7 @@ export async function renderStatblock(
 		// El ancho libre es de las notas; sin ellas (paso 12b), del daño y, sin él, del nombre.
 		const free = shown("notes") ? "" : shown("damage") ? " is-damage-free" : " is-name-free";
 		const wrap = tableWrap(parentEl, "strakes-stat-weapon-tables", b, TC("statblock.weaponTable.title"));
-		const body = dataTable(wrap, `strakes-stat-weapon-table${free}`, undefined, keys.map((key) => ({ key, label: TC(`statblock.weaponTable.col.${key}` as TranslationKey) })));
+		const body = dataTable(wrap, `strakes-stat-weapon-table${free}`, undefined, keys.map((key) => ({ key, label: TC(`statblock.weaponTable.col.${key}` as TranslationKey) })), drawnWidths(b, keys));
 		for (const r of rows) {
 			const tr = mark(body.createEl("tr"), r.target);
 			for (const key of keys) {
@@ -625,7 +631,8 @@ export async function renderStatblock(
 		// «Origen» (paso 11c.7e; maqueta del 11c.7, §8), si se enciende: detrás del nombre.
 		// Solo si algún conjuro tiene origen, como la columna P (1.10, paso 11c.8a, W1): en una criatura no sale una columna de «—».
 		const withOrigin = b.origin === true && levels.some((t) => t.rows.some((r) => r.origin));
-		const order = [...columns.filter((c) => c === "prepared"), "name" as const, ...(withOrigin ? ["origin" as const] : []), ...columns.filter((c) => c !== "prepared")];
+		const order = SPELL_COLUMN_ORDER.filter((c) => c === "name" || (c === "origin" ? withOrigin : columns.includes(c)));
+		const widths = drawnWidths(b, order);
 		const none = "—";
 		const range: RangeLook = { ...TABLE_RANGE, ...b.range };
 		const dot = (on: boolean) => (on ? "●" : "");
@@ -654,6 +661,7 @@ export async function renderStatblock(
 						label: TC(`statblock.spellTable.col.${c}` as TranslationKey),
 						...(c === "prepared" || c === "ritual" || c === "concentration" ? { full: TC(`statblock.spellTable.colFull.${c}` as TranslationKey) } : {}),
 					})),
+					widths,
 				);
 				for (const r of t.rows) {
 					const tr = body.createEl("tr");
@@ -927,8 +935,7 @@ export async function renderStatblock(
 		// «Anchos de columna» (2026-12-06): el peso de cada columna, el mismo en todas las notas; sin peso, como antes.
 		const width = (i: number) => {
 			const w = g.widths?.[i];
-			if (w === "auto" || (w === undefined && checkColumn(i))) return "auto";
-			return `minmax(0, ${w ?? 1}fr)`;
+			return gridTrack(w ?? (checkColumn(i) ? "auto" : 1));
 		};
 		const indexes = Array.from({ length: columns }, (_, i) => i);
 		if (columns > 1 && (g.widths?.length || indexes.some(checkColumn))) top.setCssProps({ "--sb-grid-template": indexes.map(width).join(" ") });

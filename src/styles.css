@@ -2770,6 +2770,10 @@ details.strakes-stat-spell-level > summary {
 .strakes-statblock .strakes-stat-weapon-table th.is-bonus {
 	width: 5.5em;
 }
+/* El bonificador, centrado con su cabecera (1.11, pedido al probar el paso 4c). */
+.strakes-statblock .strakes-stat-weapon-table .is-bonus {
+	text-align: center;
+}
 .strakes-statblock .strakes-stat-weapon-table th.is-damage {
 	width: 25%;
 }
@@ -2780,6 +2784,11 @@ details.strakes-stat-spell-level > summary {
 .strakes-statblock .strakes-stat-weapon-table.is-damage-free th.is-damage,
 .strakes-statblock .strakes-stat-weapon-table.is-name-free th.is-name {
 	width: auto;
+}
+/* «Anchos de columna» de la plantilla (1.11, paso 4c), en cualquiera de las dos. Suman el 100 %: el navegador los reparte en lo
+   que dejan las de un símbolo, que no encogen. */
+.strakes-statblock table.strakes-stat-data-table th.has-width {
+	width: var(--sb-col-width);
 }
 .strakes-statblock .strakes-stat-data-table thead tr {
 	background-color: var(--table-header-background);
@@ -4474,6 +4483,103 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 }
 .strakes-tpl-group-body .strakes-tpl-hint {
 	margin: 0 0 var(--size-4-1);
+}
+/* La barra de «Anchos de columna» (1.11, paso 4c; `columnBar.ts`): un tramo por columna, con sus líneas, que se arrastran, y
+   debajo una fila por columna. Las líneas, como la de entre el formulario y la vista previa. */
+.strakes-col-setting {
+	flex-wrap: wrap;
+}
+.strakes-col-setting > .setting-item-info {
+	flex: 1 1 0;
+	min-width: 0;
+}
+.strakes-col-setting > .setting-item-control {
+	flex: 0 0 auto;
+}
+.strakes-col-widths {
+	flex: 1 0 100%;
+	min-width: 0;
+	margin-top: var(--size-4-2);
+}
+.strakes-col-bar {
+	display: flex;
+	height: var(--input-height);
+	border: var(--input-border-width) solid var(--background-modifier-border);
+	border-radius: var(--input-radius);
+	background-color: var(--background-modifier-form-field);
+}
+.strakes-col-segment {
+	flex: var(--strakes-col-share) 1 0;
+	min-width: 0;
+	overflow: hidden;
+	line-height: calc(var(--input-height) - 2 * var(--input-border-width));
+	text-align: center;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+}
+.strakes-col-segment.is-auto {
+	flex: 0 0 var(--strakes-col-size, auto);
+	color: var(--text-muted);
+}
+/* De ancho fijo (no se mueve) o sin salir en la vista previa: rellena. */
+.strakes-col-segment.is-fixed,
+.strakes-col-segment.is-absent {
+	color: var(--text-muted);
+	background-color: var(--background-modifier-hover);
+}
+.strakes-col-segment + .strakes-col-segment {
+	border-inline-start: var(--border-width) solid var(--background-modifier-border);
+}
+.strakes-col-handle {
+	position: relative;
+	z-index: 1;
+	flex: 0 0 auto;
+	width: var(--size-4-3);
+	margin-inline: calc(-1 * var(--size-2-3));
+	cursor: col-resize;
+	touch-action: none;
+}
+.strakes-col-handle::after {
+	content: "";
+	position: absolute;
+	inset: 0 calc((100% - var(--divider-width-hover, 3px)) / 2);
+	background-color: var(--background-modifier-border-hover);
+}
+.strakes-col-handle:hover::after,
+.strakes-col-handle:focus-visible::after,
+.strakes-col-handle.is-dragging::after {
+	background-color: var(--divider-color-hover, var(--interactive-accent));
+}
+.strakes-col-list {
+	margin-top: var(--size-4-2);
+	font-size: var(--font-ui-small);
+}
+.strakes-col-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-2-2) var(--size-2-3);
+	margin-top: var(--size-2-2);
+}
+.strakes-col-absent {
+	color: var(--text-muted);
+}
+.strakes-col-name {
+	flex: 1 1 5em;
+}
+.strakes-col-line input.strakes-col-input {
+	width: 5em;
+	text-align: end;
+}
+.strakes-col-unit {
+	color: var(--text-muted);
+}
+.strakes-col-auto {
+	display: flex;
+	align-items: center;
+	margin-inline-start: var(--size-4-2);
 }
 .strakes-tpl-textarea {
 	width: 100%;

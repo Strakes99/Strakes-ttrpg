@@ -1,8 +1,9 @@
 import { extraButton, moveArrows, resetArrow, stepRow } from "../ui/settingRows";
+import { ColumnBar, columnBar, ColumnBarOptions, Share, toShares, toWeights, withAuto } from "../ui/columnBar";
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { attachWrap } from "../links/wrapSelection";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, EntryBlock, SpellListLook, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
+import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, EntryBlock, SpellListLook, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock, gridTrack, SPELL_COLUMN_ORDER, SPELL_WIDTH_COLUMNS, SYMBOL_WIDTH, SpellTableBlock, WeaponTableBlock, drawnWidths, setTableWidths, tableColumns, tableColumnWeights, widthOwners } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { ORIGIN_TYPES } from "./data";
 import { assignEntries, NamedEntry } from "./layout";
@@ -20,7 +21,14 @@ export interface OptionsContext {
 	/** Un cambio de un desplegable o un interruptor: se aplica, es un paso de deshacer y se redibuja el panel. */
 	commit: (apply: () => void) => void;
 	/** Mientras se escribe en un campo de texto: se aplica y se ve en la vista previa, sin paso de deshacer. */
-	live: (apply: () => void) => void;
+	/**
+	 * `patch` (1.11, paso 4c): el mismo cambio, hecho en lo ya dibujado, para verlo al momento al arrastrar; si devuelve
+	 * `false` (no había nada), la vista previa se vuelve a dibujar.
+	 */
+	live: (apply: () => void, patch?: () => boolean) => void;
+	/** Lo que dibuja este bloque en la vista previa, y a quién avisar cuando se vuelve a dibujar o cambia de ancho. */
+	drawn?: () => HTMLElement[];
+	onDrawn?: (sync: () => void) => void;
 	/** Al terminar de escribir (salir del campo o Intro): el paso de deshacer. */
 	done: () => void;
 	/** Las entradas con nombre del statblock de la vista previa (para el bloque «entrada»). */
@@ -142,36 +150,167 @@ function put(o: object, key: string, value: unknown): void {
 
 const opt = (key: string) => T(`templateEditor.opt.${key}` as TranslationKey);
 
+/** Lo que enseña la barra de «Anchos de columna»: sale de la plantilla y de lo que mide la vista previa. */
+type BarModel = Pick<ColumnBarOptions, "columns" | "shares" | "sizes">;
+
 /**
- * «Anchos de columna» de una rejilla (2026-12-06): los pesos separados por espacios («3 2 auto»); lo que no es un
- * número ni «auto», 1. Vacío, se borra (todas las columnas como siempre). En gris, el reparto que saldrá vacío (T16,
- * 11c.3j1): un 1 por columna y «auto» en las de solo casillas, como al dibujarla.
+ * La barra, dentro de la fila de su opción, al día con la vista previa: al volver a dibujarse o cambiar de ancho, se ajusta y,
+ * si ya no salen las mismas columnas, se rehace.
  */
-function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: OptionsContext): void {
-	let arrow = (_: boolean) => {};
-	s.addText((c) => {
-		c.setValue((g.widths ?? []).map((w) => (w === "auto" ? "auto" : String(w))).join(" "))
-			.setPlaceholder(gridDefaultWidths(g))
-			.setDisabled(ctx.readOnly);
-		c.onChange((v) =>
-			ctx.live(() => {
-				const widths = v
-					.split(/[\s;·]+/)
-					.filter((x) => x)
-					.slice(0, 6)
-					.map((x): GridWidth => {
-						if (x.toLowerCase() === "auto") return "auto";
-						const n = Number(x.replace(",", "."));
-						return Number.isFinite(n) && n > 0 && n <= 100 ? n : 1;
-					});
-				if (widths.length) g.widths = widths;
-				else delete g.widths;
-				arrow(!g.widths);
+function widthBar(s: Setting, ctx: OptionsContext, model: () => BarModel, on: Pick<ColumnBarOptions, "live" | "auto">): void {
+	s.settingEl.addClass("strakes-col-setting");
+	let bar: ColumnBar | undefined;
+	let drawn = "";
+	const sync = () => {
+		if (bar?.busy()) return;
+		const m = model();
+		const now = JSON.stringify([m.columns, m.shares.map((x) => x === null)]);
+		if (bar && now === drawn) return bar.update(m.shares, m.sizes);
+		bar?.el.remove();
+		bar = columnBar(s.settingEl, { ...m, ...on, readOnly: ctx.readOnly, done: ctx.done });
+		drawn = now;
+	};
+	sync();
+	ctx.onDrawn?.(sync);
+}
+
+/** Lo medido en la vista previa, en partes de 1 y de 0,1 % en 0,1 % (los píxeles no dan para más). */
+const measuredShares = (px: number[]): number[] => {
+	const total = px.reduce((sum, x) => sum + x, 0);
+	const rounded = px.map((x) => Math.max(1, Math.round((x / total) * 1000)));
+	const sum = rounded.reduce((a, x) => a + x, 0);
+	return rounded.map((x) => x / sum);
+};
+
+/**
+ * «Anchos de columna» de una rejilla (1.11, paso 4c; antes, los pesos escritos, «3 2 auto»): la barra. La plantilla no se
+ * reescribe hasta que se cambia algo; los pesos de más (con menos columnas que antes) se conservan.
+ */
+export function gridWidths(s: Setting, g: Extract<Block, { type: "grid" }>, ctx: OptionsContext): void {
+	const def = gridDefaultWidths(g).split(" ");
+	const arrow = resetArrow(s, !g.widths, ctx.readOnly, () => ctx.commit(() => delete g.widths));
+	const tops = () => (ctx.drawn?.() ?? []).flatMap((el) => (el.hasClass("strakes-stat-top-stack") ? Array.from(el.querySelectorAll<HTMLElement>(":scope > .strakes-stat-top")) : [el]));
+	const current = () =>
+		toShares(
+			def.map((d, i): Share => {
+				const w = g.widths?.[i] ?? (d === "auto" ? d : 1);
+				return w === "auto" ? null : w;
 			}),
 		);
-		c.inputEl.addEventListener("change", () => ctx.done());
-	});
-	arrow = resetArrow(s, !g.widths, ctx.readOnly, () => ctx.commit(() => delete g.widths));
+	/** Lo que mide cada columna en la vista previa; apilada o sin dibujar, nada. */
+	const measure = (): number[] | null => {
+		for (const el of tops()) {
+			const px = el.win.getComputedStyle(el).gridTemplateColumns.split(" ");
+			if (px.length === def.length && px.every((x) => x.endsWith("px"))) return px.map(parseFloat);
+		}
+		return null;
+	};
+	const store = (next: Share[]) => {
+		g.widths = [...toWeights(next).map((w): GridWidth => w ?? "auto"), ...(g.widths ?? []).slice(next.length)];
+	};
+	widthBar(
+		s,
+		ctx,
+		() => {
+			const px = measure();
+			const total = px?.reduce((sum, x) => sum + x, 0) || 0;
+			const shares = current();
+			return {
+				columns: def.map((_, i) => ({ name: T("templateEditor.opt.widthColumn", { n: i + 1 }) })),
+				shares,
+				sizes: shares.map((x, i) => (x === null && px && total ? px[i] / total : null)),
+			};
+		},
+		{
+			live: (next) =>
+				ctx.live(
+					() => {
+						store(next);
+						arrow(false);
+					},
+					() => {
+						const els = tops();
+						for (const el of els) el.setCssProps({ "--sb-grid-template": (g.widths ?? []).slice(0, next.length).map(gridTrack).join(" ") });
+						return els.length > 0;
+					},
+				),
+			auto: (i, on) =>
+				ctx.commit(() => {
+					const shares = current();
+					// Al quitarla, vuelve a lo que medía.
+					if (on) keep(g, `width${i}`, shares[i]);
+					store(withAuto(shares, i, on, kept.get(g)?.[`width${i}`] as number | undefined));
+				}),
+		},
+	);
+}
+
+/**
+ * «Anchos de columna» de la tabla de conjuros o la de armas (1.11, paso 4c): la cabecera de la tabla de la vista previa, con
+ * sus columnas y lo que miden. Las de un símbolo ocupan su sitio, sin moverse; una que la plantilla enseña pero la nota no
+ * tiene (origen, maestría) sale en gris, con el suyo: el ajuste es el mismo en todas las notas (`drawnWidths`).
+ */
+export function tableWidths(s: Setting, b: SpellTableBlock | WeaponTableBlock, ctx: OptionsContext): void {
+	const spell = b.type === "spellTable";
+	const arrow = resetArrow(s, !b.widths, ctx.readOnly, () => ctx.commit(() => delete b.widths));
+	const moving = tableColumns(b);
+	const all = spell ? SPELL_COLUMN_ORDER.filter((c) => moving.includes(c) || (!(SPELL_WIDTH_COLUMNS as readonly string[]).includes(c) && !(b.hide as string[] | undefined)?.includes(c))) : moving;
+	const fixed = (c: string) => !moving.includes(c);
+	const name = (c: string) => T((!spell ? `statblock.weaponTable.col.${c}` : c === "name" ? "statblock.spellTable.col.name" : `statblock.spellTable.colFull.${c}`) as TranslationKey);
+	const label = (c: string) => TC(`statblock.${b.type}.col.${c}` as TranslationKey);
+	const tables = () => (ctx.drawn?.() ?? []).flatMap((el) => Array.from(el.querySelectorAll<HTMLElement>("table.strakes-stat-data-table")));
+	const heads = (table: HTMLElement) => Array.from(table.querySelectorAll<HTMLElement>("th"));
+	const key = (th: HTMLElement) => all.find((c) => th.hasClass(`is-${c}`)) ?? "";
+	widthBar(
+		s,
+		ctx,
+		() => {
+			const list = tables();
+			// Una tabla plegada no mide nada.
+			const table = list.find((x) => x.getBoundingClientRect().width > 0) ?? list[0];
+			const px = new Map((table ? heads(table) : []).map((th) => [key(th), th.getBoundingClientRect().width] as const));
+			const absent = (c: string) => !!table && ["prepared", "origin", "mastery"].includes(c) && !px.has(c);
+			// «Preparado», de ancho fijo, no guarda sitio cuando no sale; las otras dos, sí (se lo queda la de delante).
+			const shown = all.filter((c) => !fixed(c) || !absent(c));
+			const total = [...px.values()].reduce((sum, x) => sum + x, 0);
+			// Recién quitada o puesta una columna, la vista previa aún es la de antes: sin medir.
+			const drawn = shown.filter((c) => !absent(c));
+			const measured = total > 0 && px.size === drawn.length && drawn.every((c) => px.has(c));
+			const weights = tableColumnWeights(b, moving);
+			const owners = widthOwners(moving, (c) => !absent(c));
+			// Lo que mide una columna con el sitio de la siguiente se parte entre las dos, según sus pesos.
+			const own = (i: number) => ((px.get(owners[i]) ?? 0) * weights[i]) / weights.reduce((sum, w, k) => sum + (owners[k] === owners[i] ? w : 0), 0);
+			const parts = b.widths || !measured ? toShares(weights) : measuredShares(moving.map((_, i) => own(i)));
+			return {
+				columns: shown.map((c) => ({ name: name(c), label: label(c), ...(fixed(c) ? { fixed: true } : absent(c) ? { absent: true } : {}) })),
+				shares: shown.map((c) => (fixed(c) ? null : parts[moving.indexOf(c)])),
+				sizes: shown.map((c) => (!fixed(c) ? null : measured ? (px.get(c) ?? 0) / total : SYMBOL_WIDTH / 100)),
+			};
+		},
+		{
+			live: (next) =>
+				ctx.live(
+					() => {
+						setTableWidths(b, moving, next.filter((x): x is number => x !== null));
+						arrow(false);
+					},
+					() => {
+						const list = tables();
+						for (const table of list) {
+							const ths = heads(table);
+							const widths = drawnWidths(b, ths.map(key));
+							for (const th of ths) {
+								const width = widths.get(key(th));
+								if (width === undefined) continue;
+								th.addClass("has-width");
+								th.setCssProps({ "--sb-col-width": `${width}%` });
+							}
+						}
+						return list.length > 0;
+					},
+				),
+		},
+	);
 }
 
 /** El reparto de una rejilla sin «Anchos de columna»: «1 1 auto» (las columnas de solo casillas, a su ancho; `render.ts`). */
@@ -671,7 +810,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			// (U7, paso 11c.8c; S24).
 			if (b.columns > 1) under(() => toggle(opt("stack"), "stack", false, opt("stackDesc")));
 			toggle(opt("columnLines"), "columnLines", false);
-			gridWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
+			// Con una columna, no hay nada que repartir (S6).
+			if (b.columns > 1) gridWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
 			lines();
 			return;
 		case "property": {
@@ -1199,6 +1339,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			titleRow("title", TC("statblock.spellTable.title"));
 			// «Plegable por nivel» y, con él, «Plegado al abrir la nota» (C18).
 			foldRows(b, "spellTableFold", "collapsed");
+			if (tableColumns(b).length > 1) tableWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
 			lines();
 			return;
 		}
@@ -1221,6 +1362,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			}
 			into("look");
 			titleRow("title", TC("statblock.weaponTable.title"));
+			if (tableColumns(b).length > 1) tableWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
 			lines();
 			return;
 		case "space":

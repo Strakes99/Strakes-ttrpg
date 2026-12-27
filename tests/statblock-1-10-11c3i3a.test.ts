@@ -206,7 +206,7 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 	t(
 		"Tabla de armas: la explicación arriba y el título en «Aspecto»",
 		[groups({ type: "weaponTable" }).map((g) => g[0]), panel.firstElementChild?.textContent, rows.filter((r) => r.el?.closest(".strakes-tpl-opt-group:nth-child(3)")).map((r) => r.name)],
-		[[content, look, more], opt("weaponTableDesc"), [opt("title"), look]],
+		[[content, look, more], opt("weaponTableDesc"), [opt("title"), opt("widths"), look]],
 	);
 	t("Línea horizontal: solo la explicación", [groups({ type: "line" } as Block), panel.textContent], [[], opt("lineHint")]);
 	// En línea, desde el 11c.7e (maqueta del 11c.7, §10), con su explicación, como la Línea horizontal.

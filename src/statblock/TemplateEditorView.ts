@@ -167,6 +167,8 @@ export class TemplateEditorView extends ItemView {
 	private previewEl!: HTMLElement;
 	private previewComponent: Component | null = null;
 	private previewTimer: number | null = null;
+	/** La barra de anchos del bloque elegido, que sigue a la vista previa (1.11, paso 4c). */
+	private onDrawn: (() => void) | null = null;
 	/** Cada dibujo de la vista previa lleva su número: uno que termina tarde no pisa a otro más nuevo. */
 	private previewRun = 0;
 	/** La vista previa no pudo leer la nota (al arrancar, la caché de Obsidian aún no la tiene): se repite al tenerla. */
@@ -971,15 +973,19 @@ export class TemplateEditorView extends ItemView {
 	}
 
 	private renderOptions(el: HTMLElement, b: Block, readOnly: boolean, label: HTMLElement): void {
+		this.onDrawn = null;
 		renderBlockOptions(el, b, {
 			app: this.app,
 			readOnly,
 			commit: (apply) => void this.commit(apply),
-			live: (apply) => {
+			live: (apply, patch) => {
 				apply();
 				label.setText(blockLabel(b));
-				this.schedulePreview();
+				// Ya puesto en la vista previa: se vuelve a dibujar al terminar (`done`).
+				if (!patch?.()) this.schedulePreview();
 			},
+			drawn: () => (this.blockEls.get(b) ?? []).filter((x) => x.isConnected),
+			onDrawn: (sync) => (this.onDrawn = sync),
 			done: () => void this.commit(() => {}, { redraw: false }),
 			entryNames: () => this.previewLayout?.named ?? [],
 			kind: this.kind(),
@@ -1047,6 +1053,7 @@ export class TemplateEditorView extends ItemView {
 		if (!el) return;
 		const t = this.template();
 		fitPreviewWidth(el, this.previewEl.clientWidth, { columns: t.columns, ...(t.appearance?.columnWidth !== undefined ? { columnWidth: t.appearance.columnWidth } : {}) }, this.plugin.settings.statblockPreviewWidth);
+		this.onDrawn?.();
 	}
 
 	/**

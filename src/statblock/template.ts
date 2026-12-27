@@ -441,7 +441,98 @@ export interface SpellTableBlock {
 	 * conjuros de cada conjuro (en un PJ), o «—». Apagada por defecto.
 	 */
 	origin?: boolean;
+	/** «Anchos de columna» (1.11, paso 4c): el peso de cada una, también de las ocultas; sin la clave, los de siempre. */
+	widths?: Partial<Record<SpellWidthColumn, number>>;
 }
+
+/** Las columnas de la tabla de conjuros con ancho propio, en el orden en que salen (las de un símbolo tienen el suyo, fijo). */
+export const SPELL_WIDTH_COLUMNS = ["name", "origin", "time", "range", "save", "effect"] as const;
+export type SpellWidthColumn = (typeof SPELL_WIDTH_COLUMNS)[number];
+/** Todas las de la tabla de conjuros, en el orden en que se dibujan. */
+export const SPELL_COLUMN_ORDER = ["prepared", "name", "origin", ...SPELL_TABLE_COLUMNS.filter((c) => c !== "prepared")] as const;
+/** El ancho de una columna de rejilla, en `grid-template-columns`. */
+export const gridTrack = (w: GridWidth): string => (w === "auto" ? "auto" : `minmax(0, ${w}fr)`);
+/** Las de la tabla de armas. */
+export const WEAPON_WIDTH_COLUMNS = ["name", "bonus", "damage", "notes", "mastery"] as const;
+export type WeaponWidthColumn = (typeof WEAPON_WIDTH_COLUMNS)[number];
+
+/**
+ * El peso de cada columna de una tabla que se ve (1.11, paso 4c): los de la plantilla (`widths`; uno que falte, el suyo de
+ * siempre) o, sin ellos, los de `styles.css` en partes de 100, donde lo que queda es del efecto (con el origen, a medias), de
+ * las notas o, sin ellas, del daño o del nombre. El del ataque y el de los símbolos, en em allí, son aproximados.
+ */
+const SPELL_WIDTHS: Record<SpellWidthColumn, number> = { name: 22, origin: 10, time: 14, range: 15, save: 17, effect: 20 };
+const WEAPON_WIDTHS: Record<WeaponWidthColumn, number> = { name: 19, bonus: 13, damage: 25, notes: 20, mastery: 23 };
+export const SYMBOL_WIDTH = 4;
+const tableWeights = <C extends string>(widths: Partial<Record<C, number>> | undefined, shown: readonly C[], def: Record<C, number>, free: readonly C[], used: number): number[] => {
+	if (widths) return shown.map((c) => widths[c] ?? def[c]);
+	const left = 100 - used - shown.reduce((sum, c) => sum + (free.includes(c) ? 0 : def[c]), 0);
+	return shown.map((c) => (free.includes(c) ? Math.max(left / free.length, 5) : def[c]));
+};
+export function spellTableWeights(b: SpellTableBlock, shown: readonly SpellWidthColumn[]): number[] {
+	const symbols = (["prepared", "ritual", "concentration"] as const).filter((c) => !b.hide?.includes(c)).length;
+	return tableWeights(b.widths, shown, SPELL_WIDTHS, (["origin", "effect"] as const).filter((c) => shown.includes(c)), symbols * SYMBOL_WIDTH);
+}
+export function weaponTableWeights(b: WeaponTableBlock, shown: readonly WeaponWidthColumn[]): number[] {
+	return tableWeights(b.widths, shown, WEAPON_WIDTHS, (["notes", "damage", "name"] as const).filter((c) => shown.includes(c)).slice(0, 1), 0);
+}
+
+/**
+ * Guarda el reparto de las columnas que se ven (`shares`, partes de 1), como porcentajes. Las ocultas conservan su proporción
+ * con ellas, para recuperar su ancho al volver.
+ */
+export function setTableWidths(b: SpellTableBlock | WeaponTableBlock, shown: readonly string[], shares: readonly number[]): void {
+	const [def, before] = b.type === "spellTable" ? [SPELL_WIDTHS, spellTableWeights(b, shown as SpellWidthColumn[])] : [WEAPON_WIDTHS, weaponTableWeights(b, shown as WeaponWidthColumn[])];
+	const old = b.widths as Record<string, number> | undefined;
+	const scale = 100 / before.reduce((sum, w) => sum + w, 0);
+	// Sin la suciedad de los decimales del ordenador (22,000000000000004), lejos de lo que se ve.
+	const clean = (n: number) => Math.round(n * 1e9) / 1e9;
+	b.widths = Object.fromEntries(
+		Object.entries(def).map(([c, w]) => {
+			const i = shown.indexOf(c);
+			return [c, clean(i >= 0 ? shares[i] * 100 : (old?.[c] ?? w) * (old ? scale : 1))];
+		}),
+	);
+}
+/** Las columnas con ancho propio que enseña la plantilla, las tenga la nota o no (origen, maestría). */
+export function tableColumns(b: SpellTableBlock | WeaponTableBlock): string[] {
+	const hidden = (b.hide ?? []) as readonly string[];
+	return b.type === "spellTable" ? SPELL_WIDTH_COLUMNS.filter((c) => (c === "origin" ? b.origin === true : !hidden.includes(c))) : WEAPON_WIDTH_COLUMNS.filter((c) => !hidden.includes(c));
+}
+export const tableColumnWeights = (b: SpellTableBlock | WeaponTableBlock, columns: readonly string[]): number[] =>
+	b.type === "spellTable" ? spellTableWeights(b, columns as SpellWidthColumn[]) : weaponTableWeights(b, columns as WeaponWidthColumn[]);
+
+/** De qué columna que sale (`present`) es el sitio de cada una: el suyo o, si la nota no la tiene, el de la de delante. */
+export function widthOwners(columns: readonly string[], present: (c: string) => boolean): string[] {
+	let last = columns[0];
+	return columns.map((c) => (present(c) ? (last = c) : last));
+}
+
+/**
+ * Los anchos, en %, que lleva la cabecera de una tabla con las columnas `present` (1.11, paso 4c): los mismos en todas las
+ * notas; el de una que la nota no tiene pasa a la de delante. Sin anchos en la plantilla mandan los de `styles.css`: solo se
+ * pone el de la de delante, si no es la que ya se queda con lo que sobra.
+ */
+export function drawnWidths(b: SpellTableBlock | WeaponTableBlock, present: readonly string[]): Map<string, number> {
+	const columns = tableColumns(b);
+	const weights = tableColumnWeights(b, columns);
+	const total = b.widths ? weights.reduce((sum, w) => sum + w, 0) : 100;
+	const owners = widthOwners(columns, (c) => present.includes(c));
+	const out = new Map<string, number>();
+	columns.forEach((_, i) => out.set(owners[i], (out.get(owners[i]) ?? 0) + (weights[i] / total) * 100));
+	if (b.widths) return out;
+	const free = b.type === "spellTable" ? "effect" : ["notes", "damage", "name"].find((c) => columns.includes(c));
+	return new Map([...out].filter(([c]) => c !== free && columns.some((x, i) => owners[i] === c && x !== c)));
+}
+const readTableWidths = <C extends string>(raw: unknown, columns: readonly C[]): { widths?: Partial<Record<C, number>> } => {
+	if (!raw || typeof raw !== "object") return {};
+	const widths: Partial<Record<C, number>> = {};
+	for (const c of columns) {
+		const n = (raw as Record<string, unknown>)[c];
+		if (typeof n === "number" && n > 0 && n <= 10000) widths[c] = n;
+	}
+	return Object.keys(widths).length ? { widths } : {};
+};
 
 /**
  * «Tabla de armas» (1.10, paso 11b; maqueta 15.3): una fila por cada entrada de ataque cuyo nombre es un arma, en su orden,
@@ -471,6 +562,8 @@ export interface WeaponTableBlock {
 	order?: "alpha";
 	/** Con `order`, los trucos entre los ataques; sin ella, detrás de ellos. */
 	mixCantrips?: boolean;
+	/** «Anchos de columna» (1.11, paso 4c), como en la tabla de conjuros. */
+	widths?: Partial<Record<WeaponWidthColumn, number>>;
 }
 /** Las columnas de la tabla de armas que se pueden quitar, en su orden. El nombre siempre se ve. */
 export const WEAPON_TABLE_COLUMNS = ["bonus", "damage", "notes", "mastery"] as const;
@@ -1494,7 +1587,7 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "higherLevel":
 			return pick<Block>(raw, { type: "higherLevel" }, { bools: ["lineBefore", "lineAfter"], strings: ["title", "cantripTitle"] });
 		case "spellTable": {
-			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...readMaxTypes(raw.maxTypes), ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin", "required", "saveHalf"], strings: ["title"], enums: { fold: ["open", "closed"], order: ["alpha"] } });
+			const t = pick<SpellTableBlock>(raw, { type: "spellTable", ...readMaxTypes(raw.maxTypes), ...readTableWidths(raw.widths, SPELL_WIDTH_COLUMNS), ...(raw.preparedOnly === true || raw.preparedOnly === "folded" ? { preparedOnly: raw.preparedOnly } : {}) }, { bools: ["showTitle", "origin", "required", "saveHalf"], strings: ["title"], enums: { fold: ["open", "closed"], order: ["alpha"] } });
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
 			const hide = SPELL_TABLE_COLUMNS.filter((c) => hidden.includes(c));
 			if (hide.length) t.hide = hide;
@@ -1518,7 +1611,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			return t;
 		}
 		case "weaponTable": {
-			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable", ...readMaxTypes(raw.maxTypes) }, { bools: ["attacks", "cantrips", "showTitle", "mixCantrips"], strings: ["title"], enums: { order: ["alpha"] } });
+			const t = pick<WeaponTableBlock>(raw, { type: "weaponTable", ...readMaxTypes(raw.maxTypes), ...readTableWidths(raw.widths, WEAPON_WIDTH_COLUMNS) }, { bools: ["attacks", "cantrips", "showTitle", "mixCantrips"], strings: ["title"], enums: { order: ["alpha"] } });
 			const notes = readCellItems(raw.notes, WEAPON_NOTE_ITEMS);
 			if (notes) t.notes = notes;
 			const hidden = Array.isArray(raw.hide) ? (raw.hide as unknown[]) : [];
