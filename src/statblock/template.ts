@@ -156,6 +156,8 @@ export interface PropertyBlock extends CellShape {
 	split?: boolean;
 	splitClass?: boolean;
 	splitLevel?: boolean;
+	/** «Ocultar si es el nivel total» (1.11, punto 5.23): con una sola clase, sin su nivel si es el del personaje. */
+	splitLevelHide?: boolean;
 	splitSubclass?: boolean;
 	classLevel?: "level";
 	/**
@@ -222,6 +224,8 @@ export interface SectionBlock {
 	 * lanzamiento de conjuros: bajo su título, sus bloques no llevan nombre.
 	 */
 	fold?: "open" | "closed";
+	/** «Mostrar el tipo de las entradas» (1.11, Z17), en las de origen y en «Entradas Sueltas»: «Acción Adicional», delante del origen. */
+	showKind?: boolean;
 	/** Paso 4c: sin título (los rasgos de 2014 van detrás de las líneas, sin «Rasgos»). */
 	showTitle?: boolean;
 	/**
@@ -499,6 +503,8 @@ export interface EntryBlock extends SpellListLook {
 	section?: SectionId;
 	/** «Plegable» (1.11, punto 5.2), como «Entradas plegables» de la sección. */
 	fold?: "open" | "closed";
+	/** «Mostrar el tipo» (1.11, Z17), como en «Entradas Sueltas». */
+	showKind?: boolean;
 	name: string;
 	card?: boolean;
 	centerTitle?: boolean;
@@ -1418,7 +1424,7 @@ function normalizeBlock(raw: unknown): Block | null {
 			const field = oneOf(raw.field, FIELD_IDS) ?? oneOf(raw.field, SPELL_FIELD_IDS);
 			if (!field) return null;
 			const b = pick<PropertyBlock>(raw, { type: "property", field }, {
-				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "modFirst", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withPerLevel", "withSuccess", "withRequired", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns", "hpShort"],
+				bools: ["passive", "passiveEmpty", "cr", "xp", "xpLair", "hideEmpty", "lineBefore", "lineAfter", "detail", "all", "marks", "modFirst", "initiative", "concentration", "walkLabel", "withNumber", "withRitual", "withTrigger", "withMaterials", "shortArea", "withoutSelf", "withoutConcentration", "withIcon", "withCircles", "withPerLevel", "withSuccess", "withRequired", "slots", "attuned", "attacked", "split", "splitClass", "splitLevel", "splitLevelHide", "splitSubclass", "saveColumns", "subDim", "currentHp", "hpColumns", "hpShort"],
 				strings: ["ifMissing", "label"],
 				enums: { style: ["check", "row"], align: ["center", "end"], subAt: ["below"], usesDisplay: ["boxes", "counter"], classLevel: ["level"], xpStyle: ["2024", "2014"], rangeArea: ["none", "always"], areaJoin: ["comma", "space"], bookPart: ["source", "page"] },
 			});
@@ -1469,14 +1475,14 @@ function normalizeBlock(raw: unknown): Block | null {
 		case "section": {
 			const field = oneOf(raw.field, SECTION_IDS) ?? oneOf(raw.field, ORIGIN_TYPES);
 			if (!field) return null;
-			return pick<Block>(raw, { type: "section", field, ...readBigData(raw.bigData) }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "abilityLine", "statsInRow", "spellList", "spellRestList", "spells"], strings: ["label"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], order: ["alpha"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "section", field, ...readBigData(raw.bigData) }, { bools: ["intro", "lineBefore", "lineAfter", "atBottom", "cards", "showTitle", "noSlotCount", "centerTitle", "abilityLine", "statsInRow", "spellList", "spellRestList", "spells", "showKind"], strings: ["label"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], order: ["alpha"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "collapsible":
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
 		case "entry": {
 			const section = oneOf(raw.section, SECTION_IDS);
 			if (typeof raw.name !== "string") return null;
-			return pick<Block>(raw, { type: "entry", ...(section ? { section } : {}), name: raw.name, ...readBigData(raw.bigData) }, { bools: ["card", "centerTitle", "abilityLine", "statsInRow", "noSlotCount", "spellList", "spellRestList"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], order: ["alpha"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
+			return pick<Block>(raw, { type: "entry", ...(section ? { section } : {}), name: raw.name, ...readBigData(raw.bigData) }, { bools: ["card", "centerTitle", "abilityLine", "statsInRow", "noSlotCount", "spellList", "spellRestList", "showKind"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], order: ["alpha"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "levelLine":
 			return pick<Block>(raw, { type: "levelLine" }, { bools: ["ordinal", "withRitual"] });

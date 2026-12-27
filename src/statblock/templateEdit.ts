@@ -155,7 +155,7 @@ export function unwrapBlock(root: Block[], path: Path): boolean {
 /**
  * Cambia el bloque de sección de `path` por un bloque «entrada» por cada nombre (las entradas de esa sección en el
  * statblock de la vista previa, también las que se llaman igual), en su mismo sitio y con las opciones que tenía la sección:
- * tarjetas, plegables y listas de conjuros (1.11, punto 5.2). Devuelve las entradas.
+ * tarjetas, plegables, tipo y listas de conjuros (1.11, punto 5.2). Devuelve las entradas.
  */
 export function sectionToEntries(root: Block[], path: Path, names: readonly string[]): Block[] | null {
 	const b = blockAt(root, path);
@@ -179,7 +179,7 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 		: {};
 	const lists = section === "spellcasting" ? Object.fromEntries(SPELL_LIST_KEYS.filter((k) => b[k] !== undefined).map((k) => [k, b[k]])) : {};
 	const fold = section !== "spellcasting" && b.fold ? { fold: b.fold } : {};
-	const entries: Block[] = names.map((name) => ({ type: "entry", section, name, ...cards, ...fold, ...lists }));
+	const entries: Block[] = names.map((name) => ({ type: "entry", section, name, ...cards, ...fold, ...(section === "loose" && b.showKind ? { showKind: true } : {}), ...lists }));
 	list.splice(path[path.length - 1], 1, ...entries);
 	return entries;
 }

@@ -1620,8 +1620,10 @@ function byName<T extends { name: string }>(list: readonly T[]): T[] {
 		.map(({ x }) => x);
 }
 
-/** Una entrada con lo que dicen de ella su sección o su bloque «entrada» (1.11, punto 5.2): plegable y listas de conjuros. */
-function withLook(e: LayoutEntry, b: SpellListLook & { fold?: "open" | "closed" }, folds = true): LayoutEntry {
+/** Una entrada con lo que dicen de ella su sección o su bloque «entrada» (1.11, punto 5.2): su tipo, plegable y listas de conjuros. */
+function withLook(e: LayoutEntry, b: SpellListLook & { fold?: "open" | "closed"; showKind?: boolean }, folds = true): LayoutEntry {
+	// El tipo, en el sitio del origen y delante de él (Z17): «Acción Adicional · Druida».
+	if (b.showKind && e.kind) e = { ...e, origin: [TC(`statblock.entryKind.${e.kind.id}`), e.origin].filter(Boolean).join(" · ") };
 	// «Entradas plegables» (1.10, paso 12a): las que tienen nombre y no dicen ya lo suyo.
 	if (folds && b.fold && e.name && !e.collapsible && !e.neverFold) e = { ...e, collapsible: b.fold };
 	if (!e.spell) return e;

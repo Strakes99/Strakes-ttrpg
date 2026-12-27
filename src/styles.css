@@ -3054,7 +3054,7 @@ details.strakes-stat-spell-level > summary {
 }
 /* Un clic los cambia (1.10, paso 12a): se nota al pasar por encima. */
 .strakes-stat-hp-value {
-	cursor: pointer;
+	cursor: var(--cursor);
 	border-radius: var(--radius-s);
 }
 .strakes-stat-hp-value:hover {

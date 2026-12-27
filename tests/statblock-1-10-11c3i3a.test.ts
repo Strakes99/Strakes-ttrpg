@@ -199,7 +199,7 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		groups({ type: "entry", section: "actions", name: "Garra" }, { canSpan: true }),
 		[
 			[content, [opt("entryName")]],
-			[look, [opt("card"), opt("entryFold")]],
+			[look, [opt("card"), opt("entryFold"), opt("showKind")]],
 			[more, [...lineRows, opt("fullWidth")]],
 		],
 	);

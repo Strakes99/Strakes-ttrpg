@@ -424,6 +424,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		["closed", T("sbForm.foldClosed")],
 		["open", T("sbForm.foldOpen")],
 	];
+	/** En los bloques de conjuros, cuya sección no los pliega (sí una de origen o un bloque «Entrada»; punto 5.5). */
+	const SPELL_FOLDS: [string, string][] = [["", T("sbForm.usesDisplayTemplate")], ...FOLDS.slice(1)];
 
 	/**
 	 * La fila de usos (regla 4 de la maqueta V2), idéntica en todas partes, con el nombre de cada campo encima:
@@ -446,7 +448,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			/** «Mostrar como» (1.10, paso 7; maqueta 5.3): según la plantilla, casillas o contador. */
 			display?: boolean;
 			/** «Plegable» (en las entradas y los bloques de conjuros). */
-			fold?: boolean;
+			fold?: boolean | "spells";
 			lead?: (r: HTMLElement) => void;
 			end?: (r: HTMLElement) => void;
 			/** Sin usos, recuperación ni «Mostrar como» (los trucos, paso 11c.7e; maqueta del 11c.7, §8): solo `lead` y `end`. */
@@ -466,11 +468,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// «A voluntad»: sin usos ni «cada uno» (desactivados en su sitio; lo escrito se conserva). Una lista sin usos tiene uno
 		// (lo que dibuja el statblock), salvo con solo recarga de dado.
 		uses.disabled = will;
-		if (each) each.disabled = will;
+		if (each) setCheckDisabled(each, will);
 		const onlyDice = kinds.size === 1 && kinds.has("dice");
 		if (o.each) uses.placeholder = will || onlyDice ? "" : "1";
 		if (o.display) usesDisplay(field(r, T("sbForm.usesDisplay")), obj);
-		if (o.fold) keySelect(field(r, T("sbForm.collapsible")), obj, "collapsible", FOLDS);
+		if (o.fold) keySelect(field(r, T("sbForm.collapsible")), obj, "collapsible", o.fold === "spells" ? SPELL_FOLDS : FOLDS);
 		o.end?.(r);
 		return r;
 	};
@@ -1813,7 +1815,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				buttons: (el) => void cardButtons(el, blocks, i, "spellcasting"),
 			});
 			// «En guarida», solo si el statblock tiene guarida (1.10, paso 7); un PJ no la tiene aunque la nota la conserve (11c.6).
-			usesRow(card, b, { lair: draft.lair === true && !pc, display: true, fold: true });
+			usesRow(card, b, { lair: draft.lair === true && !pc, display: true, fold: "spells" });
 			// En un PJ, su origen (paso 11c.7e; maqueta del 11c.7, §8): el mismo campo que en las entradas, en el mismo sitio.
 			if (pc) originFields(card, b);
 			textarea(field(card, T("sbForm.description"), "is-grow"), b, "text");

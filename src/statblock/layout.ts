@@ -1253,10 +1253,12 @@ function pcFieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, label:
 	const classKey = sb.classes.length > 1 ? "statblock.classes" : "statblock.class";
 	const classes = lv(classKey, sb.classes.map((c) => classText(c, cb?.classLevel === "level")).join(", "), "classes");
 	// Separadas en campos (maqueta del 11c.7, §9): una fila por clase con lo que la plantilla tenga encendido.
+	// «Ocultar si es el nivel total» (1.11, punto 5.23): con varias clases, salen todos.
+	const levelRepeats = cb?.splitLevelHide === true && sb.classes.length === 1 && sb.classes[0].level === d.level;
 	if (classes && cb?.split)
 		classes.grid = sb.classes.map((c) => [
 			...(cb.splitClass !== false ? [{ value: c.class }] : []),
-			...(cb.splitLevel !== false ? [{ label: label("statblock.pcLevel"), value: c.level !== undefined ? String(c.level) : "" }] : []),
+			...(cb.splitLevel !== false && !levelRepeats ? [{ label: label("statblock.pcLevel"), value: c.level !== undefined ? String(c.level) : "" }] : []),
 			...(cb.splitSubclass !== false ? [{ label: label("statblock.subclass"), value: c.subclass }] : []),
 		]);
 	const out: Partial<Record<FieldId, LabelValue>> = {

@@ -822,6 +822,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					under(() => {
 						toggle(T("statblock.class"), "splitClass", true);
 						toggle(T("statblock.pcLevel"), "splitLevel", true);
+						if (b.splitLevel !== false) under(() => toggle(opt("splitLevelHide"), "splitLevelHide", false, opt("splitLevelHideDesc")));
 						toggle(T("statblock.subclass"), "splitSubclass", true);
 					});
 				// Sin separar, cómo se escribe el nivel: con escalón, porque depende de «Separar en campos» (U8, paso 11c.8c; S24).
@@ -1036,6 +1037,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			if (!(b.cards && under(() => cardLook(slotCount)))) slotCount();
 			// «Entradas plegables» (1.10, paso 12a). No en la de lanzamiento de conjuros: sus bloques no llevan nombre bajo su título.
 			if (!spells) foldRows(b, "entriesFold", "entriesCollapsed");
+			// Donde hay entradas de varios tipos (1.11, Z17).
+			if (isOriginSection(b.field) || b.field === "loose") toggle(opt("showKinds"), "showKind", false, opt("showKindDesc"));
 			lines();
 			// Dentro de un plegable, una fila o una rejilla no puede bajar al pie (C30).
 			if (!ctx.parents?.some((p) => p === "collapsible" || p === "inline" || p === "grid")) toggle(opt("atBottom"), "atBottom", false, opt("atBottomDesc"));
@@ -1263,6 +1266,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			};
 			if (!(b.card && under(() => cardLook(slotCount)))) slotCount();
 			foldRows(b, "entryFold", "entryCollapsed");
+			if (!spells) toggle(opt("showKind"), "showKind", false, opt("showKindDesc"));
 			lines();
 			return;
 		}
