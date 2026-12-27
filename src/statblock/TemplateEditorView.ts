@@ -71,6 +71,7 @@ import { keepScroll } from "../ui/keepScroll";
 import { revealAndFlash } from "../ui/reveal";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { addSplitHandle } from "../ui/splitHandle";
+import { SplitWindow } from "../ui/splitWindow";
 import { showMenu } from "../ui/menu";
 import { clearColorCache, LookMeasured, lookGroupAt, measureDefaultLook, textElementAt } from "./lookPick";
 
@@ -151,6 +152,8 @@ const lastPreview: Record<TemplateKind, string | null> = { statblock: null, spel
  *   La lista las agrupa por tipo; ＋ pregunta el tipo; la vista previa usa una nota del tipo de la plantilla (cada tipo
  *   recuerda la suya); «Añadir bloque», los campos y la Apariencia son los del tipo; cada tipo tiene su plantilla por
  *   defecto (la de conjuros, en la página Conjuros de los ajustes).
+ * - **Las opciones en otra ventana** (1.11, paso 6b.2; `SplitWindow`, como los formularios): la barra de arriba y el panel
+ *   pasan a ella y aquí queda la vista previa, con el botón de su nota.
  */
 export class TemplateEditorView extends ItemView implements HistoryOwner {
 	private selected: string = BUILTIN_TEMPLATE.id;
@@ -160,6 +163,7 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 	private history: Step[] = [];
 	private historyIndex = -1;
 	private toolbarEl!: HTMLElement;
+	private split?: SplitWindow;
 	/** Deshacer y rehacer, en la cabecera (T9, 11c.3j2). */
 	private undoButton!: HTMLElement;
 	private redoButton!: HTMLElement;
@@ -262,16 +266,31 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 		this.previewHeadEl = preview.createDiv("strakes-tpl-preview-head");
 		this.previewEl = preview.createDiv("strakes-tpl-preview-inner markdown-rendered");
 		followNoteLinks(this.app, this.previewEl, () => this.previewPath ?? "");
+		this.split = new SplitWindow(this, this.plugin, {
+			parts: [
+				{ el: this.toolbarEl, row: this.contentEl },
+				{ el: this.sideEl, row: body },
+			],
+			title: () => this.getDisplayText(),
+			out: "templateEditor.optionsOut",
+			back: "templateEditor.optionsBack",
+			moved: () => {
+				void this.saveTyped();
+				this.renderAll();
+			},
+		});
 		// La línea entre el panel y la vista previa, la misma que en los formularios (paso 11c.3f).
 		addSplitHandle(this, this.plugin, body, this.sideEl);
-		// La cabecera, como en los formularios (F22; T9, 11c.3j2): Columnas, Ancho completo, Seguir al bloque (11c.3j5),
+		// La cabecera, como en los formularios (F22; T9, 11c.3j2): En otra ventana, Columnas, Ancho completo, Seguir al bloque (11c.3j5),
 		// Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
 		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => this.stepHistory(false));
 		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => this.stepHistory(true));
+		for (const b of [this.undoButton, this.redoButton]) b.addClass("strakes-history-action");
 		// El mismo ajuste que «Seguir al campo» de los formularios (como los botones de ancho, uno para todos).
 		addFollowAction(this, this.plugin, "templateEditor.followBlock", "templateEditor.unfollowBlock");
 		// Como en el formulario (1.10): la vista previa con el ancho de la nota o el de los botones (el mismo ajuste).
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
+		this.split.addButton();
 		onResize(this, preview, () => this.fitPreview());
 		registerHistoryKeys(this.plugin, this);
 		this.history = [{ data: this.data(), selected: this.selected }];
@@ -288,12 +307,16 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 				const root = this.previewEl.querySelector(".strakes-statblock");
 				const textEl = textElementAt(this.previewEl.doc, evt.clientX, evt.clientY);
 				const group = root ? lookGroupAt(textEl ?? el, root, !!textEl, { x: evt.clientX, y: evt.clientY }) : null;
-				if (group) this.openLookGroup(group);
+				if (group) {
+					this.split?.toFront();
+					this.openLookGroup(group);
+				}
 				return;
 			}
 			for (; el && el !== this.previewEl; el = el.parentElement) {
 				const b = this.elBlocks.get(el);
 				if (b) {
+					this.split?.toFront();
 					this.selectBlock(b, true);
 					return;
 				}
@@ -346,9 +369,14 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 		void this.goTo(this.historyIndex + (back ? -1 : 1));
 	}
 
-	async onClose(): Promise<void> {
-		// Lo escrito en un campo que aún no se guardó (se cerró la pestaña sin salir de él).
+	/** Lo escrito en un campo que aún no se guardó (se cerró la pestaña, o la ventana de las opciones, sin salir de él). */
+	private async saveTyped(): Promise<void> {
 		if (this.history[this.historyIndex]?.data !== this.data()) await this.commit(() => {}, { redraw: false });
+	}
+
+	async onClose(): Promise<void> {
+		this.split?.dispose();
+		await this.saveTyped();
 		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
 		// Una vista previa que aún se esté dibujando ya no vale (si no, dejaría su componente cargado).
 		this.previewRun++;
@@ -854,6 +882,7 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 	/** Deshacer y rehacer, en la cabecera (T9, 11c.3j2: estaban en la barra). */
 	private updateHistoryButtons(): void {
 		syncHistoryButtons(this.undoButton, this.redoButton, this.historyIndex, this.history.length);
+		this.split?.syncHistory(this.historyIndex, this.history.length);
 	}
 
 	private renderSide(): void {
@@ -1183,7 +1212,8 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 			const wrap = holder.querySelector(".strakes-stat-wrap");
 			this.lookMeasured = wrap?.instanceOf(HTMLElement) ? measureDefaultLook(this.previewEl, wrap) : undefined;
 			this.measuredFor = measureFor;
-			const active = this.sideEl.doc.activeElement;
+			// En su ventana, solo si es la que se usa: fuera de ella, el campo sigue siendo el activo de esa ventana.
+			const active = this.split?.isOut && !this.sideEl.doc.hasFocus() ? null : this.sideEl.doc.activeElement;
 			if (this.tab !== "blocks" && !(active && this.sideEl.contains(active))) this.renderSide();
 		}
 		if (this.previewEl.parentElement) this.previewEl.parentElement.scrollTop = top;

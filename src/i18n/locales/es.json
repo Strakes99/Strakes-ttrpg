@@ -1774,6 +1774,8 @@
 	"templateEditor.blockMenu": "Opciones del bloque",
 	"templateEditor.followBlock": "Seguir al bloque",
 	"templateEditor.unfollowBlock": "Dejar de seguir al bloque",
+	"templateEditor.optionsOut": "Opciones en otra ventana",
+	"templateEditor.optionsBack": "Devolver las opciones",
 	"templateEditor.dragHandle": "Arrastra para mover",
 	"templateEditor.opt.keepTogether": "No partir entre columnas",
 	"templateEditor.opt.keepTogetherDesc": "Con dos columnas, todo el grupo va en la misma (como la cabecera).",

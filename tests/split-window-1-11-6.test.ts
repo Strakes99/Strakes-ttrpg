@@ -55,7 +55,7 @@ function tab() {
 	const owner = dress({ getIcon: () => "x", stepHistory: (b: boolean) => log.push(b ? "↶" : "↷") }, {});
 	const form = owner.contentEl.createDiv("form");
 	const preview = owner.contentEl.createDiv("preview");
-	const split = new SplitWindow(owner as never, plugin as never, { el: form, row: owner.contentEl, title: () => "Formulario: Goblin", out: "sbForm.formOut", back: "sbForm.formBack", moved: () => log.push("dibuja") });
+	const split = new SplitWindow(owner as never, plugin as never, { parts: [{ el: form, row: owner.contentEl }], title: () => "Formulario: Goblin", out: "sbForm.formOut", back: "sbForm.formBack", moved: () => log.push("dibuja") });
 	split.addButton();
 	return { owner, form, preview, split, button: owner.actions["picture-in-picture-2"] as HTMLElement };
 }

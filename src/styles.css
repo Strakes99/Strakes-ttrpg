@@ -4231,9 +4231,12 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
    pestaña queda la vista previa, sin la línea ni los botones que se fueron con él. */
 .strakes-split-window {
 	display: flex;
+	flex-direction: column;
 	padding: 0;
 }
-.strakes-split-window > .strakes-sb-form {
+/* Del editor de plantillas (paso 6b.2), la barra de arriba y el panel. */
+.strakes-split-window > .strakes-sb-form,
+.strakes-split-window > .strakes-tpl-side {
 	flex: 1 1 auto;
 	min-width: 0;
 	overflow-y: auto;
@@ -4243,7 +4246,8 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 .is-split-out .view-actions > .strakes-history-action {
 	display: none;
 }
-.is-split-out .strakes-sb-editor > .strakes-sb-preview {
+.is-split-out .strakes-sb-editor > .strakes-sb-preview,
+.is-split-out .strakes-tpl-body > .strakes-tpl-preview {
 	border: none;
 }
 /* «Abrir la nota», separado de los demás botones de la cabecera de los formularios (paso 11c.3f). */

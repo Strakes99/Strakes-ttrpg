@@ -7,7 +7,8 @@ import { HistoryOwner, registerHistoryKeys } from "./history";
 /**
  * Lo que se edita, en otra ventana (1.11, paso 6b; Z19, diseño aprobado el 2026-12-27): el formulario pasa a una ventana de
  * Obsidian y su vista previa se queda en la pestaña, a todo el ancho. Es el mismo elemento, movido: las dos mitades siguen
- * conectadas como dentro. Al cerrar la ventana vuelve a su sitio; al cerrar la pestaña, la ventana se cierra.
+ * conectadas como dentro. Al cerrar la ventana vuelve a su sitio; al cerrar la pestaña, la ventana se cierra. En el editor
+ * de plantillas (paso 6b.2) son dos: la barra de arriba y el panel de opciones.
  */
 export const VIEW_TYPE_SPLIT_WINDOW = "strakes-form-window";
 
@@ -15,9 +16,8 @@ export const VIEW_TYPE_SPLIT_WINDOW = "strakes-form-window";
 const FIRST_SIZE = { width: 800, height: 900 };
 
 export interface SplitWindowOptions {
-	/** Lo que se mueve, y la fila de la que sale (vuelve a ser su primer elemento). */
-	el: HTMLElement;
-	row: HTMLElement;
+	/** Lo que se mueve, de arriba abajo, y la fila de la que sale cada parte (vuelve a ser su primer elemento). */
+	parts: { el: HTMLElement; row: HTMLElement }[];
 	title: () => string;
 	/** El botón de la cabecera: sacarlo y devolverlo. */
 	out: TranslationKey;
@@ -74,7 +74,7 @@ export class SplitWindow {
 	/** La ventana está lista: pasa a ella. */
 	arrive(view: SplitWindowView): void {
 		this.view = view;
-		this.move(view.contentEl);
+		this.move();
 	}
 
 	/** Se cierra la ventana: vuelve a su sitio. */
@@ -82,16 +82,17 @@ export class SplitWindow {
 		if (!this.view) return;
 		this.view = null;
 		if (this.disposed) return;
-		this.move(this.o.row);
+		this.move();
 		this.o.moved();
 	}
 
-	/** Lo pone el primero de `parent`, con su desplazamiento (se pierde al moverlo). */
-	private move(parent: HTMLElement): void {
-		const { el } = this.o;
-		const top = el.scrollTop;
-		parent.prepend(el);
-		el.scrollTop = top;
+	/** Pone cada parte en la ventana o en su fila, la primera, con su desplazamiento (se pierde al moverla). */
+	private move(): void {
+		for (const { el, row } of [...this.o.parts].reverse()) {
+			const top = el.scrollTop;
+			(this.view?.contentEl ?? row).prepend(el);
+			el.scrollTop = top;
+		}
 		this.owner.containerEl.toggleClass("is-split-out", this.isOut);
 		this.button?.toggleClass("is-active", this.isOut);
 		this.button?.setAttr("aria-label", T(this.isOut ? this.o.back : this.o.out));

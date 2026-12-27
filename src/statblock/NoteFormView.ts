@@ -201,8 +201,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 		this.previewEl = side.createDiv("strakes-sb-preview-inner markdown-rendered");
 		followNoteLinks(this.app, this.previewEl, () => this.file?.path ?? "");
 		this.split = new SplitWindow(this, this.plugin, {
-			el: this.formEl,
-			row: this.contentEl,
+			parts: [{ el: this.formEl, row: this.contentEl }],
 			title: () => this.getDisplayText(),
 			out: "sbForm.formOut",
 			back: "sbForm.formBack",
