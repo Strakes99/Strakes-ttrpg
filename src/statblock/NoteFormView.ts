@@ -169,7 +169,9 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 	private openHere(request: ViewState, eState?: unknown): Promise<void> {
 		const { leaf } = this;
 		const { vault, workspace } = this.app;
-		const pass = (r: ViewState) => WorkspaceLeaf.prototype.setViewState.call(leaf, r, eState) as Promise<void>;
+		const pass = async (r: ViewState): Promise<void> => {
+			await WorkspaceLeaf.prototype.setViewState.call(leaf, r, eState);
+		};
 		if (leaf.view !== this) return pass(request);
 		const action = formOpenAction(request, {
 			path: this.file?.path ?? null,

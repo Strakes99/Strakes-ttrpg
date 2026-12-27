@@ -483,7 +483,7 @@ export function weaponTableWeights(b: WeaponTableBlock, shown: readonly WeaponWi
  */
 export function setTableWidths(b: SpellTableBlock | WeaponTableBlock, shown: readonly string[], shares: readonly number[]): void {
 	const [def, before] = b.type === "spellTable" ? [SPELL_WIDTHS, spellTableWeights(b, shown as SpellWidthColumn[])] : [WEAPON_WIDTHS, weaponTableWeights(b, shown as WeaponWidthColumn[])];
-	const old = b.widths as Record<string, number> | undefined;
+	const old: Record<string, number | undefined> | undefined = b.widths;
 	const scale = 100 / before.reduce((sum, w) => sum + w, 0);
 	// Sin la suciedad de los decimales del ordenador (22,000000000000004), lejos de lo que se ve.
 	const clean = (n: number) => Math.round(n * 1e9) / 1e9;
