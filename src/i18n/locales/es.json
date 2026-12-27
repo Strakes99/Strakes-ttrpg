@@ -2328,6 +2328,8 @@
 	"sbForm.fullWidth": "Ver a todo el ancho",
 	"sbForm.allColumns": "Ver con todas las columnas",
 	"sbForm.backToNoteWidth": "Volver al ancho de la nota",
+	"sbForm.formOut": "Formulario en otra ventana",
+	"sbForm.formBack": "Devolver el formulario",
 	"sbForm.followField": "Seguir al campo",
 	"sbForm.unfollowField": "Dejar de seguir al campo",
 	"sbForm.splitHandle": "Arrastra o usa las flechas para cambiar el ancho; doble clic o Inicio para volver a la mitad",

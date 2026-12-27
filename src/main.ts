@@ -1,5 +1,6 @@
 import { Component, debounce, Editor, Events, MarkdownView, Menu, normalizePath, Notice, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
 import { addHistoryCommands } from "./ui/history";
+import { SplitWindowView, VIEW_TYPE_SPLIT_WINDOW } from "./ui/splitWindow";
 import { initNotify, notify } from "./ui/notify";
 import { currentLanguage, setAltSpanish, setTranslateContent, T } from "./i18n";
 import { normalizeUserTemplates } from "./statblock/template";
@@ -161,6 +162,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerView(VIEW_TYPE_MAP, (leaf) => new MapView(leaf, this));
 		this.registerView(VIEW_TYPE_STATBLOCK, (leaf) => new StatblockEditorView(leaf, this));
 		this.registerView(VIEW_TYPE_SPELL, (leaf) => new SpellEditorView(leaf, this));
+		this.registerView(VIEW_TYPE_SPLIT_WINDOW, (leaf) => new SplitWindowView(leaf, this));
 		this.registerView(VIEW_TYPE_TEMPLATE_EDITOR, (leaf) => new TemplateEditorView(leaf, this));
 		// La ventana Encuentros, si está abierta, se cierra con el plugin.
 		// Al cerrar Obsidian o el plugin, los cambios sin guardar de un encuentro se descartan (sin preguntar).

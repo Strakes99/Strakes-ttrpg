@@ -7,6 +7,7 @@ import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { fitGrowTexts } from "./formKit";
 import { formOpenAction, OpenRequest } from "./formNav";
 import { addSplitHandle } from "../ui/splitHandle";
+import { SplitWindow } from "../ui/splitWindow";
 import type { Columns } from "./data";
 import { addFollowAction, onResize, syncHistoryButtons } from "./previewActions";
 import { addPreviewWidthActions, fitPreviewWidth } from "./previewWidth";
@@ -31,6 +32,7 @@ const ECHO_MS = 1500;
  *  - Es una vista de archivo (`FileView`, desde la 1.11): para Obsidian, su nota es la activa (se resalta en el explorador,
  *    los paneles y los comandos la siguen) y cada nota es un paso de la flecha atrás.
  *  - Otra nota del mismo tipo abierta en esta pestaña sale en su formulario (`openHere`).
+ *  - El formulario puede pasar a otra ventana (`SplitWindow`): sigue siendo `formEl`, y aquí queda la vista previa.
  * Lo propio de cada tipo (el formulario, la vista previa, las claves) lo ponen `StatblockEditorView` y `SpellEditorView`.
  */
 export abstract class NoteFormView extends FileView implements HistoryOwner {
@@ -69,6 +71,8 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 	protected formEl!: HTMLElement;
 	protected previewEl!: HTMLElement;
 	private previewComponent: Component | null = null;
+	/** El formulario, en otra ventana (1.11, paso 6b). */
+	private split?: SplitWindow;
 	private undoButton!: HTMLElement;
 	private redoButton!: HTMLElement;
 	/** Las columnas y el ancho de columna de lo dibujado en la vista previa, para `fitPreview` (lo pone cada tipo al dibujarla). */
@@ -196,6 +200,14 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 		const side = this.contentEl.createDiv("strakes-sb-preview");
 		this.previewEl = side.createDiv("strakes-sb-preview-inner markdown-rendered");
 		followNoteLinks(this.app, this.previewEl, () => this.file?.path ?? "");
+		this.split = new SplitWindow(this, this.plugin, {
+			el: this.formEl,
+			row: this.contentEl,
+			title: () => this.getDisplayText(),
+			out: "sbForm.formOut",
+			back: "sbForm.formBack",
+			moved: () => this.renderAll(),
+		});
 		// La línea entre los dos se arrastra (paso 11c.3f).
 		addSplitHandle(this, this.plugin, this.contentEl, this.formEl);
 		// Al entrar en un campo, la vista previa va a su parte (paso 11c.3f, regla 12).
@@ -210,12 +222,14 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 			if (target) this.focusTarget(target);
 		});
 
-		// La cabecera, igual en los dos formularios (paso 11c.3f): Abrir la nota · Columnas, Ancho completo, Seguir al campo,
-		// Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
+		// La cabecera, igual en los dos formularios (paso 11c.3f): Abrir la nota · En otra ventana, Columnas, Ancho completo, Seguir al
+		// campo, Deshacer y Rehacer. `addAction` pone cada botón delante de los anteriores: van al revés.
 		this.redoButton = this.addAction("redo-2", T("sbForm.redo"), () => this.stepHistory(false));
 		this.undoButton = this.addAction("undo-2", T("sbForm.undo"), () => this.stepHistory(true));
+		for (const b of [this.undoButton, this.redoButton]) b.addClass("strakes-history-action");
 		addFollowAction(this, this.plugin, "sbForm.followField", "sbForm.unfollowField");
 		this.syncWidthButtons = addPreviewWidthActions(this, this.plugin, () => this.fitPreview());
+		this.split.addButton();
 		// La nota sustituye al formulario en esta misma pestaña (con Ctrl+clic, como en Obsidian, en otra).
 		this.addAction("file-text", T("sbForm.openNote"), (evt) => void this.openNote(evt)).addClass("strakes-action-apart");
 		onResize(this, side, () => {
@@ -244,8 +258,13 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 		// En una pestaña que no se ve, al mostrarla (revisión del 14b, V5).
 		this.registerEvent(
 			this.plugin.events.on("settings", () => {
-				if (side.clientWidth > 0) this.renderAll();
+				if (side.clientWidth > 0 || this.split?.isOut) this.renderAll();
 				else this.stale = true;
+			}),
+		);
+		this.registerEvent(
+			this.app.vault.on("rename", (file) => {
+				if (file === this.file) this.split?.syncTitle();
 			}),
 		);
 		this.registerEvent(
@@ -315,6 +334,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 
 	async onClose(): Promise<void> {
 		this.plugin.formLeaves.add(this.leaf);
+		this.split?.dispose();
 		await this.flushSave();
 		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
 		if (this.echoTimer !== null) window.clearTimeout(this.echoTimer);
@@ -352,6 +372,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 			// Otra nota (o la misma, abierta de nuevo): las secciones vuelven a salir como por defecto.
 			this.openSections.clear();
 			this.onReset();
+			this.split?.syncTitle();
 		} else this.pushHistory();
 		this.renderAll();
 	}
@@ -373,7 +394,8 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 			}, echo);
 			return;
 		}
-		if (this.formEl?.contains(this.formEl.doc.activeElement)) {
+		// En otra ventana, el campo sigue siendo el activo de la suya aunque se esté trabajando en la principal.
+		if (this.formEl?.contains(this.formEl.doc.activeElement) && (!this.split?.isOut || this.formEl.doc.hasFocus())) {
 			this.unread = true; // se está escribiendo aquí
 			return;
 		}
@@ -398,6 +420,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 
 	private updateHistoryButtons(): void {
 		syncHistoryButtons(this.undoButton, this.redoButton, this.historyIndex, this.history.length);
+		this.split?.syncHistory(this.historyIndex, this.history.length);
 	}
 
 	/** Tras cada cambio del formulario: vista previa enseguida, guardado y paso de deshacer al parar. */
@@ -526,6 +549,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 		let el: HTMLElement | undefined;
 		for (const c of this.focusCandidates(target)) if ((el = find(c))) break;
 		if (!el) return;
+		this.split?.toFront();
 		// Abre sus secciones y, si está en una tarjeta plegada (paso 11c.3g), la tarjeta.
 		for (let p: HTMLElement | null = el; p && p !== this.formEl; p = p.parentElement) {
 			if (p.instanceOf(HTMLDetailsElement)) p.open = true;

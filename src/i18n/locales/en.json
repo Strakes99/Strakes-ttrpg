@@ -2328,6 +2328,8 @@
 	"sbForm.fullWidth": "Show at full width",
 	"sbForm.allColumns": "Show all columns",
 	"sbForm.backToNoteWidth": "Back to note width",
+	"sbForm.formOut": "Form in another window",
+	"sbForm.formBack": "Bring the form back",
 	"sbForm.followField": "Follow the field",
 	"sbForm.unfollowField": "Stop following the field",
 	"sbForm.splitHandle": "Drag or use the arrow keys to change the width; double-click or Home to go back to the middle",

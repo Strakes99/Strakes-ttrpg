@@ -4131,7 +4131,8 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 }
 /* El botón de la barra activo: el icono sobre el color de acento. */
 .workspace-leaf-content[data-type="strakes-template-editor"] .view-action.is-active,
-.workspace-leaf-content[data-type="strakes-statblock-editor"] .view-action.is-active {
+.workspace-leaf-content[data-type="strakes-statblock-editor"] .view-action.is-active,
+.workspace-leaf-content[data-type="strakes-spell-editor"] .view-action.is-active {
 	color: var(--text-on-accent);
 	background-color: var(--interactive-accent);
 }
@@ -4163,7 +4164,8 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	}
 }
 .workspace-leaf-content[data-type="strakes-statblock-editor"],
-.workspace-leaf-content[data-type="strakes-spell-editor"] {
+.workspace-leaf-content[data-type="strakes-spell-editor"],
+.workspace-leaf-content[data-type="strakes-form-window"] {
 	container-type: inline-size;
 }
 @media (max-width: 800px) {
@@ -4224,6 +4226,25 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	.strakes-sb-editor.has-split > .strakes-sb-preview {
 		flex: 1 1 auto;
 	}
+}
+/* El formulario en otra ventana (1.11, paso 6b; `splitWindow.ts`): en ella, a todo el ancho y con su desplazamiento; en la
+   pestaña queda la vista previa, sin la línea ni los botones que se fueron con él. */
+.strakes-split-window {
+	display: flex;
+	padding: 0;
+}
+.strakes-split-window > .strakes-sb-form {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-y: auto;
+	padding: var(--size-4-3);
+}
+.is-split-out .strakes-split-handle,
+.is-split-out .view-actions > .strakes-history-action {
+	display: none;
+}
+.is-split-out .strakes-sb-editor > .strakes-sb-preview {
+	border: none;
 }
 /* «Abrir la nota», separado de los demás botones de la cabecera de los formularios (paso 11c.3f). */
 .view-actions > .strakes-action-apart {

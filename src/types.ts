@@ -520,6 +520,8 @@ export interface StrakesSettings {
 	 * plantilla) y la vista previa, en % del ancho; `null`, a la mitad (la de por defecto). La misma en los tres.
 	 */
 	formSplit: number | null;
+	/** El último tamaño de la ventana del formulario (1.11, paso 6b); `null`, el de la primera vez. */
+	formWindow: { width: number; height: number } | null;
 	/** Formularios (1.10, paso 11c.3f): al entrar en un campo, la vista previa se desplaza hasta su parte. */
 	formFollowField: boolean;
 	/**
@@ -625,6 +627,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	statblockFormShowAll: false,
 	statblockPreviewWidth: "note",
 	formSplit: null,
+	formWindow: null,
 	formFollowField: true,
 	formDistanceUnit: "feet",
 	statblockSkillOrder: "ability",

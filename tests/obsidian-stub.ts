@@ -162,4 +162,4 @@ export const debounce = <A extends unknown[]>(fn: (...args: A) => unknown): ((..
 export const stripHeading = (heading: string): string => heading.replace(/[!"#$%&()*+,.:;<=>?@^`{|}~/[\]\\\r\n]/g, " ").replace(/\s+/g, " ").trim();
 export const stripHeadingForLink = (heading: string): string => heading.replace(/([:#|^\\\r\n]|%%|\[\[|]])/g, " ").replace(/\s+/g, " ").trim();
 
-export const Platform = { isMacOS: false, isLinux: false };
+export const Platform = { isMacOS: false, isLinux: false, isDesktopApp: true };
