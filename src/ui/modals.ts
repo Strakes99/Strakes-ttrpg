@@ -48,33 +48,25 @@ class IconConflictModal extends Modal {
 				.setName(T("modals.doTheSameForThe"))
 				.setDesc(T("modals.forTheFollowingIconsWith"))
 				.addToggle((t) => t.setValue(false).onChange((v) => (applyToRest = v)));
-		new Setting(el)
-			.addButton((b) =>
-				b
-					.setButtonText(T("modals.replace"))
-					.setDestructive()
-					.onClick(() => this.done({ action: "replace", applyToRest })),
-			)
-			.addButton((b) => b.setButtonText(T("modals.skip")).onClick(() => this.done({ action: "skip", applyToRest })))
-			.addButton((b) =>
-				b
-					.setButtonText(T("modals.saveWithTheNewName"))
-					.setCta()
-					.onClick(async () => {
-						const name = newName.trim();
-						if (!name) {
-							error.setText(T("modals.enterAName"));
-							error.show();
-							return;
-						}
-						if (await c.exists(name)) {
-							error.setText(T("modals.alsoExistsChooseAnotherName", { name }));
-							error.show();
-							return;
-						}
-						this.done({ action: "rename", name, applyToRest });
-					}),
-			);
+		const saveRenamed = async () => {
+			const name = newName.trim();
+			if (!name) {
+				error.setText(T("modals.enterAName"));
+				error.show();
+				return;
+			}
+			if (await c.exists(name)) {
+				error.setText(T("modals.alsoExistsChooseAnotherName", { name }));
+				error.show();
+				return;
+			}
+			this.done({ action: "rename", name, applyToRest });
+		};
+		dialogFooter(this, {
+			main: { text: T("modals.saveWithTheNewName"), onClick: () => void saveRenamed() },
+			more: [{ text: T("modals.replace"), destructive: true, onClick: () => this.done({ action: "replace", applyToRest }) }],
+			cancel: { text: T("modals.skip"), onClick: () => this.done({ action: "skip", applyToRest }) },
+		});
 	}
 
 	private done(choice: IconConflictChoice): void {
@@ -199,6 +191,11 @@ export function confirmDialog(app: App, title: string, message: string, okText =
 	});
 }
 
+/** Confirma «Restablecer» una condición, arma, armadura, maestría o propiedad integrada con cambios (Z14). */
+export function confirmReset(app: App, name: string): Promise<boolean> {
+	return confirmDialog(app, T("conditionUi.reset"), T("conditionUi.resetConfirm", { name }), T("conditionUi.reset"));
+}
+
 /** Una opción de `choiceDialog`. */
 export interface DialogChoice<V> {
 	text: string;
@@ -311,11 +308,10 @@ export function loadImageSize(src: string): Promise<{ width: number; height: num
 }
 
 /**
- * Fila de botones de un diálogo (Eliminar | Cancelar | Guardar) en un pie fuera del contenido:
- * siempre visible aunque el contenido obligue a desplazarse (accesibilidad; pedido del
- * desarrollador). El contenido se desplaza en su propio hueco (ver .strakes-has-footer en
- * styles.css). Se vacía y se reutiliza en cada render() del diálogo. Lo usan los diálogos de
- * los mapas y el de las condiciones.
+ * Fila de botones de un diálogo en un pie fuera del contenido: siempre visible aunque el contenido
+ * obligue a desplazarse (accesibilidad; pedido del desarrollador). El contenido se desplaza en su
+ * propio hueco (ver .strakes-has-footer en styles.css). Se vacía y se reutiliza en cada render() del
+ * diálogo. Para los diálogos de editar algo, mejor `dialogFooter`, que pone el orden y el Intro.
  */
 export function modalFooter(modal: Modal): Setting {
 	modal.modalEl.addClass("strakes-has-footer");
@@ -323,4 +319,73 @@ export function modalFooter(modal: Modal): Setting {
 	if (footer) footer.empty();
 	else footer = modal.modalEl.createDiv("strakes-modal-footer");
 	return new Setting(footer);
+}
+
+/** Un botón de `dialogFooter`. */
+export interface FooterAction {
+	text: string;
+	onClick: () => void;
+	tip?: string;
+	/** En rojo: elimina, quita o reemplaza algo. */
+	destructive?: boolean;
+}
+
+export interface FooterOptions {
+	/** La acción principal, destacada; es también lo que hace Intro. */
+	main: FooterAction;
+	/** Otras salidas del diálogo, entre la principal y Cancelar. */
+	more?: FooterAction[];
+	/** Acciones aparte (Eliminar, Ocultar, Restablecer…), a la izquierda del todo. */
+	aside?: FooterAction[];
+	/** El último botón: por defecto, «Cancelar», que cierra. */
+	cancel?: FooterAction;
+}
+
+/** Lo que hace Intro en cada diálogo: el pie se puede rehacer, pero la tecla se registra una sola vez. */
+const enterActions = new WeakMap<Modal, () => void>();
+
+/**
+ * Donde Intro no acepta: lo que tiene su propio Intro (botones, enlaces, colores, un campo con la clase `strakes-own-enter`)
+ * y los cuadros de varias líneas.
+ */
+const OWN_ENTER = "button, a, summary, textarea, [role='button'], [contenteditable='true'], .clickable-icon, input[type='color'], .strakes-own-enter";
+
+/**
+ * Pie común de los diálogos (1.12, paso 1a), con el orden de Obsidian (P8): las acciones aparte a la izquierda; a la
+ * derecha, la principal, las demás salidas y Cancelar. Intro hace la acción principal (P19), salvo en `OWN_ENTER` y en
+ * los buscadores.
+ */
+export function dialogFooter(modal: Modal, opts: FooterOptions): void {
+	const row = modalFooter(modal);
+	const setUp = (b: ButtonComponent, a: FooterAction) => {
+		b.setButtonText(a.text).onClick(a.onClick);
+		if (a.tip) b.setTooltip(a.tip);
+		if (a.destructive) b.setDestructive();
+	};
+	if (opts.aside?.length) {
+		const box = row.infoEl.createDiv("strakes-footer-aside");
+		for (const a of opts.aside) setUp(new ButtonComponent(box), a);
+	}
+	row.addButton((b) => {
+		setUp(b, opts.main);
+		b.setCta();
+	});
+	for (const a of opts.more ?? []) row.addButton((b) => setUp(b, a));
+	row.addButton((b) => setUp(b, opts.cancel ?? { text: T("modals.cancel"), onClick: () => modal.close() }));
+
+	const registered = enterActions.has(modal);
+	enterActions.set(modal, opts.main.onClick);
+	if (registered) return;
+	modal.scope.register([], "Enter", (e) => {
+		if (e.isComposing) return;
+		const at = e.target as Node | null;
+		if (at?.instanceOf(HTMLElement)) {
+			if (at.closest(OWN_ENTER)) return;
+			// En un buscador (el de los iconos), Intro no guarda: se busca, no se acepta.
+			if (at.matches("input[type='search']")) return false;
+		}
+		// Con la tecla mantenida (Intro también termina una ruta y abre su diálogo) no se acepta sin querer.
+		if (!e.repeat) enterActions.get(modal)?.();
+		return false;
+	});
 }

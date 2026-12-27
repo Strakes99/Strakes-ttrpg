@@ -3,7 +3,7 @@ import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant, Portrait } from "../types";
-import { ImagePickerModal, loadImageSize } from "../ui/modals";
+import { dialogFooter, ImagePickerModal, loadImageSize } from "../ui/modals";
 import { nameFromNote } from "../statblock/data";
 
 // ---------- Nombres, etiquetas y memoria ----------
@@ -258,9 +258,10 @@ class PortraitModal extends Modal {
 			this.zoomAt(target / this.p.scale, S / 2, S / 2, false);
 			this.syncZoomNumber();
 		});
-		const num = zoomRow.createEl("input", { type: "number", cls: "strakes-portrait-zoom-num", attr: { min: "5", max: "2000", step: "1" } });
+		const num = zoomRow.createEl("input", { type: "number", cls: "strakes-portrait-zoom-num strakes-own-enter", attr: { min: "5", max: "2000", step: "1" } });
 		this.zoomNumber = num;
 		zoomRow.createSpan({ text: "%" });
+		// Intro solo aplica el zoom (el navegador lanza «change»), sin cerrar el diálogo (pedido del desarrollador, 1.12).
 		num.addEventListener("change", () => {
 			const pct = parseFloat(num.value);
 			if (isNaN(pct) || pct <= 0) return this.syncZoomNumber();
@@ -271,20 +272,10 @@ class PortraitModal extends Modal {
 			.addButton((b) => b.setButtonText(T("portrait.changeImage")).onClick(() => pickPortraitImage(this.app, (np) => this.setImage(np), this.name)))
 			.addButton((b) => b.setButtonText(T("portrait.fit")).setTooltip(T("portrait.wholeImageInsideTheFrame")).onClick(() => this.preset(fitCrop)))
 			.addButton((b) => b.setButtonText(T("portrait.fill")).setTooltip(T("portrait.theImageCoversTheWhole")).onClick(() => this.preset(coverCrop)));
-		new Setting(el)
-			.addButton((b) =>
-				b
-					.setButtonText(T("portrait.removePortrait"))
-					.setDestructive()
-					.onClick(() => this.finish(null)),
-			)
-			.addButton((b) => b.setButtonText(T("portrait.cancel")).onClick(() => this.close()))
-			.addButton((b) =>
-				b
-					.setButtonText(T("portrait.save"))
-					.setCta()
-					.onClick(() => this.finish(this.p)),
-			);
+		dialogFooter(this, {
+			main: { text: T("portrait.save"), onClick: () => this.finish(this.p) },
+			aside: [{ text: T("portrait.removePortrait"), destructive: true, onClick: () => this.finish(null) }],
+		});
 		this.render();
 		this.syncSlider();
 	}

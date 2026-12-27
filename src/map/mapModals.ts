@@ -2,7 +2,7 @@ import { App, ColorComponent, Modal, Setting, TextComponent } from "obsidian";
 import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import { uid } from "../types";
-import { FileInputSuggest, isImageFile, modalFooter, promptText } from "../ui/modals";
+import { dialogFooter, FileInputSuggest, isImageFile, promptText } from "../ui/modals";
 import { decimalInput, parseDecimal } from "../ui/dom";
 import { IconColorControl, IconPicker } from "../ui/iconPicker";
 import { autoPinName, nameFromLink } from "./autoName";
@@ -65,14 +65,6 @@ export function editSegmentDialog(app: App, data: MapData, route: MapRoute, i: n
 			resolve(result);
 			modal.close();
 		};
-		const onEnter = (input: HTMLInputElement) =>
-			input.addEventListener("keydown", (e) => {
-				if (e.key === "Enter") {
-					e.preventDefault();
-					save();
-				}
-			});
-
 		let distInput: HTMLInputElement | null = null;
 		new Setting(el)
 			.setName(T("mapModals.segmentDistanceUnit", { unit: data.unit || T("mapModals.noUnit") }))
@@ -86,7 +78,6 @@ export function editSegmentDialog(app: App, data: MapData, route: MapRoute, i: n
 				t.setPlaceholder(estDist !== null ? `≈ ${fieldNumber(estDist)}` : "?");
 				t.setValue(result.distance === null ? "" : fieldNumber(result.distance));
 				numberField(t, () => true, (n) => (result.distance = n));
-				onEnter(t.inputEl);
 			});
 		new Setting(el)
 			.setName(T("mapModals.travelTimeNormalPace"))
@@ -102,11 +93,8 @@ export function editSegmentDialog(app: App, data: MapData, route: MapRoute, i: n
 					t.inputEl.toggleClass("is-invalid", v.trim() !== "" && h === null);
 					result.time = h !== null && h > 0 ? h : null;
 				});
-				onEnter(t.inputEl);
 			});
-		new Setting(el)
-			.addButton((b) => b.setButtonText(T("mapModals.cancel")).onClick(() => modal.close()))
-			.addButton((b) => b.setButtonText(T("mapModals.save")).setCta().onClick(save));
+		dialogFooter(modal, { main: { text: T("mapModals.save"), onClick: save } });
 
 		modal.onClose = () => {
 			if (!done) resolve(null);
@@ -283,21 +271,10 @@ export class PinModal extends Modal {
 			.setDesc(T("mapModals.itsTypeAndLayerMust"))
 			.addToggle((t) => t.setValue(p.players === true).onChange((on) => (p.players = on || undefined)));
 
-		const buttons = modalFooter(this);
-		if (!this.isNew)
-			buttons.addButton((b) =>
-				b
-					.setButtonText(T("mapModals.delete"))
-					.setDestructive()
-					.onClick(() => this.finish("delete")),
-			);
-		buttons.addButton((b) => b.setButtonText(T("mapModals.cancel")).onClick(() => this.close()));
-		buttons.addButton((b) =>
-			b
-				.setButtonText(T("mapModals.save"))
-				.setCta()
-				.onClick(() => this.finish("save")),
-		);
+		dialogFooter(this, {
+			main: { text: T("mapModals.save"), onClick: () => this.finish("save") },
+			aside: this.isNew ? [] : [{ text: T("mapModals.delete"), destructive: true, onClick: () => this.finish("delete") }],
+		});
 	}
 
 	/** Opciones de destino del portal, dentro de la fila «Portal / escalera». */
@@ -578,21 +555,10 @@ export class ZoneModal extends Modal {
 				)
 				.addToggle((t) => t.setValue(z.fog === true).onChange((on) => (z.fog = on || undefined)));
 
-		const buttons = modalFooter(this);
-		if (!this.isNew)
-			buttons.addButton((b) =>
-				b
-					.setButtonText(T("mapModals.delete"))
-					.setDestructive()
-					.onClick(() => this.finish("delete")),
-			);
-		buttons.addButton((b) => b.setButtonText(T("mapModals.cancel")).onClick(() => this.close()));
-		buttons.addButton((b) =>
-			b
-				.setButtonText(T("mapModals.save"))
-				.setCta()
-				.onClick(() => this.finish("save")),
-		);
+		dialogFooter(this, {
+			main: { text: T("mapModals.save"), onClick: () => this.finish("save") },
+			aside: this.isNew ? [] : [{ text: T("mapModals.delete"), destructive: true, onClick: () => this.finish("delete") }],
+		});
 	}
 
 	private finish(action: ZoneModalResult["action"]): void {
@@ -693,30 +659,22 @@ export class RouteModal extends Modal {
 			});
 		}
 
-		modalFooter(this)
-			.addButton((b) =>
-				b
-					.setButtonText(T("mapModals.deleteRoute"))
-					.setDestructive()
-					.onClick(() => {
-						this.onDone(null, true);
-						this.close();
-					}),
-			)
-			.addButton((b) => b.setButtonText(T("mapModals.cancel")).onClick(() => this.close()))
-			.addButton((b) =>
-				b
-					.setButtonText(T("mapModals.save"))
-					.setCta()
-					.onClick(() => {
-						if (!fieldsOk(el)) return;
-						const negative = this.route.segments.flatMap((d, i) => (d !== null && d < 0 ? [i] : []));
-						if (negative.length) warnNegativeDistances(negative);
-						commitLayers(this.data, this.newLayers);
-						this.onDone(this.route, false);
-						this.close();
-					}),
-			);
+		const save = () => {
+			if (!fieldsOk(el)) return;
+			const negative = this.route.segments.flatMap((d, i) => (d !== null && d < 0 ? [i] : []));
+			if (negative.length) warnNegativeDistances(negative);
+			commitLayers(this.data, this.newLayers);
+			this.onDone(this.route, false);
+			this.close();
+		};
+		const remove = () => {
+			this.onDone(null, true);
+			this.close();
+		};
+		dialogFooter(this, {
+			main: { text: T("mapModals.save"), onClick: save },
+			aside: [{ text: T("mapModals.deleteRoute"), destructive: true, onClick: remove }],
+		});
 	}
 
 	onClose(): void {
@@ -821,18 +779,12 @@ export class MapPropsModal extends Modal {
 			)
 			.addColorPicker((c) => c.setValue(p.fogColor).onChange((v) => (p.fogColor = v)))
 			.addToggle((t) => t.setValue(p.fogEnabled).onChange((v) => (p.fogEnabled = v)));
-		modalFooter(this)
-			.addButton((b) => b.setButtonText(T("mapModals.cancel")).onClick(() => this.close()))
-			.addButton((b) =>
-				b
-					.setButtonText(T("mapModals.save"))
-					.setCta()
-					.onClick(() => {
-						if (!fieldsOk(el)) return;
-						this.onSave(this.props);
-						this.close();
-					}),
-			);
+		const save = () => {
+			if (!fieldsOk(el)) return;
+			this.onSave(this.props);
+			this.close();
+		};
+		dialogFooter(this, { main: { text: T("mapModals.save"), onClick: save } });
 	}
 
 	onClose(): void {

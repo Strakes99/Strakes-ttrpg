@@ -3,7 +3,7 @@ import { attachWrap } from "../links/wrapSelection";
 import { T, TC, TranslationKey } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { CustomArmor, CustomRule, CustomWeapon, EquipmentOverride, RuleOverride, uid } from "../types";
-import { confirmDialog, modalFooter } from "../ui/modals";
+import { confirmDialog, confirmReset, dialogFooter, FooterAction } from "../ui/modals";
 import { notify } from "../ui/notify";
 import { Armor, ARMOR_CATEGORIES, armorCategoryName, armorName, ARMORS } from "./armor";
 import { DAMAGE_TYPES } from "./data";
@@ -77,28 +77,34 @@ abstract class EquipmentModal extends Modal {
 		return el;
 	}
 
-	/** Pie: Ocultar/Mostrar y Restablecer (integrada) o Eliminar (propia ya guardada), Cancelar y Guardar. */
+	/** Pie: a la izquierda, Ocultar/Mostrar y Restablecer (integrada) o Eliminar (propia ya guardada); Guardar y Cancelar. */
 	protected footer(): void {
-		const buttons = modalFooter(this);
 		const rule = this.kind === "mastery" || this.kind === "property";
+		const aside: FooterAction[] = [];
 		if (this.builtin)
-			buttons.addButton((b) =>
-				b
-					.setButtonText(this.hidden ? T("conditionUi.show") : T("conditionUi.hide"))
-					.setDestructive()
-					.setTooltip(this.hidden ? T("equipment.showTip") : T(rule ? "equipment.hideRuleTip" : "equipment.hideTip"))
-					.onClick(() => {
+			aside.push(
+				{
+					text: this.hidden ? T("conditionUi.show") : T("conditionUi.hide"),
+					tip: this.hidden ? T("equipment.showTip") : T(rule ? "equipment.hideRuleTip" : "equipment.hideTip"),
+					onClick: () => {
 						// Si no se guarda (algo no vale), vuelve a como estaba (revisión de la 1.7).
 						this.hidden = !this.hidden;
 						void this.trySave(false).then((saved) => {
 							if (!saved) this.hidden = !this.hidden;
 						});
-					}),
+					},
+				},
+				{ text: T("conditionUi.reset"), onClick: () => void this.reset() },
 			);
-		else if (!this.isNew) buttons.addButton((b) => b.setButtonText(T("conditionUi.delete")).setDestructive().onClick(() => void this.remove()));
-		if (this.builtin) buttons.addButton((b) => b.setButtonText(T("conditionUi.reset")).onClick(() => void this.trySave(true)));
-		buttons.addButton((b) => b.setButtonText(T("conditionUi.cancel")).onClick(() => this.close()));
-		buttons.addButton((b) => b.setButtonText(T("conditionUi.save")).setCta().onClick(() => void this.trySave(false)));
+		else if (!this.isNew) aside.push({ text: T("conditionUi.delete"), destructive: true, onClick: () => void this.remove() });
+		dialogFooter(this, { main: { text: T("conditionUi.save"), onClick: () => void this.trySave(false) }, aside });
+	}
+
+	/** «Restablecer» (integrada): pregunta si hay algo cambiado, guardado o en el diálogo (Z14). */
+	private async reset(): Promise<void> {
+		const name = this.changedFrom();
+		if (name !== null && !(await confirmReset(this.app, name))) return;
+		await this.trySave(true);
 	}
 
 	/** Guarda y cierra; false si algo no vale (y lo avisa). */
@@ -127,6 +133,8 @@ abstract class EquipmentModal extends Modal {
 	protected check(): string | null {
 		return null;
 	}
+	/** El nombre original de una integrada con algo cambiado (guardado o en el diálogo); null si está como la original. */
+	protected abstract changedFrom(): string | null;
 	/** Guarda en los ajustes (sin escribirlos): el cambio de la integrada (o lo quita, con `reset`) o la propia. */
 	protected abstract store(reset: boolean): void;
 	/** Pide confirmación y la quita de los ajustes; true si se quitó. */
@@ -322,16 +330,26 @@ export class WeaponModal extends EquipmentModal {
 		return d;
 	}
 
+	/** Lo que difiere de la original (integrada). */
+	private changes(original: NonNullable<typeof this.original>): EquipmentOverride<Weapon> {
+		const ov: EquipmentOverride<Weapon> = {};
+		if (this.name.trim() !== original.name) ov.name = this.name.trim();
+		const data = this.clean();
+		if (!sameData(data, original.data)) ov.data = data;
+		if (this.hidden) ov.hidden = true;
+		return ov;
+	}
+
+	protected changedFrom(): string | null {
+		const o = this.original;
+		if (!o) return null;
+		return this.plugin.settings.weaponOverrides[this.id] || Object.keys(this.changes(o)).length ? o.name : null;
+	}
+
 	protected store(reset: boolean): void {
 		const s = this.plugin.settings;
 		if (this.original) {
-			const ov: EquipmentOverride<Weapon> = {};
-			if (!reset) {
-				if (this.name.trim() !== this.original.name) ov.name = this.name.trim();
-				const data = this.clean();
-				if (!sameData(data, this.original.data)) ov.data = data;
-				if (this.hidden) ov.hidden = true;
-			}
+			const ov = reset ? {} : this.changes(this.original);
 			if (Object.keys(ov).length) s.weaponOverrides[this.id] = ov;
 			else delete s.weaponOverrides[this.id];
 			return;
@@ -432,15 +450,25 @@ export class ArmorModal extends EquipmentModal {
 		return Number.isInteger(this.d.ac) ? null : T("equipment.badAc");
 	}
 
+	/** Lo que difiere de la original (integrada). */
+	private changes(original: NonNullable<typeof this.original>): EquipmentOverride<Armor> {
+		const ov: EquipmentOverride<Armor> = {};
+		if (this.name.trim() !== original.name) ov.name = this.name.trim();
+		if (!sameData(this.d, original.data)) ov.data = structuredClone(this.d);
+		if (this.hidden) ov.hidden = true;
+		return ov;
+	}
+
+	protected changedFrom(): string | null {
+		const o = this.original;
+		if (!o) return null;
+		return this.plugin.settings.armorOverrides[this.id] || Object.keys(this.changes(o)).length ? o.name : null;
+	}
+
 	protected store(reset: boolean): void {
 		const s = this.plugin.settings;
 		if (this.original) {
-			const ov: EquipmentOverride<Armor> = {};
-			if (!reset) {
-				if (this.name.trim() !== this.original.name) ov.name = this.name.trim();
-				if (!sameData(this.d, this.original.data)) ov.data = structuredClone(this.d);
-				if (this.hidden) ov.hidden = true;
-			}
+			const ov = reset ? {} : this.changes(this.original);
 			if (Object.keys(ov).length) s.armorOverrides[this.id] = ov;
 			else delete s.armorOverrides[this.id];
 			return;
@@ -499,16 +527,31 @@ export class RuleModal extends EquipmentModal {
 		this.footer();
 	}
 
+	private overrides(): Record<string, RuleOverride> {
+		const s = this.plugin.settings;
+		return this.which === "mastery" ? s.masteryOverrides : s.propertyOverrides;
+	}
+
+	/** Lo que difiere de la original (integrada). */
+	private changes(original: { name: string; text: string }): RuleOverride {
+		const ov: RuleOverride = {};
+		if (this.name.trim() !== original.name) ov.name = this.name.trim();
+		if (this.text.trim() !== original.text.trim()) ov.text = this.text;
+		if (this.hidden) ov.hidden = true;
+		return ov;
+	}
+
+	protected changedFrom(): string | null {
+		const o = this.original;
+		if (!o) return null;
+		return this.overrides()[this.id] || Object.keys(this.changes(o)).length ? o.name : null;
+	}
+
 	protected store(reset: boolean): void {
 		const s = this.plugin.settings;
 		if (this.original) {
-			const overrides = this.which === "mastery" ? s.masteryOverrides : s.propertyOverrides;
-			const ov: RuleOverride = {};
-			if (!reset) {
-				if (this.name.trim() !== this.original.name) ov.name = this.name.trim();
-				if (this.text.trim() !== this.original.text.trim()) ov.text = this.text;
-				if (this.hidden) ov.hidden = true;
-			}
+			const overrides = this.overrides();
+			const ov = reset ? {} : this.changes(this.original);
 			if (Object.keys(ov).length) overrides[this.id] = ov;
 			else delete overrides[this.id];
 			return;

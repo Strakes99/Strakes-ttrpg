@@ -5,7 +5,7 @@ import { Keymap, Menu, PaneType, Scope, setIcon, setTooltip, TextFileView, TFile
 import { numberLocale, T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { LabelState, MapRegion, uid, VIEW_TYPE_MAP } from "../types";
-import { confirmDialog, loadImageSize, promptText } from "../ui/modals";
+import { loadImageSize, promptText } from "../ui/modals";
 import { DrawingLayer, laserStrokeExpired, Stroke } from "./drawing";
 import { constrainAngle, curvePoint, distToSegment, Pt } from "./geometry";
 // Mayús pulsada antes de hacer clic también arrastra (para alinear): ver leafletPatch.ts.
@@ -3489,19 +3489,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 				.setTitle(T("mapView.deleteLayer"))
 				.setWarning(true)
 				.setIcon("trash-2")
-				.onClick(async () => {
-					const nP = data.pins.filter((p) => p.layerId === layerId).length;
-					const nR = data.routes.filter((r) => r.layerId === layerId).length;
-					const nZ = data.zones.filter((z) => z.layerId === layerId).length;
-					const ok =
-						nP + nR + nZ === 0 ||
-						(await confirmDialog(
-							this.app,
-							T("mapView.deleteLayer2"),
-							T("mapView.theLayerHasMarkersRoutes", { name: layer.name, nP, nR, nZ }),
-							T("mapView.deleteLayer2"),
-						));
-					if (!ok) return;
+				.onClick(() => {
+					// Lo que contiene se queda en el mapa, sin capa; se deshace, así que no pregunta (P9).
 					for (const p of data.pins) if (p.layerId === layerId) p.layerId = null;
 					for (const r of data.routes) if (r.layerId === layerId) r.layerId = null;
 					for (const z of data.zones) if (z.layerId === layerId) z.layerId = null;

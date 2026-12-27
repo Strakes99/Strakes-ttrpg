@@ -2,7 +2,6 @@ import { ItemView, Menu, WorkspaceLeaf, WorkspaceWindow } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
-import { confirmDialog } from "../ui/modals";
 import { watchStatusBarGap } from "../ui/statusBarGap";
 import { InitiativeDisplay, VIEW_TYPE_INITIATIVE } from "../types";
 import { closeConditionCard, refreshConditionCard } from "./conditionUi";
@@ -335,10 +334,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 				.setTitle(T("initiativeView.clearAll"))
 				.setWarning(true)
 				.setIcon("trash-2")
-				.onClick(async () => {
-					if (await confirmDialog(this.app, T("initiativeView.clearInitiative"), T("initiativeView.removeAllCombatants")))
-						this.tracker.clearAll();
-				}),
+				.onClick(() => this.tracker.clearAll()),
 		);
 		m.showAtMouseEvent(evt);
 	}

@@ -2,7 +2,7 @@ import { App, Modal, Setting } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { derive } from "../statblock/compute";
-import { modalFooter } from "../ui/modals";
+import { dialogFooter } from "../ui/modals";
 import { defaultChoices, Form, formChange, FormChoices, hpChoices, spentIn } from "./formChange";
 import { statblockAt } from "./statblockPicker";
 import type { InitiativeTracker } from "./tracker";
@@ -110,16 +110,7 @@ class ChangeStatblockModal extends Modal {
 			this.close();
 			this.accept();
 		};
-		modalFooter(this)
-			.addButton((b) => b.setButtonText(T("changeStatblock.change")).setCta().onClick(done))
-			.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => this.close()));
-		// Intro acepta (P19); en un botón, lo que diga el botón.
-		this.scope.register([], "Enter", (e) => {
-			const at = e.target as Node | null;
-			if (at?.instanceOf(HTMLElement) && at.tagName === "BUTTON") return;
-			done();
-			return false;
-		});
+		dialogFooter(this, { main: { text: T("changeStatblock.change"), onClick: done } });
 	}
 
 	onClose(): void {

@@ -3,7 +3,7 @@ import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant, Encounter, EncounterColumns, EncounterLoadOptions } from "../types";
-import { modalFooter } from "../ui/modals";
+import { dialogFooter } from "../ui/modals";
 import { statblockStatsAt } from "./combatantRows";
 import { alreadyInCombat, draftFromCombat, encounterCombatants, EncounterFile, listEncounters, loadOptionsFor, loadsByDefault, readEncounter, sortCombatantsBy } from "./encounters";
 import { conditionsCell, EncounterTable, flagCell, inNoteCell, nameCell, portraitCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
@@ -271,27 +271,21 @@ class LoadEncounterModal extends Modal {
 		}
 		sync();
 
-		modalFooter(this)
-			.addButton((b) => b.setButtonText(T("modals.cancel")).onClick(() => this.close()))
-			.addButton((b) =>
-				b
-					.setButtonText(T("encounters.load"))
-					.setCta()
-					.onClick(async () => {
-						// Un doble clic no lo carga dos veces (paso 9).
-						if (this.loading) return;
-						if (!this.include.size) {
-							notify(T("encounters.chooseSomeone"));
-							return;
-						}
-						this.loading = true;
-						this.plugin.settings.encounterLoad = { replace: this.opts.replace, skipExisting: this.opts.skipExisting };
-						await this.plugin.saveSettings();
-						await loadIntoTracker(this.plugin, enc, this.opts, this.include);
-						this.close();
-						void this.plugin.openInitiative();
-					}),
-			);
+		const load = async () => {
+			// Un doble clic no lo carga dos veces (paso 9).
+			if (this.loading) return;
+			if (!this.include.size) {
+				notify(T("encounters.chooseSomeone"));
+				return;
+			}
+			this.loading = true;
+			this.plugin.settings.encounterLoad = { replace: this.opts.replace, skipExisting: this.opts.skipExisting };
+			await this.plugin.saveSettings();
+			await loadIntoTracker(this.plugin, enc, this.opts, this.include);
+			this.close();
+			void this.plugin.openInitiative();
+		};
+		dialogFooter(this, { main: { text: T("encounters.load"), onClick: () => void load() } });
 	}
 
 	/** Una fila: cargarlo, su nombre y lo guardado de cada columna (en gris, lo que saldrá si no hay nada guardado). */

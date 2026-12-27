@@ -6,7 +6,7 @@ import type StrakesTTRPG from "../main";
 import { renderPinIconInto } from "../map/render";
 import { Combatant, ConditionOverride, ConditionRules, CustomCondition, HpTrigger, RuleTarget, uid } from "../types";
 import { IconColorControl, IconPicker } from "../ui/iconPicker";
-import { confirmDialog, modalFooter } from "../ui/modals";
+import { confirmDialog, confirmReset, dialogFooter, FooterAction } from "../ui/modals";
 import { linkifyElement } from "../links/linkify";
 import { followNoteLinks, markBrokenNoteLinks } from "../links/noteLinks";
 import { GridMenuItem, showGridMenu } from "../ui/gridMenu";
@@ -496,32 +496,27 @@ export class ConditionModal extends Modal {
 		this.rulesEl = el.createDiv("strakes-cond-rules");
 		this.renderRules();
 
-		// Pie siempre visible, como en los diálogos de los mapas. En una integrada, «Ocultar» (o «Mostrar» si
-		// ya lo está) ocupa el sitio de «Eliminar», con su mismo aspecto: una integrada no se puede borrar.
-		const buttons = modalFooter(this);
+		// En una integrada, «Ocultar» (o «Mostrar» si ya lo está) ocupa el sitio de «Eliminar»: no se puede borrar. Sin
+		// rojo, porque no destruye nada (1.12).
+		const aside: FooterAction[] = [];
 		if (builtin)
-			buttons.addButton((b) => {
-				b.setButtonText(d.hidden ? T("conditionUi.show") : T("conditionUi.hide"))
-					.setDestructive()
-					.setTooltip(d.hidden ? T("conditionUi.showTip") : T("conditionUi.itDoesntAppearInAny"))
-					.onClick(() => void this.toggleHidden());
-			});
-		else if (!isNew)
-			buttons.addButton((b) => b.setButtonText(T("conditionUi.delete")).setDestructive().onClick(() => void this.deleteThis()));
-		if (builtin) buttons.addButton((b) => b.setButtonText(T("conditionUi.reset")).onClick(() => void this.saveBuiltin(true)));
-		buttons.addButton((b) => b.setButtonText(T("conditionUi.cancel")).onClick(() => this.close()));
-		buttons.addButton((b) =>
-			b
-				.setButtonText(T("conditionUi.save"))
-				.setCta()
-				.onClick(() => {
-					if (!d.name.trim()) {
-						notify(T("conditionUi.giveTheConditionAName"));
-						return;
-					}
-					void (builtin ? this.saveBuiltin(false) : this.saveCustom());
-				}),
-		);
+			aside.push(
+				{
+					text: d.hidden ? T("conditionUi.show") : T("conditionUi.hide"),
+					tip: d.hidden ? T("conditionUi.showTip") : T("conditionUi.itDoesntAppearInAny"),
+					onClick: () => void this.toggleHidden(),
+				},
+				{ text: T("conditionUi.reset"), onClick: () => void this.reset() },
+			);
+		else if (!isNew) aside.push({ text: T("conditionUi.delete"), destructive: true, onClick: () => void this.deleteThis() });
+		const save = () => {
+			if (!d.name.trim()) {
+				notify(T("conditionUi.giveTheConditionAName"));
+				return;
+			}
+			void (builtin ? this.saveBuiltin(false) : this.saveCustom());
+		};
+		dialogFooter(this, { main: { text: T("conditionUi.save"), onClick: save }, aside });
 	}
 
 	/** Cuadrícula de casillas con las demás condiciones (para «aplica», «al terminar deja» y «termina si»). */
@@ -728,24 +723,37 @@ export class ConditionModal extends Modal {
 
 	/** Guarda solo lo que difiere de la condición original (o nada, si se restablece). */
 	private async saveBuiltin(reset: boolean): Promise<void> {
+		const id = this.original!.id;
+		const overrides = this.plugin.settings.conditionOverrides;
+		const ov = reset ? {} : this.changes();
+		if (Object.keys(ov).length) overrides[id] = ov;
+		else delete overrides[id];
+		await this.finish(id);
+	}
+
+	/** Lo que difiere de la original (integrada). */
+	private changes(): ConditionOverride {
 		const o = this.original!;
 		const d = this.draft;
-		const overrides = this.plugin.settings.conditionOverrides;
 		const ov: ConditionOverride = {};
-		if (!reset) {
-			const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
-			if (d.name.trim() !== o.name) ov.name = d.name.trim();
-			if (d.description.trim() !== o.description.trim()) ov.description = d.description;
-			if (d.icon && d.icon !== o.icon) ov.icon = d.icon;
-			if (d.color !== o.color) ov.color = d.color ?? null;
-			if (!same(d.implies, o.implies)) ov.implies = d.implies;
-			if (d.maxLevel !== o.maxLevel) ov.maxLevel = d.maxLevel ?? null;
-			if (!sameRules(d.rules, o.rules)) ov.rules = cleanRules(d.rules);
-			if (d.hidden) ov.hidden = true;
-		}
-		if (Object.keys(ov).length) overrides[o.id] = ov;
-		else delete overrides[o.id];
-		await this.finish(o.id);
+		const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
+		if (d.name.trim() !== o.name) ov.name = d.name.trim();
+		if (d.description.trim() !== o.description.trim()) ov.description = d.description;
+		if (d.icon && d.icon !== o.icon) ov.icon = d.icon;
+		if (d.color !== o.color) ov.color = d.color ?? null;
+		if (!same(d.implies, o.implies)) ov.implies = d.implies;
+		if (d.maxLevel !== o.maxLevel) ov.maxLevel = d.maxLevel ?? null;
+		if (!sameRules(d.rules, o.rules)) ov.rules = cleanRules(d.rules);
+		if (d.hidden) ov.hidden = true;
+		return ov;
+	}
+
+	/** «Restablecer» (integrada): pregunta si hay algo cambiado, guardado o en el diálogo (Z14). */
+	private async reset(): Promise<void> {
+		const o = this.original!;
+		const changed = !!this.plugin.settings.conditionOverrides[o.id] || Object.keys(this.changes()).length > 0;
+		if (changed && !(await confirmReset(this.app, o.name))) return;
+		await this.saveBuiltin(true);
 	}
 
 	private async finish(id: string): Promise<void> {
