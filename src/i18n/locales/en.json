@@ -350,6 +350,7 @@
 	"mapModals.hoursEG66": "Hours, e.g. 6, 6.5 or 6h 30m. Empty = calculated from the distance. Slow and fast paces are adjusted from this time.",
 	"mapModals.cancel": "Cancel",
 	"mapModals.save": "Save",
+	"mapModals.fixInvalid": "Fix what is marked in red, or leave it empty",
 	"mapModals.noLayer": "— No layer —",
 	"mapModals.newLayer": "➕ New layer…",
 	"mapModals.newLayer2": "New layer",

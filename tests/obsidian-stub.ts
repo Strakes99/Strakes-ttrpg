@@ -75,6 +75,9 @@ export class FileView {
 		(this as { cleanup?: () => void }).cleanup = cb;
 	}
 }
+/** El editor de mapas (1.11, paso 5b: una prueba usa su historial). */
+export class TextFileView {}
+export class TextComponent {}
 export class Scope {}
 export class WorkspaceLeaf {}
 export class WorkspaceWindow {}

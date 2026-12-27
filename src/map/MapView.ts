@@ -41,6 +41,7 @@ import {
 	Pace,
 	PACES,
 	parseDistanceInput,
+	withoutRoute,
 	PathResult,
 	pathGeometry,
 	DEFAULT_ICON_COLOR,
@@ -374,6 +375,8 @@ export class MapView extends TextFileView {
 			this.portalArrows = false;
 			this.needsFit = true;
 			this.mode = "navigate";
+			this.pickTargetPin = null;
+			this.syncMapHandlers();
 			this.activeRouteId = null;
 			this.measureMessage = "";
 			this.measurePoints = [];
@@ -481,10 +484,23 @@ export class MapView extends TextFileView {
 		const prev = this.undoStack.pop();
 		if (prev === undefined || this.lastSnapshot === null) return;
 		this.redoStack.push(this.lastSnapshot);
+		const drawing = this.activeRouteIsNew ? this.activeRouteId : null;
 		this.restoreSnapshot(prev);
+		// Quitado el primer nodo de una ruta nueva: descartada, como una zona sin vértices; Rehacer no la trae.
+		if (drawing && !this.activeRouteId) {
+			this.activeRouteIsNew = false;
+			this.forgetRoute(drawing);
+			this.updateHistoryButtons();
+		}
+	}
+
+	/** Dibujando una zona no se rehace: se perderían los vértices puestos (1.11, 3.5). */
+	private canRedo(): boolean {
+		return this.redoStack.length > 0 && !(this.mode === "zone" && this.draftZone.length > 0);
 	}
 
 	private redo(): void {
+		if (!this.canRedo()) return;
 		const next = this.redoStack.pop();
 		if (next === undefined || this.lastSnapshot === null) return;
 		this.undoStack.push(this.lastSnapshot);
@@ -501,6 +517,10 @@ export class MapView extends TextFileView {
 			this.pendingBends = [];
 			if (this.mode === "route") this.mode = "navigate";
 		}
+		// Eligiendo el destino de un portal: el marcador era del mapa de antes, así que se deja de elegir (1.11, 3.3).
+		this.pickTargetPin = null;
+		if (this.mode === "pick-target") this.mode = "navigate";
+		this.syncMapHandlers();
 		if (this.selectedRouteId && !this.mapData.routes.some((r) => r.id === this.selectedRouteId)) this.selectedRouteId = null;
 		if (this.currentLayerId && !this.mapData.layers.some((l) => l.id === this.currentLayerId)) this.currentLayerId = null;
 		this.measureFrom = null;
@@ -521,7 +541,7 @@ export class MapView extends TextFileView {
 			(b as HTMLButtonElement).disabled = !on;
 		};
 		set(this.undoBtn, this.undoStack.length > 0 || (this.mode === "zone" && this.draftZone.length > 0));
-		set(this.redoBtn, this.redoStack.length > 0);
+		set(this.redoBtn, this.canRedo());
 	}
 
 	// ---------- Mapa base ----------
@@ -2480,13 +2500,18 @@ export class MapView extends TextFileView {
 			this.lastMeasure = null;
 			this.measurePoints = [];
 		}
-		this.map?.doubleClickZoom[mode === "navigate" ? "enable" : "disable"]();
-		// Con las herramientas de dibujo, el arrastre izquierdo dibuja: el mapa se mueve con el derecho.
-		this.map?.dragging[this.isDrawMode() ? "disable" : "enable"]();
+		this.syncMapHandlers();
 		if (mode !== "laser") this.setLaserPointer(null);
 		if (mode !== "fog") this.showBrush(null);
 		this.renderAll();
 		if (abandoned) this.askNameIfMissing(abandoned);
+	}
+
+	/** El zoom con doble clic y el arrastre del mapa, según la herramienta. Hay que llamarla siempre que cambie `mode`. */
+	private syncMapHandlers(): void {
+		this.map?.doubleClickZoom[this.mode === "navigate" ? "enable" : "disable"]();
+		// Con las herramientas de dibujo, el arrastre izquierdo dibuja: el mapa se mueve con el derecho.
+		this.map?.dragging[this.isDrawMode() ? "disable" : "enable"]();
 	}
 
 	/**
@@ -2980,18 +3005,33 @@ export class MapView extends TextFileView {
 		this.pendingBends = [];
 		if (this.mode === "route") {
 			this.mode = "navigate";
-			this.map?.doubleClickZoom.enable();
+			this.syncMapHandlers();
 		}
 		if (data && route) {
 			if (route.nodeIds.length < 2) {
 				data.routes = data.routes.filter((r) => r.id !== route.id);
 				pruneNodes(data);
+				if (wasNew) this.forgetRoute(route.id);
 			} else if (wasNew) {
+				this.forgetRoute(route.id, true);
 				this.openRouteModal(route);
 			}
 			this.persist();
 		}
 		this.renderAll();
+	}
+
+	/**
+	 * Una ruta nueva descartada con un solo nodo no deja pasos en el historial (1.11, 3.4), como una zona. `onlyStart`: al
+	 * terminarla, se quita solo el paso del primer nodo.
+	 */
+	private forgetRoute(id: string, onlyStart = false): void {
+		if (this.lastSnapshot === null) return;
+		const undo = withoutRoute([...this.undoStack, this.lastSnapshot], id, onlyStart);
+		const last = undo.pop()!;
+		this.redoStack = withoutRoute([last, ...this.redoStack.reverse()], id, onlyStart).slice(1).reverse();
+		this.undoStack = undo;
+		this.lastSnapshot = last;
 	}
 
 	private openRouteModal(route: MapRoute): void {

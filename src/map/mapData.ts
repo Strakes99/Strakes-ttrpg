@@ -711,6 +711,26 @@ export function pruneNodes(data: MapData): void {
 }
 
 /**
+ * Estados seguidos del historial (en JSON) sin una ruta que se descartó al dibujarla (1.11, 3.4): los que quedan iguales al
+ * anterior se quitan, así que deshacer y rehacer no pasan por ella. `onlyStart`: solo de los estados en los que tiene un nodo
+ * (al terminarla, para que nunca quede en el mapa una ruta de un solo nodo).
+ */
+export function withoutRoute(snapshots: readonly string[], routeId: string, onlyStart = false): string[] {
+	const out: string[] = [];
+	for (const s of snapshots) {
+		let clean = s;
+		if (s.includes(routeId)) {
+			const data = JSON.parse(s) as MapData;
+			data.routes = data.routes.filter((r) => r.id !== routeId || (onlyStart && r.nodeIds.length > 1));
+			pruneNodes(data);
+			clean = JSON.stringify(data);
+		}
+		if (clean !== out[out.length - 1]) out.push(clean);
+	}
+	return out;
+}
+
+/**
  * Quita un nodo de todas las rutas, fusionando los tramos adyacentes.
  * El nodo eliminado se conserva como punto de curva para no perder la forma del camino.
  */
@@ -808,11 +828,23 @@ export function reverseRoute(route: MapRoute): void {
 	route.bends = (route.bends ?? []).map((b) => b.slice().reverse()).reverse();
 }
 
-/** Interpreta "10", "10 km", "3,5 días" → { value, unit }. */
+/**
+ * Interpreta "10", "10 km", "3,5 días" → { value, unit }. También con miles (1.11, 3.1): «1.234,5», «1,234.5», «1 234,5» o
+ * «1.234.567». Un solo punto o coma es siempre el decimal («1.234» es 1,234), como en los demás campos. Si no se entiende
+ * entero, null.
+ */
 export function parseDistanceInput(s: string): { value: number; unit: string } | null {
-	const m = s.trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+	const m = s.trim().match(/^(\d(?:[\d.,\s]*\d)?)\s*([^\d.,\s].*)?$/);
 	if (!m) return null;
-	return { value: parseFloat(m[1].replace(",", ".")), unit: m[2].trim() };
+	const text = m[1];
+	const dots = text.split(".").length - 1;
+	const commas = text.split(",").length - 1;
+	const decimal = dots && commas ? (text.lastIndexOf(".") > text.lastIndexOf(",") ? "." : ",") : dots === 1 ? "." : commas === 1 ? "," : "";
+	const at = decimal ? text.lastIndexOf(decimal) : text.length;
+	const whole = text.slice(0, at);
+	const fraction = text.slice(at + 1);
+	if (!/^\d*$/.test(fraction) || !/^(\d+|\d{1,3}([.,\s])\d{3}(?:\2\d{3})*)$/.test(whole) || (decimal && whole.includes(decimal))) return null;
+	return { value: Number(`${whole.replace(/\D/g, "")}.${fraction || "0"}`), unit: (m[2] ?? "").trim() };
 }
 
 // ---------- Flechas de los portales (1.3.3) ----------

@@ -20,6 +20,31 @@ export interface SegmentEdit {
 	time: number | null;
 }
 
+/**
+ * Un campo de distancia, área o escala (1.11, 3.2): lo que no se entiende se marca en rojo y no cambia el valor (`set`, null
+ * si se vacía). Con algo en rojo no se guarda (`fieldsOk`).
+ */
+export function numberField(t: TextComponent, valid: (n: number) => boolean, set: (n: number | null) => void): void {
+	decimalInput(t.inputEl);
+	t.inputEl.addClass("strakes-map-number");
+	t.onChange((v) => {
+		const n = parseDecimal(v);
+		const empty = v.trim() === "";
+		const ok = !isNaN(n) && valid(n);
+		t.inputEl.toggleClass("is-invalid", !empty && !ok);
+		if (empty || ok) set(empty ? null : n);
+	});
+}
+
+/** ¿Se puede guardar? Con un campo en rojo, avisa y va a él. */
+export function fieldsOk(el: HTMLElement): boolean {
+	const bad = el.querySelector<HTMLInputElement>("input.is-invalid");
+	if (!bad) return true;
+	notify(T("mapModals.fixInvalid"));
+	bad.focus();
+	return false;
+}
+
 /** Diálogo para editar la distancia y el tiempo de viaje de un tramo. Resuelve null si se cancela. */
 export function editSegmentDialog(app: App, data: MapData, route: MapRoute, i: number): Promise<SegmentEdit | null> {
 	return new Promise((resolve) => {
@@ -34,6 +59,7 @@ export function editSegmentDialog(app: App, data: MapData, route: MapRoute, i: n
 		modal.titleEl.setText(T("mapModals.segment", { i: i + 1, routeName }));
 		const el = modal.contentEl;
 		const save = () => {
+			if (!fieldsOk(el)) return;
 			if (result.distance !== null && result.distance < 0) warnNegativeDistances([i]);
 			done = true;
 			resolve(result);
@@ -57,13 +83,9 @@ export function editSegmentDialog(app: App, data: MapData, route: MapRoute, i: n
 			)
 			.addText((t) => {
 				distInput = t.inputEl;
-				decimalInput(t.inputEl);
 				t.setPlaceholder(estDist !== null ? `≈ ${fieldNumber(estDist)}` : "?");
 				t.setValue(result.distance === null ? "" : fieldNumber(result.distance));
-				t.onChange((v) => {
-					const n = parseDecimal(v);
-					result.distance = isNaN(n) ? null : n;
-				});
+				numberField(t, () => true, (n) => (result.distance = n));
 				onEnter(t.inputEl);
 			});
 		new Setting(el)
@@ -537,13 +559,9 @@ export class ZoneModal extends Modal {
 					: T("mapModals.theMapHasNoScale2"),
 			)
 			.addText((t) => {
-				decimalInput(t.inputEl);
 				t.setPlaceholder(estimate ? `≈ ${fieldNumber(estimate.value)}` : "?");
 				t.setValue(z.area === undefined ? "" : fieldNumber(z.area));
-				t.onChange((v) => {
-					const n = parseDecimal(v);
-					z.area = isNaN(n) || n <= 0 ? undefined : n;
-				});
+				numberField(t, (n) => n > 0, (n) => (z.area = n ?? undefined));
 			});
 
 		layerDropdown(this.app, new Setting(el).setName(T("mapModals.layer")), this.data, this.newLayers, z.layerId, (id) => (z.layerId = id), () => this.render());
@@ -578,6 +596,7 @@ export class ZoneModal extends Modal {
 	}
 
 	private finish(action: ZoneModalResult["action"]): void {
+		if (action === "save" && !fieldsOk(this.contentEl)) return;
 		if (action === "save") commitLayers(this.data, this.newLayers);
 		this.onDone({ action, zone: this.zone });
 		this.close();
@@ -655,11 +674,7 @@ export class RouteModal extends Modal {
 				t.setPlaceholder(est !== null ? `≈ ${fieldNumber(est)}` : "?");
 				const manual = r.segments[i];
 				t.setValue(manual === null ? "" : fieldNumber(manual));
-				decimalInput(t.inputEl);
-				t.onChange((v) => {
-					const n = parseDecimal(v);
-					r.segments[i] = isNaN(n) ? null : n;
-				});
+				numberField(t, () => true, (n) => (r.segments[i] = n));
 			});
 
 			// Placeholder: tiempo estimado desde la distancia (paso normal), si se puede.
@@ -694,6 +709,7 @@ export class RouteModal extends Modal {
 					.setButtonText(T("mapModals.save"))
 					.setCta()
 					.onClick(() => {
+						if (!fieldsOk(el)) return;
 						const negative = this.route.segments.flatMap((d, i) => (d !== null && d < 0 ? [i] : []));
 						if (negative.length) warnNegativeDistances(negative);
 						commitLayers(this.data, this.newLayers);
@@ -749,7 +765,10 @@ export class MapPropsModal extends Modal {
 		});
 		// Se crea después (va debajo): al cambiar la unidad, muestra ya la escala convertida.
 		let scaleText: TextComponent | null = null;
-		const showScale = () => scaleText?.setValue(p.scale === null ? "" : String(Number(p.scale.toPrecision(12))));
+		const showScale = () => {
+			scaleText?.setValue(p.scale === null ? "" : String(Number(p.scale.toPrecision(12))));
+			scaleText?.inputEl.removeClass("is-invalid");
+		};
 		// La escala se convierte siempre desde la de partida (la del archivo, o la última escrita a mano, con
 		// su unidad), no de un paso al siguiente: así coincide con `convertMapUnit` al guardar, también al
 		// pasar por una unidad que no es de longitud (que solo cambia el nombre).
@@ -779,10 +798,8 @@ export class MapPropsModal extends Modal {
 			.addText((t) => {
 				scaleText = t;
 				showScale();
-				decimalInput(t.inputEl);
-				t.onChange((v) => {
-					const n = parseDecimal(v);
-					p.scale = isNaN(n) || n <= 0 ? null : n;
+				numberField(t, (n) => n > 0, (n) => {
+					p.scale = n;
 					// Escrita a mano: está en la unidad elegida ahora.
 					base = { scale: p.scale, unit: p.unit };
 				});
@@ -791,6 +808,7 @@ export class MapPropsModal extends Modal {
 				// Lo cambiado en el diálogo (imagen, unidad…) se guarda antes de calibrar,
 				// para no perderlo al cerrarlo.
 				b.setButtonText(T("mapModals.calibrateOnTheMap")).onClick(() => {
+					if (!fieldsOk(el)) return;
 					this.onSave(this.props);
 					this.close();
 					this.onCalibrate();
@@ -810,6 +828,7 @@ export class MapPropsModal extends Modal {
 					.setButtonText(T("mapModals.save"))
 					.setCta()
 					.onClick(() => {
+						if (!fieldsOk(el)) return;
 						this.onSave(this.props);
 						this.close();
 					}),
