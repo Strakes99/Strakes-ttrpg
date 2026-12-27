@@ -15,6 +15,9 @@ import { NoteFormView, openNoteForm } from "./NoteFormView";
 
 export const VIEW_TYPE_STATBLOCK = "strakes-statblock-editor";
 
+/** Los campos de un PJ que la vista previa enseña vacíos («Visible aunque esté vacío»), y el del formulario al que llevan. */
+const PC_FIELDS: Record<string, string> = { level: "challenge", experience: "xp", attunement: "gear", hitDice: "classes" };
+
 /**
  * Pestaña del formulario de un statblock (1.4, §10.2). Lo común (borrador, guardado, deshacer, vista previa, clics de la
  * vista previa) está en `NoteFormView`; aquí, el formulario (`form.ts`), la vista previa con lo gastado y el paso de las
@@ -142,8 +145,9 @@ export class StatblockEditorView extends NoteFormView {
 	}
 
 	/**
-	 * Los títulos de las secciones de entradas llevan a «Entradas» (desde el 11c.3h, también los de las legendarias y de guarida); y
-	 * los campos de la plantilla que van al mismo campo del formulario (paso 7), a él.
+	 * Los títulos de las secciones de entradas llevan a la primera que se ve debajo (su introducción, si la tiene; 1.11, paso
+	 * 6b; desde el 11c.3h, al principio de «Entradas», que se queda para las vacías); y los campos de la plantilla que van al
+	 * mismo campo del formulario con otro nombre (paso 7), a él.
 	 */
 	protected focusCandidates(target: string): string[] {
 		const parts = target.split(":");
@@ -151,10 +155,21 @@ export class StatblockEditorView extends NoteFormView {
 		if (parts[0] === "entry") candidates.push("section:entries");
 		if (target === "typeBase") candidates.unshift("type");
 		if (target === "damageImmunities") candidates.unshift("immunities");
+		if (target === "cr") candidates.unshift("challenge");
+		const own = this.draft?.pc === true ? PC_FIELDS[target] : undefined;
+		if (own) candidates.unshift(own);
+		if (parts[0] === "section") candidates.push(...this.firstEntryOf(target));
 		if (parts[0] === "section" && ([...ENTRY_SECTIONS, "loose"] as string[]).includes(parts[1])) candidates.push("section:entries");
 		if (parts[0] === "spell") candidates.push("section:spellcasting");
 		if (parts[0] === "ability") candidates.push("section:abilities");
 		return candidates;
+	}
+
+	/** El destino de lo primero que hay en la vista previa bajo el título de una sección. */
+	private firstEntryOf(title: string): string[] {
+		const section = this.previewEl?.querySelector(`[data-sb-target="${title}"]`)?.closest(".strakes-stat-section");
+		const targets = Array.from(section?.querySelectorAll("[data-sb-target]") ?? [], (x) => x.getAttribute("data-sb-target") ?? "");
+		return targets.filter((x) => x && !x.startsWith("section:")).slice(0, 1);
 	}
 
 	protected async preparePreview(): Promise<(el: HTMLElement, component: Component) => Promise<unknown>> {

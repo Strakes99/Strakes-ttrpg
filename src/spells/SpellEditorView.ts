@@ -58,9 +58,11 @@ export class SpellEditorView extends NoteFormView {
 		});
 	}
 
-	/** La línea de nivel lleva al nivel. */
+	/** La línea de nivel lleva al nivel; la concentración y los materiales, si su campo no está, al que los hace salir. */
 	protected focusCandidates(target: string): string[] {
-		return target === "levelLine" ? ["level", "school"] : super.focusCandidates(target);
+		if (target === "levelLine") return ["level", "school"];
+		const shownBy: Record<string, string> = { concentration: "duration", materials: "components" };
+		return [...super.focusCandidates(target), ...(shownBy[target] ? [shownBy[target]] : [])];
 	}
 
 	protected preparePreview(): Promise<(el: HTMLElement, component: Component) => Promise<unknown>> {
