@@ -1,6 +1,6 @@
 import { TranslationKey } from "../i18n";
 import { ENTRY_SECTIONS } from "./data";
-import { AnyFieldId, Block, FIELD_IDS, isOriginSection, SectionField, SectionId, SPELL_FIELD_IDS, TemplateKind } from "./template";
+import { AnyFieldId, Block, FIELD_IDS, isOriginSection, SectionField, SectionId, SPELL_FIELD_IDS, SPELL_LIST_KEYS, TemplateKind } from "./template";
 
 /**
  * Cambios en el árbol de bloques de una plantilla (1.6, paso 5b), sin DOM: los usa el editor de plantillas
@@ -154,7 +154,8 @@ export function unwrapBlock(root: Block[], path: Path): boolean {
 
 /**
  * Cambia el bloque de sección de `path` por un bloque «entrada» por cada nombre (las entradas de esa sección en el
- * statblock de la vista previa), en su mismo sitio; como tarjetas si la sección las tenía. Devuelve las entradas.
+ * statblock de la vista previa, también las que se llaman igual), en su mismo sitio y con las opciones que tenía la sección:
+ * tarjetas, plegables y listas de conjuros (1.11, punto 5.2). Devuelve las entradas.
  */
 export function sectionToEntries(root: Block[], path: Path, names: readonly string[]): Block[] | null {
 	const b = blockAt(root, path);
@@ -163,7 +164,7 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 	if (!b || b.type !== "section" || isOriginSection(b.field) || !list || !names.length) return null;
 	const section = b.field;
 	// Con tarjetas, cada entrada con las opciones de tarjeta de la sección (1.10, paso 11c.3i2, C28).
-	const look = b.cards
+	const cards = b.cards
 		? {
 				card: true,
 				...(b.centerTitle ? { centerTitle: true } : {}),
@@ -176,7 +177,9 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 				...(b.optionsData ? { optionsData: b.optionsData } : {}),
 			}
 		: {};
-	const entries: Block[] = names.map((name) => ({ type: "entry", section, name, ...look }));
+	const lists = section === "spellcasting" ? Object.fromEntries(SPELL_LIST_KEYS.filter((k) => b[k] !== undefined).map((k) => [k, b[k]])) : {};
+	const fold = section !== "spellcasting" && b.fold ? { fold: b.fold } : {};
+	const entries: Block[] = names.map((name) => ({ type: "entry", section, name, ...cards, ...fold, ...lists }));
 	list.splice(path[path.length - 1], 1, ...entries);
 	return entries;
 }
@@ -267,7 +270,7 @@ export function newBlock(type: BlockType, blocks: readonly Block[], title = "", 
 			return { type, field: SECTION_IDS.find((s) => !used.has(s)) ?? "traits" };
 		}
 		case "entry":
-			return { type, section: "traits", name: "" };
+			return { type, name: "" };
 		case "abilities":
 		case "abilitySkills":
 		case "space":

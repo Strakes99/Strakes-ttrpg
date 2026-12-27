@@ -198,8 +198,8 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		"Entrada",
 		groups({ type: "entry", section: "actions", name: "Garra" }, { canSpan: true }),
 		[
-			[content, [opt("section"), opt("entryName")]],
-			[look, [opt("card")]],
+			[content, [opt("entryName")]],
+			[look, [opt("card"), opt("entryFold")]],
 			[more, [...lineRows, opt("fullWidth")]],
 		],
 	);

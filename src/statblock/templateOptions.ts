@@ -2,9 +2,10 @@ import { extraButton, moveArrows, resetArrow, stepRow } from "../ui/settingRows"
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { attachWrap } from "../links/wrapSelection";
 import { T, TC, TranslationKey } from "../i18n";
-import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
+import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, EntryBlock, SpellListLook, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, SectionId, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { ORIGIN_TYPES } from "./data";
+import { assignEntries, NamedEntry } from "./layout";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
 import { OptionSuggest, SuggestOption } from "./formKit";
 
@@ -22,8 +23,8 @@ export interface OptionsContext {
 	live: (apply: () => void) => void;
 	/** Al terminar de escribir (salir del campo o Intro): el paso de deshacer. */
 	done: () => void;
-	/** Los nombres de las entradas de una sección en el statblock de la vista previa (para el bloque «entrada»). */
-	entryNames: (section: SectionId) => string[];
+	/** Las entradas con nombre del statblock de la vista previa (para el bloque «entrada»). */
+	entryNames: () => readonly NamedEntry[];
 	/** El tipo de la plantilla (1.8, paso 4): los campos de «Propiedad» y de los textos compuestos son los suyos. */
 	kind: TemplateKind;
 	/**
@@ -533,10 +534,10 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		// Lo que depende de la fila de datos, debajo de ella (S24).
 		return under(() => {
 			shapeRows(bigDataShape(now), BIG_DATA_SHAPE, (s) => (card.bigData = s.labelAt === "below" && s.large && !s.inBox ? true : s));
-			const section = b.type === "section" ? b.field : b.type === "entry" ? b.section : undefined;
+			const spells = b.type === "section" ? b.field === "spellcasting" : b.type === "entry" && picksSpells(b);
 			// «Opciones elegidas» (1.10, paso 11c.7b; maqueta del 11c.7, §2): las opciones de cada entrada en la fila de datos. No
 			// en la de lanzamiento de conjuros, que no tiene opciones de clase (no hacía nada; visto al probar el 11c.10).
-			if (section !== "spellcasting")
+			if (!spells)
 				dropdown(opt("optionsData"), "optionsData", [
 					["", opt("optionsDataNone")],
 					["max", opt("optionsDataMax")],
@@ -545,7 +546,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				]);
 			// La tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): con la fila de datos. Igual en la sección y en una
 			// entrada suelta (paso 11c.3i2, C28).
-			if (section !== "spellcasting") return false;
+			if (!spells) return false;
 			// «Datos en una fila» (paso 12a), lo primero: es de la fila de datos.
 			toggle(opt("statsInRow"), "statsInRow", false, opt("statsInRowDesc"));
 			dropdown(
@@ -570,6 +571,63 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			toggle(opt("abilityLine"), "abilityLine", true, opt("abilityLineDesc"));
 			return true;
 		});
+	};
+
+	/** Las listas de conjuros: en la sección y en un bloque «entrada» que elige un bloque de lanzamiento de conjuros (1.11). */
+	const spellRows = (b: SpellListLook) => {
+		// Los conjuros preparados de un PJ (1.10, paso 9; maqueta 6.3 y 6.5), en dos controles desde el paso 11c.3i1 (C19),
+		// con los valores de siempre en `spellLists`: apagadas, `none`; «No preparados», los demás.
+		const lists = b.spellLists;
+		row(opt("spellLists"), opt("spellListsDesc")).addToggle((t) =>
+			t
+				.setValue(lists !== "none")
+				.setDisabled(readOnly)
+				.onChange((on) =>
+					ctx.commit(() => {
+						if (!on) keep(b, "spellLists", lists);
+						put(b, "spellLists", on ? kept.get(b)?.spellLists : "none");
+					}),
+				),
+		);
+		// Debajo, en el orden de las opciones (maqueta de las opciones en la hoja, versión 3): qué se ve, «Conjuros en
+		// lista» y, con los no preparados aparte, «Conjuros sin preparar en lista», con un escalón más, como «Opciones sin elegir
+		// en lista» (A4 de la revisión final del 11c; excepción de S24: cambia cómo se ve lo que elige la fila de encima).
+		if (lists !== "none")
+			under(() => {
+				pc(
+					dropdown(opt("unprepared"), "spellLists", [
+						["", opt("unpreparedWith")],
+						["folded", opt("unpreparedApart")],
+						["prepared", opt("unpreparedHidden")],
+					]),
+				);
+				toggle(opt("spellList"), "spellList", false);
+				if (lists === "folded") under(() => pc(toggle(opt("spellRestList"), "spellRestList", false)));
+			});
+		// Fuera de lo de arriba: también ordena las listas al día, que se ven siempre.
+		dropdown(opt("spellOrder"), "order", orders).setDesc(opt("orderSpellsDesc"));
+		pc(
+			dropdown(
+				opt("spellCounts"),
+				"spellCounts",
+				[
+					["", opt("spellCountsMax")],
+					["marked", opt("spellCountsMarked")],
+				],
+			).setDesc(opt("spellCountsDesc")),
+		);
+	};
+	/** «Número de espacios»: con los espacios aparte, no sale (C10). */
+	const slotCountRow = () => {
+		const x = b as { cards?: boolean; card?: boolean; bigData?: unknown; slotsLayout?: string };
+		if (!((x.cards || x.card) && x.bigData && x.slotsLayout)) toggleOn(opt("slotCount"), "noSlotCount", opt("slotCountDesc"));
+	};
+	/** ¿Elige este bloque «entrada» un bloque de lanzamiento de conjuros? Sin sección, el de la vista previa con su nombre. */
+	const picksSpells = (b: EntryBlock) => {
+		if (b.section) return b.section === "spellcasting";
+		const list = ctx.entryNames();
+		const k = assignEntries([b], list).get(0);
+		return k !== undefined && list[k].spell === true;
 	};
 
 	switch (b.type) {
@@ -964,47 +1022,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			if (b.field === "legendary_actions") toggle(opt("intro"), "intro", true);
 			const spells = b.field === "spellcasting";
 			if (spells) {
-				// Los conjuros preparados de un PJ (1.10, paso 9; maqueta 6.3 y 6.5), en dos controles desde el paso 11c.3i1 (C19),
-				// con los valores de siempre en `spellLists`: apagadas, `none`; «No preparados», los demás.
-				const lists = b.spellLists;
-				row(opt("spellLists"), opt("spellListsDesc")).addToggle((t) =>
-					t
-						.setValue(lists !== "none")
-						.setDisabled(readOnly)
-						.onChange((on) =>
-							ctx.commit(() => {
-								if (!on) keep(b, "spellLists", lists);
-								put(b, "spellLists", on ? kept.get(b)?.spellLists : "none");
-							}),
-						),
-				);
-				// Debajo, en el orden de las opciones (maqueta de las opciones en la hoja, versión 3): qué se ve, «Conjuros en
-				// lista» y, con los no preparados aparte, «Conjuros sin preparar en lista», con un escalón más, como «Opciones sin elegir
-				// en lista» (A4 de la revisión final del 11c; excepción de S24: cambia cómo se ve lo que elige la fila de encima).
-				if (lists !== "none")
-					under(() => {
-						pc(
-							dropdown(opt("unprepared"), "spellLists", [
-								["", opt("unpreparedWith")],
-								["folded", opt("unpreparedApart")],
-								["prepared", opt("unpreparedHidden")],
-							]),
-						);
-						toggle(opt("spellList"), "spellList", false);
-						if (lists === "folded") under(() => pc(toggle(opt("spellRestList"), "spellRestList", false)));
-					});
-				// Fuera de lo de arriba: también ordena las listas al día, que se ven siempre.
-				dropdown(opt("spellOrder"), "order", orders).setDesc(opt("orderSpellsDesc"));
-				pc(
-					dropdown(
-						opt("spellCounts"),
-						"spellCounts",
-						[
-							["", opt("spellCountsMax")],
-							["marked", opt("spellCountsMarked")],
-						],
-					).setDesc(opt("spellCountsDesc")),
-				);
+				spellRows(b);
 			}
 			into("look");
 			titleRow("label", TC(`statblock.section.${b.field}` as TranslationKey));
@@ -1012,7 +1030,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			// Con los espacios aparte, el número no sale: oculto, justo detrás de lo que lo decide (C10). En «Aspecto» desde el
 			// paso 11c.3i3a, detrás de «Espacios en la tarjeta».
 			const slotCount = () => {
-				if (spells && !(b.cards && b.bigData && b.slotsLayout)) toggleOn(opt("slotCount"), "noSlotCount", opt("slotCountDesc"));
+				if (spells) slotCountRow();
 			};
 			// Con tarjetas (1.10, paso 7c; maqueta 17.2): el nombre centrado y la fila de datos en grande.
 			if (!(b.cards && under(() => cardLook(slotCount)))) slotCount();
@@ -1217,25 +1235,34 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			return;
 		case "entry": {
 			explain("entryHint");
-			row(opt("section")).addDropdown((d) => {
-				for (const s of SECTION_IDS) d.addOption(s, sectionName(s));
-				d.setValue(b.section)
-					.setDisabled(readOnly)
-					.onChange((v) => ctx.commit(() => (b.section = v as SectionId)));
-			});
+			// Solo el nombre (1.11, Z18): al escribirlo, la primera de la nota que se llame así; al elegirlo, esa, con su sección.
 			row(opt("entryName"), opt("entryNameDesc")).addText((c) => {
 				c.setValue(b.name).setDisabled(readOnly);
-				c.onChange((v) => ctx.live(() => (b.name = v)));
+				c.onChange((v) =>
+					ctx.live(() => {
+						b.name = v;
+						delete b.section;
+					}),
+				);
 				c.inputEl.addEventListener("change", () => ctx.done());
 				if (!readOnly)
-					new NameSuggest(ctx.app, c.inputEl, () => ctx.entryNames(b.section), (v) => {
-						ctx.live(() => (b.name = v));
-						ctx.done();
-					});
+					new EntrySuggest(ctx.app, c.inputEl, ctx.entryNames, (e) =>
+						ctx.commit(() => {
+							b.name = e.name;
+							put(b, "section", e.sections[0]);
+						}),
+					);
 			});
+			// Las de su sección (1.11, punto 5.2): «Convertir en entradas» las conserva.
+			const spells = picksSpells(b);
+			if (spells) spellRows(b);
 			into("look");
 			toggle(opt("card"), "card", false);
-			if (b.card) under(() => cardLook());
+			const slotCount = () => {
+				if (spells) slotCountRow();
+			};
+			if (!(b.card && under(() => cardLook(slotCount)))) slotCount();
+			foldRows(b, "entryFold", "entryCollapsed");
 			lines();
 			return;
 		}
@@ -1366,6 +1393,40 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 }
 
 /** Sugerencias para el nombre de una entrada: las de su sección en el statblock de la vista previa. */
+/** Las entradas de la vista previa, cada una con su sección en gris (1.11, Z18). */
+class EntrySuggest extends AbstractInputSuggest<NamedEntry> {
+	constructor(
+		app: App,
+		input: HTMLInputElement,
+		private entries: () => readonly NamedEntry[],
+		private pick: (e: NamedEntry) => void,
+	) {
+		super(app, input);
+	}
+
+	getSuggestions(query: string): NamedEntry[] {
+		const q = query.trim().toLowerCase();
+		const seen = new Set<string>();
+		return this.entries().filter((e) => {
+			const key = `${e.name.toLowerCase()}\n${e.sections[0] ?? ""}`;
+			if (seen.has(key) || !e.name.toLowerCase().includes(q)) return false;
+			seen.add(key);
+			return true;
+		});
+	}
+
+	renderSuggestion(e: NamedEntry, el: HTMLElement): void {
+		el.addClass("strakes-suggest-with-detail");
+		el.createSpan({ cls: "strakes-suggest-name", text: e.name });
+		if (e.sections[0]) el.createSpan({ cls: "strakes-suggest-detail", text: sectionName(e.sections[0]) });
+	}
+
+	selectSuggestion(e: NamedEntry): void {
+		this.pick(e);
+		this.close();
+	}
+}
+
 export class NameSuggest extends AbstractInputSuggest<string> {
 	constructor(
 		app: App,

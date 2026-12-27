@@ -279,6 +279,10 @@ export interface SectionBlock {
 	optionsData?: OptionsDataRow;
 }
 
+/** Lo que la sección de lanzamiento de conjuros cambia en sus listas; igual en un bloque «entrada» (1.11, punto 5.2). */
+export type SpellListLook = Pick<SectionBlock, (typeof SPELL_LIST_KEYS)[number]>;
+export const SPELL_LIST_KEYS = ["noSlotCount", "spellLists", "spellList", "spellRestList", "spellCounts", "order"] as const;
+
 /**
  * Cómo se ve un valor con su etiqueta (1.10, paso 12a; hasta entonces, una sola lista, «Forma»): el de una propiedad y el de
  * las celdas de la fila de datos de una tarjeta. `labelAt`: dónde va la etiqueta (sin él, delante, «**CA** 17»;
@@ -484,13 +488,17 @@ export const weaponNoteItems = (b: Pick<WeaponTableBlock, "notes">): readonly Ce
 export type CardLook = Pick<SectionBlock, "centerTitle" | "bigData" | "slotsLayout" | "slotsRecovery" | "abilityLine" | "statsInRow" | "optionsData">;
 
 /**
- * Una sola entrada (paso 4b), elegida por su nombre en una sección (sin distinguir mayúsculas; vale el nombre sin su
- * paréntesis). Ya no sale en su sección (decidido el 2026-12-02). Si no existe (o se renombra), no se dibuja nada.
+ * Una sola entrada (paso 4b), elegida por su nombre (sin distinguir mayúsculas; vale el nombre sin su paréntesis). Ya no sale
+ * en su sección (decidido el 2026-12-02). Si no existe (o se renombra), no se dibuja nada. `section` (la de la sugerencia
+ * elegida) solo desempata si hay varias con ese nombre; sin ella, la primera de la nota (1.11, Z18). Dos bloques con el mismo
+ * nombre, la primera y la segunda.
  * `card`: como tarjeta; con ella, `centerTitle` y `bigData` (1.10, paso 7c), como en las secciones.
  */
-export interface EntryBlock {
+export interface EntryBlock extends SpellListLook {
 	type: "entry";
-	section: SectionId;
+	section?: SectionId;
+	/** «Plegable» (1.11, punto 5.2), como «Entradas plegables» de la sección. */
+	fold?: "open" | "closed";
 	name: string;
 	card?: boolean;
 	centerTitle?: boolean;
@@ -1467,8 +1475,8 @@ function normalizeBlock(raw: unknown): Block | null {
 			return pick<Block>(raw, { type: "collapsible", title: typeof raw.title === "string" ? raw.title : "", blocks: normalizeBlocks(raw.blocks) }, { bools: ["collapsed"] });
 		case "entry": {
 			const section = oneOf(raw.section, SECTION_IDS);
-			if (!section || typeof raw.name !== "string") return null;
-			return pick<Block>(raw, { type: "entry", section, name: raw.name, ...readBigData(raw.bigData) }, { bools: ["card", "centerTitle", "abilityLine", "statsInRow"], enums: { slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
+			if (typeof raw.name !== "string") return null;
+			return pick<Block>(raw, { type: "entry", ...(section ? { section } : {}), name: raw.name, ...readBigData(raw.bigData) }, { bools: ["card", "centerTitle", "abilityLine", "statsInRow", "noSlotCount", "spellList", "spellRestList"], enums: { fold: ["open", "closed"], spellLists: ["prepared", "folded", "none"], spellCounts: ["marked"], order: ["alpha"], slotsLayout: ["columns", "rows"], slotsRecovery: ["title"], optionsData: OPTIONS_DATA_ROWS } });
 		}
 		case "levelLine":
 			return pick<Block>(raw, { type: "levelLine" }, { bools: ["ordinal", "withRitual"] });

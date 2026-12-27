@@ -970,6 +970,47 @@ export interface PlacedEntry {
 	entry: LayoutEntry;
 }
 
+/** Una entrada (o un bloque de lanzamiento de conjuros) con nombre, para los bloques «entrada» y el editor de plantillas. */
+export interface NamedEntry {
+	/** El de la nota, sin marcas de enlace. */
+	name: string;
+	/** Como se ve en la hoja, con lo que añade el plugin («Aliento de fuego (Recarga 5–6)»). */
+	shown: string;
+	/** Las secciones por las que se puede elegir: la de su tipo y, si va a «Entradas Sueltas», esa. */
+	sections: SectionId[];
+	/** La sección de un tipo que la dibuja (ninguna si va en un bloque «entrada», en la tabla de armas o solo en su origen). */
+	drawnIn?: SectionId;
+	/** Es un bloque de lanzamiento de conjuros. */
+	spell?: boolean;
+}
+
+/**
+ * Qué entrada le toca a cada bloque «entrada» (1.11, Z18): primero, a los que dicen su sección, la primera suya con ese nombre;
+ * después, a los demás, la primera de la nota que quede. Cada entrada, una sola vez. Vale el nombre entero o sin su paréntesis,
+ * y el que se ve en la hoja (el editor guardaba «Aliento de fuego (Recarga 5–6)»; punto 5.1).
+ */
+export function assignEntries(blocks: readonly EntryBlock[], entries: readonly NamedEntry[]): Map<number, number> {
+	const out = new Map<number, number>();
+	const taken = new Set<number>();
+	const clean = (s: string) => plainTags(s).trim().toLowerCase();
+	const names = entries.map((e) => {
+		const full = clean(e.name);
+		return [full, splitName(full).base.trim(), clean(e.shown)];
+	});
+	const pass = (fits: (b: EntryBlock, e: NamedEntry) => boolean) =>
+		blocks.forEach((b, i) => {
+			const name = clean(b.name);
+			if (!name || out.has(i)) return;
+			const k = entries.findIndex((e, j) => !taken.has(j) && names[j].includes(name) && fits(b, e));
+			if (k < 0) return;
+			out.set(i, k);
+			taken.add(k);
+		});
+	pass((b, e) => !!b.section && e.sections.includes(b.section));
+	pass(() => true);
+	return out;
+}
+
 export interface StatblockLayout {
 	name: string;
 	/** «Aberración Grande, Legal Malvada». */
@@ -1001,6 +1042,8 @@ export interface StatblockLayout {
 	blocks: readonly Block[];
 	/** Las entradas de los bloques «entrada» (paso 4b), en el orden de esos bloques; las que no existen no están. */
 	placed: PlacedEntry[];
+	/** Todas las que tienen nombre, en el orden de la nota (el editor de plantillas las sugiere). */
+	named?: NamedEntry[];
 	/** Fuentes, colores y marco de la plantilla (1.6, paso 3). */
 	appearance?: TemplateAppearance;
 	/** Lo propio de un conjuro (1.8, paso 2; `spells/layout.ts`): sus bloques «Línea de nivel», «Descripción» y «Nivel superior». */
@@ -2315,20 +2358,6 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	const d = derive(sb, allSkills, equipment);
 	const lineD = allSkills ? derive(sb, false, equipment) : d;
 	const sections: LayoutSection[] = [];
-	// Paso 4b: las entradas de los bloques «entrada» se apartan de su sección. Cada bloque se queda con la primera entrada
-	// de su sección con ese nombre (entero o sin el paréntesis, sin distinguir mayúsculas). Una entrada vale para el
-	// bloque de su tipo y, si va a «Otras entradas», también para el de esa sección (paso 6).
-	const wanted = entryBlocks(template.blocks);
-	const placed = new Map<number, PlacedEntry>();
-	const pick = (sections: SectionId[], name: string, entry: LayoutEntry): boolean => {
-		const full = plainTags(name).trim().toLowerCase();
-		const base = splitName(full).base.trim();
-		const i = wanted.findIndex((w, j) => !placed.has(j) && sections.includes(w.section) && [full, base].includes(w.name.trim().toLowerCase()) && !!w.name.trim());
-		if (i < 0) return false;
-		const section = wanted[i].section;
-		placed.set(i, { block: wanted[i], section, sectionTitle: entry.kind?.title ?? tk(`statblock.section.${section}`), entry });
-		return true;
-	};
 	// Paso 6: cada sección se queda con las entradas de su tipo que no estén fuera de su sección, en el orden de la lista.
 	// Las que están fuera, las que no tienen tipo y las de un tipo sin su sección en la plantilla van a «Otras entradas».
 	// Las de un origen con su sección en la plantilla (paso 12a) no van a «Otras entradas»: ya salen en ella.
@@ -2354,7 +2383,7 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 	const weaponTable = tables.length ? weaponTableRows(withNames(source), d, template, equipment, opts.spellRow) : [];
 	const attacksInTable = tables.some((b) => b.attacks !== false);
 	const inTable = (e: StatEntry) => attacksInTable && attackInTable(e, equipment);
-	const laid = sb.entries.flatMap((e) => {
+	const madeEntries = sb.entries.flatMap((e) => {
 		// Las introducciones van con su sección, no como entradas (paso 11c.3h).
 		if (e.intro) return [];
 		const le = entryBlock(e, {
@@ -2376,25 +2405,44 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		// Sin `home`, solo en la sección de su origen.
 		const home: SectionId | undefined = inSection(e) ? e.kind : inOrigin(e.origin) ? undefined : "loose";
 		const sections: SectionId[] = [...(e.kind && e.kind !== home ? [e.kind] : []), ...(home ? [home] : [])];
-		return pick(sections, e.name, le) || inTable(e) ? [] : [{ le, home, origin: e.origin?.type }];
+		return [{ le, home, origin: e.origin?.type, name: e.name, sections, inTable: inTable(e) }];
 	});
+	const statsShown = new Set<Ability>();
+	const madeCasting = sb.spellcasting.map((b) => {
+		// La CD y el ataque calculados, en el primer bloque de cada característica (paso 7a).
+		const first = !!b.ability && !statsShown.has(b.ability);
+		if (b.ability) statsShown.add(b.ability);
+		const le = spellcastingBlock(b, d, first, template.shortRecharge === true, sb.pc, {
+			below: template.recovery === "below",
+			...(template.usesDisplay ? { display: template.usesDisplay } : {}),
+			...(template.counterShows === "used" ? { countUsed: true } : {}),
+		});
+		// Su origen, como el de las entradas, con «Mostrar el origen» (paso 11c.7e; visto al probarlo).
+		const origin = template.showOrigin ? originText(b.origin, sb, b.name) : "";
+		if (origin) le.origin = origin;
+		return { le, origin: b.origin?.type, name: b.name || tk("statblock.spellcastingName") };
+	});
+	// Paso 4b: las entradas de los bloques «entrada» se apartan de su sección (`assignEntries`). Una entrada vale para el bloque
+	// de su tipo y, si va a «Entradas Sueltas», también para el de esa sección (paso 6).
+	const wanted = entryBlocks(template.blocks);
+	const all = [...madeEntries.map((x) => ({ ...x, spell: false })), ...madeCasting.map((x) => ({ ...x, home: "spellcasting" as const, sections: ["spellcasting" as SectionId], inTable: false, spell: true }))];
+	const named = all.map((x): NamedEntry => ({ name: plainTags(x.name).trim(), shown: plainTags(x.le.name ?? "").trim(), sections: x.sections, ...(x.spell ? { spell: true } : {}) }));
+	const placed: PlacedEntry[] = [];
+	const picked = new Set<LayoutEntry>();
+	for (const [i, k] of assignEntries(wanted, named)) {
+		const { le, sections } = all[k];
+		const own = wanted[i].section;
+		const section = own && sections.includes(own) ? own : (sections[0] ?? "loose");
+		picked.add(le);
+		placed[i] = { block: wanted[i], section, sectionTitle: le.kind?.title ?? tk(`statblock.section.${section}`), entry: le };
+	}
+	all.forEach((x, k) => {
+		if (x.home && !x.inTable && !picked.has(x.le)) named[k].drawnIn = x.home;
+	});
+	const laid = madeEntries.filter((x) => !x.inTable && !picked.has(x.le));
+	const casting = madeCasting.filter((x) => !picked.has(x.le));
 	const entries = (s: SectionId) => laid.filter((x) => x.home === s).map((x) => x.le);
 	section("statblock.section.traits", entries("traits"));
-	const statsShown = new Set<Ability>();
-	const casting = sb.spellcasting.flatMap((b) => {
-			// La CD y el ataque calculados, en el primer bloque de cada característica (paso 7a).
-			const first = !!b.ability && !statsShown.has(b.ability);
-			if (b.ability) statsShown.add(b.ability);
-			const le = spellcastingBlock(b, d, first, template.shortRecharge === true, sb.pc, {
-				below: template.recovery === "below",
-				...(template.usesDisplay ? { display: template.usesDisplay } : {}),
-				...(template.counterShows === "used" ? { countUsed: true } : {}),
-			});
-			// Su origen, como el de las entradas, con «Mostrar el origen» (paso 11c.7e; visto al probarlo).
-			const origin = template.showOrigin ? originText(b.origin, sb, b.name) : "";
-			if (origin) le.origin = origin;
-			return pick(["spellcasting"], b.name || tk("statblock.spellcastingName"), le) ? [] : [{ le, origin: b.origin?.type }];
-	});
 	section("statblock.section.spellcasting", casting.map((x) => x.le));
 	section("statblock.section.actions", entries("actions"));
 	section("statblock.section.bonus_actions", entries("bonus_actions"));
@@ -2427,7 +2475,8 @@ export function statblockLayout(source: Statblock, opts: StatblockOptions): Stat
 		...(hasAbilitySkills(template.blocks) ? { abilitySkills: abilityBoxes(sb, abilityCells(sb, d), allSkills ? d : derive(sb, true, equipment)) } : {}),
 		sections,
 		blocks: template.blocks,
-		placed: [...placed.entries()].sort(([a], [b]) => a - b).map(([, p]) => p),
+		placed: placed.filter(Boolean),
+		named: named.filter((x) => x.name),
 		...(template.appearance ? { appearance: template.appearance } : {}),
 		...(spellTable.length ? { spellTable } : {}),
 		...(tableCounts.length ? { spellTableCounts: tableCounts } : {}),

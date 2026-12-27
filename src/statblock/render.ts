@@ -9,7 +9,7 @@ import { OptionsDataRow, Statblock } from "./data";
 import type { Adv } from "./compute";
 import { AbilityBox, Boxes, LabelValue, plainLinks, plainTags, TableRow, LayoutEntry, LayoutOption, LayoutOptions, LayoutSection, limitTypes, rangeWithArea, SpellCount, SpellLine, SpellRowData, StatblockLayout, WeaponTableRow } from "./layout";
 import { pinTitles } from "./pinTitles";
-import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, WEAPON_TABLE_COLUMNS, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
+import { AbilitySkillsBlock, bigDataShape, Block, CellShape, CardLook, CellColumn, cellItems, weaponNoteItems, WEAPON_TABLE_COLUMNS, Columns, gridCells, hasRowStyle, isCheck, LINE_BLOCKS, PropertyBlock, RangeLook, isOriginSection, SectionBlock, SPELL_TABLE_COLUMNS, SpellListLook, SpellTableBlock, TABLE_RANGE, WeaponTableBlock } from "./template";
 import { appearanceCss } from "./appearance";
 import { dimToHtml } from "./highlight";
 import { UseRef } from "./uses";
@@ -777,10 +777,8 @@ export async function renderStatblock(
 		}
 		// «Lanzamiento de conjuros» bajo el título de su sección sobra (1.9.3): solo su texto y sus listas.
 		const bare = (e: LayoutEntry): LayoutEntry => {
-			// «Entradas plegables» (1.10, paso 12a): las que tienen nombre y no dicen ya lo suyo.
-			if (b?.fold && s.key !== "spellcasting" && e.name && !e.collapsible && !e.neverFold) e = { ...e, collapsible: b.fold };
-			if (b?.noSlotCount && e.spell) e = { ...e, spell: { ...e.spell, lines: e.spell.lines.map((l) => (l.bareLabel ? { ...l, label: l.bareLabel } : l)) } };
-			if (b && e.spell) e = { ...e, spell: sectionSpells(e.spell, b) };
+			// En la de lanzamiento de conjuros, sin plegar: bajo su título, sus bloques no llevan nombre.
+			if (b) e = withLook(e, b, s.key !== "spellcasting");
 			// Solo bajo «Lanzamiento de conjuros»: en una de origen (paso 12a), con su nombre.
 			if (!e.defaultName || b?.showTitle === false || s.key !== "spellcasting") return e;
 			const { name: _name, ...rest } = e;
@@ -1165,8 +1163,9 @@ export async function renderStatblock(
 				if (!p) return;
 				// Fuera de su sección, el icono de su tipo (o de la sección) va detrás de su nombre (2026-12-04; en tarjeta, en su cabecera).
 				const key = p.entry.kind?.id ?? p.section;
-				if (b.card) tag(card(host(), p.entry, key, p.sectionTitle, b), b);
-				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), p.entry.target), b), p.entry, markdown, onUse, mark, iconFor(key, p.sectionTitle), fold, onMark));
+				const e = withLook(p.entry, b);
+				if (b.card) tag(card(host(), e, key, p.sectionTitle, b), b);
+				else renders.push(renderEntry(tag(mark(host().createDiv("strakes-stat-entry"), e.target), b), e, markdown, onUse, mark, iconFor(key, p.sectionTitle), fold, onMark));
 				return;
 			}
 			case "levelLine": {
@@ -1621,6 +1620,15 @@ function byName<T extends { name: string }>(list: readonly T[]): T[] {
 		.map(({ x }) => x);
 }
 
+/** Una entrada con lo que dicen de ella su sección o su bloque «entrada» (1.11, punto 5.2): plegable y listas de conjuros. */
+function withLook(e: LayoutEntry, b: SpellListLook & { fold?: "open" | "closed" }, folds = true): LayoutEntry {
+	// «Entradas plegables» (1.10, paso 12a): las que tienen nombre y no dicen ya lo suyo.
+	if (folds && b.fold && e.name && !e.collapsible && !e.neverFold) e = { ...e, collapsible: b.fold };
+	if (!e.spell) return e;
+	const spell = b.noSlotCount ? { ...e.spell, lines: e.spell.lines.map((l) => (l.bareLabel ? { ...l, label: l.bareLabel } : l)) } : e.spell;
+	return { ...e, spell: sectionSpells(spell, b) };
+}
+
 /**
  * Lo que la sección de lanzamiento de conjuros cambia en sus bloques (1.10, paso 9; maqueta 6.3 y 6.5): con «Listas de
  * conjuros», en los niveles, solo los preparados y los siempre preparados de un PJ, o ningún conjuro (un nivel sin conjuros
@@ -1628,7 +1636,7 @@ function byName<T extends { name: string }>(list: readonly T[]): T[] {
  * de cada nivel en `rest` (su etiqueta sin el número de espacios ni casillas: esas van arriba); con «Trucos y preparados:
  * Marcados y máximo», las cuentas como «3 / 4». Las listas al día no cambian.
  */
-function sectionSpells(spell: NonNullable<LayoutEntry["spell"]>, b: SectionBlock): NonNullable<LayoutEntry["spell"]> {
+function sectionSpells(spell: NonNullable<LayoutEntry["spell"]>, b: SpellListLook): NonNullable<LayoutEntry["spell"]> {
 	const mode = b.spellLists;
 	// «Orden de los conjuros» (1.11, punto 5.10): cada conjuro lleva sus casillas y su sitio en la nota.
 	if (b.order) spell = { ...spell, lines: spell.lines.map((l) => ({ ...l, spells: byName(l.spells) })) };

@@ -238,7 +238,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const pc = draft.pc === true;
 	// Lo que muestra la plantilla del statblock.
 	const formTemplate = templateFor(settings, typeof draft.layout === "string" ? draft.layout : undefined);
-	const usage = templateUsage(formTemplate);
+	const usage = templateUsage(formTemplate, readStatblock(draft, "").spellcasting.map((b) => plainTags(b.name) || tk("statblock.spellcastingName")));
 	/**
 	 * ¿Tiene la plantilla una tabla de armas con «Ataques» (1.10, paso 11c.7a)? Sin ella, «En la tabla de armas» y
 	 * «Propiedades» no hacen nada y no salen (S6; lo escrito se conserva).

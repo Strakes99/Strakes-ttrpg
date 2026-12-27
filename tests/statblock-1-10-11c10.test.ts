@@ -176,4 +176,4 @@ t("J5: el tirador, con las medidas de Obsidian", /\.strakes-split-handle \{[^}]*
 }
 
 // ---------- Al probarlo: «Opciones elegidas», no en el bloque de lanzamiento de conjuros (no tiene opciones) ----------
-t("«Opciones elegidas», solo fuera de la de lanzamiento de conjuros", /if \(section !== "spellcasting"\)\n\t+dropdown\(opt\("optionsData"\)/.test(src("statblock/templateOptions.ts")), true);
+t("«Opciones elegidas», solo fuera de la de lanzamiento de conjuros", /if \(!spells\)\n\t+dropdown\(opt\("optionsData"\)/.test(src("statblock/templateOptions.ts")), true);

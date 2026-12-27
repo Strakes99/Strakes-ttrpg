@@ -18,7 +18,9 @@ export interface TemplateUsage {
 	abilities?: { scores: boolean; saves: boolean; style: "table" | "2014" | "2024" | "cards" };
 }
 
-export function templateUsage(template: Pick<StatblockTemplate, "blocks">): TemplateUsage {
+/** `spellNames`: los de los bloques de lanzamiento de conjuros de la nota, para un bloque «entrada» sin sección que elija uno. */
+export function templateUsage(template: Pick<StatblockTemplate, "blocks">, spellNames: readonly string[] = []): TemplateUsage {
+	const spells = new Set(spellNames.map((n) => n.trim().toLowerCase()));
 	const u: TemplateUsage = { fields: new Set(), typeLine: { size: false, type: false, subtype: false, alignment: false }, sections: new Set() };
 	const walk = (blocks: readonly Block[]) => {
 		for (const b of blocks) {
@@ -35,7 +37,10 @@ export function templateUsage(template: Pick<StatblockTemplate, "blocks">): Temp
 				if (!isOriginSection(b.field)) u.sections.add(b.field);
 				else if (b.spells) u.sections.add("spellcasting");
 			}
-			else if (b.type === "entry") u.sections.add(b.section);
+			else if (b.type === "entry") {
+				if (b.section) u.sections.add(b.section);
+				else if (spells.has(b.name.trim().toLowerCase())) u.sections.add("spellcasting");
+			}
 			// La tabla de conjuros (1.10, paso 11a) dibuja los conjuros de los bloques de lanzamiento.
 			else if (b.type === "spellTable" || (b.type === "weaponTable" && b.cantrips)) u.sections.add("spellcasting");
 			else if (b.type === "abilities") {

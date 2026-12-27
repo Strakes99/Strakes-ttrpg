@@ -737,7 +737,7 @@ export class TemplateEditorView extends ItemView {
 		);
 		if (b?.type === "section" && !isOriginSection(b.field)) {
 			// Las entradas que la sección tiene en el statblock de la vista previa (no las ya colocadas sueltas).
-			const names = this.sectionEntryNames(b.field);
+			const names = (this.previewLayout?.named ?? []).filter((e) => e.drawnIn === b.field).map((e) => e.name);
 			menu.addItem((item) =>
 				item
 					.setTitle(T(names.length ? "templateEditor.toEntries" : "templateEditor.toEntriesNone"))
@@ -981,7 +981,7 @@ export class TemplateEditorView extends ItemView {
 				this.schedulePreview();
 			},
 			done: () => void this.commit(() => {}, { redraw: false }),
-			entryNames: (section) => this.entryNames(section),
+			entryNames: () => this.previewLayout?.named ?? [],
 			kind: this.kind(),
 			canSpan: this.canSpan(b),
 			...this.ancestors(b),
@@ -1020,25 +1020,6 @@ export class TemplateEditorView extends ItemView {
 		if (!path) return false;
 		for (let i = 1; i < path.length; i++) if (blockAt(root, path.slice(0, i))?.type !== "group") return false;
 		return true;
-	}
-
-	/**
-	 * Los nombres de las entradas de una sección en el statblock de la vista previa (también las colocadas sueltas). En las
-	 * de un tipo, también las de ese tipo que van a «Entradas sueltas» (paso 6). Sin marcas (1.7: «{@weapon Espada Larga}»
-	 * → «Espada Larga», como las busca el bloque «entrada»).
-	 */
-	private entryNames(section: SectionId): string[] {
-		const l = this.previewLayout;
-		if (!l) return [];
-		const all = [...l.sections.flatMap((s) => s.entries.map((e) => ({ key: s.key, e }))), ...l.placed.map((p) => ({ key: p.section, e: p.entry }))];
-		const entries = all.filter((x) => x.key === section || x.e.kind?.id === section).map((x) => x.e);
-		return [...new Set(entries.map((e) => plainTags(e.name ?? "")).filter(Boolean))];
-	}
-
-	/** Los nombres de las entradas que una sección dibuja en la vista previa (sin las colocadas sueltas). */
-	private sectionEntryNames(section: SectionId): string[] {
-		const entries = this.previewLayout?.sections.find((s) => s.key === section)?.entries ?? [];
-		return [...new Set(entries.map((e) => plainTags(e.name ?? "")).filter(Boolean))];
 	}
 
 	private renderPreviewHead(): void {
@@ -1213,7 +1194,7 @@ export function blockLabel(b: Block): string {
 		case "collapsible":
 			return detail(b.title);
 		case "entry":
-			return detail(`${b.name} (${sectionName(b.section)})`);
+			return detail(b.section && b.name ? `${b.name} (${sectionName(b.section)})` : b.name);
 		case "spellTable":
 		case "weaponTable":
 			return detail(b.title ?? "");

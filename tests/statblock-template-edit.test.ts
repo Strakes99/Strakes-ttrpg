@@ -95,7 +95,7 @@ const outline = (blocks: readonly Block[]): string => blocks.map((b) => ("blocks
 		{ type: "title", field: "name" },
 		{ type: "subtitle", field: "typeLine" },
 		{ type: "text", text: "" },
-		{ type: "entry", section: "traits", name: "" },
+		{ type: "entry", name: "" },
 	]);
 }
 {
