@@ -819,7 +819,10 @@ export class StrakesSettingTab extends PluginSettingTab {
 				const eye = b.createSpan({ cls: "strakes-builtin-cond-hidden" });
 				setIcon(eye, "eye-off");
 				setTooltip(b, T("settings.hiddenNotShownInAny"));
-			} else if (s.conditionOverrides[info.id]) b.createSpan({ cls: "strakes-builtin-cond-mark", text: "•" });
+			} else if (s.conditionOverrides[info.id]) {
+				b.createSpan({ cls: "strakes-builtin-cond-mark", text: "•" });
+				setTooltip(b, T("conditionUi.changedTip"));
+			}
 			b.onclick = () => new ConditionModal(this.app, this.plugin, { kind: "builtin", id: info.id }).open();
 		}
 		return () => block.remove();

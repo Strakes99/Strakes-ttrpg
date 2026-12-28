@@ -33,7 +33,7 @@ export const DATA_COLUMNS: (keyof EncounterColumns)[] = ["hp", "maxHp", "tempHp"
 const ORDER: EncounterColumn[] = ["select", "portrait", "statblock", "name", "initiative", "count", "hp", "maxHp", "tempHp", "ac", "conditions", "used", "isPlayer", "hidden", "menu"];
 
 /** Encabezados con un icono en lugar del nombre (que va en el tooltip). */
-const HEADER_ICON: Partial<Record<EncounterColumn, string>> = { portrait: "square-user", statblock: "scroll-text", isPlayer: "user", hidden: "eye-off" };
+const HEADER_ICON: Partial<Record<EncounterColumn, string>> = { portrait: "square-user", statblock: "scroll-text", isPlayer: "user", hidden: "monitor-off" };
 
 /**
  * Anchos por defecto: el encabezado entero (en negrita), con su casilla y la flecha del orden, sin cortarse (2026-11-28:

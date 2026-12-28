@@ -42,8 +42,8 @@ t("sin idioma: inglés", currentLanguage(), "en");
 // Textos, valores y plurales.
 setLocale("es");
 t("texto en español", T("mapView.navigate"), "Navegar");
-t("con valores", T("main.iconsImported", { count: 3 }), "3 iconos importados.");
-t("plural: uno", T("main.iconsImported", { count: 1 }), "1 icono importado.");
+t("con valores", T("main.iconsImported", { count: 3 }), "3 iconos importados");
+t("plural: uno", T("main.iconsImported", { count: 1 }), "1 icono importado");
 t("plural: varios", T("tracker.rounds", { count: 2 }), "2 rondas");
 t("valor vacío: nada (no «undefined»)", T("mapModals.segmentDistanceUnit", { unit: undefined }), "Distancia ()");
 setLocale("en");

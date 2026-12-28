@@ -436,7 +436,7 @@ export class ConditionModal extends Modal {
 			icon: d.icon,
 			iconColor: d.color,
 			background: null,
-			placeholder: this.original?.icon ?? "⚠",
+			placeholder: this.original?.icon,
 			reload: () => this.plugin.reloadIcons(),
 			onChange: (icon) => {
 				d.icon = icon;
@@ -589,7 +589,7 @@ export class ConditionModal extends Modal {
 			);
 			row.addExtraButton((b) =>
 				b
-					.setIcon("trash-2")
+					.setIcon("x")
 					.setTooltip(T("conditionUi.remove"))
 					.onClick(() => {
 						r.hpTriggers!.splice(i, 1);
@@ -640,7 +640,7 @@ export class ConditionModal extends Modal {
 			});
 			row.addExtraButton((b) =>
 				b
-					.setIcon("trash-2")
+					.setIcon("x")
 					.setTooltip(T("conditionUi.remove"))
 					.onClick(() => {
 						r.levelTriggers!.splice(i, 1);

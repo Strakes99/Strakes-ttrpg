@@ -1,4 +1,4 @@
-import { App, ColorComponent, Modal, Setting, TextComponent } from "obsidian";
+import { App, ColorComponent, Modal, setIcon, Setting, TextComponent } from "obsidian";
 import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import { uid } from "../types";
@@ -463,7 +463,9 @@ class NameLinkFields {
 					});
 				});
 		} else if (item.link && !file) {
-			host.createDiv({ cls: "strakes-warning", text: T("mapModals.thatNoteCantBeFound") });
+			const warning = host.createDiv("strakes-warning");
+			setIcon(warning.createSpan("strakes-warning-icon"), "triangle-alert");
+			warning.appendText(T("mapModals.thatNoteCantBeFound"));
 		}
 	}
 }

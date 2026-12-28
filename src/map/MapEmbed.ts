@@ -332,7 +332,7 @@ export class MapEmbed extends Component {
 		button("layers", T("mapEmbed.layers"), (evt) => this.layersMenu(evt));
 		// Etiquetas: clic, todas a la vez; clic derecho, por tipo. Resaltado si hay alguna encendida.
 		const anyLabel = this.labels.pins || this.labels.routes || this.labels.zones;
-		const tag = button("tag", T("mapEmbed.labelsRightClickToChoose"), () => {
+		const tag = button("tag", anyLabel ? T("mapEmbed.hideLabels") : T("mapEmbed.labelsRightClickToChoose"), () => {
 			const on = !anyLabel;
 			this.setLabels({ pins: on, routes: on, zones: on });
 		});
@@ -354,7 +354,7 @@ export class MapEmbed extends Component {
 				if (this.wrapper) this.buildToolbar(this.wrapper);
 			},
 		).toggleClass("is-active", this.portalArrows);
-		button("maximize", T("mapEmbed.fitAll"), () => this.fitWhole(true));
+		button("fullscreen", T("mapEmbed.fitAll"), () => this.fitWhole(true));
 		// Ocultar la niebla (solo si el mapa la tiene activada): no la borra.
 		if (this.data?.fog?.enabled)
 			button(
@@ -450,6 +450,7 @@ export class MapEmbed extends Component {
 			m.addItem((i) =>
 				i
 					.setTitle(layer.name)
+					.setIcon("layers")
 					.setChecked(on)
 					.onClick(() => {
 						this.layerOverride.set(layer.id, !on);

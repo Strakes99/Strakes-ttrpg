@@ -32,7 +32,7 @@ export interface IconPickerOptions {
 	/** Fondo de los recuadros (color del marcador); null = sin fondo propio. */
 	background: string | null;
 	onChange: (icon: string) => void;
-	/** Vuelve a leer la carpeta de iconos (botón ↻). */
+	/** Vuelve a leer la carpeta de iconos (botón de recargar). */
 	reload?: () => Promise<void>;
 	placeholder?: string;
 }
@@ -58,7 +58,7 @@ export class IconPicker {
 			.setDesc(T("iconPicker.anEmojiALetterOr"))
 			.addText((t) => {
 				this.input = t.inputEl;
-				t.setPlaceholder(custom !== null ? `SVG: ${custom}` : (opts.placeholder ?? "📍"))
+				t.setPlaceholder(custom !== null ? `SVG: ${custom}` : (opts.placeholder ?? ""))
 					.setValue(custom !== null ? "" : opts.icon)
 					.onChange((v) => {
 						this.opts.icon = v.trim();
@@ -210,7 +210,7 @@ export class IconPicker {
 				if (this.input) {
 					// Lucide: el nombre en el campo, como si se hubiera escrito. SVG: en el placeholder.
 					this.input.value = lucide ? this.opts.icon : "";
-					this.input.placeholder = this.opts.icon && !lucide ? `SVG: ${name}` : (this.opts.placeholder ?? "📍");
+					this.input.placeholder = this.opts.icon && !lucide ? `SVG: ${name}` : (this.opts.placeholder ?? "");
 				}
 				this.updateSelection();
 				this.opts.onChange(this.opts.icon);

@@ -512,7 +512,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		setTooltip(main, T("encounters.openTip"));
 		main.onclick = () => void this.openEncounter(f.path);
 		const buttons = row.createDiv("strakes-enc-row-buttons");
-		iconButton(buttons, "swords", T("encounters.load"), () => void loadEncounterFrom(this.plugin, f.path));
+		iconButton(buttons, "folder-open", T("encounters.load"), () => void loadEncounterFrom(this.plugin, f.path));
 		iconButton(buttons, "copy", T("encounters.duplicate"), async () => {
 			const name = await freeEncounterName(this.plugin, T("encounters.copyName", { name: f.encounter.name }));
 			await writeEncounter(this.plugin, { ...structuredClone(f.encounter), name });
@@ -881,10 +881,10 @@ export class EncountersPanel extends Component implements HistoryOwner {
 			tracker.update(c.id, { initiative: r.value, initiativeMod: undefined }, true);
 		});
 
-		// Condiciones: como en el tracker (clic, su ficha; clic derecho, quitarla) y «+» para añadir o quitar.
+		// Condiciones: como en el tracker (clic, su ficha; clic derecho, quitarla) y el matraz para añadir o quitar.
 		const conds = row.cell("conditions").createDiv("strakes-enc-conds");
 		renderConditionChips(conds, c, { interactive: true, details: true, plugin, tracker });
-		iconButton(conds, "plus", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-enc-cond-add");
+		iconButton(conds, "flask-conical", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-enc-cond-add");
 
 		// Casillas gastadas (se cambian en su statblock) y retrato: el recordado (los encuentros no guardan retratos, 1.5.1,
 		// paso 3b); elegirlo o encuadrarlo cambia el recordado de su statblock o su nombre.
@@ -898,7 +898,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		// Menú de la fila (turno, statblock, duplicar, mover…) y quitarlo del encuentro.
 		const actions = row.cell("menu").createDiv("strakes-enc-actions");
 		iconButton(actions, "more-horizontal", T("initiativeView.options"), (evt) => rowMenu(evt, ctx, c));
-		iconButton(actions, "trash-2", T("encounters.removeCombatant"), () => tracker.remove(c.id));
+		iconButton(actions, "x", T("encounters.removeCombatant"), () => tracker.remove(c.id));
 	}
 
 	/**
@@ -980,14 +980,14 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		input(row.cell("ac"), "ac", stats?.ac !== undefined ? String(stats.ac) : T("encounters.colAc")).inputMode = "numeric";
 
 		// PJ/Aliado y Oculto, con su icono (como en el formulario de alta del tracker).
-		const pj = iconButton(row.cell("isPlayer"), "user", T("initiativeView.pcAlly"), () => {
+		const pj = iconButton(row.cell("isPlayer"), "user", d.isPlayer ? T("initiativeView.markAsEnemy") : T("initiativeView.markAsPcAlly"), () => {
 			d.isPlayer = !d.isPlayer;
 			d.playerTouched = true;
 			rerender();
 		});
 		pj.addClass("strakes-enc-pj");
 		pj.toggleClass("is-active", d.isPlayer);
-		const hid = iconButton(row.cell("hidden"), d.hidden ? "eye-off" : "eye", d.hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"), () => {
+		const hid = iconButton(row.cell("hidden"), d.hidden ? "monitor-off" : "monitor", d.hidden ? T("initiativeView.showToPlayers") : T("initiativeView.hideFromPlayers"), () => {
 			d.hidden = !d.hidden;
 			rerender();
 		});

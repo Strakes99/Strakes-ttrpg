@@ -59,11 +59,17 @@ export class PlayerScreenView extends ItemView {
 
 		const toolbar = root.createDiv("strakes-player-toolbar");
 		const fs = toolbar.createEl("button", { cls: "clickable-icon" });
-		setIcon(fs, "maximize");
-		setTooltip(fs, T("playerScreenView.fullscreenOrDoubleClick"));
+		const showFullscreen = () => {
+			const on = !!root.doc.fullscreenElement;
+			setIcon(fs, on ? "minimize" : "maximize");
+			setTooltip(fs, on ? T("playerScreenView.exitFullscreen") : T("playerScreenView.fullscreenOrDoubleClick"));
+		};
+		showFullscreen();
+		// También al salir con Esc. El evento sube desde el contenido, así que vale en cualquier ventana.
+		this.registerDomEvent(root, "fullscreenchange", showFullscreen);
 		fs.onclick = () => this.toggleFullscreen();
 		const clear = toolbar.createEl("button", { cls: "clickable-icon" });
-		setIcon(clear, "eraser");
+		setIcon(clear, "monitor-x");
 		setTooltip(clear, T("playerScreenView.clearScreen"));
 		clear.onclick = () => this.plugin.sendToPlayers(null);
 

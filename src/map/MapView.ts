@@ -919,7 +919,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 				m.on("contextmenu", (e: L.LeafletMouseEvent) => {
 					L.DomEvent.stop(e.originalEvent);
 					const menu = new Menu();
-					menu.addItem((it) => it.setTitle(T("mapView.removeCurvePoint")).setIcon("x").onClick(remove));
 					menu.addItem((it) =>
 						it
 							.setTitle(T("mapView.convertToNode"))
@@ -930,6 +929,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 								finish();
 							}),
 					);
+					menu.addSeparator();
+					menu.addItem((it) => it.setTitle(T("mapView.removeCurvePoint")).setIcon("x").onClick(remove));
 					menu.showAtMouseEvent(e.originalEvent);
 				});
 				group.addLayer(m);
@@ -1147,7 +1148,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		).toggleClass("is-active", this.portalArrows);
 		const fit = this.toolButton(
 			tb,
-			"maximize",
+			"fullscreen",
 			T("mapView.fitTheWholeMapRight"),
 			() => this.exactZoom(() => this.map?.flyToBounds(this.bounds(), { duration: 0.5 })),
 		);
@@ -1175,9 +1176,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 			() => this.toggleLivePlayers(),
 		).toggleClass("is-active", this.livePlayers);
 		tb.createDiv("strakes-toolbar-spacer");
-		this.toolButton(tb, "panel-right", T("mapView.showHidePanel"), () => {
+		this.toolButton(tb, "panel-right", this.panelOpen ? T("mapView.hidePanel") : T("mapView.showHidePanel"), () => {
 			this.panelOpen = !this.panelOpen;
 			this.renderPanel();
+			this.renderToolbar();
 			window.setTimeout(() => this.afterResize(), 50);
 		}).toggleClass("is-active", this.panelOpen);
 	}
@@ -1542,7 +1544,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			m.addItem((i) =>
 				i
 					.setTitle(T("mapView.sendNoteToPlayerScreen"))
-					.setIcon("monitor")
+					.setIcon("monitor-up")
 					.onClick(() => this.sendPinToPlayers(zone)),
 			);
 		}
@@ -2212,12 +2214,21 @@ export class MapView extends TextFileView implements HistoryOwner {
 			const nRoutes = data.routes.filter((r) => r.layerId === layer.id).length;
 			const nZones = data.zones.filter((z) => z.layerId === layer.id).length;
 			const name = row.createDiv({ cls: "strakes-panel-name", text: layer.name });
-			setTooltip(name, T("mapView.clickToMakeItActive"));
+			setTooltip(name, layer.id === this.currentLayerId ? T("mapView.stopUsingLayer") : T("mapView.clickToMakeItActive"));
 			name.onclick = () => {
 				this.currentLayerId = this.currentLayerId === layer.id ? null : layer.id;
 				this.renderPanel();
 			};
-			row.createDiv({ cls: "strakes-panel-meta", text: `${nPins}📍 ${nRoutes}〰 ${nZones}⬠` });
+			const counts = row.createDiv("strakes-panel-meta strakes-layer-counts");
+			for (const [n, icon, tip] of [
+				[nPins, "map-pin", T("mapView.markers")],
+				[nRoutes, "route", T("mapView.routes")],
+				[nZones, "pentagon", T("mapView.zones")],
+			] as const) {
+				const one = counts.createSpan({ text: String(n) });
+				setIcon(one.createSpan(), icon);
+				setTooltip(one, tip);
+			}
 			const more = row.createEl("button", { cls: "clickable-icon" });
 			setIcon(more, "more-horizontal");
 			more.onclick = (evt) => this.layerMenu(layer.id, evt);
@@ -2480,7 +2491,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 				: T("mapView.editingDragMarkersAndNodes");
 		// La indicación y el resultado de Medir van en su panel, no aquí.
 		const parts = [this.imageWarning, this.mode === "measure" ? "" : modeHint(this.mode), editHint].filter(Boolean);
-		this.statusEl.setText(parts.join("  ·  "));
+		this.statusEl.empty();
+		if (this.imageWarning) setIcon(this.statusEl.createSpan("strakes-warning-icon"), "triangle-alert");
+		this.statusEl.appendText(parts.join("  ·  "));
 		this.statusEl.toggle(parts.length > 0);
 	}
 
@@ -2817,14 +2830,13 @@ export class MapView extends TextFileView implements HistoryOwner {
 		const m = new Menu();
 		if (pin.portal) {
 			m.addItem((i) => i.setTitle(T("mapView.usePortalStairs")).setIcon("orbit").onClick(() => this.goPortal(pin)));
-			m.addSeparator();
 		}
 		if (pin.link) {
 			m.addItem((i) => i.setTitle(T("mapView.openNote")).setIcon("file-text").onClick(() => void this.openPinLink(pin, this.editing ? "tab" : false)));
 			m.addItem((i) =>
 				i
 					.setTitle(T("mapView.sendNoteToPlayerScreen"))
-					.setIcon("monitor")
+					.setIcon("monitor-up")
 					.onClick(() => this.sendPinToPlayers(pin)),
 			);
 		}
@@ -3082,10 +3094,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 						this.persist();
 						this.renderAll();
 					};
-					sub.addItem((si) => si.setTitle(T("mapView.noLayer")).setChecked(!item.layerId).onClick(() => choose(null)));
+					sub.addItem((si) => si.setTitle(T("mapView.noLayer")).setIcon("ban").setChecked(!item.layerId).onClick(() => choose(null)));
 					if (this.mapData!.layers.length) sub.addSeparator();
 					for (const l of this.mapData!.layers)
-						sub.addItem((si) => si.setTitle(l.name).setChecked(l.id === item.layerId).onClick(() => choose(l.id)));
+						sub.addItem((si) => si.setTitle(l.name).setIcon("layers").setChecked(l.id === item.layerId).onClick(() => choose(l.id)));
 					sub.showAtMouseEvent(evt);
 				}),
 		);
@@ -3099,22 +3111,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 			m.addItem((i) =>
 				i
 					.setTitle(T("mapView.sendNoteToPlayerScreen"))
-					.setIcon("monitor")
+					.setIcon("monitor-up")
 					.onClick(() => this.sendPinToPlayers(route)),
 			);
 		}
 		m.addItem((i) => i.setTitle(T("mapView.editRouteAndDistances")).setIcon("pencil").onClick(() => this.openRouteModal(route)));
-		m.addItem((i) =>
-			i
-				.setTitle(route.players ? T("mapView.hideFromPlayers") : T("mapView.showToPlayers"))
-				.setIcon(route.players ? "monitor-off" : "monitor")
-				.onClick(() => {
-					route.players = route.players ? undefined : true;
-					this.persist();
-					this.renderAll();
-				}),
-		);
-		this.addMoveToLayerItem(m, evt, route);
 		const extend = (atStart: boolean) => {
 			this.startRouteMode();
 			this.activeRouteId = route.id;
@@ -3122,6 +3123,16 @@ export class MapView extends TextFileView implements HistoryOwner {
 			this.extendAtStart = atStart;
 			this.renderAll();
 		};
+		m.addItem((i) =>
+			i
+				.setTitle(T("mapView.curveThisRoute"))
+				.setIcon("spline")
+				.onClick(() => {
+					this.editing = true;
+					this.selectedRouteId = route.id;
+					this.renderAll();
+				}),
+		);
 		m.addItem((i) => i.setTitle(T("mapView.extendFromTheStart")).setIcon("route").onClick(() => extend(true)));
 		m.addItem((i) => i.setTitle(T("mapView.extendFromTheEnd")).setIcon("route").onClick(() => extend(false)));
 		if (at)
@@ -3146,18 +3157,27 @@ export class MapView extends TextFileView implements HistoryOwner {
 					this.renderAll();
 				}),
 		);
-		m.addSeparator();
+		if ((route.bends ?? []).some((b) => b.length))
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.removeAllCurves"))
+					.setIcon("x")
+					.onClick(() => {
+						route.bends = route.bends!.map(() => []);
+						this.persist();
+						this.renderAll();
+					}),
+			);
 		m.addItem((i) =>
 			i
-				.setTitle(T("mapView.curveThisRoute"))
-				.setIcon("spline")
+				.setTitle(route.players ? T("mapView.hideFromPlayers") : T("mapView.showToPlayers"))
+				.setIcon(route.players ? "monitor-off" : "monitor")
 				.onClick(() => {
-					this.editing = true;
-					this.selectedRouteId = route.id;
+					route.players = route.players ? undefined : true;
+					this.persist();
 					this.renderAll();
 				}),
-		);
-		m.addItem((i) =>
+		);		m.addItem((i) =>
 			i
 				.setTitle(T("mapView.smoothCurves"))
 				.setIcon("waves")
@@ -3168,17 +3188,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					this.renderAll();
 				}),
 		);
-		if ((route.bends ?? []).some((b) => b.length))
-			m.addItem((i) =>
-				i
-					.setTitle(T("mapView.removeAllCurves"))
-					.setIcon("minus")
-					.onClick(() => {
-						route.bends = route.bends!.map(() => []);
-						this.persist();
-						this.renderAll();
-					}),
-			);
+		this.addMoveToLayerItem(m, evt, route);
 		m.addSeparator();
 		m.addItem((i) =>
 			i
@@ -3466,7 +3476,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		m.addItem((i) =>
 			i
 				.setTitle(T("mapView.showOnlyThisLayer"))
-				.setIcon("eye")
+				.setIcon("focus")
 				.onClick(() => {
 					for (const l of data.layers) l.visible = l.id === layerId;
 					this.persist();

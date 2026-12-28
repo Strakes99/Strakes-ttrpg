@@ -164,7 +164,7 @@ void (async () => {
 		taken();
 		const b = s.tr.duplicate(a.id)!;
 		await settle();
-		t("dos copias: aviso", taken(), ["Muriel sigue con los PG y los usos de su nota; con los suyos propios: Muriel 2"]);
+		t("dos copias: aviso", taken(), ["Muriel sigue con los PG y los usos de su nota; con los suyos propios: Muriel 2."]);
 		t("la primera sigue con lo de la nota; la otra, sin gastar", s.tr.combatants.map((x) => x.used ?? null), [{ "entries.0": 1 }, null]);
 		s.tr.setUsed(b.id, "entries.0", 3, false);
 		await s.mark("entries.0", 2);

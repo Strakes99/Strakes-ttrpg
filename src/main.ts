@@ -392,7 +392,7 @@ export default class StrakesTTRPG extends Plugin {
 		});
 		this.addCommand({
 			id: "send-current-section",
-			name: T("main.sendCurrentSectionHeadingUnder"),
+			name: T("main.sendSectionToPlayerScreen"),
 			editorCallback: (editor: Editor, view) => {
 				const file = view.file;
 				if (!file) return;
@@ -407,7 +407,7 @@ export default class StrakesTTRPG extends Plugin {
 		});
 		this.addCommand({
 			id: "send-selection",
-			name: T("main.sendSelectedTextToThe"),
+			name: T("main.sendSelectionToPlayerScreen"),
 			editorCheckCallback: (checking, editor, view) => {
 				const sel = editor.getSelection();
 				if (!sel.trim()) return false;
@@ -542,7 +542,7 @@ export default class StrakesTTRPG extends Plugin {
 					menu.addItem((i) =>
 						i
 							.setTitle(T("main.sendToPlayerScreen"))
-							.setIcon("monitor")
+							.setIcon("monitor-up")
 							.setSection("action")
 							.onClick(() => void this.sendToPlayers(content)),
 					);
@@ -564,7 +564,7 @@ export default class StrakesTTRPG extends Plugin {
 					menu.addItem((i) =>
 						i
 							.setTitle(T("main.sendSelectionToPlayerScreen"))
-							.setIcon("monitor")
+							.setIcon("monitor-up")
 							.onClick(() => void this.sendToPlayers({ kind: "text", markdown: sel, sourcePath: view.file?.path ?? "" })),
 					);
 				if (view.file) addSectionItem(this, menu, sectionOfLine(this, view.file, editor.getCursor().line));

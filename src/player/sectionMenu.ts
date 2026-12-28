@@ -24,7 +24,7 @@ export function addSectionItem(plugin: StrakesTTRPG, menu: Menu, section: Player
 	menu.addItem((i) =>
 		i
 			.setTitle(T("main.sendSectionToPlayerScreen"))
-			.setIcon("monitor")
+			.setIcon("monitor-up")
 			.onClick(() => void plugin.sendToPlayers(section)),
 	);
 }

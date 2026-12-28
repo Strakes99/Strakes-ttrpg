@@ -120,8 +120,8 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 		tracker.update(c.id, { initiative: r.value }, true);
 	};
 
-	// Oculto: el ojo entre la iniciativa y ⋯ (1.5.1, pedido del desarrollador el 2026-11-30; antes, al final de la línea 2).
-	const eye = iconButton(line1, c.hidden ? "eye-off" : "eye", c.hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"), () => tracker.update(c.id, { hidden: !c.hidden }));
+	// Oculto: el monitor (1.12; antes, un ojo) entre la iniciativa y ⋯ (1.5.1, pedido del desarrollador el 2026-11-30; antes, al final de la línea 2).
+	const eye = iconButton(line1, c.hidden ? "monitor-off" : "monitor", c.hidden ? T("initiativeView.showToPlayers") : T("initiativeView.hideFromPlayers"), () => tracker.update(c.id, { hidden: !c.hidden }));
 	eye.toggleClass("is-off", c.hidden);
 	// ⋯: con el candado cerrado no sale (1.5.1, pedido del desarrollador el 2026-11-30: así el nombre gana sitio).
 	if (!locked) iconButton(line1, "more-horizontal", T("initiativeView.options"), (evt) => rowMenu(evt, ctx, c));
@@ -247,10 +247,10 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
  */
 export function linkedStatblockMenu(plugin: StrakesTTRPG, evt: MouseEvent, anchor: HTMLElement, file: TFile, change: () => void, remove: () => void): void {
 	const m = new Menu();
-	m.addItem((i) => i.setTitle(T("initiativeView.statblockView")).setIcon("eye").onClick(() => showStatblockFile(plugin, anchor, file.path)));
+	m.addItem((i) => i.setTitle(T("initiativeView.statblockView")).setIcon("scroll-text").onClick(() => showStatblockFile(plugin, anchor, file.path)));
 	m.addItem((i) => i.setTitle(T("initiativeView.statblockEdit")).setIcon("pencil").onClick(() => void openStatblockEditor(plugin, file)));
 	m.addItem((i) => i.setTitle(T("initiativeView.changeStatblock")).setIcon("replace").onClick(change));
-	m.addItem((i) => i.setTitle(T("initiativeView.unlinkStatblock")).setIcon("x").onClick(remove));
+	m.addItem((i) => i.setTitle(T("initiativeView.unlinkStatblock")).setIcon("unlink").onClick(remove));
 	m.showAtMouseEvent(evt);
 }
 
@@ -274,6 +274,13 @@ export function rowMenu(evt: MouseEvent, ctx: RowsContext, c: Combatant): void {
 			.setIcon("image")
 			.onClick(() => editPortrait(app, portrait, (p) => tracker.setPortrait(c.id, p), c.name)),
 	);
+	// Statblock (1.5): elegirlo o cambiarlo en pleno combate (enemigos con dos fases).
+	m.addItem((i) =>
+		i
+			.setTitle(c.statblock ? T("initiativeView.changeStatblock") : T("initiativeView.chooseStatblockMenu"))
+			.setIcon(c.statblock ? "replace" : "scroll-text")
+			.onClick(() => chooseStatblock(ctx, c)),
+	);
 	m.addItem((i) =>
 		i
 			.setTitle(c.isPlayer ? T("initiativeView.markAsEnemy") : T("initiativeView.markAsPcAlly"))
@@ -283,15 +290,8 @@ export function rowMenu(evt: MouseEvent, ctx: RowsContext, c: Combatant): void {
 	m.addItem((i) =>
 		i
 			.setTitle(c.hidden ? T("initiativeView.showToPlayers") : T("initiativeView.hideFromPlayers"))
-			.setIcon(c.hidden ? "eye" : "eye-off")
+			.setIcon(c.hidden ? "monitor" : "monitor-off")
 			.onClick(() => tracker.update(c.id, { hidden: !c.hidden })),
-	);
-	// Statblock (1.5): elegirlo o cambiarlo en pleno combate (enemigos con dos fases).
-	m.addItem((i) =>
-		i
-			.setTitle(c.statblock ? T("initiativeView.changeStatblock") : T("initiativeView.chooseStatblockMenu"))
-			.setIcon("scroll-text")
-			.onClick(() => chooseStatblock(ctx, c)),
 	);
 	m.addItem((i) =>
 		i
@@ -301,7 +301,6 @@ export function rowMenu(evt: MouseEvent, ctx: RowsContext, c: Combatant): void {
 				tracker.duplicate(c.id);
 			}),
 	);
-	m.addSeparator();
 	m.addItem((i) => i.setTitle(T("initiativeView.moveUp")).setIcon("arrow-up").onClick(() => tracker.move(c.id, -1)));
 	m.addItem((i) => i.setTitle(T("initiativeView.moveDown")).setIcon("arrow-down").onClick(() => tracker.move(c.id, 1)));
 	m.addSeparator();
@@ -389,8 +388,8 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	name.addEventListener("change", refreshThumb);
 	const init = r1.createEl("input", { type: "text", cls: "strakes-init-num", attr: { placeholder: T("initiativeView.initPlaceholder") } });
 	setTooltip(init, T("initiativeView.numberModRolls1d20Mod"));
-	// Oculto, junto a la iniciativa (1.5.1, 2026-11-30: como el ojo de la fila de un combatiente).
-	const hidBtn = iconButton(r1, "eye", T("initiativeView.visibleToPlayers"), () => {
+	// Oculto, junto a la iniciativa (1.5.1, 2026-11-30: como el de la fila de un combatiente).
+	const hidBtn = iconButton(r1, "monitor", T("initiativeView.hideFromPlayers"), () => {
 		hidden = !hidden;
 		refreshFlags();
 	});
@@ -403,7 +402,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	fieldIcon(r2, "shield", T("initiativeView.ac"));
 	const ac = r2.createEl("input", { type: "text", cls: "strakes-init-add-ac", attr: { placeholder: T("initiativeView.ac"), inputmode: "numeric" } });
 	setTooltip(ac, T("initiativeView.acTip"));
-	const pjBtn = iconButton(r2, "user", T("initiativeView.pcAlly"), () => {
+	const pjBtn = iconButton(r2, "user", T("initiativeView.markAsPcAlly"), () => {
 		isPlayer = !isPlayer;
 		playerTouched = true;
 		refreshFlags();
@@ -412,9 +411,10 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 	pjBtn.addClass("strakes-init-pj");
 	const refreshFlags = () => {
 		pjBtn.toggleClass("is-active", isPlayer);
-		setIcon(hidBtn, hidden ? "eye-off" : "eye");
+		setIcon(hidBtn, hidden ? "monitor-off" : "monitor");
 		hidBtn.toggleClass("is-off", hidden);
-		setTooltip(hidBtn, hidden ? T("initiativeView.hiddenFromPlayers") : T("initiativeView.visibleToPlayers"));
+		setTooltip(hidBtn, hidden ? T("initiativeView.showToPlayers") : T("initiativeView.hideFromPlayers"));
+		setTooltip(pjBtn, isPlayer ? T("initiativeView.markAsEnemy") : T("initiativeView.markAsPcAlly"));
 	};
 	/** Vincula un statblock (o lo quita): campos de ejemplo, el pergamino y el retrato. */
 	const setLinked = (c: StatblockChoice | null) => {

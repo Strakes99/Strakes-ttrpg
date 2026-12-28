@@ -315,7 +315,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		}
 		const lock = iconButton(row2, this.locked ? "lock" : "lock-open", this.locked ? T("initiativeView.unlockCombat") : T("initiativeView.lockCombat"), () => this.toggleLock());
 		lock.addClass("strakes-init-lock");
-		iconButton(row2, "more-vertical", T("initiativeView.moreOptions"), (evt) => this.moreMenu(evt));
+		iconButton(row2, "more-horizontal", T("initiativeView.moreOptions"), (evt) => this.moreMenu(evt));
 	}
 
 	/** ⋮: lo destructivo (2026-11-28; se puede deshacer con ↶). */

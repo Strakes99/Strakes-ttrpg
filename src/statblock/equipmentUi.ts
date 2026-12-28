@@ -42,7 +42,10 @@ export function renderBuiltinGrid(setting: Setting, list: { id: string; name: st
 		if (info.hidden) {
 			setIcon(b.createSpan({ cls: "strakes-builtin-cond-hidden" }), "eye-off");
 			setTooltip(b, T("equipment.hiddenTip"));
-		} else if (info.modified) b.createSpan({ cls: "strakes-builtin-cond-mark", text: "•" });
+		} else if (info.modified) {
+			b.createSpan({ cls: "strakes-builtin-cond-mark", text: "•" });
+			setTooltip(b, T("conditionUi.changedTip"));
+		}
 		b.onclick = () => open(info.id);
 	}
 	return () => block.remove();

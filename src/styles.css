@@ -26,6 +26,13 @@
 	font-size: var(--font-ui-small);
 	margin: 0 0 8px;
 }
+/* El icono de un aviso, delante de su texto (1.12: antes, el carácter ⚠). */
+.strakes-warning-icon {
+	display: inline-flex;
+	vertical-align: middle;
+	margin-inline-end: var(--size-4-1);
+	--icon-size: var(--icon-xs);
+}
 
 /* =========================================================
    Pantalla de jugadores
@@ -1507,6 +1514,15 @@ input.strakes-portrait-zoom-num {
 	font-size: var(--font-ui-smaller);
 	white-space: nowrap;
 }
+/* Marcadores, rutas y zonas de cada capa: el número y su icono. */
+.strakes-layer-counts,
+.strakes-layer-counts span {
+	display: inline-flex;
+	align-items: center;
+	--icon-size: var(--icon-xs);
+}
+.strakes-layer-counts { gap: var(--size-4-2); }
+.strakes-layer-counts > span { gap: var(--size-2-1); }
 .strakes-panel-row .clickable-icon { padding: 2px; }
 /* Editor con el mapa en la pantalla de jugadores: lo que ellos no ven, semitransparente
    (filter y no opacity: Leaflet escribe la opacidad de los marcadores en línea). */
