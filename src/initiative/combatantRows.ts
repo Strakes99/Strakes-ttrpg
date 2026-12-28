@@ -25,8 +25,9 @@ export interface RowsContext {
 	tracker: InitiativeTracker;
 	/**
 	 * Modo bloqueado del combate (1.5.1, paso 7, idea del desarrollador: no tocar nada sin querer, sobre todo en
-	 * pantallas pequeñas). Se puede: el campo rápido de PG, las condiciones, el ojo, el turno y ver el statblock; no:
-	 * nombre, iniciativa, PG y máximos escritos, CA, retrato, elegir statblock ni el menú ⋯.
+	 * pantallas pequeñas). Se puede: el campo rápido de PG, las condiciones, el monitor, el turno, ver el statblock y poner
+	 * la iniciativa que falte (1.12); no: nombre, iniciativa ya puesta, PG y máximos escritos, CA, retrato, elegir
+	 * statblock ni el menú ⋯.
 	 */
 	locked?: boolean;
 }
@@ -88,7 +89,9 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	// Miniatura del retrato: clic para elegirlo o encuadrarlo.
 	const thumb = line1.createEl("button", { cls: "strakes-init-thumb" });
 	renderPortrait(app, thumb, c);
-	setTooltip(thumb, c.portrait ? T("initiativeView.portraitClickToFrameOr") : T("initiativeView.addAPortraitForCards"));
+	// Con el candado cerrado no se puede cambiar: el texto no invita a hacerlo (1.12, 2.12).
+	if (locked) setTooltip(thumb, c.portrait ? T("encounters.colPortraitFull") : T("initiativeView.noPortrait"));
+	else setTooltip(thumb, c.portrait ? T("initiativeView.portraitClickToFrameOr") : T("initiativeView.addAPortraitForCards"));
 	thumb.onclick = () => {
 		if (!locked) editPortrait(app, c.portrait, (p) => tracker.setPortrait(c.id, p), c.name);
 	};
@@ -108,15 +111,19 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	const name = line1.createEl("input", { type: "text", cls: "strakes-init-name", value: c.name });
 	name.onchange = () => tracker.update(c.id, { name: name.value.trim() || c.name });
 
-	const init = line1.createEl("input", { type: "text", cls: "strakes-init-num", value: c.initiative !== null ? String(c.initiative) : "" });
+	const initShown = c.initiative !== null ? String(c.initiative) : "";
+	const init = line1.createEl("input", { type: "text", cls: "strakes-init-num", value: initShown });
 	setTooltip(init, T("initiativeView.initiativeNumberModOrDice"));
 	init.onchange = () => {
+		// Vacía, se queda vacía (Z4); «−1» es un modificador, como «+2» (Z3).
+		if (!init.value.trim()) return tracker.update(c.id, { initiative: null }, true);
 		const r = parseInitiative(init.value);
 		if (!r) {
 			notify(T("initiativeView.invalidInitiative"));
+			init.value = initShown;
 			return;
 		}
-		if (!/^-?\d+$/.test(init.value.trim())) notify(`${c.name}: ${r.detail}`);
+		if (!/^\d+$/.test(init.value.trim())) notify(`${c.name}: ${r.detail}`);
 		tracker.update(c.id, { initiative: r.value }, true);
 	};
 
@@ -230,9 +237,9 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	iconButton(line2, "flask-conical", T("initiativeView.addOrRemoveConditions"), (evt) => showConditionMenu(evt, c, plugin, tracker)).addClass("strakes-init-flask");
 
 	for (const [k, el] of Object.entries({ init, name, hp, max, amount, ac })) el.dataset.focusKey = `${c.id}:${k}`;
-	// Bloqueado: se leen, pero no se escriben (el campo rápido, sí).
-	for (const el of [name, init, hp, max, ac]) el.readOnly = locked;
-
+	// Bloqueado: se leen, pero no se escriben (el campo rápido, sí; la iniciativa, mientras falte).
+	for (const el of [name, hp, max, ac]) el.readOnly = locked;
+	init.readOnly = locked && c.initiative !== null;
 
 	// Condiciones: iconos (cursor = nombre, clic = descripción, clic derecho = quitar). La línea, solo si tiene alguna
 	// (2026-11-28; se añaden con el matraz de la línea 2).
@@ -488,7 +495,7 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		for (let k = 1; k <= total; k++) {
 			const own = total > 1 ? `${group} ${start + k}` : base;
 			const r = initText === null ? null : parseInitiative(initText)!;
-			if (r && !/^-?\d+$/.test(initText!.trim())) rolls.push(`${own}: ${r.detail}`);
+			if (r && !/^\d+$/.test(initText!.trim())) rolls.push(`${own}: ${r.detail}`);
 			const added = tracker.add({
 				name: own,
 				initiative: r?.value ?? null,

@@ -1,6 +1,7 @@
 import { Component, setIcon, setTooltip, TFile } from "obsidian";
 import { HistoryOwner, historyKey, isTextField } from "../ui/history";
 import { notify } from "../ui/notify";
+import { holdField, watchTyping } from "../ui/typing";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { CombatState, Combatant, Encounter, Portrait } from "../types";
@@ -131,6 +132,8 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		close.onclick = () => void this.close();
 		makeDraggable(this.el, head);
 		this.contentEl = this.el.createDiv("strakes-encounters");
+		// Esc descarta lo escrito en un campo o sale de él; fuera de los campos, cierra la ventana (`watchKeys`).
+		watchTyping(this.contentEl, { leave: true });
 		// En el centro de la ventana (no recuerda dónde se dejó, como las fichas flotantes). Lo bastante ancha para la tabla
 		// del editor sin desplazamiento horizontal (2026-11-28): sus columnas, los márgenes y la barra de desplazamiento.
 		const win = doc.win;
@@ -195,6 +198,9 @@ export class EncountersPanel extends Component implements HistoryOwner {
 	 * No es una vista: Obsidian no sabe si está en uso ni le da teclas. Se mira dónde se pulsó por última vez (al redibujarse
 	 * pierde el foco); lo que se abre desde ella, fuera de las pestañas, no cuenta. Si la vista activa es del plugin, sus
 	 * teclas ya traen aquí el paso (`historyOwner`) y el evento no llega.
+	 *
+	 * Esc cierra la ventana (1.12, Z5), si no había antes algo que cerrar: un menú, unas sugerencias, un diálogo o una ficha.
+	 * Obsidian los cierra antes de que llegue la tecla aquí, así que se apunta cuándo se quitó lo último.
 	 */
 	private watchKeys(): void {
 		const { doc } = this.el;
@@ -205,6 +211,21 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		};
 		this.registerDomEvent(doc, "pointerdown", mark, true);
 		this.registerDomEvent(doc, "focusin", mark, true);
+		const win = doc.win as Window & typeof globalThis;
+		let lastClosed = -1;
+		const watcher = new win.MutationObserver((list) => {
+			// Un texto de ayuda o un aviso que se va no cuenta.
+			const closed = (n: Node) => n.nodeType === 1 && !(n as HTMLElement).matches(".tooltip, .notice-container");
+			if (list.some((m) => Array.from(m.removedNodes).some(closed))) lastClosed = win.performance.now();
+		});
+		watcher.observe(doc.body, { childList: true });
+		this.register(() => watcher.disconnect());
+		this.registerDomEvent(doc, "keydown", (evt) => {
+			if (evt.key !== "Escape" || evt.defaultPrevented || evt.isComposing || !this.touchedLast || isTextField(doc.activeElement)) return;
+			if (lastClosed >= evt.timeStamp || doc.querySelector(".modal-container, .menu, .suggestion-container")) return;
+			evt.preventDefault();
+			void this.close();
+		});
 		this.registerDomEvent(doc, "keydown", (evt) => {
 			const back = historyKey(evt);
 			if (back === null || evt.defaultPrevented || !this.inUse || isTextField(doc.activeElement) || doc.querySelector(".modal-container")) return;
@@ -230,7 +251,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 			await fn();
 		} catch (e) {
 			console.error("Strakes TTRPG: encounters view", e);
-			this.contentEl.createDiv({ cls: "strakes-enc-hint mod-warning", text: `Error: ${e instanceof Error ? e.message : String(e)}` });
+			this.contentEl.createDiv({ cls: "strakes-enc-hint mod-warning", text: T("encounters.viewError", { error: e instanceof Error ? e.message : String(e) }) });
 		}
 	}
 
@@ -589,10 +610,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		if (!o || !rows) return;
 		const root = this.contentEl;
 		// Foco, selección y desplazamiento de lo que se estaba editando (como en el tracker).
-		const active = root.doc.activeElement as HTMLInputElement | null;
-		const focusKey = active && root.contains(active) ? active.dataset.focusKey : undefined;
-		const selStart = active?.selectionStart ?? null;
-		const selEnd = active?.selectionEnd ?? null;
+		const back = holdField(root);
 		const oldWrap = root.querySelector(".strakes-enc-table-wrap");
 		const scroll = { top: root.scrollTop, left: oldWrap?.scrollLeft ?? 0, tableTop: oldWrap?.scrollTop ?? 0 };
 		root.empty();
@@ -637,6 +655,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		const nameRow = field(T("encounters.name"));
 		const name = nameRow.createEl("input", { type: "text", value: enc.name, attr: { placeholder: T("encounters.namePlaceholder") } });
 		name.dataset.focusKey = "enc:name";
+		name.dataset.live = "true";
 		if (draft) {
 			// Uno nuevo: el nombre se guarda con Guardar; si ya existe, se avisa de que se sobrescribirá.
 			const hint = fields.createDiv("strakes-enc-hint");
@@ -767,13 +786,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 			wrap.scrollLeft = scroll.left;
 			wrap.scrollTop = scroll.tableTop;
 		}
-		if (focusKey) {
-			const el = root.querySelector<HTMLInputElement>(`[data-focus-key="${focusKey}"]`);
-			if (el && !el.disabled) {
-				el.focus();
-				if (selStart !== null && selEnd !== null) el.setSelectionRange(selStart, selEnd);
-			}
-		}
+		back();
 	}
 
 	/** Una fila del editor: todo editable. Los cambios pasan por el tracker del encuentro (quedan sin guardar hasta Guardar). */
@@ -918,6 +931,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		const input = (td: HTMLElement, field: keyof AddDraft["text"], placeholder: string) => {
 			const el = td.createEl("input", { type: "text", cls: "strakes-enc-input", value: d.text[field], attr: { placeholder } });
 			el.dataset.focusKey = `add:${field}`;
+			el.dataset.live = "true";
 			el.addEventListener("input", () => (d.text[field] = el.value));
 			el.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" && !(field === "name" ? enterPicksSuggestion(e, this.addPickedAt) : e.isComposing)) this.submitAdd(ctx);

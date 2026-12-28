@@ -1,7 +1,8 @@
-import { ItemView, Menu, WorkspaceLeaf, WorkspaceWindow } from "obsidian";
+import { ItemView, Menu, MenuItem, setTooltip, WorkspaceLeaf, WorkspaceWindow } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { segmented } from "../ui/controls";
+import { holdField, watchTyping } from "../ui/typing";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { watchStatusBarGap } from "../ui/statusBarGap";
 import { InitiativeDisplay, VIEW_TYPE_INITIATIVE } from "../types";
@@ -11,23 +12,6 @@ import { TurnStatblock } from "./turnStatblock";
 import { buildAddForm, iconButton, renderCombatantRow, RowsContext } from "./combatantRows";
 import { chooseAndLoadEncounter, saveEncounterDialog } from "./encounterUi";
 import { showNoticeHistory } from "../links/linkPopover";
-
-/**
- * Lo escrito sin guardar en el campo que se redibujó, en el nuevo (revisión del 14b de la 1.10, V1: los PG se perdían a medio
- * escribir). El navegador no cuenta como escrito lo que se pone desde aquí: si no se escribe nada más, al salir del campo o
- * con Intro no avisaría del cambio, así que se avisa.
- */
-export function keepTyped(el: HTMLInputElement, text: string): void {
-	el.value = text;
-	el.dataset.typing = "true";
-	const commit = () => {
-		if (el.isConnected && el.dataset.typing) el.dispatchEvent(new Event("change", { bubbles: true }));
-	};
-	el.addEventListener("blur", commit);
-	el.addEventListener("keyup", (evt) => {
-		if (evt.key === "Enter") commit();
-	});
-}
 
 /** Panel del DM para gestionar el orden de iniciativa. */
 export class InitiativeView extends ItemView implements HistoryOwner {
@@ -68,14 +52,9 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		this.formEl = main.createDiv("strakes-init-add is-hidden");
 		this.form = buildAddForm(this.formEl, this.rows);
 		this.listEl = main.createDiv("strakes-init-list");
-		// Lo escrito en un campo y sin guardar todavía, para conservarlo al redibujar (`keepTyped`).
-		const typing = (evt: Event, on: boolean) => {
-			const input = evt.target as HTMLElement;
-			if (on) input.dataset.typing = "true";
-			else delete input.dataset.typing;
-		};
-		this.listEl.addEventListener("input", (evt) => typing(evt, true));
-		this.listEl.addEventListener("change", (evt) => typing(evt, false));
+		// Lo escrito a medias en un campo se conserva al redibujar; Esc lo descarta.
+		watchTyping(this.listEl);
+		watchTyping(this.formEl);
 		this.turnStatblock = new TurnStatblock(this.plugin, this);
 		this.registerEvent(this.plugin.events.on("combat", () => this.scheduleRender()));
 		this.registerEvent(this.plugin.events.on("settings", () => this.scheduleRender()));
@@ -124,16 +103,18 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 
 	/**
 	 * Modo bloqueado (1.5.1, paso 7): el candado junto a ⋮. **Empieza siempre cerrado** y no se recuerda (decidido por
-	 * el desarrollador el 2026-11-29). Cerrado, el formulario de alta se oculta y «+» no lo abre.
+	 * el desarrollador el 2026-11-29). Protege lo que ya está en el combate: cerrado, se puede añadir y poner la iniciativa
+	 * que falte, pero no borrar combatientes (1.12, Z1 y Z2).
 	 */
 	private locked = true;
 
+	/** Para quien borra combatientes desde fuera del tracker (cargar un encuentro reemplazando; `combatIsLocked`). */
+	get combatLocked(): boolean {
+		return this.locked;
+	}
+
 	private toggleLock(): void {
 		this.locked = !this.locked;
-		if (this.locked && this.formOpen) {
-			this.formOpen = false;
-			this.formEl?.addClass("is-hidden");
-		}
 		this.render();
 	}
 
@@ -143,7 +124,6 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 	private formOpen = false;
 
 	private toggleForm(): void {
-		if (this.locked) return;
 		this.formOpen = !this.formOpen;
 		this.formEl?.toggleClass("is-hidden", !this.formOpen);
 		this.renderHeader();
@@ -216,16 +196,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 	}
 
 	private render(): void {
-		const active = this.contentEl.doc.activeElement as HTMLInputElement | null;
-		const focusKey = active && this.listEl.contains(active) ? active.dataset.focusKey : undefined;
-		const selStart = active?.selectionStart ?? null;
-		const selEnd = active?.selectionEnd ?? null;
-		let typed = focusKey && active?.dataset.typing ? active.value : null;
-		// Por si el navegador guarda el campo al quitarlo: entonces ya no queda nada por guardar.
-		if (active && typed !== null) {
-			delete active.dataset.typing;
-			active.addEventListener("change", () => (typed = null), { once: true });
-		}
+		const back = holdField(this.listEl);
 		// 1.5.1, paso 1: al vaciar la lista se perdía el desplazamiento y el tracker volvía arriba (al aplicar daño o
 		// cambiar una iniciativa con más combatientes de los que caben). Se guarda y se repone; también el de la vista,
 		// por si es ella la que se desplaza.
@@ -239,14 +210,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		// La ficha de una condición abierta pasa a su icono nuevo y se rehace (sus datos se editan dentro, 1.5).
 		refreshConditionCard(this.listEl, this.tracker);
 		this.renderTurnStatblock();
-		if (focusKey) {
-			const el = this.listEl.querySelector<HTMLInputElement>(`[data-focus-key="${focusKey}"]`);
-			if (el) {
-				if (typed !== null) keepTyped(el, typed);
-				el.focus({ preventScroll: true });
-				if (selStart !== null && selEnd !== null) el.setSelectionRange(selStart, selEnd);
-			}
-		}
+		back();
 	}
 
 	// ---------- Cabecera ----------
@@ -289,7 +253,6 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		iconButton(row1, "chevron-right", T("initiativeView.nextTurn"), () => this.tracker.next(), "mod-cta");
 		const add = iconButton(row1, "plus", this.formOpen ? T("initiativeView.hideAddForm") : T("initiativeView.showAddForm"), () => this.toggleForm());
 		add.toggleClass("is-active", this.formOpen);
-		(add as HTMLButtonElement).disabled = this.locked;
 		// Condiciones en masa (1.5.1, paso 8): junto a «+»; también con el candado cerrado (las condiciones se pueden).
 		const mass = iconButton(row1, "test-tubes", T("initiativeView.massConditions"), (evt) => showMassConditionMenu(evt, this.plugin, this.tracker, mass));
 		const undo = iconButton(row1, "undo-2", T("initiativeView.undo"), () => this.tracker.undo());
@@ -320,21 +283,26 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		iconButton(row2, "more-horizontal", T("initiativeView.moreOptions"), (evt) => this.moreMenu(evt));
 	}
 
-	/** ⋮: lo destructivo (2026-11-28; se puede deshacer con ↶). */
+	/** ⋯: lo destructivo (2026-11-28; se puede deshacer con ↶). Con el candado cerrado, lo que borra, desactivado (Z2). */
 	private moreMenu(evt: MouseEvent): void {
 		const m = new Menu();
+		// Bloqueado, el motivo sale al pasar el cursor por la opción (toda la fila, no solo el texto).
+		const erase = (i: MenuItem, title: string, whyLocked: string) => {
+			const text = createSpan({ text: title });
+			const content = createFragment();
+			content.append(text);
+			i.setTitle(content).setDisabled(this.locked).setWarning(true);
+			if (this.locked) setTooltip(text.closest<HTMLElement>(".menu-item") ?? text, whyLocked);
+			return i;
+		};
 		m.addItem((i) => i.setTitle(T("initiativeView.restartCombatRound1")).setIcon("rotate-ccw").onClick(() => this.tracker.restart()));
 		m.addItem((i) =>
-			i
-				.setTitle(T("initiativeView.removeEnemiesKeepPcsAnd"))
-				.setWarning(true)
+			erase(i, T("initiativeView.removeEnemiesKeepPcsAnd"), T("initiativeView.unlockToRemoveEnemies"))
 				.setIcon("user-minus")
 				.onClick(() => this.tracker.clearMonsters()),
 		);
 		m.addItem((i) =>
-			i
-				.setTitle(T("initiativeView.clearAll"))
-				.setWarning(true)
+			erase(i, T("initiativeView.clearAll"), T("initiativeView.unlockToClearAll"))
 				.setIcon("trash-2")
 				.onClick(() => this.tracker.clearAll()),
 		);

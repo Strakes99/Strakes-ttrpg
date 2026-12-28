@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, EncounterGroupIgnore } from "./types";
 import { ConditionModal, deleteCustomCondition, renderConditionIcon } from "./initiative/conditionUi";
 import { allConditions, CC_BY_URL, customInfo, SRD_URL } from "./initiative/conditions";
 import { sliderWithNumber } from "./ui/controls";
+import { confirmDialog } from "./ui/modals";
 import { unitOptions } from "./map/mapData";
 import { importStatblocks } from "./statblock/importUi";
 import { importSpells } from "./spells/importUi";
@@ -223,6 +224,8 @@ export class StrakesSettingTab extends PluginSettingTab {
 						render: (setting: Setting) => {
 							setting.addButton((b) =>
 								b.setButtonText(T("settings.encounterWidthsButton")).onClick(async () => {
+									// Varios valores a la vez: se confirma si hay alguno cambiado (Z14).
+									if (Object.keys(this.plugin.settings.encounterColumnWidths).length && !(await confirmDialog(this.app, T("settings.encounterWidths"), T("settings.encounterWidthsConfirm"), T("settings.encounterWidthsButton")))) return;
 									this.plugin.settings.encounterColumnWidths = {};
 									await this.save();
 									notify(T("settings.encounterWidthsDone"));

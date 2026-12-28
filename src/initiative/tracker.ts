@@ -34,29 +34,31 @@ export interface RollResult {
 }
 
 /**
+ * El campo rápido de PG (1.5.1, paso 5, pedido del desarrollador): «+51» cura, «−36», «-36» o «36» daña (sin signo
+ * daña), «T12» o «12T» da PG temporales y «T0» los quita (1.12). La cantidad, un entero mayor que 0. Si no se entiende,
+ * `null`.
+ */
+export function parseQuickHp(input: string): { kind: "heal" | "damage" | "temp"; amount: number } | null {
+	const s = input.trim();
+	const temp = /^(?:t\s*(\d+)|(\d+)\s*t)$/i.exec(s);
+	if (temp) return { kind: "temp", amount: parseInt(temp[1] ?? temp[2], 10) };
+	const m = /^([+\-−])?\s*(\d+)$/.exec(s);
+	const amount = m ? parseInt(m[2], 10) : 0;
+	if (!m || amount <= 0) return null;
+	return { kind: m[1] === "+" ? "heal" : "damage", amount };
+}
+
+/**
  * Interpreta la iniciativa escrita por el usuario:
  *  - "15"        → 15
- *  - "+3" / "-1" → 1d20 + modificador
+ *  - "+3" / "-1" → 1d20 + modificador (desde la 1.12, también «−1», como en los encuentros; Z3)
  *  - "d20+2", "2d6-1" → tirada genérica
  *  - ""          → 1d20
  */
-/**
- * El campo rápido de PG (1.5.1, paso 5, pedido del desarrollador): «+51» cura, «−36», «-36» o «36» daña (sin signo
- * daña), «T12» da PG temporales. La cantidad, un entero mayor que 0. Si no se entiende, `null`.
- */
-export function parseQuickHp(input: string): { kind: "heal" | "damage" | "temp"; amount: number } | null {
-	const m = /^([+\-−]|t)?\s*(\d+)$/i.exec(input.trim());
-	if (!m) return null;
-	const amount = parseInt(m[2], 10);
-	if (!(amount > 0)) return null;
-	const sign = (m[1] ?? "").toLowerCase();
-	return { kind: sign === "+" ? "heal" : sign === "t" ? "temp" : "damage", amount };
-}
-
 export function parseInitiative(input: string): RollResult | null {
-	const s = input.replace(/\s+/g, "").toLowerCase();
+	const s = input.replace(/\s+/g, "").replace("−", "-").toLowerCase();
 	if (s === "") return roll(1, 20, 0);
-	if (/^-?\d+$/.test(s)) return { value: parseInt(s, 10), detail: s };
+	if (/^\d+$/.test(s)) return { value: parseInt(s, 10), detail: s };
 	const mod = s.match(/^([+-]\d+)$/);
 	if (mod) return roll(1, 20, parseInt(mod[1], 10));
 	const dice = s.match(/^(\d*)d(\d+)([+-]\d+)?$/);
@@ -643,6 +645,7 @@ export class InitiativeTracker {
 		const c = this.combatants.find((x) => x.id === id);
 		if (!c || amount < 0) return;
 		const prev = c.tempHp ?? 0;
+		if (!prev && !amount) return;
 		c.tempHp = amount > 0 ? amount : null;
 		if (prev > 0 && amount > 0)
 			this.say(T("tracker.temporaryHpDoesntStack", { name: c.name, prev, amount }), 6000);

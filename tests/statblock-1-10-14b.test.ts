@@ -14,7 +14,7 @@ import { BUILTIN_TEMPLATE, normalizeUserTemplates, StatblockTemplate } from "../
 import { removeMove, replayMoves, reverseMove, swapMove, UsedMove } from "../src/statblock/uses";
 import { setLocale, t } from "./helpers";
 
-const { keepTyped } = require("../src/initiative/InitiativeView") as typeof import("../src/initiative/InitiativeView");
+const { keepTyped } = require("../src/ui/typing") as typeof import("../src/ui/typing");
 
 setLocale("es");
 Object.defineProperty(globalThis, "Event", { value: dom.window.Event, configurable: true, writable: true });

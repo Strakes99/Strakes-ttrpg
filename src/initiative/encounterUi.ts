@@ -3,7 +3,7 @@ import { segmented } from "../ui/controls";
 import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
-import { Combatant, Encounter, EncounterColumns, EncounterLoadOptions } from "../types";
+import { Combatant, Encounter, EncounterColumns, EncounterLoadOptions, VIEW_TYPE_INITIATIVE } from "../types";
 import { dialogFooter } from "../ui/modals";
 import { statblockStatsAt } from "./combatantRows";
 import { alreadyInCombat, draftFromCombat, encounterCombatants, EncounterFile, listEncounters, loadOptionsFor, loadsByDefault, readEncounter, sortCombatantsBy } from "./encounters";
@@ -144,7 +144,17 @@ export async function loadEncounterFrom(plugin: StrakesTTRPG, path: string): Pro
 	else notify(T("encounters.cantRead"));
 }
 
+/**
+ * ¿Hay un tracker abierto con el candado cerrado? Entonces no se borran sus combatientes desde fuera (Z2). Con el tracker
+ * cerrado no hay candado que abrir: no cuenta.
+ */
+export function combatIsLocked(plugin: StrakesTTRPG): boolean {
+	return plugin.app.workspace.getLeavesOfType(VIEW_TYPE_INITIATIVE).some((l) => (l.view as { combatLocked?: boolean }).combatLocked === true);
+}
+
 class LoadEncounterModal extends Modal {
+	/** Reemplazar borraría el combate con el candado cerrado (sin nadie en él no hay nada que proteger). */
+	private readonly cantReplace: boolean;
 	private opts: EncounterLoadOptions;
 	private include = new Set<string>();
 	private loading = false;
@@ -157,7 +167,9 @@ class LoadEncounterModal extends Modal {
 	) {
 		super(plugin.app);
 		// Las columnas y la ronda y el turno, según las marcas del encuentro; añadir o reemplazar, lo último elegido.
+		this.cantReplace = plugin.tracker.combatants.length > 0 && combatIsLocked(plugin);
 		this.opts = loadOptionsFor(enc, plugin.settings.encounterLoad);
+		if (this.cantReplace) this.opts.replace = false;
 	}
 
 	/** Marcados por defecto: los marcados en el encuentro, salvo (al añadir con «Omitir los que ya estén») los que ya están en el combate. */
@@ -192,7 +204,11 @@ class LoadEncounterModal extends Modal {
 			contentEl,
 			[
 				{ value: "add", label: T("encounters.add") },
-				{ value: "replace", label: T("encounters.replace") },
+				{
+					value: "replace",
+					label: T("encounters.replace"),
+					blocked: this.cantReplace ? { tip: T("encounters.replaceLocked"), onClick: () => notify(T("encounters.replaceLockedNotice")) } : undefined,
+				},
 			],
 			this.opts.replace ? "replace" : "add",
 			(to) => {
@@ -283,7 +299,8 @@ class LoadEncounterModal extends Modal {
 				return;
 			}
 			this.loading = true;
-			this.plugin.settings.encounterLoad = { replace: this.opts.replace, skipExisting: this.opts.skipExisting };
+			// «Reemplazar», si no se podía elegir, sigue siendo lo recordado.
+			this.plugin.settings.encounterLoad = { replace: this.cantReplace ? this.plugin.settings.encounterLoad.replace : this.opts.replace, skipExisting: this.opts.skipExisting };
 			await this.plugin.saveSettings();
 			await loadIntoTracker(this.plugin, enc, this.opts, this.include);
 			this.close();
