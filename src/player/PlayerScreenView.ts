@@ -5,7 +5,8 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { renderConditionChips } from "../initiative/conditionUi";
 import { defeatingIds, isDefeatedEnemy } from "../initiative/conditions";
-import { renderPortrait } from "../initiative/portrait";
+import { renderPortrait, splitName } from "../initiative/portrait";
+import { cutName } from "../initiative/nameText";
 import { resizeObserverFor } from "../ui/dom";
 import { PlayerMap } from "./PlayerMap";
 import { Combatant, VIEW_TYPE_PLAYER } from "../types";
@@ -325,7 +326,7 @@ export class PlayerScreenView extends ItemView {
 			frame.toggleClass("is-current", c.id === tracker.state.currentId);
 			const name = frame.createDiv({ cls: "strakes-pc-name" });
 			name.dataset.full = c.name;
-			name.setText(c.name);
+			name.setText(cutName(c.name));
 			renderPortrait(this.app, frame.createDiv("strakes-pc-portrait"), c);
 			const hp = this.hpText(c);
 			if (hp) frame.createDiv({ cls: "strakes-pc-hp", text: hp });
@@ -358,7 +359,13 @@ export class PlayerScreenView extends ItemView {
 		host.setCssProps({ "--card-size": `${max}px`, "--init-text": `${this.textSize()}px` });
 		host.removeClass("can-scroll");
 		if (!wrap || !availH) return;
-		const fits = () => wrap.offsetHeight <= availH;
+		// Si algún nombre ocupa dos líneas, todos guardan ese alto: los retratos siguen alineados.
+		const names = this.cardNames();
+		const fits = () => {
+			host.removeClass("has-two-line-names");
+			host.toggleClass("has-two-line-names", names.some((el) => el.offsetHeight > this.textSize() * 2.4));
+			return wrap.offsetHeight <= availH;
+		};
 		if (fits()) return;
 		let lo = 24;
 		let hi = max;
@@ -401,24 +408,30 @@ export class PlayerScreenView extends ItemView {
 		else box.setCssStyles({ maxWidth: "", maxHeight: "" });
 	}
 
+	private cardNames(): HTMLElement[] {
+		return Array.from(this.initHost.querySelectorAll<HTMLElement>(".strakes-pc-name"));
+	}
+
 	/**
-	 * Recorta los nombres que no caben y los termina en un solo punto («Strahd von Zarov.»).
-	 * Se mide con el elemento real, así que respeta la fuente y el tamaño de la tarjeta.
+	 * Recorta los nombres que no caben en dos líneas (1.12, paso 2b; antes, en una) y los termina en «…», sin tocar su
+	 * número («Strahd von Za… 3»). Se mide con el elemento real, así que respeta la fuente y el tamaño de la tarjeta.
 	 */
 	private fitCardNames(): void {
-		for (const el of Array.from(this.initHost.querySelectorAll<HTMLElement>(".strakes-pc-name"))) {
+		// El CSS no deja pasar de dos líneas de alto. Con margen: lo que baja de la línea una letra no es una línea más.
+		const slack = this.textSize() / 2;
+		for (const el of this.cardNames()) {
 			const full = el.dataset.full ?? "";
-			el.setText(full);
-			if (!el.clientWidth || el.scrollWidth <= el.clientWidth) continue;
+			const fits = () => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + slack;
+			if (!el.clientWidth || fits()) continue;
 			let lo = 0;
-			let hi = full.length;
+			let hi = splitName(full).base.length - 1;
 			while (lo < hi) {
 				const mid = Math.ceil((lo + hi) / 2);
-				el.setText(`${full.slice(0, mid).trimEnd()}.`);
-				if (el.scrollWidth <= el.clientWidth) lo = mid;
+				el.setText(cutName(full, mid));
+				if (fits()) lo = mid;
 				else hi = mid - 1;
 			}
-			el.setText(`${full.slice(0, lo).trimEnd()}.`);
+			el.setText(cutName(full, lo));
 		}
 	}
 
@@ -432,6 +445,8 @@ export class PlayerScreenView extends ItemView {
 		const host = this.initHost;
 		if (host.hasClass("mode-cards")) {
 			host.toggleClass("has-content", this.plugin.playerContent !== null);
+			// Enteros otra vez, para medir las tarjetas con lo que ocupan de verdad.
+			for (const el of this.cardNames()) el.setText(cutName(el.dataset.full ?? ""));
 			this.autoFitCards();
 			this.fitCardNames();
 			return;

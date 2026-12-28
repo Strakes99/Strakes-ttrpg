@@ -270,8 +270,16 @@ body.strakes-player-window .workspace-leaf-content[data-type="strakes-player-scr
 	font-size: var(--init-text, 20px);
 	font-weight: var(--font-bold);
 	text-align: center;
-	white-space: nowrap;
+	/* Hasta dos líneas (1.12); lo que no cabe lo recorta `fitCardNames`. */
+	line-height: 1.25;
+	box-sizing: border-box;
+	max-height: 3em;
 	overflow: hidden;
+}
+/* Con alguno de dos líneas, todos con ese alto, para que los retratos queden alineados. */
+.strakes-player-initiative.has-two-line-names .strakes-pc-name {
+	min-height: 3em;
+	align-content: center;
 }
 .strakes-pc-card.is-player .strakes-pc-name {
 	color: var(--color-blue);
@@ -755,6 +763,55 @@ button.strakes-init-thumb svg {
 	font-weight: var(--font-bold);
 }
 .strakes-init-name { flex: 1; }
+/* Nombres que no caben (1.12, `nameText.ts`): se acorta el nombre, nunca su número. */
+.strakes-name-parts {
+	display: flex;
+	min-width: 0;
+	white-space: nowrap;
+}
+.strakes-name-base {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.strakes-name-number {
+	flex: none;
+}
+/* En un campo: mientras no se escribe en él, el nombre en dos partes encima del texto del campo. */
+.strakes-name-field {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+	align-items: center;
+}
+.strakes-name-field > input.strakes-name-input,
+.strakes-name-field > .strakes-name-over {
+	grid-area: 1 / 1;
+	width: 100%;
+	min-width: 0;
+}
+.strakes-name-over {
+	box-sizing: border-box;
+	padding: 0 var(--size-2-3);
+	border: var(--input-border-width) solid transparent;
+	font-size: var(--font-ui-small);
+	color: var(--text-normal);
+	pointer-events: none;
+}
+.strakes-enc-table .strakes-name-over {
+	padding: 0 var(--size-4-1);
+}
+.strakes-name-field:focus-within > .strakes-name-over {
+	visibility: hidden;
+}
+.strakes-name-field:not(:focus-within) > input.strakes-name-input {
+	color: transparent;
+	text-decoration: none;
+}
+.strakes-init-row.is-down .strakes-name-over {
+	text-decoration: line-through;
+	color: var(--text-faint);
+}
 .strakes-init-stats { font-size: var(--font-ui-smaller); }
 .strakes-init-hp {
 	display: flex;
@@ -893,6 +950,13 @@ button.strakes-init-thumb svg {
 	font-size: var(--font-ui-smaller);
 	padding: var(--size-2-1) var(--size-4-2);
 	height: auto;
+}
+/* Quitar la condición o bajarle un nivel (1.12): solo el icono, a la derecha y tan alto como los demás. */
+.strakes-cond-card-remove {
+	align-self: stretch;
+	margin-left: auto;
+	/* Estrecho: que quepa junto a los tres de una concentración. */
+	padding-inline: var(--size-4-1);
 }
 .strakes-cond-detail-add svg,
 .strakes-cond-detail-icon svg {
@@ -1069,10 +1133,6 @@ button.strakes-init-thumb svg {
 }
 .strakes-mass-name {
 	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 .strakes-mass-note {
 	color: var(--text-faint);

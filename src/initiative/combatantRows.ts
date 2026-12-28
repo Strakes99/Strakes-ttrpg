@@ -3,6 +3,7 @@ import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant, Portrait } from "../types";
+import { nameField } from "./nameText";
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { renderConditionChips, showConditionMenu } from "./conditionUi";
 import { isDefeatedEnemy } from "./conditions";
@@ -108,7 +109,7 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 		choose.disabled = locked;
 	}
 
-	const name = line1.createEl("input", { type: "text", cls: "strakes-init-name", value: c.name });
+	const name = nameField(line1, "strakes-init-name", c.name);
 	name.onchange = () => tracker.update(c.id, { name: name.value.trim() || c.name });
 
 	const initShown = c.initiative !== null ? String(c.initiative) : "";

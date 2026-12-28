@@ -296,6 +296,15 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 			return i;
 		};
 		m.addItem((i) => i.setTitle(T("initiativeView.restartCombatRound1")).setIcon("rotate-ccw").onClick(() => this.tracker.restart()));
+		// También con el candado cerrado: ya no actúan (1.12, paso 2b).
+		m.addItem((i) =>
+			i
+				.setTitle(T("initiativeView.removeDefeated"))
+				.setIcon("user-x")
+				.setWarning(true)
+				.setDisabled(!this.tracker.hasDefeated)
+				.onClick(() => this.tracker.removeDefeated()),
+		);
 		m.addItem((i) =>
 			erase(i, T("initiativeView.removeEnemiesKeepPcsAnd"), T("initiativeView.unlockToRemoveEnemies"))
 				.setIcon("user-minus")

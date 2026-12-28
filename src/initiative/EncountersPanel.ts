@@ -29,6 +29,7 @@ import {
 } from "./encounters";
 import { EncounterTable, flagCell, inNoteCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
 import { checkbox, EncounterNameSuggest, encounterSummary, loadEncounterDialog, loadEncounterFrom, saveEncounterDialog } from "./encounterUi";
+import { nameField } from "./nameText";
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { signedMod } from "./statblockLink";
 import { InitiativeTracker, parseInitiative } from "./tracker";
@@ -816,7 +817,8 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		const strip = nameTd.createDiv("strakes-enc-strip");
 		setTooltip(strip, isCurrent ? T("encounters.clearTurn") : T("initiativeView.setAsCurrentTurn"));
 		strip.onclick = () => tracker.setCurrent(isCurrent ? null : c.id);
-		const name = input(nameTd, "name", c.name);
+		const name = nameField(nameTd, "strakes-enc-input", c.name);
+		name.dataset.focusKey = `${c.id}:name`;
 		name.addEventListener("change", () => tracker.update(c.id, { name: name.value.trim() || c.name }));
 
 		// Cantidad, PJ/Aliado y Oculto.

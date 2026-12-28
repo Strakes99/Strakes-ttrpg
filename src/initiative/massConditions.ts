@@ -1,4 +1,5 @@
 import { setTooltip } from "obsidian";
+import { nameParts } from "./nameText";
 import { currentLanguage, T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant } from "../types";
@@ -145,7 +146,7 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 				else card.selected.delete(c.id);
 			});
 			renderPortrait(plugin.app, row.createDiv("strakes-mass-thumb"), c);
-			row.createSpan({ cls: "strakes-mass-name", text: c.name });
+			nameParts(row.createSpan("strakes-mass-name"), c.name);
 			const notes: string[] = [];
 			if (c.id === currentId) notes.push(T("massConditions.hasTurn"));
 			if (tracker.combatants.find((x) => x.id === c.id)?.conditions.some((e) => e.id === info.id)) notes.push(T("massConditions.alreadyHas"));

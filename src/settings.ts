@@ -204,6 +204,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 						desc: T("settings.hpButtonsDesc"),
 						control: { type: "toggle", key: "hpButtons" },
 					},
+					{
+						name: T("settings.removeDefeated"),
+						desc: T("settings.removeDefeatedDesc"),
+						control: { type: "toggle", key: "removeDefeated" },
+					},
 					// Un PJ con hoja, al entrar en el combate (1.10, paso 13).
 					{
 						name: T("settings.pcInitiative"),

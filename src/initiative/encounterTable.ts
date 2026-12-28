@@ -1,4 +1,5 @@
 import { setIcon, setTooltip } from "obsidian";
+import { nameParts } from "./nameText";
 import { T } from "../i18n";
 import { showCombatantStatblock } from "../links/linkPopover";
 import type StrakesTTRPG from "../main";
@@ -313,7 +314,8 @@ export function nameCell(td: HTMLElement, c: Combatant, current = false): void {
 	td.toggleClass("is-player", c.isPlayer);
 	td.toggleClass("is-hidden", c.hidden);
 	td.toggleClass("is-current", current);
-	const span = td.createDiv({ cls: "strakes-enc-cell-text", text: c.name });
+	const span = td.createDiv("strakes-enc-cell-text");
+	nameParts(span, c.name);
 	setTooltip(span, c.name);
 }
 

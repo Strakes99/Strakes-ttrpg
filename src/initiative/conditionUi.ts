@@ -208,7 +208,18 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		// Las puestas a mano: duración, salvación (y conjuro, si es una concentración), editadas aquí. **Arriba**, bajo
 		// el título, en todas las fichas: la descripción puede ser larga (pedido del desarrollador, 2026-11-28).
 		const entry = act.explicit ? cur.conditions.find((x) => x.id === act.info.id) : undefined;
-		if (entry) renderEntryDetails(card, draft, cur, entry, act.info, fill);
+		const level = act.info.maxLevel ? (entry?.level ?? 1) : 1;
+		if (entry) {
+			// Quitarla, o bajarle un nivel si es acumulable (1.12, 2.10; antes, solo con el clic derecho en el icono): en la
+			// fila de «Duración» y «Salvación», a la derecha y con su estilo.
+			const details = renderEntryDetails(card, draft, cur, entry, act.info, fill);
+			const last = Array.from(details.querySelectorAll(".strakes-cond-detail-add")).pop();
+			const off = details.createEl("button", { cls: "strakes-cond-detail-add strakes-cond-card-remove" });
+			setIcon(off.createSpan(), level > 1 ? "minus" : "x");
+			setTooltip(off, level > 1 ? T("conditionUi.lowerLevel", { level: level - 1 }) : T("conditionUi.removeCondition"));
+			off.onclick = () => draft.removeCondition(cur.id, act.info.id, { oneLevel: !!act.info.maxLevel });
+			last?.after(off);
+		}
 		// Descripción en Markdown (negrita, cursiva, encabezados…), con el renderizador de Obsidian.
 		const text = card.createDiv("strakes-cond-card-text");
 		followNoteLinks(app, text, () => "");
@@ -223,7 +234,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		else text.setText(T("conditionUi.noDescription"));
 		card.createDiv({
 			cls: "strakes-cond-card-hint",
-			text: act.auto ? T("conditionUi.itGoesAwayOnIts", { endsWhen: act.endsWhen }) : T("conditionUi.rightClickTheIconTo"),
+			text: act.auto ? T("conditionUi.itGoesAwayOnIts", { endsWhen: act.endsWhen }) : level > 1 ? T("conditionUi.rightClickToLower") : T("conditionUi.rightClickTheIconTo"),
 		});
 		place();
 	};

@@ -770,10 +770,34 @@ export class InitiativeTracker {
 		return isDefeatedEnemy(c, this.plugin.settings);
 	}
 
-	/** Siguiente turno, saltando a los enemigos tachados. Al dar la vuelta, sube la ronda. */
+	/**
+	 * Siguiente turno, saltando a los enemigos tachados. Al dar la vuelta, sube la ronda. Con el ajuste
+	 * `removeDefeated`, después los quita (1.12, paso 2b): al final, para que el turno que termina cuente como siempre.
+	 */
 	next(): void {
+		if (!this.combatants.length) return;
+		this.advance();
+		if (this.plugin.settings.removeDefeated) this.dropDefeated();
+		this.changed();
+	}
+
+	/** Quita a los enemigos derrotados (nunca a PJ ni aliados). Si uno tenía el turno, pasa al siguiente que quede. */
+	removeDefeated(): void {
+		this.dropDefeated();
+		this.changed();
+	}
+
+	/** Hay algún enemigo derrotado que quitar. */
+	get hasDefeated(): boolean {
+		return this.combatants.some((c) => this.skipsTurn(c));
+	}
+
+	private dropDefeated(): void {
+		for (const c of this.combatants.filter((x) => this.skipsTurn(x))) this.removeQuiet(c.id);
+	}
+
+	private advance(): void {
 		const list = this.combatants;
-		if (!list.length) return;
 		const i = list.findIndex((c) => c.id === this.state.currentId);
 		// Sin turno actual: se empieza por el principio (sin contar una vuelta).
 		let idx = i < 0 ? -1 : i;
@@ -789,7 +813,6 @@ export class InitiativeTracker {
 				this.state.currentId = list[idx].id;
 				this.state.round += rounds;
 				this.passTurn(i >= 0 ? from : null, list[idx].id, rounds);
-				this.changed();
 				return;
 			}
 		}
@@ -800,7 +823,6 @@ export class InitiativeTracker {
 		this.state.round += wrapped;
 		this.state.currentId = list[n].id;
 		this.passTurn(i >= 0 ? from : null, list[n].id, wrapped);
-		this.changed();
 	}
 
 	// ---------- Duraciones, lanzador y salvaciones de las condiciones aplicadas ----------

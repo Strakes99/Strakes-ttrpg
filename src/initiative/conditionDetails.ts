@@ -130,7 +130,7 @@ const ABILITY_IDS = ["str", "dex", "con", "int", "wis", "cha"] as const;
  * todo. Cada cambio se aplica a `tracker`, que es **una copia** del combate (1.5.1, paso 2, pedido del desarrollador
  * el 2026-11-30): pasa al combate al cerrar la ficha con un clic fuera y se descarta con Escape (`conditionUi.ts`).
  * La ficha se rehace con los datos nuevos, con el mismo dato abierto.
- * `rerender`: rehacer la ficha sin cambiar el combate (abrir o cerrar un dato, algo a medias).
+ * `rerender`: rehacer la ficha sin cambiar el combate (abrir o cerrar un dato, algo a medias). Devuelve su caja.
  */
 export function renderEntryDetails(
 	parent: HTMLElement,
@@ -141,7 +141,7 @@ export function renderEntryDetails(
 	rerender: () => void,
 	/** `selfCaster` en falso: `c` no sale entre los lanzadores (la plantilla de las condiciones en masa). */
 	opts: { selfCaster?: boolean } = {},
-): void {
+): HTMLElement {
 	const key = `${c.id}|${e.id}`;
 	if (editing && editing.key !== key) {
 		commitPending();
@@ -203,6 +203,7 @@ export function renderEntryDetails(
 	row("save", "dices", T("conditionDetails.save2"), e.save ? T("conditionDetails.save", { save: describeSave(e.save) }) : "", () => tracker.setEntrySave(c.id, e.id, null), (el) =>
 		saveEditor(el, tracker, c, e, key, rerender),
 	);
+	return box;
 }
 
 /** Un desplegable con su etiqueta. */

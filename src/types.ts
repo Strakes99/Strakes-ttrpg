@@ -501,6 +501,8 @@ export interface StrakesSettings {
 	pinPopoverOnDrag: boolean;
 	/** Tracker (1.5.1): los botones + − T detrás del campo rápido de PG (sin ellos, solo el campo). */
 	hpButtons: boolean;
+	/** Quitar del combate a los enemigos derrotados al pasar al siguiente turno (1.12). */
+	removeDefeated: boolean;
 	/** Statblocks (1.6, paso 5): id de la plantilla general («dnd5e-2024» = «D&D 2024», la de serie). */
 	statblockTemplate: string;
 	/** Statblocks (1.6, paso 5): las plantillas del usuario (`template.ts`), hechas en el editor de plantillas. */
@@ -622,6 +624,7 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	panelColumns: {},
 	pinPopoverOnDrag: false,
 	hpButtons: false,
+	removeDefeated: false,
 	statblockTemplate: "dnd5e-2024",
 	statblockTemplates: [],
 	statblockFormShowAll: false,
