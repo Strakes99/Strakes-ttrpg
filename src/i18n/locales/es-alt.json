@@ -6,7 +6,6 @@
 	"statblock.skill.arcana": "Conocimiento Arcano",
 	"conditionDetails.spell2": "Hechizo",
 	"conditionDetails.ifYouChangeSpellThe": "Si cambias de hechizo, terminan las condiciones que duraban mientras se mantuviera esta concentración.",
-	"conditionDetails.dc": "Dificultad",
 	"conditions.hpAtHalfOrLess": "PV a la mitad o menos",
 	"conditions.hpAtOrLess": "PV al {{percent}} % o menos",
 	"conditions.n0HpOrLess": "0 PV o menos",
@@ -198,5 +197,8 @@
 	"changeStatblock.slots": "Espacios de hechizo",
 	"changeStatblock.usesDesc": "Rasgos, acciones, hechizos con usos propios, dados de golpe e inspiración",
 	"templateEditor.opt.saveHalfDesc": "Detrás de la salvación: «Destreza (mitad)», «(nada)» o el texto escrito en el hechizo.",
-	"templateEditor.opt.spellOrder": "Orden de los hechizos"
+	"templateEditor.opt.spellOrder": "Orden de los hechizos",
+	"conditionDetails.dcOptional": "Dificultad (opcional)",
+	"conditionDetails.spellOptional": "Hechizo (opcional)",
+	"initiativeView.maxHp": "PV máximos"
 }

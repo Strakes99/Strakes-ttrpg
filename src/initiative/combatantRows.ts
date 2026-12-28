@@ -3,6 +3,7 @@ import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant, Portrait } from "../types";
+import { labelAbove } from "../ui/controls";
 import { nameField } from "./nameText";
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { renderConditionChips, showConditionMenu } from "./conditionUi";
@@ -10,7 +11,7 @@ import { isDefeatedEnemy } from "./conditions";
 import { InitiativeTracker, lastNumber, parseInitiative, parseQuickHp } from "./tracker";
 import { showCombatantStatblock, showStatblockFile } from "../links/linkPopover";
 import { openStatblockEditor } from "../statblock/StatblockEditorView";
-import { addedInitiative, signedMod, StatblockStats, statblockStats } from "./statblockLink";
+import { addedInitiative, rollText, StatblockStats, statblockStats } from "./statblockLink";
 import { changeCombatantStatblock } from "./changeStatblock";
 import { StatblockChoice, StatblockPickerModal, StatblockSuggest } from "./statblockPicker";
 import { nameFromNote } from "../statblock/data";
@@ -77,7 +78,7 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	row.toggleClass("is-current", isCurrent);
 	row.toggleClass("is-player", c.isPlayer);
 	row.toggleClass("is-hidden", c.hidden);
-	row.toggleClass("is-down", isDefeatedEnemy(c, plugin.settings));
+	row.toggleClass("is-down", isDefeatedEnemy(tracker.withHp(c), plugin.settings));
 
 	// El turno: clic en el borde de la izquierda (2026-11-28, sustituye al círculo).
 	const strip = row.createDiv("strakes-init-strip");
@@ -138,13 +139,15 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	// PG: actuales (temporales) / máximos, con el corazón delante (1.5.1, iconos en gris).
 	const hpWrap = line2.createDiv("strakes-init-hp");
 	fieldIcon(hpWrap, "heart", T("initiativeView.hp"));
-	const hp = hpWrap.createEl("input", { type: "text", value: c.hp === null ? "" : String(c.hp), attr: { placeholder: T("initiativeView.hp") } });
+	// Vacíos, valen los de su statblock, en gris (1.12, 2c).
+	const own = tracker.withHp(c);
+	const hp = hpWrap.createEl("input", { type: "text", value: c.hp === null ? "" : String(c.hp), attr: { placeholder: String(own.hp ?? "") } });
 	setTooltip(hp, T("initiativeView.currentHpYouCanAlso"));
 	hp.onchange = () => {
 		const v = hp.value.trim();
 		if (v === "") return tracker.update(c.id, { hp: null });
 		const delta = v.match(/^([+\-−])\s*(\d+)$/);
-		if (delta && c.hp !== null) {
+		if (delta && own.hp !== null) {
 			const n = parseInt(delta[2], 10);
 			return delta[1] === "+" ? tracker.heal(c.id, n) : tracker.damage(c.id, n);
 		}
@@ -155,7 +158,8 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 			return;
 		}
 		const n = delta ? (delta[1] === "+" ? 1 : -1) * parseInt(delta[2], 10) : parseInt(v, 10);
-		tracker.update(c.id, { hp: n, maxHp: c.maxHp ?? n });
+		// Los máximos en gris siguen así, salvo que no alcancen a lo escrito.
+		tracker.update(c.id, { hp: n, maxHp: c.maxHp ?? (own.maxHp !== null && n <= own.maxHp ? null : n) });
 	};
 	if (c.tempHp) {
 		const temp = hpWrap.createSpan({ cls: "strakes-init-temp", text: `(${c.tempHp})` });
@@ -166,7 +170,8 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 		};
 	}
 	hpWrap.createSpan({ text: "/" });
-	const max = hpWrap.createEl("input", { type: "text", value: c.maxHp === null ? "" : String(c.maxHp), attr: { placeholder: T("initiativeView.max") } });
+	const max = hpWrap.createEl("input", { type: "text", value: c.maxHp === null ? "" : String(c.maxHp), attr: { placeholder: String(own.maxHp ?? "") } });
+	setTooltip(max, T("initiativeView.maxHp"));
 	max.onchange = () => {
 		const v = max.value.trim();
 		if (v && !/^\d+$/.test(v)) {
@@ -182,7 +187,7 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	// Luego, las condiciones.
 	const amountWrap = line2.createDiv("strakes-init-amount");
 	fieldIcon(amountWrap, "diff", T("initiativeView.quickHp"));
-	const amount = amountWrap.createEl("input", { type: "text", cls: "strakes-init-amount-input", attr: { placeholder: "±" } });
+	const amount = amountWrap.createEl("input", { type: "text", cls: "strakes-init-amount-input" });
 	setTooltip(amount, T("initiativeView.quickHpTip"));
 	amount.addEventListener("keydown", (e) => {
 		if (e.key !== "Enter" || e.isComposing) return;
@@ -221,7 +226,7 @@ export function renderCombatantRow(parent: HTMLElement, ctx: RowsContext, c: Com
 	const acWrap = line2.createDiv("strakes-init-ac-wrap");
 	fieldIcon(acWrap, "shield", T("initiativeView.ac"));
 	const sbAc = statblockStatsAt(plugin, c.statblock)?.ac;
-	const ac = acWrap.createEl("input", { type: "text", cls: "strakes-init-ac", value: c.ac !== undefined ? String(c.ac) : "", attr: { placeholder: sbAc !== undefined ? String(sbAc) : T("initiativeView.ac"), inputmode: "numeric" } });
+	const ac = acWrap.createEl("input", { type: "text", cls: "strakes-init-ac", value: c.ac !== undefined ? String(c.ac) : "", attr: { placeholder: sbAc !== undefined ? String(sbAc) : "", inputmode: "numeric" } });
 	setTooltip(ac, T("initiativeView.acTip"));
 	ac.onchange = () => {
 		const v = ac.value.trim();
@@ -392,9 +397,10 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		});
 	});
 	pick.addClass("strakes-init-pick");
-	const name = r1.createEl("input", { type: "text", cls: "strakes-init-name", attr: { placeholder: T("initiativeView.namePlaceholder") } });
+	// Cada campo, con su nombre encima (1.12, 2c); dentro, en gris, solo lo que se tomará si se deja vacío (`setLinked`).
+	const name = labelAbove(r1, T("encounters.name")).createEl("input", { type: "text", cls: "strakes-init-name" });
 	name.addEventListener("change", refreshThumb);
-	const init = r1.createEl("input", { type: "text", cls: "strakes-init-num", attr: { placeholder: T("initiativeView.initPlaceholder") } });
+	const init = labelAbove(r1, T("encounters.colInitiative"), "is-init").createEl("input", { type: "text", cls: "strakes-init-num" });
 	setTooltip(init, T("initiativeView.numberModRolls1d20Mod"));
 	// Oculto, junto a la iniciativa (1.5.1, 2026-11-30: como el de la fila de un combatiente).
 	const hidBtn = iconButton(r1, "monitor", T("initiativeView.hideFromPlayers"), () => {
@@ -402,13 +408,10 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 		refreshFlags();
 	});
 	const r2 = form.createDiv("strakes-init-line");
-	const qty = r2.createEl("input", { type: "text", cls: "strakes-init-qty", attr: { placeholder: T("initiativeView.qtyShort"), inputmode: "numeric" } });
+	const qty = labelAbove(r2, T("encounters.colCount")).createEl("input", { type: "text", cls: "strakes-init-qty", attr: { placeholder: "1", inputmode: "numeric" } });
 	setTooltip(qty, T("initiativeView.quantity"));
-	// PG y CA, con su icono en gris (1.5.1, paso 6).
-	fieldIcon(r2, "heart", T("initiativeView.hp"));
-	const hp = r2.createEl("input", { type: "text", cls: "strakes-init-add-hp", attr: { placeholder: T("initiativeView.hp") } });
-	fieldIcon(r2, "shield", T("initiativeView.ac"));
-	const ac = r2.createEl("input", { type: "text", cls: "strakes-init-add-ac", attr: { placeholder: T("initiativeView.ac"), inputmode: "numeric" } });
+	const hp = labelAbove(r2, T("initiativeView.hp")).createEl("input", { type: "text", cls: "strakes-init-add-hp" });
+	const ac = labelAbove(r2, T("initiativeView.ac")).createEl("input", { type: "text", cls: "strakes-init-add-ac", attr: { inputmode: "numeric" } });
 	setTooltip(ac, T("initiativeView.acTip"));
 	const pjBtn = iconButton(r2, "user", T("initiativeView.markAsPcAlly"), () => {
 		isPlayer = !isPlayer;
@@ -432,10 +435,11 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 			if (stats) linked = { file: c.file, stats };
 		}
 		const st = linked?.stats;
-		// Textos de muestra: «PG» e «Init», o lo que se tomará del statblock (2026-11-28: «52», «+2»).
-		hp.placeholder = st?.hp !== undefined ? String(st.hp) : T("initiativeView.hp");
-		ac.placeholder = st?.ac !== undefined ? String(st.ac) : T("initiativeView.ac");
-		init.placeholder = st?.initiative !== undefined && !st.waits ? signedMod(st.initiative) : T("initiativeView.initPlaceholder");
+		// En gris, lo que se tomará si se dejan vacíos: «52», «1d20 + 2». Un PJ que espera su tirada, nada.
+		name.placeholder = st?.name ?? "";
+		hp.placeholder = st?.hp !== undefined ? String(st.hp) : "";
+		ac.placeholder = st?.ac !== undefined ? String(st.ac) : "";
+		init.placeholder = st?.waits ? "" : rollText(st?.initiative);
 		if (!playerTouched) isPlayer = st?.pc === true;
 		refreshFlags();
 		pick.toggleClass("is-linked", !!linked);

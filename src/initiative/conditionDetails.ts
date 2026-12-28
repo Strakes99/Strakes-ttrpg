@@ -1,4 +1,5 @@
 import { setIcon, setTooltip } from "obsidian";
+import { labelAbove } from "../ui/controls";
 import { T, TranslationKey } from "../i18n";
 import { Combatant, ConditionEntry, EntrySave } from "../types";
 import { ConditionInfo } from "./conditions";
@@ -190,7 +191,7 @@ export function renderEntryDetails(
 
 	if (info.rules.concentration)
 		row("focus", "sparkles", T("conditionDetails.spell2"), e.focus ? (el) => focusText(tracker, el, e.focus ?? "") : "", () => tracker.setFocus(c.id, e.id, null), (el) => {
-			const input = el.createEl("input", { type: "text", value: e.focus ?? "", attr: { placeholder: T("conditionDetails.holdPerson") } });
+			const input = labelAbove(el, T("conditionDetails.spell2")).createEl("input", { type: "text", value: e.focus ?? "" });
 			const set = (v: string) => tracker.setFocus(c.id, e.id, v.trim() || null, editing?.firstFocus === true);
 			input.addEventListener("change", () => set(input.value));
 			spellSuggest(tracker, input, set);
@@ -206,11 +207,9 @@ export function renderEntryDetails(
 	return box;
 }
 
-/** Un desplegable con su etiqueta. */
+/** Un desplegable con su nombre encima. */
 function labeledSelect(parent: HTMLElement, label: string, options: [string, string][], value: string, onChange: (v: string) => void): HTMLSelectElement {
-	const row = parent.createDiv("strakes-cond-editor-row");
-	row.createSpan({ cls: "strakes-cond-editor-label", text: label });
-	const select = row.createEl("select", { cls: "dropdown" });
+	const select = labelAbove(parent, label).createEl("select", { cls: "dropdown" });
 	for (const [v, text] of options) select.createEl("option", { value: v, text });
 	select.value = value;
 	select.addEventListener("change", () => onChange(select.value));
@@ -350,9 +349,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 			},
 		);
 	if (draft.kind === "rounds") {
-		const r = el.createDiv("strakes-cond-editor-row");
-		r.createSpan({ cls: "strakes-cond-editor-label", text: T("conditionDetails.rounds") });
-		const input = r.createEl("input", { type: "number", cls: "strakes-rule-number", value: String(draft.rounds), attr: { min: "1" } });
+		const input = labelAbove(el, T("conditionDetails.rounds")).createEl("input", { type: "number", cls: "strakes-rule-number", value: String(draft.rounds), attr: { min: "1" } });
 		input.addEventListener("change", () => {
 			const n = parseInt(input.value, 10);
 			if (n >= 1) {
@@ -362,15 +359,18 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 		});
 		el.createDiv({ cls: "strakes-cond-editor-hint", text: T("conditionDetails.itEndsAtTheStart") });
 	}
+	const pre = pendingDuration ? draft.preCaster : undefined;
+	if (needsCaster() && !pre && !casterIsCombatant()) el.createDiv({ cls: "strakes-cond-editor-hint mod-warning", text: T("conditionDetails.thisDurationNeedsACaster") });
+	// En una concentración, el lanzador y el máximo de rondas, en la misma fila.
+	const casterRow = draft.kind === "concentration" ? el.createDiv("strakes-cond-editor-row") : el;
+	if (needsCaster()) casterSelect(casterRow, tracker, c, e, pre, apply, selfCaster);
 	if (draft.kind === "concentration") {
 		// Como mucho N rondas (opcional): termina con lo primero; si se acaban las rondas, el lanzador pierde la concentración.
-		const r = el.createDiv("strakes-cond-editor-row");
-		r.createSpan({ cls: "strakes-cond-editor-label", text: T("conditionDetails.maxRounds") });
-		const input = r.createEl("input", {
+		const input = labelAbove(casterRow, T("conditionDetails.maxRounds"), "is-short").createEl("input", {
 			type: "number",
 			cls: "strakes-rule-number",
 			value: draft.maxRounds ? String(draft.maxRounds) : "",
-			attr: { min: "1", placeholder: T("conditionDetails.optional") },
+			attr: { min: "1" },
 		});
 		input.addEventListener("change", () => {
 			const n = parseInt(input.value, 10);
@@ -378,11 +378,6 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 			apply();
 		});
 		el.createDiv({ cls: "strakes-cond-editor-hint", text: T("conditionDetails.maxRoundsHint") });
-	}
-	if (needsCaster()) {
-		const pre = pendingDuration ? draft.preCaster : undefined;
-		if (!pre && !casterIsCombatant()) el.createDiv({ cls: "strakes-cond-editor-hint mod-warning", text: T("conditionDetails.thisDurationNeedsACaster") });
-		casterSelect(el, tracker, c, e, pre, apply, selfCaster);
 	}
 	// Conjuro (opcional; pedido del desarrollador, 2026-11-28): escribe el conjuro en la Concentración del lanzador, sin
 	// ir a su ficha. Escribirlo por primera vez (aunque se corrija con el editor abierto) no corta las ligadas. Desde la
@@ -393,9 +388,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 	if (caster) {
 		const conc = tracker.concentrationEntry(caster);
 		draft.spellFirst ??= !conc?.focus;
-		const r = el.createDiv("strakes-cond-editor-row");
-		r.createSpan({ cls: "strakes-cond-editor-label", text: T("conditionDetails.spell2") });
-		const input = r.createEl("input", { type: "text", value: draft.showSpell ? (conc?.focus ?? "") : "", attr: { placeholder: T("conditionDetails.optional") } });
+		const input = labelAbove(el, T("conditionDetails.spellOptional")).createEl("input", { type: "text", value: draft.showSpell ? (conc?.focus ?? "") : "" });
 		const set = (v: string) => {
 			draft.showSpell = true;
 			if (pendingDuration) commitPending();
@@ -418,13 +411,12 @@ function saveEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e
 	const names = ABILITY_IDS.map((id) => T(`conditionDetails.abilityName.${id}` as TranslationKey));
 	const options: [string, string][] = [["", "—"], ...names.map((n): [string, string] => [n, n])];
 	if (draft.ability && !names.includes(draft.ability)) options.push([draft.ability, draft.ability]);
-	labeledSelect(el, T("conditionDetails.ability"), options, draft.ability, (v) => {
+	const r = el.createDiv("strakes-cond-editor-row");
+	labeledSelect(r, T("conditionDetails.ability"), options, draft.ability, (v) => {
 		draft.ability = v;
 		apply();
 	});
-	const r = el.createDiv("strakes-cond-editor-row");
-	r.createSpan({ cls: "strakes-cond-editor-label", text: T("conditionDetails.dc") });
-	const dc = r.createEl("input", { type: "number", cls: "strakes-rule-number", value: draft.dc ? String(draft.dc) : "", attr: { min: "1", placeholder: T("conditionDetails.optional") } });
+	const dc = labelAbove(r, T("conditionDetails.dcOptional"), "is-short").createEl("input", { type: "number", cls: "strakes-rule-number", value: draft.dc ? String(draft.dc) : "", attr: { min: "1" } });
 	dc.addEventListener("change", () => {
 		const n = parseInt(dc.value, 10);
 		draft.dc = n >= 1 ? n : undefined;

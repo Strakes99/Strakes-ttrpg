@@ -65,6 +65,11 @@ export function signedMod(mod: number): string {
 	return mod >= 0 ? `+${mod}` : `−${-mod}`;
 }
 
+/** «1d20 + 3», la tirada que se hará al cargar. */
+export function rollText(mod: number | undefined): string {
+	return mod === undefined || mod === 0 ? "1d20" : `1d20 ${mod > 0 ? "+" : "−"} ${Math.abs(mod)}`;
+}
+
 // ---------------------------------------------------------------- avisos (1.5, paso 3)
 
 /**

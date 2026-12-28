@@ -3,6 +3,16 @@ import { decimalInput, parseDecimal } from "./dom";
 
 // Controles que se repiten en varios módulos (1.12, paso 1c): los botones pegados y el deslizador con su número.
 
+/**
+ * Un campo con su nombre encima, en pequeño (P17; 1.12, paso 2c): devuelve la caja donde se crea el control. Es una
+ * etiqueta de verdad: el nombre vale para los lectores de pantalla y, al pulsarlo, se entra en el campo.
+ */
+export function labelAbove(parent: HTMLElement, name: string, cls = ""): HTMLElement {
+	const box = parent.createEl("label", { cls: `strakes-f-field is-compact ${cls}`.trim() });
+	box.createSpan({ cls: "strakes-f-label", text: name });
+	return box;
+}
+
 export interface SegmentOption<K extends string> {
 	value: K;
 	label: string;

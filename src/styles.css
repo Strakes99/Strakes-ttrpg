@@ -712,7 +712,7 @@ button.strakes-init-thumb svg {
 .strakes-init-line .strakes-init-pick.is-linked {
 	color: var(--text-normal);
 }
-/* Textos de muestra (Init, Cant, PG, o lo que se toma del statblock), sin negrita. */
+/* Lo que se tomará si se deja vacío, sin negrita. */
 .strakes-init-line input::placeholder {
 	font-weight: normal;
 }
@@ -737,12 +737,6 @@ button.strakes-init-thumb svg {
 .strakes-enc-table .strakes-enc-pj {
 	color: var(--text-faint);
 }
-/* Fila 2 del formulario (1.5.1, pedido del desarrollador el 2026-11-30): cantidad, PG y CA ocupan todo el ancho; como
-   mínimo, el de antes, para que se lean sus textos de muestra. */
-.strakes-init-add .strakes-init-add-hp {
-	flex: 1 1 0;
-	min-width: 4.5em;
-}
 /* CA (1.5.1): el escudo y su campo, en la fila y en el formulario de alta. */
 .strakes-init-ac-wrap {
 	display: flex;
@@ -750,11 +744,6 @@ button.strakes-init-thumb svg {
 }
 .strakes-init-line input.strakes-init-ac {
 	width: 2.8em;
-	text-align: center;
-}
-.strakes-init-add .strakes-init-add-ac {
-	flex: 1 1 0;
-	min-width: 3.4em;
 	text-align: center;
 }
 .strakes-init-num {
@@ -1004,22 +993,21 @@ button.strakes-init-thumb svg {
 	border-radius: var(--radius-s);
 	background-color: var(--background-secondary);
 }
+/* Cada campo con su nombre encima (1.12, 2c); en una fila, dos campos. */
 .strakes-cond-editor-row {
 	display: flex;
-	align-items: center;
-	gap: var(--size-2-3);
+	align-items: flex-end;
+	gap: var(--size-4-2);
 }
-.strakes-cond-editor-label {
-	flex: 0 1 auto;
-	min-width: 6em;
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
+.strakes-cond-editor-row > .strakes-f-field {
+	flex: 1 1 0;
 }
-.strakes-cond-editor-row select,
-.strakes-cond-editor-row input,
-.strakes-cond-editor > input {
-	flex: 1 1 auto;
-	min-width: 0;
+.strakes-cond-editor-row > .strakes-f-field.is-short {
+	flex: 0 0 auto;
+}
+.strakes-cond-editor-row > .strakes-f-field.is-short > input {
+	width: 0;
+	min-width: 100%;
 }
 /* Los botones rápidos, en una sola línea (1.9, paso 7, pedido del desarrollador): se reparten el ancho. */
 .strakes-cond-editor-quick {
@@ -1334,18 +1322,22 @@ button.strakes-init-thumb svg {
 	color: var(--text-muted);
 	margin-bottom: var(--size-4-1);
 }
-.strakes-init-add input[type="text"] { width: 4em; }
-.strakes-init-add .strakes-init-name { width: auto; }
-/* Alta con statblock (1.5): la iniciativa enseña el modificador («Init (+2)») y la cantidad es corta. */
-/* Que se lean enteros los textos de muestra (Init, Cant, PG) aunque el panel sea estrecho: no encogen. */
-.strakes-init-add .strakes-init-num { width: 4.3em; flex-shrink: 0; }
-.strakes-init-line input.strakes-init-qty {
-	width: 2.6em;
-	text-align: center;
+/* Cada campo con su nombre encima (1.12, 2c); los botones, a la altura de los campos. */
+.strakes-init-add .strakes-init-line {
+	align-items: flex-end;
 }
-.strakes-init-add .strakes-init-line input.strakes-init-qty {
+.strakes-init-add .strakes-f-field {
 	flex: 1 1 0;
-	min-width: 3.8em;
+}
+.strakes-init-add .strakes-init-name {
+	flex: none;
+}
+/* La iniciativa: que se lea entera la tirada que se hará («1d20 + 12»). */
+.strakes-init-add .strakes-f-field.is-init {
+	flex: 0 0 5.2em;
+}
+.strakes-init-add :is(.strakes-init-qty, .strakes-init-add-hp, .strakes-init-add-ac) {
+	text-align: center;
 }
 /* Sugerencias de statblocks: debajo del nombre de la criatura, la nota y su libro. */
 .strakes-suggest-detail {
@@ -5369,6 +5361,14 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-f-field.is-grow {
 	flex: 1 1 12em;
 }
+/* Fuera de los formularios (`labelAbove`, 1.12): el campo ocupa el ancho de su caja. */
+.strakes-f-field.is-compact {
+	gap: var(--size-2-1);
+}
+.strakes-f-field.is-compact > :is(input, select) {
+	width: 100%;
+	min-width: 0;
+}
 /* La cabecera de las opciones de una entrada (1.10, paso 11c.7b; al probar el 11c.7c): todo en una fila; el título se
    estrecha hasta 8 em. */
 .strakes-f-row.strakes-f-options-head {
@@ -5903,6 +5903,18 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	padding: var(--size-2-3) var(--size-4-2) var(--size-2-3) var(--size-4-3);
 	border-bottom: 1px solid var(--background-modifier-border);
 }
+.strakes-enc-panel-head > .is-hidden {
+	display: none;
+}
+/* El pie, siempre a la vista; a la derecha queda libre la esquina con la que se cambia el tamaño. */
+.strakes-enc-panel-foot {
+	display: flex;
+	flex-shrink: 0;
+	justify-content: flex-end;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) var(--size-4-4);
+	border-top: 1px solid var(--background-modifier-border);
+}
 .strakes-enc-panel-icon {
 	display: flex;
 	color: var(--text-muted);
@@ -5926,11 +5938,6 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 }
 .strakes-enc-spacer {
 	flex: 1;
-}
-.strakes-enc-head {
-	display: flex;
-	align-items: center;
-	gap: var(--size-2-3);
 }
 .strakes-enc-hint {
 	font-size: var(--font-ui-smaller);
@@ -5985,11 +5992,6 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	display: flex;
 	align-items: center;
 	gap: var(--size-2-3);
-}
-.strakes-enc-field-label {
-	flex: 0 0 8em;
-	font-size: var(--font-ui-small);
-	color: var(--text-muted);
 }
 .strakes-enc-field input[type="text"] {
 	flex: 1;
@@ -6059,32 +6061,72 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	--dialog-width: min(1100px, 96vw);
 	--dialog-max-width: 96vw;
 }
+/* Con el estilo de las tablas de Obsidian y del tema (1.12, 2c), como las de conjuros y armas de la hoja. Los bordes van
+   por celda y no fusionados: así la cabecera fija conserva los suyos al desplazarse. */
 .strakes-enc-table-wrap {
+	--strakes-table-surface: var(--background-secondary);
 	overflow-x: auto;
 	max-height: 55vh;
 	overflow-y: auto;
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-s);
+}
+.strakes-enc-modal .strakes-enc-table-wrap {
+	--strakes-table-surface: var(--modal-background);
 }
 .strakes-enc-table {
 	table-layout: fixed;
-	border-collapse: collapse;
+	border-collapse: separate;
+	border-spacing: 0;
 	font-size: var(--font-ui-small);
 }
 .strakes-enc-table th,
 .strakes-enc-table td {
 	padding: var(--size-2-1) var(--size-2-3);
-	border-bottom: 1px solid var(--background-modifier-border);
+	border: 0 solid var(--table-border-color);
+	border-inline-end-width: var(--table-border-width);
+	border-bottom-width: var(--table-border-width);
 	overflow: hidden;
 	vertical-align: middle;
 }
+.strakes-enc-table :is(th, td):first-child {
+	border-inline-start-width: var(--table-border-width);
+}
+/* La cabecera fija tapa las filas que pasan por debajo: el color del tema, que puede ser transparente, va sobre el de la
+   ventana. */
 .strakes-enc-table th {
+	--strakes-table-column: transparent;
 	position: sticky;
 	top: 0;
 	z-index: 1;
-	background: var(--background-secondary);
-	font-weight: var(--font-semibold);
-	text-align: left;
+	border-top-width: var(--table-header-border-width);
+	border-color: var(--table-header-border-color);
+	background:
+		linear-gradient(var(--strakes-table-column), var(--strakes-table-column)),
+		linear-gradient(var(--table-header-background), var(--table-header-background)),
+		var(--strakes-table-surface);
+	font-family: var(--table-header-font);
+	font-weight: var(--table-header-weight);
+	color: var(--table-header-color);
+	text-align: start;
+}
+.strakes-enc-table th:nth-child(2n + 2) {
+	--strakes-table-column: var(--table-column-alt-background);
+}
+.strakes-enc-table tbody tr:nth-child(odd) {
+	background-color: var(--table-row-alt-background);
+}
+@media (hover: hover) {
+	.strakes-enc-table tbody tr:hover {
+		background-color: var(--table-row-background-hover);
+	}
+	.strakes-enc-table tbody tr:nth-child(odd):hover {
+		background-color: var(--table-row-alt-background-hover);
+	}
+}
+/* En las filas, el recuadro de un campo sale al pasar el cursor o al escribir; en la de añadir, siempre. */
+.strakes-enc-table tbody input.strakes-enc-input:not(:hover, :focus) {
+	border-color: transparent;
+	background: transparent;
+	box-shadow: none;
 }
 .strakes-enc-table td[data-col="select"],
 .strakes-enc-table th[data-col="select"] {
@@ -6264,8 +6306,7 @@ button.strakes-enc-thumb {
 }
 /* La fila de añadir, al pie. */
 .strakes-enc-table tfoot td {
-	border-top: 2px solid var(--background-modifier-border);
-	border-bottom: none;
+	padding-block: var(--size-4-1);
 }
 .strakes-enc-table .strakes-enc-add-btn {
 	padding: var(--size-2-1) var(--size-4-2);
@@ -6283,7 +6324,7 @@ button.strakes-enc-thumb {
 }
 
 /* Botones y casillas desactivados (deshacer o rehacer sin nada que hacer…). */
-.strakes-encounters button:disabled,
+.strakes-enc-panel button:disabled,
 .strakes-encounters input[type="checkbox"]:disabled {
 	opacity: var(--strakes-dimmed-opacity);
 	cursor: default;

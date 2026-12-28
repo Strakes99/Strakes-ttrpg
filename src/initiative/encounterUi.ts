@@ -7,8 +7,9 @@ import { Combatant, Encounter, EncounterColumns, EncounterLoadOptions, VIEW_TYPE
 import { dialogFooter } from "../ui/modals";
 import { statblockStatsAt } from "./combatantRows";
 import { alreadyInCombat, draftFromCombat, encounterCombatants, EncounterFile, listEncounters, loadOptionsFor, loadsByDefault, readEncounter, sortCombatantsBy } from "./encounters";
-import { conditionsCell, EncounterTable, flagCell, inNoteCell, nameCell, portraitCell, rollText, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
+import { conditionsCell, EncounterTable, flagCell, inNoteCell, nameCell, portraitCell, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
 import { recalledPortrait } from "./portrait";
+import { rollText } from "./statblockLink";
 import { InitiativeTracker } from "./tracker";
 
 /**
@@ -221,6 +222,23 @@ class LoadEncounterModal extends Modal {
 			"strakes-enc-mode",
 		);
 
+		// La opción de cada modo, justo debajo (S6; 1.12, 2c): al añadir, omitir los que ya estén; al reemplazar, restaurar la
+		// ronda y el turno (si los tiene).
+		const skipBox = contentEl.createDiv("strakes-enc-what");
+		checkbox(skipBox, T("encounters.skipExisting"), this.opts.skipExisting, (v) => {
+			this.opts.skipExisting = v;
+			this.applySkip();
+			draw();
+		}, T("encounters.skipExistingDesc"));
+		const turnBox = contentEl.createDiv("strakes-enc-what");
+		if (enc.currentId) checkbox(turnBox, T("encounters.restoreTurn", { round: enc.round }), this.opts.restoreTurn, (v) => (this.opts.restoreTurn = v));
+		const sync = () => {
+			mode.select(this.opts.replace ? "replace" : "add");
+			skipBox.toggleClass("is-hidden", this.opts.replace);
+			turnBox.toggleClass("is-hidden", !this.opts.replace || !enc.currentId);
+		};
+		sync();
+
 		// Combatientes: la tabla, con lo que se va a cargar.
 		contentEl.createEl("h4", { text: T("encounters.combatantsHeading") });
 		// Un tracker sobre el encuentro, solo para los tooltips de las condiciones (nombres de los lanzadores).
@@ -270,26 +288,6 @@ class LoadEncounterModal extends Modal {
 		};
 		draw();
 		contentEl.createDiv({ cls: "strakes-enc-hint", text: T("encounters.loadHint") });
-
-		// «Omitir los que ya estén» (solo al añadir) y, en «Del combate», restaurar la ronda y el turno (si los tiene;
-		// solo al reemplazar).
-		const skipBox = contentEl.createDiv("strakes-enc-what");
-		checkbox(skipBox, T("encounters.skipExisting"), this.opts.skipExisting, (v) => {
-			this.opts.skipExisting = v;
-			this.applySkip();
-			draw();
-		}, T("encounters.skipExistingDesc"));
-		const turnBox = contentEl.createDiv();
-		const sync = () => {
-			mode.select(this.opts.replace ? "replace" : "add");
-			skipBox.toggleClass("is-hidden", this.opts.replace);
-			turnBox.toggleClass("is-hidden", !this.opts.replace || !enc.currentId);
-		};
-		if (enc.currentId) {
-			turnBox.createEl("h4", { text: T("encounters.ofCombat") });
-			checkbox(turnBox.createDiv("strakes-enc-what"), T("encounters.restoreTurn", { round: enc.round }), this.opts.restoreTurn, (v) => (this.opts.restoreTurn = v));
-		}
-		sync();
 
 		const load = async () => {
 			// Un doble clic no lo carga dos veces (paso 9).

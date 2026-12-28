@@ -73,7 +73,7 @@ void (async () => {
 	const file = Object.assign(new TFile(), { path: "Danavar.md", basename: "Danavar" });
 	const c = (o: object) => ({ id: "a", name: "Danavar", hp: 31, maxHp: 50, tempHp: 5, conditions: [], statblock: "Danavar.md", ...o }) as unknown as Combatant;
 	const plugin = (combatants: Combatant[], blocks = template({}).blocks) =>
-		({ settings: { ...catalog, combat: { combatants }, statblockPrefix: "", pcPrefix: "", statblockSuffix: "", statblockTemplates: [{ ...BUILTIN_TEMPLATE, id: "t1", name: "T", blocks }], statblockTemplate: "t1" }, spells: { find: () => null } }) as unknown as StrakesTTRPG;
+		({ settings: { ...catalog, combat: { combatants }, statblockPrefix: "", pcPrefix: "", statblockSuffix: "", statblockTemplates: [{ ...BUILTIN_TEMPLATE, id: "t1", name: "T", blocks }], statblockTemplate: "t1" }, spells: { find: () => null }, tracker: { withHp: (x: Combatant) => x } }) as unknown as StrakesTTRPG;
 	t("la nota: los de su combatiente, solo si está una vez", [trackerHp(plugin([c({})]), "Danavar.md"), trackerHp(plugin([]), "Danavar.md"), trackerHp(plugin([c({}), c({ id: "b", hp: 3 })]), "Danavar.md"), trackerHp(plugin([c({ statblock: "Otra.md" })]), "Danavar.md")], [inFight, undefined, undefined, undefined]);
 	const two = [c({}), c({ id: "b", hp: 3 })];
 	const read = (x: Combatant) => readCombatantStatblock(plugin(two), x, { file, fm: { ...note, layout: "t1" } });

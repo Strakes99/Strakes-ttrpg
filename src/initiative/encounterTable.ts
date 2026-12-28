@@ -330,8 +330,3 @@ export function flagCell(td: HTMLElement, value: boolean, onChange?: (v: boolean
 	box.disabled = disabled || !onChange;
 	return box;
 }
-
-/** «1d20 + 3», la tirada que se hará al cargar. */
-export function rollText(mod: number | undefined): string {
-	return mod === undefined || mod === 0 ? "1d20" : `1d20 ${mod > 0 ? "+" : "−"} ${Math.abs(mod)}`;
-}

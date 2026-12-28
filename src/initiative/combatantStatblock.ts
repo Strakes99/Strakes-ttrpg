@@ -25,12 +25,15 @@ export function combatantStatblockSource(plugin: StrakesTTRPG, c: Combatant): { 
 	return isStatblock(fm) ? { file, fm: fm as Record<string, unknown> } : null;
 }
 
-const hpOf = (c: Combatant): HpNow => ({ current: c.hp, temp: c.tempHp, max: c.maxHp });
+const hpOf = (plugin: StrakesTTRPG, combatant: Combatant): HpNow => {
+	const c = plugin.tracker.withHp(combatant);
+	return { current: c.hp, temp: c.tempHp, max: c.maxHp };
+};
 
 /** Los PG que enseña la hoja de una nota (1.10, paso 12a): los de su combatiente (con varias copias, el que comparte su cuenta). */
 export function trackerHp(plugin: StrakesTTRPG, path: string): HpNow | undefined {
 	const own = plugin.settings.combat.combatants.filter((c) => c.statblock === path && !c.ownUses);
-	return own.length === 1 ? hpOf(own[0]) : undefined;
+	return own.length === 1 ? hpOf(plugin, own[0]) : undefined;
 }
 
 /** Los PG que enseña una nota: los de su combatiente o, sin él, los guardados en su bloque (`used`). */
@@ -55,7 +58,7 @@ export function readCombatantStatblock(plugin: StrakesTTRPG, c: Combatant, src: 
 	const sb = readStatblock(src.fm, nameFromNote(src.file.basename, [settings.statblockPrefix, settings.pcPrefix], settings.statblockSuffix));
 	applyUsed(sb, new Map(used ?? Object.entries(c.used ?? {})));
 	const template = templateFor(settings, sb.layout);
-	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells, settings), hpNow: used ? savedHp(used) : hpOf(c) });
+	const layout = statblockLayout(sb, { template, catalog: settings, spellRow: spellRowFor(plugin.spells, settings), hpNow: used ? savedHp(used) : hpOf(plugin, c) });
 	return { file: src.file, sb, layout, columns: statblockColumns(sb, template.columns), readsSpells: usesSpellNotes(template.blocks), readsHp: showsCurrentHp(template.blocks) };
 }
 

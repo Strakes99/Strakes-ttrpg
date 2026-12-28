@@ -5,6 +5,7 @@ import { derive } from "../statblock/compute";
 import { dialogFooter } from "../ui/modals";
 import { defaultChoices, Form, formChange, FormChoices, hpChoices, spentIn } from "./formChange";
 import { statblockAt } from "./statblockPicker";
+import type { Combatant } from "../types";
 import type { InitiativeTracker } from "./tracker";
 
 /**
@@ -13,6 +14,8 @@ import type { InitiativeTracker } from "./tracker";
  */
 export async function changeCombatantStatblock(plugin: StrakesTTRPG, tracker: InitiativeTracker, id: string, path: string): Promise<void> {
 	const find = () => tracker.combatants.find((x) => x.id === id);
+	/** Con unos PG puestos, sus máximos en gris también son suyos: conservarlos los escribe. */
+	const filled = (x: Combatant) => (x.hp === null ? x : tracker.withHp(x));
 	const start = find();
 	if (!start || start.statblock === path) return;
 	const { noteUses } = plugin;
@@ -39,7 +42,8 @@ export async function changeCombatantStatblock(plugin: StrakesTTRPG, tracker: In
 		const now = find();
 		if (!now) return;
 		const from = form(now.statblock, new Map(Object.entries(now.used ?? {}))) ?? { sb: to.sb, used: new Map<string, number>() };
-		const change = formChange(now, from, to, choices);
+		const change = formChange(filled(now), from, to, choices);
+		if (!saved && choices.hp === "keep" && now.hp !== null && now.maxHp === null) change.maxHp = filled(now).maxHp;
 		if (noted) Object.assign(change, { hp: null, maxHp: null, tempHp: null, used: {}, roundUses: [] });
 		else if (saved && now.hp === null) {
 			// Sin PG puestos siguen sin ponerse: al cargarlo salen los de la nueva forma.
@@ -51,10 +55,10 @@ export async function changeCombatantStatblock(plugin: StrakesTTRPG, tracker: In
 		tracker.changeStatblock(id, path, change);
 	};
 	const from = form(c.statblock, new Map(Object.entries(c.used ?? {}))) ?? { sb: to.sb, used: new Map<string, number>() };
-	const choices = defaultChoices(c, to);
+	const choices = defaultChoices(filled(c), to);
 	const rows: Row[] = [];
 	if (!noted) {
-		const hp = hpChoices(c, to);
+		const hp = hpChoices(filled(c), to);
 		const count = (x: { hp: number; max: number | null }) => (x.max !== null && x.max !== x.hp ? `${x.hp}/${x.max}` : String(x.hp));
 		const names = { keep: "changeStatblock.hpKeep", new: "changeStatblock.hpNew", saved: "changeStatblock.hpSaved" } as const;
 		if (hp.length)

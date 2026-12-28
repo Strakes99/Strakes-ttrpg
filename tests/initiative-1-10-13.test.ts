@@ -100,7 +100,7 @@ void test("formulario: por una criatura, se desmarca; tocado a mano, se queda ha
 void test("formulario: con «Tirada con el modificador», se tira", () => {
 	const f = form("roll");
 	f.pick("PJ/Magnus.md");
-	assert.equal(f.init.placeholder, "+2");
+	assert.equal(f.init.placeholder, "1d20 + 2");
 	f.add();
 	const n = f.tracker.combatants[0].initiative ?? 0;
 	assert.equal(n >= 3 && n <= 22, true);

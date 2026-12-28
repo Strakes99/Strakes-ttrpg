@@ -278,7 +278,7 @@ export class PlayerScreenView extends ItemView {
 			row.toggleClass("is-current", c.id === tracker.state.currentId);
 			row.toggleClass("is-player", c.isPlayer);
 			// Tachado solo para enemigos: un PJ/aliado a 0 PG queda Inconsciente, no muerto.
-			const down = isDefeatedEnemy(c, this.plugin.settings);
+			const down = isDefeatedEnemy(this.plugin.tracker.withHp(c), this.plugin.settings);
 			row.toggleClass("is-down", down);
 			row.createSpan({ cls: "strakes-pi-name", text: c.name });
 			const extra = this.hpText(c);
@@ -294,7 +294,8 @@ export class PlayerScreenView extends ItemView {
 	}
 
 	/** PG como «30(18)/45» (actuales (temporales) / máximos), si se muestran para ese tipo. */
-	private hpText(c: Combatant): string {
+	private hpText(combatant: Combatant): string {
+		const c = this.plugin.tracker.withHp(combatant);
 		const s = this.plugin.settings;
 		const showHp = c.isPlayer ? s.showPlayerHp : s.showNpcHp;
 		if (!showHp || c.hp === null) return "";
@@ -317,7 +318,7 @@ export class PlayerScreenView extends ItemView {
 		wrap.createDiv({ cls: "strakes-pi-round strakes-pc-round", text: T("playerScreenView.round", { round: tracker.state.round }) });
 		const grid = wrap.createDiv("strakes-pc-grid");
 		for (const c of visible) {
-			const down = isDefeatedEnemy(c, this.plugin.settings);
+			const down = isDefeatedEnemy(this.plugin.tracker.withHp(c), this.plugin.settings);
 			const card = grid.createDiv("strakes-pc-card");
 			card.toggleClass("is-down", down);
 			card.toggleClass("is-player", c.isPlayer);

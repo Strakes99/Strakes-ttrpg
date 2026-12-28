@@ -68,6 +68,7 @@ let ready = true; // Obsidian ya leyó las notas nuevas
 const plugin: AnyObj = {
 	app,
 	settings,
+	tracker: { withHp: (c: unknown) => c },
 	spells: { find: (n: string) => (ready ? found("spell", n) : null), read: () => undefined, notes: () => [] },
 	creatures: { find: (n: string) => (ready ? found("statblock", n) : null), notes: () => [] },
 	tagIndex: { all: async () => new Map(), usesOf: () => [] },

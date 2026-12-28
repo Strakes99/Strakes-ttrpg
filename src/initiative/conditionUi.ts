@@ -43,8 +43,8 @@ export interface ConditionChipsOptions {
  * automáticas se ven atenuadas. Las acumulativas muestran su nivel.
  */
 export function renderConditionChips(container: HTMLElement, c: Combatant, opts: ConditionChipsOptions): void {
-	const all = combatantConditions(c, opts.plugin.settings);
 	const tracker = opts.tracker ?? opts.plugin.tracker;
+	const all = combatantConditions(tracker.withHp(c), opts.plugin.settings);
 	const list = opts.onlyIds ? all.filter((a) => opts.onlyIds!.includes(a.info.id)) : all;
 	for (const a of list) {
 		const chip = container.createSpan("strakes-cond-chip");
@@ -191,7 +191,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 	/** Rehace el contenido con el combatiente y la condición actuales. */
 	const fill = () => {
 		const cur = draft.combatants.find((x) => x.id === state.cid);
-		const act = cur ? combatantConditions(cur, plugin.settings).find((x) => x.info.id === state.condId) : undefined;
+		const act = cur ? combatantConditions(draft.withHp(cur), plugin.settings).find((x) => x.info.id === state.condId) : undefined;
 		if (!cur || !act) return closeConditionCard();
 		markdown?.unload();
 		markdown = new Component();
@@ -274,7 +274,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
  */
 export function showConditionMenu(evt: MouseEvent, c: Combatant, plugin: StrakesTTRPG, tracker: InitiativeTracker = plugin.tracker): void {
 	const active = new Map(c.conditions.map((e) => [e.id, e]));
-	const effective = combatantConditions(c, plugin.settings);
+	const effective = combatantConditions(tracker.withHp(c), plugin.settings);
 	const implied = new Set(effective.filter((a) => !a.explicit && !a.auto).map((a) => a.info.id));
 	const autoIds = new Set(effective.filter((a) => a.auto).map((a) => a.info.id));
 	const item = (info: ConditionInfo): GridMenuItem => {
@@ -471,28 +471,32 @@ export class ConditionModal extends Modal {
 		const cumulative = new Setting(el)
 			.setName(T("conditionUi.cumulative"))
 			.setDesc(T("conditionUi.eachTimeItsAppliedIt"));
+		// El nivel máximo, con su nombre delante; solo mientras sea acumulativa (1.12, 2c).
+		const levelLabel = cumulative.controlEl.createSpan({ cls: "strakes-equipment-label", text: T("conditionUi.maximumLevel") });
 		let levelInput: HTMLInputElement | null = null;
+		const syncLevel = () => {
+			levelLabel.toggle(!!d.maxLevel);
+			levelInput?.toggle(!!d.maxLevel);
+		};
 		cumulative.addText((t) => {
 			levelInput = t.inputEl;
 			t.inputEl.type = "number";
 			t.inputEl.min = "2";
 			t.inputEl.max = "99";
 			t.inputEl.addClass("strakes-cond-level-input");
-			t.setPlaceholder(T("conditionUi.max")).setValue(d.maxLevel ? String(d.maxLevel) : "");
-			t.setDisabled(!d.maxLevel);
+			t.setValue(d.maxLevel ? String(d.maxLevel) : "");
 			t.onChange((v) => {
 				const n = parseInt(v, 10);
 				if (!isNaN(n) && n >= 2) d.maxLevel = Math.min(99, n);
 			});
-			setTooltip(t.inputEl, T("conditionUi.maximumLevel"));
+			t.inputEl.setAttr("aria-label", T("conditionUi.maximumLevel"));
+			syncLevel();
 		});
 		cumulative.addToggle((t) =>
 			t.setValue(!!d.maxLevel).onChange((on) => {
 				d.maxLevel = on ? (d.maxLevel ?? 6) : undefined;
-				if (levelInput) {
-					levelInput.disabled = !on;
-					levelInput.value = on ? String(d.maxLevel) : "";
-				}
+				if (levelInput) levelInput.value = on ? String(d.maxLevel) : "";
+				syncLevel();
 			}),
 		);
 

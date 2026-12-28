@@ -7,6 +7,7 @@ import { CasterRef, Combatant, CombatState, ConditionEntry, EntryDuration, Entry
 import { memoryKey, portraitKeys, recalledPortrait, rememberPortrait, splitName } from "./portrait";
 import type { FormChange } from "./formChange";
 import { damageTraits, isImmuneToCondition, useNames } from "./statblockLink";
+import { derive } from "../statblock/compute";
 import type { Statblock } from "../statblock/data";
 
 /**
@@ -199,6 +200,25 @@ export class InitiativeTracker {
 	 */
 	statblockOf: (c: Combatant) => Statblock | null = () => null;
 
+	/**
+	 * El combatiente con los PG que cuentan (1.12, 2c): sin PG actuales, los máximos; sin máximos, los de su statblock (en su
+	 * fila salen en gris). Si no le falta nada, no tiene statblock o es de un encuentro guardado, él mismo; si no, una copia.
+	 */
+	withHp(c: Combatant): Combatant {
+		if (this.store?.editing || !c.statblock || (c.hp !== null && c.maxHp !== null)) return c;
+		const sb = this.statblockOf(c);
+		const own = sb ? derive(sb).hp : undefined;
+		if (typeof own !== "number") return c;
+		const maxHp = c.maxHp ?? own;
+		return { ...c, hp: c.hp ?? maxHp, maxHp };
+	}
+
+	/** Al curar o dañar, lo que estaba en gris queda escrito. */
+	private writeHp(c: Combatant): void {
+		const { hp, maxHp } = this.withHp(c);
+		Object.assign(c, { hp, maxHp });
+	}
+
 	/** Los que entran en el combate (o cambian de statblock), en orden: dice cuáles son copias (`NoteUses.arrive`, desde `main.ts`). */
 	arrive: (list: readonly Combatant[]) => void = () => {};
 
@@ -334,7 +354,8 @@ export class InitiativeTracker {
 	duplicate(id: string): Combatant | null {
 		const c = this.combatants.find((x) => x.id === id);
 		if (!c) return null;
-		const hp = c.maxHp ?? c.hp;
+		const full = this.withHp(c);
+		const hp = full.maxHp ?? full.hp;
 		const copy = this.add({
 			name: nextNumberedName(c.name, this.combatants.map((x) => x.name)),
 			initiative: c.initiative,
@@ -379,7 +400,7 @@ export class InitiativeTracker {
 	update(id: string, patch: Partial<Combatant>, resort = false): void {
 		const c = this.combatants.find((x) => x.id === id);
 		if (!c) return;
-		const oldHp = c.hp;
+		const oldHp = this.withHp(c).hp;
 		const before = this.autoConditions(c);
 		Object.assign(c, patch);
 		// Bajar los PG a mano también es daño (avisos de tiradas de salvación).
@@ -508,8 +529,10 @@ export class InitiativeTracker {
 	/** Curación: suma PG hasta el máximo (también desde PG negativos). No afecta a los temporales. */
 	heal(id: string, amount: number): void {
 		const c = this.combatants.find((x) => x.id === id);
-		if (!c || amount <= 0 || c.hp === null) return;
+		if (!c || amount <= 0 || this.withHp(c).hp === null) return;
 		const before = this.autoConditions(c);
+		this.writeHp(c);
+		if (c.hp === null) return;
 		c.hp = c.maxHp !== null ? Math.min(c.maxHp, c.hp + amount) : c.hp + amount;
 		this.followAutoChanges(c, before, true);
 		// Lo que deja una automática al terminar puede acabar con otra («termina si tiene…»).
@@ -529,6 +552,7 @@ export class InitiativeTracker {
 		const fromTemp = Math.min(c.tempHp ?? 0, amount);
 		if (fromTemp) c.tempHp = (c.tempHp ?? 0) - fromTemp || null;
 		const rest = amount - fromTemp;
+		if (rest) this.writeHp(c);
 		if (rest && c.hp !== null) c.hp = c.hp - rest;
 		this.damageSaves(c, amount);
 		this.damageReminder(c);
@@ -558,7 +582,7 @@ export class InitiativeTracker {
 
 	/** Condiciones que el combatiente tiene ahora por sus reglas automáticas (por id). */
 	private autoConditions(c: Combatant): Map<string, ActiveCondition> {
-		return new Map(combatantConditions(c, this.plugin.settings).filter((a) => a.auto).map((a) => [a.info.id, a]));
+		return new Map(combatantConditions(this.withHp(c), this.plugin.settings).filter((a) => a.auto).map((a) => [a.info.id, a]));
 	}
 
 	/**
@@ -604,7 +628,7 @@ export class InitiativeTracker {
 	 */
 	private damageSaves(c: Combatant, damage: number): void {
 		if (this.store?.editing) return;
-		for (const a of combatantConditions(c, this.plugin.settings)) {
+		for (const a of combatantConditions(this.withHp(c), this.plugin.settings)) {
 			const save = a.info.rules.damageSave;
 			if (!save) continue;
 			if (a.info.rules.endsAtZeroHp && c.hp !== null && c.hp <= 0) continue;
@@ -627,7 +651,7 @@ export class InitiativeTracker {
 			let reason = "";
 			if (info.rules.endsAtZeroHp && c.hp !== null && c.hp <= 0) reason = T("tracker.n0Hp");
 			else if (info.rules.endsWith?.length) {
-				const ender = combatantConditions(c, this.plugin.settings).find((a) => a.info.id !== info.id && info.rules.endsWith!.includes(a.info.id));
+				const ender = combatantConditions(this.withHp(c), this.plugin.settings).find((a) => a.info.id !== info.id && info.rules.endsWith!.includes(a.info.id));
 				if (ender) reason = ender.info.name;
 			}
 			if (!reason) continue;
@@ -767,7 +791,7 @@ export class InitiativeTracker {
 
 	/** Enemigo tachado (con una condición que derrota, p. ej. Muerto): su turno se salta. Los PJ y aliados nunca se saltan. */
 	private skipsTurn(c: Combatant): boolean {
-		return isDefeatedEnemy(c, this.plugin.settings);
+		return isDefeatedEnemy(this.withHp(c), this.plugin.settings);
 	}
 
 	/**
