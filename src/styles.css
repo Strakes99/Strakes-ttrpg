@@ -3,8 +3,18 @@
 /* =========================================================
    Comunes
    ========================================================= */
+/* Lo desactivado y lo oculto, igual en todo el plugin (1.12, paso 1c): como los campos desactivados de Obsidian, que no
+   tiene una variable para esto. */
+body {
+	--strakes-dimmed-opacity: 0.5;
+}
+/* El número de un deslizador (`sliderWithNumber`). */
+input[type="text"].strakes-slider-number {
+	width: 5em;
+	flex: none;
+}
 .strakes-icon-btn {
-	padding: 4px 6px;
+	padding: var(--size-4-1) var(--size-2-3);
 }
 .strakes-suggest-path {
 	font-size: var(--font-smallest);
@@ -24,7 +34,7 @@
 .strakes-warning {
 	color: var(--text-error);
 	font-size: var(--font-ui-small);
-	margin: 0 0 8px;
+	margin: 0 0 var(--size-4-2);
 }
 /* El icono de un aviso, delante de su texto (1.12: antes, el carácter ⚠). */
 .strakes-warning-icon {
@@ -108,13 +118,13 @@
 	right: 8px;
 	bottom: 8px;
 	display: flex;
-	gap: 4px;
+	gap: var(--size-4-1);
 	opacity: 0;
 	transition: opacity 0.2s;
 	z-index: 20;
 	background: var(--background-primary);
 	border-radius: var(--radius-m);
-	padding: 2px;
+	padding: var(--size-2-1);
 }
 .strakes-player-toolbar:hover {
 	opacity: 0.95;
@@ -239,7 +249,7 @@ body.strakes-player-window .workspace-leaf-content[data-type="strakes-player-scr
 	width: var(--card-size);
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--size-4-1);
 }
 /* Recuadro nombre + retrato + PG (el del turno actual brilla en blanco). */
 .strakes-pc-frame {
@@ -258,7 +268,7 @@ body.strakes-player-window .workspace-leaf-content[data-type="strakes-player-scr
 .strakes-pc-name {
 	padding: 0.25em 0.4em;
 	font-size: var(--init-text, 20px);
-	font-weight: 700;
+	font-weight: var(--font-bold);
 	text-align: center;
 	white-space: nowrap;
 	overflow: hidden;
@@ -276,7 +286,7 @@ body.strakes-player-window .workspace-leaf-content[data-type="strakes-player-scr
 .strakes-pc-hp {
 	padding: 0.2em 0.4em;
 	font-size: var(--init-text, 20px);
-	font-weight: 600;
+	font-weight: var(--font-semibold);
 	text-align: center;
 }
 /* Condiciones debajo: tantas por fila como quepan. */
@@ -285,7 +295,7 @@ body.strakes-player-window .workspace-leaf-content[data-type="strakes-player-scr
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
-	gap: 2px;
+	gap: var(--size-2-1);
 }
 .strakes-pc-conds .strakes-cond-chip {
 	width: var(--cond-size);
@@ -348,7 +358,7 @@ body.strakes-player-window .workspace-leaf-content[data-type="strakes-player-scr
 }
 .strakes-portrait-label {
 	color: #fff;
-	font-weight: 800;
+	font-weight: var(--font-extrabold);
 	line-height: 1;
 	white-space: nowrap;
 }
@@ -372,7 +382,7 @@ button.strakes-init-thumb svg {
 /* ---------- Editor de encuadre ---------- */
 .strakes-portrait-stage {
 	position: relative;
-	margin: 10px auto;
+	margin: var(--size-4-2) auto;
 	overflow: hidden;
 	cursor: grab;
 	touch-action: none;
@@ -399,8 +409,8 @@ button.strakes-init-thumb svg {
 .strakes-portrait-zoom {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	margin: 4px 0 10px;
+	gap: var(--size-4-2);
+	margin: var(--size-4-1) 0 var(--size-4-2);
 }
 .strakes-portrait-zoom-label {
 	font-size: var(--font-ui-small);
@@ -410,8 +420,7 @@ button.strakes-init-thumb svg {
 	flex: 1;
 	min-width: 0;
 }
-input.strakes-portrait-zoom-num {
-	width: 5em;
+.strakes-portrait-zoom .strakes-slider-number {
 	text-align: right;
 }
 
@@ -429,7 +438,7 @@ input.strakes-portrait-zoom-num {
 }
 
 .strakes-pi-round {
-	font-weight: 700;
+	font-weight: var(--font-bold);
 	opacity: 0.75;
 	margin-bottom: 0.4em;
 	letter-spacing: 0.05em;
@@ -450,7 +459,7 @@ input.strakes-portrait-zoom-num {
 .strakes-pi-row.is-current {
 	background: rgba(255, 196, 0, 0.22);
 	border-left-color: #ffc400;
-	font-weight: 700;
+	font-weight: var(--font-bold);
 }
 .strakes-pi-row.is-down {
 	opacity: 0.45;
@@ -480,12 +489,12 @@ input.strakes-portrait-zoom-num {
 .strakes-init {
 	display: flex;
 	flex-direction: row;
-	gap: 8px;
+	gap: var(--size-4-2);
 }
 .strakes-init-main {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: var(--size-4-2);
 	flex: 1 1 auto;
 	min-width: 0;
 	min-height: 0;
@@ -551,16 +560,16 @@ input.strakes-portrait-zoom-num {
 	display: none;
 }
 .workspace-leaf-content .view-content.strakes-init {
-	padding: 8px;
+	padding: var(--size-4-2);
 	/* Solo crece si la barra de estado de Obsidian tapa el panel (ver statusBarGap.ts). */
-	padding-bottom: calc(8px + var(--strakes-statusbar-gap, 0px));
+	padding-bottom: calc(var(--size-4-2) + var(--strakes-statusbar-gap, 0px));
 }
 /* La ronda (ocupa las dos líneas) y dos líneas de botones pegadas a la derecha (2026-11-28). */
 .strakes-init-top {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	margin-top: 6px;
+	gap: var(--size-4-2);
+	margin-top: var(--size-2-3);
 }
 .strakes-init-top .strakes-init-round {
 	flex: 1;
@@ -569,12 +578,12 @@ input.strakes-portrait-zoom-num {
 .strakes-init-buttons {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: var(--size-2-1);
 }
 .strakes-init-btnrow {
 	display: flex;
 	justify-content: flex-end;
-	gap: 2px;
+	gap: var(--size-2-1);
 }
 /* Activo (el «+» abierto, el statblock del turno flotante): Obsidian pinta el fondo de acento; el icono, en el texto
    sobre acento (como la chincheta). */
@@ -583,11 +592,11 @@ input.strakes-portrait-zoom-num {
 	background-color: var(--interactive-accent);
 }
 .strakes-init-btnrow button:disabled {
-	opacity: 0.35;
+	opacity: var(--strakes-dimmed-opacity);
 	cursor: default;
 }
 .strakes-init-round {
-	font-weight: 700;
+	font-weight: var(--font-bold);
 	font-size: var(--font-ui-large);
 }
 .strakes-init-btnrow .mod-cta {
@@ -597,7 +606,7 @@ input.strakes-portrait-zoom-num {
 .strakes-init-show {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 	font-size: var(--font-ui-small);
 	color: var(--text-muted);
 }
@@ -609,7 +618,7 @@ input.strakes-portrait-zoom-num {
 	flex: 1;
 	border-radius: 0;
 	font-size: var(--font-ui-smaller);
-	padding: 2px 4px;
+	padding: var(--size-2-1) var(--size-4-1);
 	box-shadow: none;
 	border: 1px solid var(--background-modifier-border);
 }
@@ -622,7 +631,7 @@ input.strakes-portrait-zoom-num {
 .strakes-init-list {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--size-4-1);
 	overflow-y: auto;
 	flex: 1;
 	/* El hueco de la barra, siempre (abrir el formulario de alta no estrecha las filas) y dentro del margen de la vista
@@ -640,7 +649,7 @@ input.strakes-portrait-zoom-num {
 	border: 1px solid var(--background-modifier-border);
 	border-left: 4px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
-	padding: 4px 6px;
+	padding: var(--size-4-1) var(--size-2-3);
 	background: var(--background-primary);
 }
 .strakes-init-row.is-player { border-left-color: var(--color-blue); }
@@ -649,7 +658,7 @@ input.strakes-portrait-zoom-num {
 	border-left-color: var(--interactive-accent);
 	background: var(--background-modifier-hover);
 }
-.strakes-init-row.is-hidden { opacity: 0.6; }
+.strakes-init-row.is-hidden { opacity: var(--strakes-dimmed-opacity); }
 /* Modo bloqueado (1.5.1): los campos que no se pueden escribir se ven como texto. */
 .strakes-init-row.is-locked input[readonly] {
 	border-color: transparent;
@@ -664,12 +673,12 @@ input.strakes-portrait-zoom-num {
 .strakes-init-line {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--size-4-1);
 }
-.strakes-init-line + .strakes-init-line { margin-top: 4px; }
+.strakes-init-line + .strakes-init-line { margin-top: var(--size-4-1); }
 .strakes-init-line input[type="text"] {
 	min-width: 0;
-	padding: 2px 6px;
+	padding: var(--size-2-1) var(--size-2-3);
 	height: 26px;
 	font-size: var(--font-ui-small);
 }
@@ -700,7 +709,7 @@ input.strakes-portrait-zoom-num {
 	font-weight: normal;
 }
 .strakes-init-line .strakes-init-flask {
-	padding: 2px;
+	padding: var(--size-2-1);
 	height: 22px;
 }
 /* Formulario de alta: el título en negrita; PJ/Aliado (la persona, en el color de acento) y Oculto (el ojo). */
@@ -743,35 +752,35 @@ input.strakes-portrait-zoom-num {
 .strakes-init-num {
 	width: 3.2em;
 	text-align: center;
-	font-weight: 700;
+	font-weight: var(--font-bold);
 }
 .strakes-init-name { flex: 1; }
 .strakes-init-stats { font-size: var(--font-ui-smaller); }
 .strakes-init-hp {
 	display: flex;
 	align-items: center;
-	gap: 2px;
+	gap: var(--size-2-1);
 }
 .strakes-init-hp input { width: 3em; text-align: center; }
-.strakes-init-stats { flex-wrap: wrap; row-gap: 4px; }
+.strakes-init-stats { flex-wrap: wrap; row-gap: var(--size-4-1); }
 /* PG temporales junto a los actuales: «30 (18) / 45» */
 .strakes-init-temp {
 	color: var(--color-blue);
-	font-weight: 600;
+	font-weight: var(--font-semibold);
 	cursor: context-menu;
 }
 /* Cantidad + botones de curar / dañar / temporales */
 .strakes-init-amount {
 	display: flex;
 	align-items: center;
-	gap: 2px;
+	gap: var(--size-2-1);
 }
 /* Iconos de los campos (1.5.1): el corazón de los PG, el ± del campo rápido, el escudo de la CA; en gris. */
 .strakes-init-field-icon {
 	display: flex;
 	align-items: center;
 	color: var(--text-muted);
-	margin-right: 2px;
+	margin-right: var(--size-2-1);
 }
 .strakes-init-field-icon svg {
 	width: 14px;
@@ -791,8 +800,8 @@ input.strakes-portrait-zoom-num {
 	width: 22px;
 	height: 22px;
 	padding: 0;
-	font-weight: 800;
-	font-size: 14px;
+	font-weight: var(--font-extrabold);
+	font-size: var(--font-ui-medium);
 	line-height: 1;
 	box-shadow: none;
 	border: 1px solid var(--background-modifier-border);
@@ -808,7 +817,7 @@ input.strakes-portrait-zoom-num {
    ========================================================= */
 .strakes-init-conds {
 	flex-wrap: wrap;
-	gap: 2px;
+	gap: var(--size-2-1);
 	min-height: 24px;
 }
 /* Icono de condición: sin fondo, del color de la condición */
@@ -817,8 +826,8 @@ input.strakes-portrait-zoom-num {
 	align-items: center;
 	justify-content: center;
 	line-height: 1;
-	font-size: 14px;
-	font-weight: 700;
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-bold);
 }
 .strakes-cond-icon svg {
 	width: 16px;
@@ -857,13 +866,13 @@ input.strakes-portrait-zoom-num {
 	justify-content: center;
 	min-width: 12px;
 	height: 12px;
-	padding: 0 2px;
+	padding: 0 var(--size-2-1);
 	border-radius: 6px;
 	background: var(--background-primary);
 	border: 1px solid var(--text-muted);
 	color: var(--text-muted);
 	font-size: 8px;
-	font-weight: 700;
+	font-weight: var(--font-bold);
 	line-height: 1;
 }
 .strakes-cond-timer svg {
@@ -874,15 +883,15 @@ input.strakes-portrait-zoom-num {
 .strakes-cond-details {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px;
-	margin: 8px 0;
+	gap: var(--size-4-1);
+	margin: var(--size-4-2) 0;
 }
 .strakes-cond-detail-add {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--size-4-1);
 	font-size: var(--font-ui-smaller);
-	padding: 2px 8px;
+	padding: var(--size-2-1) var(--size-4-2);
 	height: auto;
 }
 .strakes-cond-detail-add svg,
@@ -895,7 +904,7 @@ input.strakes-portrait-zoom-num {
 	min-width: 0;
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--size-4-1);
 	font-size: var(--font-ui-smaller);
 	color: var(--text-normal);
 }
@@ -908,7 +917,7 @@ input.strakes-portrait-zoom-num {
 	min-width: 0;
 }
 .strakes-cond-detail .clickable-icon {
-	padding: 2px;
+	padding: var(--size-2-1);
 }
 /* Editor de un dato dentro de la ficha (1.5, paso 6): a todo el ancho, debajo de su fila. */
 .strakes-cond-detail-add.is-active,
@@ -925,8 +934,8 @@ input.strakes-portrait-zoom-num {
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
-	padding: 6px;
+	gap: var(--size-4-1);
+	padding: var(--size-2-3);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
 	background-color: var(--background-secondary);
@@ -934,7 +943,7 @@ input.strakes-portrait-zoom-num {
 .strakes-cond-editor-row {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 }
 .strakes-cond-editor-label {
 	flex: 0 1 auto;
@@ -951,12 +960,12 @@ input.strakes-portrait-zoom-num {
 /* Los botones rápidos, en una sola línea (1.9, paso 7, pedido del desarrollador): se reparten el ancho. */
 .strakes-cond-editor-quick {
 	display: flex;
-	gap: 4px;
+	gap: var(--size-4-1);
 }
 .strakes-cond-editor-quick button {
 	flex: 1 1 auto;
 	min-width: 0;
-	padding: 2px 6px;
+	padding: var(--size-2-1) var(--size-2-3);
 	font-size: var(--font-ui-smaller);
 }
 .strakes-cond-quick-label {
@@ -975,8 +984,8 @@ input.strakes-portrait-zoom-num {
 /* Avisos con botones. (El buscador de lanzador se quitó en la 1.5: el lanzador se elige dentro de la ficha.) */
 .strakes-notice-buttons {
 	display: flex;
-	gap: 6px;
-	margin-top: 6px;
+	gap: var(--size-2-3);
+	margin-top: var(--size-2-3);
 }
 /* Nivel de Agotamiento */
 .strakes-cond-level {
@@ -985,12 +994,12 @@ input.strakes-portrait-zoom-num {
 	bottom: -2px;
 	min-width: 13px;
 	height: 13px;
-	padding: 0 2px;
+	padding: 0 var(--size-2-1);
 	border-radius: 7px;
 	background: var(--background-primary);
 	border: 1px solid currentColor;
 	font-size: 9px;
-	font-weight: 700;
+	font-weight: var(--font-bold);
 	line-height: 11px;
 	text-align: center;
 }
@@ -1011,7 +1020,7 @@ input.strakes-portrait-zoom-num {
 	z-index: var(--layer-popover, 30);
 	max-height: 60vh;
 	overflow-y: auto;
-	padding: 10px 12px;
+	padding: var(--size-4-2) var(--size-4-3);
 	background: var(--background-primary);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
@@ -1026,24 +1035,24 @@ input.strakes-portrait-zoom-num {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 4px;
-	margin: 8px 0 4px;
+	gap: var(--size-4-1);
+	margin: var(--size-4-2) 0 var(--size-4-1);
 }
 .strakes-mass-label {
 	color: var(--text-muted);
-	margin-right: 2px;
+	margin-right: var(--size-2-1);
 }
 .strakes-mass-list {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
-	margin-bottom: 6px;
+	gap: var(--size-2-1);
+	margin-bottom: var(--size-2-3);
 }
 .strakes-mass-row {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	padding: 2px 4px;
+	gap: var(--size-2-3);
+	padding: var(--size-2-1) var(--size-4-1);
 	border-radius: var(--radius-s);
 	cursor: pointer;
 }
@@ -1051,7 +1060,7 @@ input.strakes-portrait-zoom-num {
 	background: var(--background-modifier-hover);
 }
 .strakes-mass-row.is-hidden {
-	opacity: 0.6;
+	opacity: var(--strakes-dimmed-opacity);
 }
 .strakes-mass-thumb {
 	width: 22px;
@@ -1072,17 +1081,17 @@ input.strakes-portrait-zoom-num {
 .strakes-cond-card-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	margin-bottom: 6px;
+	gap: var(--size-2-3);
+	margin-bottom: var(--size-2-3);
 }
 .strakes-cond-card-title {
-	font-weight: 700;
+	font-weight: var(--font-bold);
 	font-size: var(--font-ui-medium);
 }
 .strakes-cond-card-note {
 	color: var(--text-muted);
 	font-style: italic;
-	margin-bottom: 6px;
+	margin-bottom: var(--size-2-3);
 }
 /* Descripción en Markdown. Los encabezados tienen tamaños propios de la ficha (no los del tema). */
 .strakes-cond-card-text {
@@ -1108,7 +1117,7 @@ input.strakes-portrait-zoom-num {
 	margin: 0.7em 0 0.2em;
 	color: var(--text-normal);
 	font-family: inherit;
-	font-weight: 700;
+	font-weight: var(--font-bold);
 	line-height: 1.3;
 	letter-spacing: normal;
 	font-variant: normal;
@@ -1129,8 +1138,8 @@ input.strakes-portrait-zoom-num {
 	color: var(--text-normal);
 }
 .strakes-cond-card-hint {
-	margin-top: 8px;
-	padding-top: 6px;
+	margin-top: var(--size-4-2);
+	padding-top: var(--size-2-3);
 	border-top: 1px solid var(--background-modifier-border);
 	color: var(--text-faint);
 	font-size: var(--font-ui-smaller);
@@ -1160,17 +1169,17 @@ input.strakes-portrait-zoom-num {
 .strakes-cond-implies {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-	gap: 2px 10px;
+	gap: var(--size-2-1) var(--size-4-2);
 	max-height: 200px;
 	overflow-y: auto;
-	padding: 4px 0 12px;
+	padding: var(--size-4-1) 0 var(--size-4-3);
 	border-bottom: 1px solid var(--background-modifier-border);
-	margin-bottom: 8px;
+	margin-bottom: var(--size-4-2);
 }
 .strakes-cond-implies-item {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 	font-size: var(--font-ui-small);
 	cursor: pointer;
 }
@@ -1186,18 +1195,18 @@ input.strakes-portrait-zoom-num {
 .strakes-builtin-cond-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-	gap: 6px;
-	padding: 4px 0 16px;
+	gap: var(--size-2-3);
+	padding: var(--size-4-1) 0 var(--size-4-4);
 }
 .strakes-builtin-cond {
 	display: flex;
 	align-items: center;
 	justify-content: flex-start;
-	gap: 6px;
+	gap: var(--size-2-3);
 	font-size: var(--font-ui-small);
 }
 .strakes-builtin-cond.is-hidden {
-	opacity: 0.45;
+	opacity: var(--strakes-dimmed-opacity);
 }
 .strakes-builtin-cond-hidden {
 	margin-left: auto;
@@ -1211,7 +1220,7 @@ input.strakes-portrait-zoom-num {
 .strakes-builtin-cond-mark {
 	margin-left: auto;
 	color: var(--interactive-accent);
-	font-weight: 700;
+	font-weight: var(--font-bold);
 }
 /* Armas y armaduras (1.7, paso 2): la misma cuadrícula, más ancha para los nombres largos («Armadura de Cuero Tachonado»). */
 .strakes-builtin-cond-grid.is-wide {
@@ -1245,14 +1254,14 @@ input.strakes-portrait-zoom-num {
 .strakes-custom-cond-row .setting-item-name {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 }
 .strakes-init-row .is-off { color: var(--text-faint); }
 /* El formulario de alta, arriba (bajo la cabecera) y oculto hasta pulsar «+». */
 .strakes-init-add {
 	border-bottom: 1px solid var(--background-modifier-border);
-	padding-bottom: 8px;
-	margin-bottom: 4px;
+	padding-bottom: var(--size-4-2);
+	margin-bottom: var(--size-4-1);
 }
 .strakes-init-add.is-hidden {
 	display: none;
@@ -1263,7 +1272,7 @@ input.strakes-portrait-zoom-num {
 	justify-content: space-between;
 	font-size: var(--font-ui-small);
 	color: var(--text-muted);
-	margin-bottom: 4px;
+	margin-bottom: var(--size-4-1);
 }
 .strakes-init-add input[type="text"] { width: 4em; }
 .strakes-init-add .strakes-init-name { width: auto; }
@@ -1355,14 +1364,14 @@ input.strakes-portrait-zoom-num {
 .strakes-map-toolbar {
 	display: flex;
 	align-items: center;
-	gap: 2px;
-	padding: 4px 6px;
+	gap: var(--size-2-1);
+	padding: var(--size-4-1) var(--size-2-3);
 	border-bottom: 1px solid var(--background-modifier-border);
 	background: var(--background-secondary);
 	flex-wrap: wrap;
 }
 .strakes-tool.is-disabled {
-	opacity: 0.35;
+	opacity: var(--strakes-dimmed-opacity);
 	cursor: default;
 }
 .strakes-tool.is-active {
@@ -1377,7 +1386,7 @@ input.strakes-portrait-zoom-num {
 	width: 1px;
 	height: 20px;
 	background: var(--background-modifier-border);
-	margin: 0 4px;
+	margin: 0 var(--size-4-1);
 }
 .strakes-toolbar-spacer { flex: 1; }
 .strakes-map-body {
@@ -1413,7 +1422,7 @@ input.strakes-portrait-zoom-num {
 .strakes-map-canvas:not([data-mode="navigate"]) { cursor: crosshair; }
 .strakes-map-canvas:not([data-mode="navigate"]) .leaflet-interactive { cursor: pointer; }
 .strakes-map-status {
-	padding: 4px 10px;
+	padding: var(--size-4-1) var(--size-4-2);
 	font-size: var(--font-ui-small);
 	background: var(--background-secondary);
 	border-top: 1px solid var(--background-modifier-border);
@@ -1427,19 +1436,19 @@ input.strakes-portrait-zoom-num {
 	overflow-y: auto;
 	border-left: 1px solid var(--background-modifier-border);
 	background: var(--background-primary);
-	padding: 6px;
+	padding: var(--size-2-3);
 	font-size: var(--font-ui-small);
 }
 .strakes-panel-section + .strakes-panel-section {
-	margin-top: 10px;
-	padding-top: 8px;
+	margin-top: var(--size-4-2);
+	padding-top: var(--size-4-2);
 	border-top: 1px solid var(--background-modifier-border);
 }
 /* Secciones plegables del panel (Capas, Marcadores, Rutas, Zonas) */
 .strakes-panel-toggle {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--size-4-1);
 	flex: 1;
 	min-width: 0;
 	cursor: pointer;
@@ -1450,7 +1459,7 @@ input.strakes-portrait-zoom-num {
 }
 .strakes-panel-chevron {
 	display: flex;
-	padding: 2px;
+	padding: var(--size-2-1);
 	cursor: pointer;
 }
 .strakes-panel-chevron svg {
@@ -1458,11 +1467,11 @@ input.strakes-portrait-zoom-num {
 	height: 12px;
 }
 .strakes-panel-count {
-	margin-left: 2px;
-	padding: 0 5px;
+	margin-left: var(--size-2-1);
+	padding: 0 var(--size-4-1);
 	border-radius: var(--radius-s);
 	background: var(--background-modifier-hover);
-	font-weight: 500;
+	font-weight: var(--font-medium);
 	text-transform: none;
 	letter-spacing: 0;
 }
@@ -1476,20 +1485,20 @@ input.strakes-portrait-zoom-num {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 6px;
-	font-weight: 600;
+	gap: var(--size-2-3);
+	font-weight: var(--font-semibold);
 	text-transform: uppercase;
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
 	letter-spacing: 0.04em;
-	margin-bottom: 4px;
+	margin-bottom: var(--size-4-1);
 }
 
 .strakes-panel-row {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	padding: 3px 4px;
+	gap: var(--size-2-3);
+	padding: var(--size-2-1) var(--size-4-1);
 	border-radius: var(--radius-s);
 	cursor: pointer;
 }
@@ -1497,10 +1506,10 @@ input.strakes-portrait-zoom-num {
 .strakes-panel-row.is-current {
 	background: var(--background-modifier-active-hover);
 }
-.strakes-layer-row.is-current .strakes-panel-name { font-weight: 700; }
+.strakes-layer-row.is-current .strakes-panel-name { font-weight: var(--font-bold); }
 .strakes-panel-empty {
 	white-space: normal;
-	padding: 2px 4px;
+	padding: var(--size-2-1) var(--size-4-1);
 }
 .strakes-panel-name {
 	flex: 1;
@@ -1523,7 +1532,7 @@ input.strakes-portrait-zoom-num {
 }
 .strakes-layer-counts { gap: var(--size-4-2); }
 .strakes-layer-counts > span { gap: var(--size-2-1); }
-.strakes-panel-row .clickable-icon { padding: 2px; }
+.strakes-panel-row .clickable-icon { padding: var(--size-2-1); }
 /* Editor con el mapa en la pantalla de jugadores: lo que ellos no ven, semitransparente
    (filter y no opacity: Leaflet escribe la opacidad de los marcadores en línea). */
 .strakes-map-canvas .strakes-not-player { filter: opacity(var(--strakes-not-player-opacity, 0.4)); }
@@ -1542,7 +1551,6 @@ input.strakes-portrait-zoom-num {
 /* Rectángulo de lo que ven ahora los jugadores: línea continua de acento sobre un halo oscuro. */
 .strakes-player-rect { stroke: var(--interactive-accent); }
 .strakes-player-rect-halo { stroke: rgba(0, 0, 0, 0.6); }
-.strakes-setting-number { width: 5em; }
 /* Nodo al que se anclaría el marcador que se está arrastrando, o marcador al que se anclaría
    el nodo que se está arrastrando. */
 .strakes-node.is-snap-target,
@@ -1563,7 +1571,7 @@ input.strakes-portrait-zoom-num {
 .strakes-segmented.strakes-fog-mode { flex: none; }
 .strakes-segmented.strakes-fog-mode button {
 	flex: none;
-	padding: 0 8px;
+	padding: 0 var(--size-4-2);
 	height: 24px;
 }
 /* Más específico que input[type=range] de Obsidian (width: 100px); sin encogerse en la barra. */
@@ -1580,13 +1588,9 @@ input[type="range"].strakes-fog-size {
 	padding-bottom: 0;
 	font-size: var(--font-ui-small);
 }
-.strakes-unit-select.is-locked { opacity: 0.5; }
+.strakes-unit-select.is-locked { opacity: var(--strakes-dimmed-opacity); }
 .strakes-unit-select.is-locked select.dropdown { pointer-events: none; }
-/* Campo del tamaño del pincel y sus unidades (px y, con escala, unidades del mapa). */
-input[type="number"].strakes-fog-size-number {
-	width: 5em;
-	flex: none;
-}
+/* Unidades del tamaño del pincel (px y, con escala, unidades del mapa). */
 .strakes-fog-size-unit {
 	flex: none;
 	color: var(--text-muted);
@@ -1635,8 +1639,8 @@ input[type="number"].strakes-fog-size-number {
 	width: 300px;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	padding: 6px;
+	gap: var(--size-2-3);
+	padding: var(--size-2-3);
 	background: var(--background-primary);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
@@ -1648,7 +1652,7 @@ input[type="number"].strakes-fog-size-number {
 	white-space: normal;
 }
 .strakes-measure-row {
-	padding: 4px 6px;
+	padding: var(--size-4-1) var(--size-2-3);
 	border: 1px solid transparent;
 	border-radius: var(--radius-s);
 }
@@ -1658,7 +1662,7 @@ input[type="number"].strakes-fog-size-number {
 	border-color: var(--interactive-accent);
 	background: var(--background-modifier-hover);
 }
-.strakes-measure-title { font-weight: 600; }
+.strakes-measure-title { font-weight: var(--font-semibold); }
 .strakes-measure-time { color: var(--text-muted); }
 /* Sección de etiquetas de la barra: 🏷 | ojo (tus etiquetas) y pantalla (las de los jugadores).
    Clic derecho en la sección: cuadro con una fila por tipo, alineado a la derecha bajo los iconos. */
@@ -1666,16 +1670,16 @@ input[type="number"].strakes-fog-size-number {
 	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 2px;
+	gap: var(--size-2-1);
 	/* Barras a los dos lados: la sección se lee como un solo grupo, no como tres botones. */
-	margin: 0 4px;
-	padding: 0 4px;
+	margin: 0 var(--size-4-1);
+	padding: 0 var(--size-4-1);
 	border-left: 1px solid var(--background-modifier-border);
 	border-right: 1px solid var(--background-modifier-border);
 }
 .strakes-label-icon {
 	display: flex;
-	padding: 0 4px;
+	padding: 0 var(--size-4-1);
 	color: var(--text-muted);
 }
 .strakes-label-menu {
@@ -1686,8 +1690,8 @@ input[type="number"].strakes-fog-size-number {
 	z-index: 1001;
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
-	padding: 4px;
+	gap: var(--size-2-1);
+	padding: var(--size-4-1);
 	background: var(--background-primary);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
@@ -1696,11 +1700,11 @@ input[type="number"].strakes-fog-size-number {
 .strakes-label-row {
 	display: flex;
 	align-items: center;
-	gap: 2px;
+	gap: var(--size-2-1);
 }
 .strakes-label-name {
 	flex: 1;
-	padding: 0 10px 0 4px;
+	padding: 0 var(--size-4-2) 0 var(--size-4-1);
 	white-space: nowrap;
 	font-size: var(--font-ui-small);
 }
@@ -1711,17 +1715,17 @@ input[type="number"].strakes-fog-size-number {
 .strakes-panel-tools {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	padding-left: 4px;
+	gap: var(--size-2-3);
+	padding-left: var(--size-4-1);
 }
-.strakes-panel-tools .clickable-icon { padding: 2px; }
+.strakes-panel-tools .clickable-icon { padding: var(--size-2-1); }
 /* Buscador del panel: fijo arriba al desplazarse. */
 .strakes-panel-filter {
 	position: sticky;
 	top: -6px;
 	z-index: 1;
 	width: 100%;
-	margin-bottom: 6px;
+	margin-bottom: var(--size-2-3);
 }
 .strakes-swatch {
 	width: 12px;
@@ -1821,11 +1825,11 @@ input[type="number"].strakes-fog-size-number {
 .strakes-icon-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
-	gap: 6px;
+	gap: var(--size-2-3);
 	max-height: 180px;
 	overflow-y: auto;
 	/* Espacio para el anillo del icono seleccionado (sobresale 4 px). */
-	padding: 5px;
+	padding: var(--size-4-1);
 }
 /* Fila de colores de los diálogos (marcador, zona, condición…): sus grupos lado a lado */
 .strakes-color-row {
@@ -1835,12 +1839,12 @@ input[type="number"].strakes-fog-size-number {
 .strakes-color-group {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 }
 .strakes-native-check {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--size-4-1);
 	font-size: var(--font-ui-small);
 	color: var(--text-muted);
 	cursor: pointer;
@@ -1856,8 +1860,8 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-icon-filters {
 	display: flex;
-	gap: 6px;
-	margin-bottom: 8px;
+	gap: var(--size-2-3);
+	margin-bottom: var(--size-4-2);
 }
 .strakes-icon-filters select {
 	flex: 0 1 45%;
@@ -1869,7 +1873,7 @@ input[type="number"].strakes-fog-size-number {
 }
 .strakes-icon-filters .strakes-icon-reload {
 	flex: none;
-	padding: 4px 6px;
+	padding: var(--size-4-1) var(--size-2-3);
 }
 /*
  * Recuadro = vista previa del pin: fondo del color del pin, icono con su color.
@@ -1878,7 +1882,7 @@ input[type="number"].strakes-fog-size-number {
  */
 .strakes-icon-grid button.strakes-icon-tile {
 	height: 40px;
-	padding: 7px;
+	padding: var(--size-4-2);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -2046,10 +2050,10 @@ input[type="number"].strakes-fog-size-number {
 	0% { opacity: 1; transform: scale(0.3); }
 	100% { opacity: 0; transform: scale(1.6); }
 }
-.strakes-seg-list .setting-item { padding: 4px 0; }
+.strakes-seg-list .setting-item { padding: var(--size-4-1) 0; }
 /* Fila de tramo: distancia y tiempo lado a lado */
 .strakes-seg-inputs {
-	gap: 6px;
+	gap: var(--size-2-3);
 }
 .strakes-seg-inputs input {
 	width: 6.5em;
@@ -2065,7 +2069,7 @@ input[type="number"].strakes-fog-size-number {
 /* Selector de paso de viaje en la barra del mapa */
 .strakes-pace {
 	flex: none;
-	margin-left: 4px;
+	margin-left: var(--size-4-1);
 }
 
 /* Título de la nota en la vista previa de un pin (Ctrl + cursor sobre el pin) */
@@ -2128,8 +2132,8 @@ input[type="number"].strakes-fog-size-number {
 	right: 8px;
 	z-index: 1000; /* por encima de los paneles de Leaflet */
 	display: flex;
-	gap: 2px;
-	padding: 2px;
+	gap: var(--size-2-1);
+	padding: var(--size-2-1);
 	border-radius: var(--radius-s);
 	background: var(--background-primary);
 	box-shadow: var(--shadow-s);
@@ -2139,7 +2143,7 @@ input[type="number"].strakes-fog-size-number {
 	opacity: 1;
 }
 .strakes-map-embed-toolbar .clickable-icon {
-	padding: 4px;
+	padding: var(--size-4-1);
 }
 /* Botón de etiquetas con alguna encendida. */
 .strakes-map-embed-toolbar .clickable-icon.is-active { color: var(--interactive-accent); }
@@ -4302,7 +4306,7 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	max-width: 16em;
 }
 .strakes-tpl-icon.is-disabled {
-	opacity: 0.5;
+	opacity: var(--strakes-dimmed-opacity);
 	cursor: default;
 }
 .strakes-tpl-body {
@@ -4484,7 +4488,7 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
    plantillas y de los colores de Ajustes, y el «+» de los umbrales de nivel de una condición. */
 .extra-setting-button.strakes-extra.is-disabled {
 	color: var(--text-muted);
-	opacity: 0.5;
+	opacity: var(--strakes-dimmed-opacity);
 	cursor: default;
 }
 .extra-setting-button.strakes-extra.is-disabled:hover {
@@ -5449,7 +5453,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 /* Lo desactivado (regla 6: lo que no aplica y movería su fila al ocultarse; la fila vacía de las tablas), atenuado. */
 .strakes-sb-form.is-v2 :is(input:not([type="checkbox"]), select):disabled,
 .strakes-sb-form.is-v2 .strakes-sb-check.is-disabled {
-	opacity: 0.5;
+	opacity: var(--strakes-dimmed-opacity);
 	cursor: default;
 }
 /* Un título o un nombre con algo a la derecha: Habilidades y su orden, Niveles o Equipo y su leyenda. */
@@ -5611,14 +5615,36 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 		display: inline;
 	}
 }
-/* Habilidades: bloques en columnas, cada uno con los nombres de sus columnas arriba. */
+/* Habilidades: dos bloques. Con sitio, uno al lado del otro y cada uno con los nombres de sus columnas; si no, uno debajo
+   del otro, y los del segundo no se ven (ocultos y no quitados: su ancho sigue contando, y las columnas de los dos bloques
+   quedan alineadas). */
 .strakes-f-skills {
-	column-width: 25em;
-	column-gap: var(--size-4-6);
+	container: strakes-skill-columns / inline-size;
+	margin-bottom: var(--size-4-4);
+}
+.strakes-f-skill-columns {
+	display: grid;
+	gap: var(--size-4-4) var(--size-4-6);
+}
+@container strakes-skill-columns (min-width: 52em) {
+	.strakes-f-skill-columns {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@container strakes-skill-columns (max-width: 51.99em) {
+	.strakes-f-skill-columns .is-repeat {
+		visibility: hidden;
+	}
+	/* En orden alfabético, la lista sigue sin hueco: la fila de «Habilidad» no ocupa alto. */
+	.strakes-f-skill-columns.is-alpha {
+		row-gap: 0;
+	}
+	.strakes-f-skill-columns.is-alpha .is-repeat {
+		height: 0;
+		overflow: hidden;
+	}
 }
 .strakes-f-skill-block {
-	break-inside: avoid;
-	margin-bottom: var(--size-4-4);
 	container: strakes-skills / inline-size;
 }
 .strakes-f-skill-table {
@@ -5630,6 +5656,10 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 /* Bonif. y Ventaja (1.10, paso 11c.7c; maqueta del 11c.7, §4): «Todas las…» encima, con su campo bajo Bonif. (J6); el
    selector de ventaja, estrecho («—», «V», «D»), y en gris lo que viene de otra cosa (la armadura en Sigilo, Constitución
    en la concentración). */
+.strakes-f-skill-table > .strakes-f-skill-group {
+	grid-column: 1 / -1;
+	margin-top: var(--size-4-3);
+}
 .strakes-f-all-row {
 	color: var(--text-muted);
 	white-space: nowrap;
@@ -5720,7 +5750,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 }
 /* «Introducción» sin poder elegirse (entrada suelta, o su sección ya tiene una): atenuado; al pulsarlo dice por qué. */
 .strakes-sb-kind > button.is-disabled {
-	opacity: 0.5;
+	opacity: var(--strakes-dimmed-opacity);
 	cursor: default;
 }
 /* La recuperación de los usos con nombre, en su celda: las condiciones y «Añadir», y si no caben, debajo. */
@@ -5809,8 +5839,8 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-enc-panel-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	padding: 6px 8px 6px 12px;
+	gap: var(--size-2-3);
+	padding: var(--size-2-3) var(--size-4-2) var(--size-2-3) var(--size-4-3);
 	border-bottom: 1px solid var(--background-modifier-border);
 }
 .strakes-enc-panel-icon {
@@ -5820,7 +5850,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-enc-panel-title {
 	flex: 1;
 	min-width: 0;
-	font-weight: 600;
+	font-weight: var(--font-semibold);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -5828,11 +5858,11 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-encounters {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: var(--size-4-2);
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
-	padding: 8px 12px;
+	padding: var(--size-4-2) var(--size-4-3);
 }
 .strakes-enc-spacer {
 	flex: 1;
@@ -5840,7 +5870,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-enc-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 }
 .strakes-enc-hint {
 	font-size: var(--font-ui-smaller);
@@ -5856,15 +5886,15 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-enc-list {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--size-4-1);
 }
 .strakes-enc-row {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
-	padding: 4px 6px;
+	padding: var(--size-4-1) var(--size-2-3);
 	background: var(--background-primary);
 }
 .strakes-enc-row-main {
@@ -5876,7 +5906,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	color: var(--text-accent);
 }
 .strakes-enc-row-name {
-	font-weight: 600;
+	font-weight: var(--font-semibold);
 }
 .strakes-enc-row-desc {
 	font-size: var(--font-ui-smaller);
@@ -5884,17 +5914,17 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 }
 .strakes-enc-row-buttons {
 	display: flex;
-	gap: 2px;
+	gap: var(--size-2-1);
 }
 .strakes-enc-fields {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--size-4-1);
 }
 .strakes-enc-field {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 }
 .strakes-enc-field-label {
 	flex: 0 0 8em;
@@ -5916,13 +5946,13 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-enc-tools {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 }
 .strakes-enc-tools .strakes-enc-heading {
 	margin: 0;
 }
 .strakes-enc-field.is-off > :not(label) {
-	opacity: 0.4;
+	opacity: var(--strakes-dimmed-opacity);
 }
 .strakes-encounters .strakes-enc-table-wrap {
 	flex-shrink: 0;
@@ -5935,12 +5965,12 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-enc-what {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--size-4-1);
 }
 .strakes-enc-check {
 	display: flex;
 	align-items: flex-start;
-	gap: 6px;
+	gap: var(--size-2-3);
 }
 .strakes-enc-check > span {
 	display: flex;
@@ -5951,13 +5981,12 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	color: var(--text-muted);
 }
 .strakes-enc-mode {
-	display: flex;
-	gap: 4px;
-	margin-bottom: 4px;
+	margin-bottom: var(--size-4-1);
 }
-.strakes-enc-mode button.is-active {
-	background: var(--interactive-accent);
-	color: var(--text-on-accent);
+.strakes-segmented.strakes-enc-mode > button {
+	flex: none;
+	padding: var(--size-2-2) var(--size-4-3);
+	font-size: var(--font-ui-small);
 }
 .strakes-enc-what .is-hidden {
 	display: none;
@@ -5984,7 +6013,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 }
 .strakes-enc-table th,
 .strakes-enc-table td {
-	padding: 3px 6px;
+	padding: var(--size-2-1) var(--size-2-3);
 	border-bottom: 1px solid var(--background-modifier-border);
 	overflow: hidden;
 	vertical-align: middle;
@@ -5994,7 +6023,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	top: 0;
 	z-index: 1;
 	background: var(--background-secondary);
-	font-weight: 600;
+	font-weight: var(--font-semibold);
 	text-align: left;
 }
 .strakes-enc-table td[data-col="select"],
@@ -6004,7 +6033,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-enc-th {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--size-4-1);
 	min-width: 0;
 }
 .strakes-enc-th-label {
@@ -6025,16 +6054,16 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	background: var(--interactive-accent);
 }
 .strakes-enc-table .is-off {
-	opacity: 0.4;
+	opacity: var(--strakes-dimmed-opacity);
 }
 .strakes-enc-table tr.is-excluded td:not([data-col="select"]) {
-	opacity: 0.4;
+	opacity: var(--strakes-dimmed-opacity);
 }
 .strakes-enc-table input.strakes-enc-input {
 	width: 100%;
 	min-width: 0;
 	height: auto;
-	padding: 1px 4px;
+	padding: var(--size-2-1) var(--size-4-1);
 	font-size: var(--font-ui-small);
 }
 .strakes-enc-cell-text {
@@ -6046,7 +6075,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
    aliados, el color de acento el del turno; en el editor, clic en ella da el turno. */
 .strakes-enc-table td.strakes-enc-name {
 	position: relative;
-	padding-left: 10px;
+	padding-left: var(--size-4-2);
 	box-shadow: inset 4px 0 0 var(--background-modifier-border);
 }
 .strakes-enc-table td.strakes-enc-name.is-player {
@@ -6075,7 +6104,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-enc-conds {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 2px;
+	gap: var(--size-2-1);
 }
 .strakes-enc-thumb {
 	width: 26px;
@@ -6097,7 +6126,7 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 }
 .strakes-enc-table .strakes-icon-btn {
 	flex-shrink: 0;
-	padding: 2px;
+	padding: var(--size-2-1);
 	height: auto;
 }
 .strakes-enc-conds .strakes-enc-cond-add {
@@ -6137,12 +6166,12 @@ button.strakes-enc-thumb {
 	overflow-y: auto;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: var(--size-2-3);
 	min-width: 260px;
 }
 .strakes-notice-item + .strakes-notice-item {
 	border-top: 1px solid var(--background-modifier-border);
-	padding-top: 6px;
+	padding-top: var(--size-2-3);
 }
 .strakes-notice-meta {
 	font-size: var(--font-ui-smaller);
@@ -6154,7 +6183,7 @@ button.strakes-enc-thumb {
 }
 .strakes-enc-actions {
 	display: flex;
-	gap: 2px;
+	gap: var(--size-2-1);
 }
 /* Encabezados con icono (retrato, statblock, PJ/Aliado, Oculto) y las celdas de PJ/Aliado y Oculto. */
 .strakes-enc-table .strakes-enc-sb {
@@ -6179,7 +6208,7 @@ button.strakes-enc-thumb {
 	border-bottom: none;
 }
 .strakes-enc-table .strakes-enc-add-btn {
-	padding: 2px 8px;
+	padding: var(--size-2-1) var(--size-4-2);
 	height: auto;
 	font-size: var(--font-ui-small);
 }
@@ -6196,6 +6225,6 @@ button.strakes-enc-thumb {
 /* Botones y casillas desactivados (deshacer o rehacer sin nada que hacer…). */
 .strakes-encounters button:disabled,
 .strakes-encounters input[type="checkbox"]:disabled {
-	opacity: 0.4;
+	opacity: var(--strakes-dimmed-opacity);
 	cursor: default;
 }

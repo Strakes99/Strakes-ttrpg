@@ -66,6 +66,7 @@ import {
 } from "./layout";
 import { Draft } from "./notes";
 import { IndexMove, removeMove, swapMove } from "./uses";
+import { segmented } from "../ui/controls";
 import { notify } from "../ui/notify";
 import { showMenu } from "../ui/menu";
 import { createFormKit, display, distanceFactor, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, setCheckDisabled, Slot, stringsAt, tagRemove, tk } from "./formKit";
@@ -1082,29 +1083,29 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	// ------------------------------------------------------------ Competencias
 
 	/**
-	 * Habilidades, por característica o en orden alfabético (`statblockSkillOrder`, para todos los statblocks): bloques con
-	 * los nombres de sus columnas arriba (la característica, o «Habilidad» en el orden alfabético, partido en dos).
+	 * Habilidades, por característica o en orden alfabético (`statblockSkillOrder`, para todos los statblocks). Siempre
+	 * en dos bloques: con sitio, uno al lado del otro, cada uno con los nombres de sus columnas arriba; si no, uno debajo del
+	 * otro, y los del segundo (`is-repeat`) no se ven (CSS; pedido del desarrollador, 1.12).
 	 */
 	const skillsEditor = (el: HTMLElement) => {
 		const g = el.createDiv("strakes-f-group is-grow");
 		const head = g.createDiv("strakes-f-group-head");
 		head.createDiv({ cls: "strakes-f-group-title", text: T("sbForm.skills") });
 		const order = settings.statblockSkillOrder === "alpha" ? "alpha" : "ability";
-		const seg = head.createDiv("strakes-segmented");
-		for (const [k, label] of [
-			["ability", T("sbForm.skillOrder.ability")],
-			["alpha", T("sbForm.skillOrder.alpha")],
-		] as const) {
-			const b = seg.createEl("button", { text: label });
-			b.toggleClass("is-active", order === k);
-			b.addEventListener("click", (ev) => {
-				ev.preventDefault();
+		segmented<"ability" | "alpha">(
+			head,
+			[
+				{ value: "ability", label: T("sbForm.skillOrder.ability") },
+				{ value: "alpha", label: T("sbForm.skillOrder.alpha") },
+			],
+			order,
+			(k) => {
 				if (order === k) return;
 				settings.statblockSkillOrder = k;
 				void plugin.saveSettings();
 				rerender();
-			});
-		}
+			},
+		);
 		const profs = objAt(draft, "skill_proficiencies");
 		const values = objAt(draft, "skills");
 		// Bonif. y Ventaja (1.10, paso 11c.7c; maqueta del 11c.7, §4); la desventaja de la armadura en Sigilo, en gris.
@@ -1113,9 +1114,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		let first = true;
 		const collator = new Intl.Collator(contentLanguage());
 		const byName = (x: string, y: string) => collator.compare(tk(`statblock.skill.${x}`), tk(`statblock.skill.${y}`));
-		const blocks = g.createDiv("strakes-f-skills");
-		const block = (title: string, ids: string[]) => {
+		const blocks = g.createDiv("strakes-f-skills").createDiv(`strakes-f-skill-columns is-${order}`);
+		const block = (...groups: [title: string, ids: string[]][]) => {
 			const grid = blocks.createDiv("strakes-f-skill-block").createDiv("strakes-f-skill-table");
+			const repeat = first ? "" : "is-repeat";
 			// «Todas las habilidades» encima de la primera tabla, sin nombres de columnas: su campo, bajo Bonif. (J6).
 			if (first) {
 				first = false;
@@ -1124,13 +1126,14 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				grid.createDiv();
 				grid.createDiv();
 			}
-			grid.createDiv({ cls: "strakes-f-group-title", text: title });
-			fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), "is-center");
-			fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), "is-center");
-			fitLabel(grid, T("sbForm.bonus"), T("sbForm.bonusColumn"));
-			grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.advantage") });
-			grid.createDiv({ cls: "strakes-f-label", text: T("sbForm.value") });
-			for (const id of ids) {
+			// El nombre de una característica se ve siempre; «Habilidad» se repite, como los nombres de las columnas.
+			grid.createDiv({ cls: `strakes-f-group-title ${order === "alpha" ? repeat : ""}`.trim(), text: groups[0][0] });
+			fitLabel(grid, T("sbForm.proficient"), T("sbForm.profShort"), `is-center ${repeat}`.trim());
+			fitLabel(grid, T("sbForm.expertise"), T("sbForm.expShort"), `is-center ${repeat}`.trim());
+			fitLabel(grid, T("sbForm.bonus"), T("sbForm.bonusColumn"), repeat);
+			grid.createDiv({ cls: `strakes-f-label ${repeat}`.trim(), text: T("sbForm.advantage") });
+			grid.createDiv({ cls: `strakes-f-label ${repeat}`.trim(), text: T("sbForm.value") });
+			const row = (id: string) => {
 				grid.createDiv({ cls: "strakes-f-skill-name", text: tk(`statblock.skill.${id}`) });
 				const c = grid.createDiv("strakes-f-cell is-center");
 				const p = grid.createDiv("strakes-f-cell is-center");
@@ -1138,22 +1141,29 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				bonusInput(grid.createDiv("strakes-f-cell"), bonuses, id, (sb) => sb.skills_bonus);
 				advSelect(grid.createDiv("strakes-f-cell"), advantages, id, id === "stealth" ? (_sb, d) => (d.stealthArmor ? "disadvantage" : undefined) : undefined);
 				input(grid, values, id, { kind: "numOrText", cls: "is-tiny", computed: (_sb, d) => (d.skills[id] !== undefined ? signedValue(d.skills[id]) : "") });
-			}
+			};
+			groups.forEach(([title, ids], i) => {
+				if (i > 0) grid.createDiv({ cls: "strakes-f-group-title strakes-f-skill-group", text: title });
+				ids.forEach(row);
+			});
 		};
 		if (order === "alpha") {
 			const all = Object.keys(SKILLS).sort(byName);
 			const half = Math.ceil(all.length / 2);
-			block(T("sbForm.skill"), all.slice(0, half));
-			block(T("sbForm.skill"), all.slice(half));
+			block([T("sbForm.skill"), all.slice(0, half)]);
+			block([T("sbForm.skill"), all.slice(half)]);
 			return;
 		}
-		for (const a of ABILITIES) {
-			const ids = Object.entries(SKILLS)
+		const groups = ABILITIES.map((a): [string, string[]] => [
+			tk(`sbAttack.ability.${a}`),
+			Object.entries(SKILLS)
 				.filter(([, ab]) => ab === a)
 				.map(([id]) => id)
-				.sort(byName);
-			if (ids.length) block(tk(`sbAttack.ability.${a}`), ids);
-		}
+				.sort(byName),
+		]).filter(([, ids]) => ids.length > 0);
+		// Nueve habilidades a cada lado: Fuerza, Destreza e Inteligencia; Sabiduría y Carisma.
+		block(...groups.slice(0, 3));
+		block(...groups.slice(3));
 	};
 
 	/**
@@ -1961,7 +1971,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 * puede elegir en una entrada suelta ni si su sección ya tiene una: el botón lo dice al pasar el ratón y al pulsarlo.
 	 */
 	const typeSelector = (card: HTMLElement, list: Obj[], e: Obj, type: EntryType) => {
-		const seg = card.createDiv("strakes-segmented strakes-sb-kind");
 		const set = (to: EntryType) => {
 			if (to === type) return;
 			const keep = stashed.get(e) ?? {};
@@ -1979,26 +1988,22 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		};
 		// Por qué no puede ser introducción: un texto al pasar el ratón y otro, con su punto, para el aviso al pulsarlo (X15).
 		const blocked = e.loose === true || !isSection(e.kind) ? "introLoose" : introOf(list, e.kind, e) ? "introTaken" : null;
-		for (const [k, label] of [
-			["text", T("sbForm.kindText")],
-			["attack", T("sbForm.kindAttack")],
-			["save", T("sbForm.kindSave")],
-			["intro", T("sbForm.kindIntro")],
-		] as const) {
-			const b = seg.createEl("button", { text: label });
-			b.toggleClass("is-active", type === k);
-			const off = k === "intro" && type !== "intro" && !!blocked;
-			if (off && blocked) {
-				b.addClass("is-disabled");
-				b.setAttr("aria-disabled", "true");
-				b.setAttr("aria-label", T(`sbForm.${blocked}`));
-			}
-			b.addEventListener("click", (ev) => {
-				ev.preventDefault();
-				if (off && blocked) notify(T(`sbForm.${blocked}Notice`));
-				else set(k);
-			});
-		}
+		segmented<EntryType>(
+			card,
+			[
+				{ value: "text", label: T("sbForm.kindText") },
+				{ value: "attack", label: T("sbForm.kindAttack") },
+				{ value: "save", label: T("sbForm.kindSave") },
+				{
+					value: "intro",
+					label: T("sbForm.kindIntro"),
+					blocked: type !== "intro" && blocked ? { tip: T(`sbForm.${blocked}`), onClick: () => notify(T(`sbForm.${blocked}Notice`)) } : undefined,
+				},
+			],
+			type,
+			set,
+			"strakes-sb-kind",
+		);
 	};
 
 	/** Los usos con nombre de una entrada (antes, contadores): una tabla con los nombres de las columnas una vez, arriba. */

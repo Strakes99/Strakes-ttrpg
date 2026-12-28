@@ -1,6 +1,7 @@
 import { ItemView, Menu, WorkspaceLeaf, WorkspaceWindow } from "obsidian";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
+import { segmented } from "../ui/controls";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { watchStatusBarGap } from "../ui/statusBarGap";
 import { InitiativeDisplay, VIEW_TYPE_INITIATIVE } from "../types";
@@ -257,23 +258,24 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		// derecha y tapaban «Siguiente turno».
 		const show = h.createDiv("strakes-init-show");
 		show.createSpan({ text: T("initiativeView.players") });
-		const seg = show.createDiv("strakes-segmented");
-		const modes: [InitiativeDisplay, string][] = [
-			["off", T("initiativeView.hidden")],
-			["overlay", T("initiativeView.list")],
-			["cards", T("initiativeView.cards")],
-		];
-		for (const [mode, label] of modes) {
-			const b = seg.createEl("button", { text: label });
-			if (this.plugin.settings.initiativeDisplay === mode) b.addClass("is-active");
-			b.onclick = async () => {
-				this.plugin.settings.initiativeDisplay = mode;
-				if (mode !== "off") this.plugin.settings.lastInitiativeDisplay = mode;
-				await this.plugin.saveSettings();
-				this.plugin.events.trigger("settings");
-				if (mode !== "off") await this.plugin.openPlayerScreen(false);
-			};
-		}
+		segmented<InitiativeDisplay>(
+			show,
+			[
+				{ value: "off", label: T("initiativeView.hidden") },
+				{ value: "overlay", label: T("initiativeView.list") },
+				{ value: "cards", label: T("initiativeView.cards") },
+			],
+			this.plugin.settings.initiativeDisplay,
+			(mode) => {
+				void (async () => {
+					this.plugin.settings.initiativeDisplay = mode;
+					if (mode !== "off") this.plugin.settings.lastInitiativeDisplay = mode;
+					await this.plugin.saveSettings();
+					this.plugin.events.trigger("settings");
+					if (mode !== "off") await this.plugin.openPlayerScreen(false);
+				})();
+			},
+		);
 		iconButton(show, "monitor", T("initiativeView.openPlayerScreen"), () => this.plugin.openPlayerScreen(true));
 
 		// La ronda (ocupa las dos líneas) y los botones (2026-11-28): arriba, el combate (turnos, añadir, deshacer y

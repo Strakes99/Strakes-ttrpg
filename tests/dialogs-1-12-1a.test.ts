@@ -94,7 +94,7 @@ t("Intro en un buscador: no acepta", enter(m, add("input", "search")), ["", fals
 const zoom = add("input", "number");
 zoom.className = "strakes-own-enter";
 t("Intro en un campo con su propio Intro (el zoom del retrato): no acepta", enter(m, zoom), ["", undefined]);
-t("el zoom del retrato tiene su propio Intro", readFileSync("src/initiative/portrait.ts", "utf8").includes("strakes-portrait-zoom-num strakes-own-enter"), true);
+t("el zoom del retrato tiene su propio Intro (el del deslizador común)", [readFileSync("src/initiative/portrait.ts", "utf8").includes("sliderWithNumber("), readFileSync("src/ui/controls.ts", "utf8").includes("strakes-slider-number strakes-own-enter")], [true, true]);
 t("Intro mantenido: no acepta", enter(m, add("input", "text"), { repeat: true }), ["", false]);
 t("Intro escribiendo con un teclado de composición: no acepta", enter(m, add("input", "text"), { isComposing: true }), ["", undefined]);
 

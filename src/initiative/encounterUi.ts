@@ -1,4 +1,5 @@
 import { AbstractInputSuggest, App, FuzzySuggestModal, Modal, setTooltip } from "obsidian";
+import { segmented } from "../ui/controls";
 import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
@@ -187,19 +188,22 @@ class LoadEncounterModal extends Modal {
 		this.resetInclude();
 
 		// Añadir o reemplazar.
-		const seg = contentEl.createDiv("strakes-enc-mode");
-		const modeButtons: HTMLButtonElement[] = [];
-		for (const [i, label] of [T("encounters.add"), T("encounters.replace")].entries()) {
-			const b = seg.createEl("button", { text: label });
-			modeButtons.push(b);
-			b.onclick = () => {
-				if (this.opts.replace === (i === 1)) return;
-				this.opts.replace = i === 1;
+		const mode = segmented<"add" | "replace">(
+			contentEl,
+			[
+				{ value: "add", label: T("encounters.add") },
+				{ value: "replace", label: T("encounters.replace") },
+			],
+			this.opts.replace ? "replace" : "add",
+			(to) => {
+				if (this.opts.replace === (to === "replace")) return;
+				this.opts.replace = to === "replace";
 				this.resetInclude();
 				sync();
 				draw();
-			};
-		}
+			},
+			"strakes-enc-mode",
+		);
 
 		// Combatientes: la tabla, con lo que se va a cargar.
 		contentEl.createEl("h4", { text: T("encounters.combatantsHeading") });
@@ -261,7 +265,7 @@ class LoadEncounterModal extends Modal {
 		}, T("encounters.skipExistingDesc"));
 		const turnBox = contentEl.createDiv();
 		const sync = () => {
-			modeButtons.forEach((b, i) => b.toggleClass("is-active", (i === 1) === this.opts.replace));
+			mode.select(this.opts.replace ? "replace" : "add");
 			skipBox.toggleClass("is-hidden", this.opts.replace);
 			turnBox.toggleClass("is-hidden", !this.opts.replace || !enc.currentId);
 		};

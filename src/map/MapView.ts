@@ -1,4 +1,5 @@
 import * as L from "leaflet";
+import { segmented, sliderWithNumber } from "../ui/controls";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { notify } from "../ui/notify";
 import { Keymap, Menu, PaneType, Scope, setIcon, setTooltip, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
@@ -1020,19 +1021,21 @@ export class MapView extends TextFileView implements HistoryOwner {
 			).toggleClass("is-active", this.fogHidden);
 		if (this.mode === "fog") {
 			const s = this.plugin.settings;
-			const seg = tb.createDiv("strakes-segmented strakes-fog-mode");
-			for (const [mode, label, tip] of [
-				["reveal", T("mapView.reveal"), T("mapView.brushToRevealRightClick")],
-				["cover", T("mapView.cover"), T("mapView.brushToCoverRightClick")],
-			] as const) {
-				const b = seg.createEl("button", { text: label });
-				b.toggleClass("is-active", s.fogBrushMode === mode);
-				setTooltip(b, tip);
-				b.onclick = () => {
+			const seg = segmented<"reveal" | "cover">(
+				tb,
+				[
+					{ value: "reveal", label: T("mapView.reveal"), tip: T("mapView.brushToRevealRightClick") },
+					{ value: "cover", label: T("mapView.cover"), tip: T("mapView.brushToCoverRightClick") },
+				],
+				s.fogBrushMode,
+				(mode) => {
 					s.fogBrushMode = mode;
 					void this.plugin.saveSettings();
 					this.renderToolbar();
-				};
+				},
+				"strakes-fog-mode",
+			);
+			for (const [mode, b] of seg.buttons) {
 				b.oncontextmenu = (evt) => {
 					evt.preventDefault();
 					this.fogAll(mode);
@@ -1041,10 +1044,24 @@ export class MapView extends TextFileView implements HistoryOwner {
 			// Tamaño del pincel en píxeles de la imagen: deslizador logarítmico y campo numérico, con las
 			// unidades del mapa al lado si tiene escala (texto, no se escriben).
 			const range = this.fogBrushRange();
-			const size = tb.createEl("input", { type: "range", cls: "slider strakes-fog-size", attr: { min: "0", max: String(BRUSH_STEPS), step: "1" } });
-			size.value = String(brushPosition(this.fogBrushSize(), range));
-			const num = tb.createEl("input", { type: "number", cls: "strakes-fog-size-number", attr: { min: String(range.min), max: String(range.max), step: "1" } });
-			num.value = String(this.fogBrushSize());
+			sliderWithNumber(tb, {
+				...range,
+				step: 1,
+				scale: { min: 0, max: BRUSH_STEPS, toValue: (p) => brushSizeAt(p, range), toPosition: (v) => brushPosition(v, range) },
+				value: () => this.fogBrushSize(),
+				show: (v) => String(Math.round(v)),
+				drag: (v) => {
+					s.fogBrushSize = v;
+					refresh();
+				},
+				release: () => void this.plugin.saveSettings(),
+				typed: (v) => {
+					s.fogBrushSize = clampBrushSize(v, range);
+					void this.plugin.saveSettings();
+					refresh();
+				},
+				sliderCls: "strakes-fog-size",
+			});
 			tb.createSpan({ cls: "strakes-fog-size-unit", text: "px" });
 			const unitsEl = tb.createSpan({ cls: "strakes-fog-size-unit" });
 			const refresh = () => {
@@ -1054,23 +1071,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 				unitsEl.setText(units ? `(≈ ${units})` : "");
 			};
 			refresh();
-			size.addEventListener("input", () => {
-				s.fogBrushSize = brushSizeAt(parseInt(size.value, 10), range);
-				num.value = String(s.fogBrushSize);
-				refresh();
-			});
-			size.addEventListener("change", () => void this.plugin.saveSettings());
-			// Al escribir: se aplica con Enter o al salir del campo, ajustado a los límites.
-			num.addEventListener("change", () => {
-				const n = parseFloat(num.value.replace(",", "."));
-				if (isFinite(n)) {
-					s.fogBrushSize = clampBrushSize(n, range);
-					size.value = String(brushPosition(s.fogBrushSize, range));
-					void this.plugin.saveSettings();
-				}
-				num.value = String(this.fogBrushSize());
-				refresh();
-			});
 		}
 		// Láser, lápiz y borrador (los dibujos no se guardan).
 		tool(
@@ -3338,20 +3338,22 @@ export class MapView extends TextFileView implements HistoryOwner {
 		if (!data) return;
 		const pace = this.plugin.settings.travelPace;
 		// Paso del viaje: cambia el tiempo calculado (se recuerda entre sesiones).
-		const seg = panel.createDiv("strakes-segmented strakes-pace");
-		for (const p of Object.keys(PACES) as Pace[]) {
-			const b = seg.createEl("button", { text: PACES[p].label });
-			b.toggleClass("is-active", pace === p);
-			const perDay = PACES[p].hoursPerDay.toLocaleString(numberLocale());
-			// Velocidad en el sistema del mapa (km/h en los métricos, millas/h en el resto).
-			const speed = paceSpeed(PACES[p].mph, data.unit);
-			setTooltip(b, T("mapView.hOfTravelPerDay", { speed, perDay }));
-			b.onclick = () => {
+		segmented<Pace>(
+			panel,
+			(Object.keys(PACES) as Pace[]).map((p) => {
+				const perDay = PACES[p].hoursPerDay.toLocaleString(numberLocale());
+				// Velocidad en el sistema del mapa (km/h en los métricos, millas/h en el resto).
+				const speed = paceSpeed(PACES[p].mph, data.unit);
+				return { value: p, label: PACES[p].label, tip: T("mapView.hOfTravelPerDay", { speed, perDay }) };
+			}),
+			pace,
+			(p) => {
 				this.plugin.settings.travelPace = p;
 				void this.plugin.saveSettings();
 				this.renderAll();
-			};
-		}
+			},
+			"strakes-pace",
+		);
 
 		const m = this.lastMeasure;
 		if (!m) {

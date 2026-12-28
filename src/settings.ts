@@ -6,7 +6,7 @@ import type StrakesTTRPG from "./main";
 import { DEFAULT_SETTINGS, EncounterGroupIgnore } from "./types";
 import { ConditionModal, deleteCustomCondition, renderConditionIcon } from "./initiative/conditionUi";
 import { allConditions, CC_BY_URL, customInfo, SRD_URL } from "./initiative/conditions";
-import { decimalInput, parseDecimal } from "./ui/dom";
+import { sliderWithNumber } from "./ui/controls";
 import { unitOptions } from "./map/mapData";
 import { importStatblocks } from "./statblock/importUi";
 import { importSpells } from "./spells/importUi";
@@ -321,7 +321,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 					{
 						name: T("settings.zoomStep"),
 						desc: T("settings.howMuchEachMouseWheel"),
-						render: (setting) => this.sliderWithNumber(setting, "mapZoomStep", 0.1, 2, 0.05),
+						render: (setting) => this.sliderSetting(setting, "mapZoomStep", 0.1, 2, 0.05),
 					},
 					{
 						name: T("settings.playerViewFrame"),
@@ -331,12 +331,12 @@ export class StrakesSettingTab extends PluginSettingTab {
 					{
 						name: T("settings.transparencyOfWhatPlayersCant"),
 						desc: T("settings.withAMapOnThe2"),
-						render: (setting) => this.sliderWithNumber(setting, "notPlayerTransparency", 0, 95, 1),
+						render: (setting) => this.sliderSetting(setting, "notPlayerTransparency", 0, 95, 1),
 					},
 					{
 						name: T("settings.zoneFillTransparency"),
 						desc: T("settings.transparencyOfEveryZonesFill"),
-						render: (setting) => this.sliderWithNumber(setting, "zoneFillTransparency", 0, 100, 5),
+						render: (setting) => this.sliderSetting(setting, "zoneFillTransparency", 0, 100, 5),
 					},
 					{
 						name: T("settings.showWhatsUnderTheFog"),
@@ -351,12 +351,12 @@ export class StrakesSettingTab extends PluginSettingTab {
 					{
 						name: T("settings.laserFadeTime"),
 						desc: T("settings.secondsItTakesForLaser"),
-						render: (setting) => this.sliderWithNumber(setting, "laserFadeSeconds", 0.5, 10, 0.5),
+						render: (setting) => this.sliderSetting(setting, "laserFadeSeconds", 0.5, 10, 0.5),
 					},
 					{
 						name: T("settings.laserAndPenThickness"),
 						desc: T("settings.thicknessOfTheStrokesYou"),
-						render: (setting) => this.sliderWithNumber(setting, "drawWidth", 1, 20, 1),
+						render: (setting) => this.sliderSetting(setting, "drawWidth", 1, 20, 1),
 					},
 					{
 						name: T("settings.svgIconsForMarkersAnd"),
@@ -761,35 +761,27 @@ export class StrakesSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Deslizador y campo numérico sincronizados, como en el editor de retratos: un `input range`
-	 * nativo (sin el valor que Obsidian añade a sus deslizadores) y el número a la derecha.
-	 * Mientras se arrastra se aplica en directo; se guarda al soltar. Obsidian reutiliza la fila al
-	 * llamar a `update()`: se vacían los controles antes de volver a crearlos.
+	 * Deslizador con su número. Mientras se arrastra se aplica en directo y se guarda al soltar; lo escrito, al escribirlo,
+	 * como los demás ajustes. Obsidian reutiliza la fila al llamar a `update()`: se vacían los controles antes de volver a
+	 * crearlos.
 	 */
-	private sliderWithNumber(setting: Setting, key: "mapZoomStep" | "notPlayerTransparency" | "laserFadeSeconds" | "drawWidth" | "zoneFillTransparency", min: number, max: number, step: number): void {
+	private sliderSetting(setting: Setting, key: "mapZoomStep" | "notPlayerTransparency" | "laserFadeSeconds" | "drawWidth" | "zoneFillTransparency", min: number, max: number, step: number): void {
 		const el = setting.controlEl;
 		el.empty();
-		const value = this.plugin.settings[key];
-		const slider = el.createEl("input", { type: "range", cls: "slider", attr: { min: String(min), max: String(max), step: String(step) } });
-		slider.value = String(value);
-		// Campo de texto (no numérico): acepta coma y punto, y se muestra siempre con punto.
-		const num = el.createEl("input", { cls: "strakes-setting-number" });
-		decimalInput(num);
-		num.value = String(value);
-		slider.addEventListener("input", () => {
-			num.value = slider.value;
-			this.plugin.settings[key] = parseFloat(slider.value);
-			this.plugin.events.trigger("settings");
+		const s = this.plugin.settings;
+		sliderWithNumber(el, {
+			min,
+			max,
+			step,
+			value: () => s[key],
+			drag: (v) => {
+				s[key] = v;
+				this.plugin.events.trigger("settings");
+			},
+			release: () => void this.setControlValue(key, s[key]),
+			typed: (v) => void this.setControlValue(key, v),
+			whileTyping: true,
 		});
-		slider.addEventListener("change", () => void this.setControlValue(key, parseFloat(slider.value)));
-		num.addEventListener("input", () => {
-			const n = parseDecimal(num.value);
-			if (!isFinite(n) || n < min || n > max) return;
-			slider.value = String(n);
-			void this.setControlValue(key, n);
-		});
-		// Al salir del campo (o con Enter), un valor inválido o fuera de rango vuelve al guardado.
-		num.addEventListener("change", () => (num.value = String(this.plugin.settings[key])));
 	}
 
 	private iconsDescription(): string {

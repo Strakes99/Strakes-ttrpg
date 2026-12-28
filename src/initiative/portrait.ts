@@ -1,4 +1,5 @@
 import { App, Modal, Setting, TFile } from "obsidian";
+import { sliderWithNumber, type SliderNumber } from "../ui/controls";
 import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
@@ -189,8 +190,7 @@ class PortraitModal extends Modal {
 	private stage!: HTMLElement;
 	private ghost!: HTMLImageElement;
 	private framed!: HTMLImageElement;
-	private zoomSlider: HTMLInputElement | null = null;
-	private zoomNumber: HTMLInputElement | null = null;
+	private zoom: SliderNumber | null = null;
 
 	/** Lado del marco y del área de trabajo en px. */
 	private static readonly FRAME = 240;
@@ -230,7 +230,7 @@ class PortraitModal extends Modal {
 
 		void loadImageSize(src).then((n) => {
 			this.natural = n;
-			this.syncSlider();
+			this.zoom?.refresh();
 		});
 
 		this.bindDrag();
@@ -248,25 +248,18 @@ class PortraitModal extends Modal {
 		// sincronizados en tiempo real con la rueda y los botones.
 		const zoomRow = el.createDiv("strakes-portrait-zoom");
 		zoomRow.createSpan({ cls: "strakes-portrait-zoom-label", text: T("portrait.zoom") });
-		const slider = zoomRow.createEl("input", { type: "range", cls: "slider strakes-portrait-zoom-slider" });
-		slider.min = String(PortraitModal.ZOOM_MIN_LOG);
-		slider.max = String(PortraitModal.ZOOM_MAX_LOG);
-		slider.step = "1";
-		this.zoomSlider = slider;
-		slider.addEventListener("input", () => {
-			const target = Math.exp(parseInt(slider.value, 10) / 1000);
-			this.zoomAt(target / this.p.scale, S / 2, S / 2, false);
-			this.syncZoomNumber();
+		this.zoom = sliderWithNumber(zoomRow, {
+			min: 5,
+			max: 2000,
+			step: 1,
+			scale: { min: PortraitModal.ZOOM_MIN_LOG, max: PortraitModal.ZOOM_MAX_LOG, toValue: (p) => Math.exp(p / 1000) * 100, toPosition: (v) => Math.round(Math.log(v / 100) * 1000) },
+			value: () => this.p.scale * 100,
+			show: (v) => String(Math.round(v)),
+			drag: (v) => this.zoomAt(v / 100 / this.p.scale, S / 2, S / 2, false),
+			typed: (v) => this.zoomAt(v / 100 / this.p.scale, S / 2, S / 2),
+			sliderCls: "strakes-portrait-zoom-slider",
 		});
-		const num = zoomRow.createEl("input", { type: "number", cls: "strakes-portrait-zoom-num strakes-own-enter", attr: { min: "5", max: "2000", step: "1" } });
-		this.zoomNumber = num;
 		zoomRow.createSpan({ text: "%" });
-		// Intro solo aplica el zoom (el navegador lanza «change»), sin cerrar el diálogo (pedido del desarrollador, 1.12).
-		num.addEventListener("change", () => {
-			const pct = parseFloat(num.value);
-			if (isNaN(pct) || pct <= 0) return this.syncZoomNumber();
-			this.zoomAt(pct / 100 / this.p.scale, S / 2, S / 2);
-		});
 
 		new Setting(el)
 			.addButton((b) => b.setButtonText(T("portrait.changeImage")).onClick(() => pickPortraitImage(this.app, (np) => this.setImage(np), this.name)))
@@ -277,7 +270,7 @@ class PortraitModal extends Modal {
 			aside: [{ text: T("portrait.removePortrait"), destructive: true, onClick: () => this.finish(null) }],
 		});
 		this.render();
-		this.syncSlider();
+		this.zoom?.refresh();
 	}
 
 	private srcFor(path: string): string {
@@ -292,14 +285,14 @@ class PortraitModal extends Modal {
 		this.framed.src = src;
 		void loadImageSize(src).then((n) => {
 			this.natural = n;
-			this.syncSlider();
+			this.zoom?.refresh();
 		});
 		this.render();
 	}
 
 	private preset(fn: (path: string, w: number, h: number) => Portrait): void {
 		this.p = fn(this.p.path, this.natural.width, this.natural.height);
-		this.syncSlider();
+		this.zoom?.refresh();
 		this.render();
 	}
 
@@ -315,17 +308,8 @@ class PortraitModal extends Modal {
 		this.p.x = fx - (fx - this.p.x) * k;
 		this.p.y = fy - (fy - this.p.y) * k;
 		this.p.scale = next;
-		if (updateSlider) this.syncSlider();
+		if (updateSlider) this.zoom?.refresh();
 		this.render();
-	}
-
-	private syncSlider(): void {
-		if (this.zoomSlider) this.zoomSlider.value = String(Math.round(Math.log(this.p.scale) * 1000));
-		this.syncZoomNumber();
-	}
-
-	private syncZoomNumber(): void {
-		if (this.zoomNumber && this.zoomNumber.doc.activeElement !== this.zoomNumber) this.zoomNumber.value = String(Math.round(this.p.scale * 100));
 	}
 
 	private bindDrag(): void {
@@ -357,7 +341,7 @@ class PortraitModal extends Modal {
 		const { x, y, scale } = this.p;
 		this.ghost.setCssStyles({ left: `${off + x * F}px`, top: `${off + y * F}px`, width: `${scale * F}px` });
 		this.framed.setCssStyles({ left: `${x * F}px`, top: `${y * F}px`, width: `${scale * F}px` });
-		this.syncZoomNumber();
+		this.zoom?.refreshNumber();
 	}
 
 	private finish(result: Portrait | null): void {
