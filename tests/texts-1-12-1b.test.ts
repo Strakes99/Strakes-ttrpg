@@ -28,9 +28,9 @@ for (const k of ["initiativeView.invalidAc", "initiativeView.invalidHp", "encoun
 
 // Comandos: sin prefijo y cortos.
 const commands = [...src("main.ts").matchAll(/id: "([\w-]+)",\s*name: T\("([\w.]+)"\)/g)];
-t("22 comandos", commands.length, 22);
+t("23 comandos", commands.length, 23);
 t("los identificadores no cambian (los atajos de cada uno se conservan)", commands.map((c) => c[1]).join(" "),
-	"open-player-screen player-screen-fullscreen clear-player-screen send-active-file send-current-section send-selection send-image open-initiative initiative-next initiative-prev initiative-cycle-display create-map create-statblock create-player-character create-spell import-spells create-spell-base import-statblocks open-template-editor toggle-alt-spanish edit-statblock edit-spell");
+	"open-player-screen player-screen-fullscreen clear-player-screen send-active-file send-current-section send-selection send-image open-initiative initiative-next initiative-prev initiative-cycle-display create-map toggle-map-mode create-statblock create-player-character create-spell import-spells create-spell-base import-statblocks open-template-editor toggle-alt-spanish edit-statblock edit-spell");
 t("comandos: sin «:» y de 45 caracteres como mucho", commands.filter((c) => [E, S].some((m) => /:/.test(m[c[2]]) || m[c[2]].length > 45)).map((c) => c[1]), []);
 
 // Interruptores: el texto dice lo que hará el clic.

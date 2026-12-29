@@ -127,6 +127,7 @@ export class Menu {
 			setIcon: () => api,
 			setDisabled: (d) => ((item.disabled = d), api),
 			setWarning: () => api,
+			setChecked: () => api,
 			onClick: (f) => ((item.click = f), api),
 		};
 		build(api);
@@ -145,6 +146,7 @@ interface MenuItemStub {
 	setIcon(i: string): MenuItemStub;
 	setDisabled(d: boolean): MenuItemStub;
 	setWarning(on: boolean): MenuItemStub;
+	setChecked(on: boolean): MenuItemStub;
 	onClick(f: () => void): MenuItemStub;
 }
 

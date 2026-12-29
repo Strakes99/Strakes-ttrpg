@@ -1631,7 +1631,7 @@ input[type="range"].strakes-fog-size {
 	width: 180px;
 	flex: none;
 }
-/* Unidad del mapa en la barra, junto a «Medir». Con la edición bloqueada, atenuada; el <select>
+/* Unidad del mapa en la barra, junto a «Medir». En Visualización, atenuada; el <select>
    desactivado no recibe el ratón, así que el texto de ayuda lo muestra su envoltorio. */
 .strakes-unit-select { flex: none; }
 .strakes-unit-select select.dropdown {
@@ -2075,6 +2075,9 @@ input[type="range"].strakes-fog-size {
 .strakes-seg-label.is-raised span {
 	transform: translate(-50%, -160%);
 }
+
+/* En Visualización, un clic en la distancia de un tramo no hace nada. */
+.strakes-map-canvas:not(.is-editing) .strakes-seg-label span { cursor: inherit; }
 
 /* Medición y efectos */
 .strakes-measure-line {

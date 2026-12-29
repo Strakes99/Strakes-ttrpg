@@ -72,6 +72,11 @@ const shiftHeld = (e: L.LeafletEvent): boolean => (e as { originalEvent?: MouseE
 
 type Mode = "navigate" | "pin" | "route" | "zone" | "measure" | "laser" | "pen" | "eraser" | "fog" | "calibrate" | "pick-target";
 
+/** Herramientas de un solo modo del mapa (1.12, paso 3a); las demás están en Visualización y en Edición. */
+const EDIT_TOOLS: ReadonlySet<Mode> = new Set<Mode>(["pin", "route", "zone", "calibrate", "pick-target"]);
+const VIEW_TOOLS: ReadonlySet<Mode> = new Set<Mode>(["laser", "pen", "eraser"]);
+const toolAllowed = (mode: Mode, editing: boolean): boolean => !(editing ? VIEW_TOOLS : EDIT_TOOLS).has(mode);
+
 function modeHint(mode: Mode): string {
 	switch (mode) {
 		case "navigate":
@@ -123,7 +128,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	/** Marcador al que se anclaría el nodo que se está arrastrando. */
 	private pinSnapTarget: MapPin | null = null;
 	/**
-	 * Anclaje automático (botón del ancla, visible con la edición desbloqueada). Apagado, no se crean
+	 * Anclaje automático (botón del ancla, solo en Edición). Apagado, no se crean
 	 * anclas nuevas; las que ya existen siguen funcionando. No se guarda: al abrir el mapa, encendido.
 	 */
 	private autoAnchor = true;
@@ -132,7 +137,13 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private pendingBends: Pt[] = [];
 
 	private mode: Mode = "navigate";
+	/**
+	 * Edición (true) o Visualización (1.12, paso 3a), como los modos de una nota. En Visualización no se crea, mueve, edita ni
+	 * elimina nada; sí se muestra y se oculta, y se pinta la niebla. No se guarda: un mapa se abre en Visualización.
+	 */
 	private editing = false;
+	private modeBtn: HTMLElement | null = null;
+	private propsBtn: HTMLElement | null = null;
 	/** Tus etiquetas (sección de etiquetas de la barra, ojo). No se guardan: al abrir el mapa, apagadas. */
 	private labels: LabelState = { pins: false, routes: false, zones: false };
 	/** Capa activa: si es una capa del usuario, los pines y rutas nuevos van ahí. */
@@ -215,6 +226,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 		(this as unknown as { isPlaintext: boolean }).isPlaintext = false;
 		this.scope = new Scope(this.app.scope);
 		registerHistoryKeys(plugin, this);
+		// La tecla de Obsidian para cambiar de modo en una nota, fija también aquí (P23).
+		this.scope.register(["Mod"], "e", () => {
+			this.toggleEditing();
+			return false;
+		});
 		this.scope.register([], "Escape", () => {
 			this.escape();
 			return false;
@@ -283,7 +299,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.errorEl.hide();
 		this.statusEl = root.createDiv("strakes-map-status");
 
-		this.addAction("settings", T("mapView.mapProperties"), () => this.openProps());
+		this.propsBtn = this.addAction("settings", T("mapView.mapProperties"), () => this.openProps());
+		this.modeBtn = this.addAction("edit-3", T("mapView.switchToEditing"), () => this.toggleEditing());
+		this.updateModeButtons();
 	}
 
 	async onClose(): Promise<void> {
@@ -374,6 +392,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.hideBroken();
 		this.mapData = normalizeMap(raw, this.plugin.settings.displayUnit);
 		if (clear) {
+			this.editing = false;
+			this.selectedRouteId = null;
+			this.selectedZoneId = null;
+			this.updateModeButtons();
 			this.labels = { pins: false, routes: false, zones: false };
 			this.portalArrows = false;
 			this.needsFit = true;
@@ -387,6 +409,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		// Archivo cargado (al abrirlo o porque cambió fuera del editor): historial nuevo.
 		this.undoStack = [];
 		this.redoStack = [];
+		this.sealHistory();
 		this.lastSnapshot = JSON.stringify(this.mapData);
 		this.updateHistoryButtons();
 		// Si la capa activa ya no existe, lo nuevo se crea sin capa.
@@ -453,8 +476,12 @@ export class MapView extends TextFileView implements HistoryOwner {
 		const now = JSON.stringify(this.mapData);
 		if (this.lastSnapshot !== null && now !== this.lastSnapshot) {
 			this.undoStack.push(this.lastSnapshot);
-			if (this.undoStack.length > MapView.HISTORY_LIMIT) this.undoStack.shift();
+			if (this.undoStack.length > MapView.HISTORY_LIMIT) {
+				this.undoStack.shift();
+				this.undoFloor = Math.max(0, this.undoFloor - 1);
+			}
 			this.redoStack = [];
+			this.redoFloor = 0;
 		}
 		this.lastSnapshot = now;
 		this.requestSave();
@@ -472,6 +499,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private static readonly HISTORY_LIMIT = 100;
 	private undoStack: string[] = [];
 	private redoStack: string[] = [];
+	/** En Visualización, los pasos de antes de entrar: no se deshacen ni se rehacen hasta volver a Edición. */
+	private undoFloor = 0;
+	private redoFloor = 0;
 	/** Estado del mapa tras el último guardado (base para el siguiente paso del historial). */
 	private lastSnapshot: string | null = null;
 	private undoBtn: HTMLElement | null = null;
@@ -490,8 +520,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 			this.renderAll();
 			return;
 		}
-		const prev = this.undoStack.pop();
-		if (prev === undefined || this.lastSnapshot === null) return;
+		if (this.undoStack.length <= this.undoFloor || this.lastSnapshot === null) return;
+		const prev = this.undoStack.pop()!;
 		this.redoStack.push(this.lastSnapshot);
 		const drawing = this.activeRouteIsNew ? this.activeRouteId : null;
 		this.restoreSnapshot(prev);
@@ -505,7 +535,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	/** Dibujando una zona no se rehace: se perderían los vértices puestos (1.11, 3.5). */
 	private canRedo(): boolean {
-		return this.redoStack.length > 0 && !(this.mode === "zone" && this.draftZone.length > 0);
+		return this.redoStack.length > this.redoFloor && !(this.mode === "zone" && this.draftZone.length > 0);
 	}
 
 	private redo(): void {
@@ -543,13 +573,28 @@ export class MapView extends TextFileView implements HistoryOwner {
 		void this.refresh();
 	}
 
+	/** En Visualización, lo hecho hasta ahora deja de poder deshacerse; en Edición, todo se puede. */
+	private sealHistory(): void {
+		this.undoFloor = this.editing ? 0 : this.undoStack.length;
+		this.redoFloor = this.editing ? 0 : this.redoStack.length;
+	}
+
+	/** Guarda lo aceptado en un diálogo de edición. Si se abrió al pasar a Visualización, tampoco se deshace en ella. */
+	private persistDialog(): void {
+		this.persist();
+		if (!this.editing) {
+			this.sealHistory();
+			this.updateHistoryButtons();
+		}
+	}
+
 	private updateHistoryButtons(): void {
 		const set = (b: HTMLElement | null, on: boolean) => {
 			if (!b) return;
 			b.toggleClass("is-disabled", !on);
 			(b as HTMLButtonElement).disabled = !on;
 		};
-		set(this.undoBtn, this.undoStack.length > 0 || (this.mode === "zone" && this.draftZone.length > 0));
+		set(this.undoBtn, this.undoStack.length > this.undoFloor || (this.mode === "zone" && this.draftZone.length > 0));
 		set(this.redoBtn, this.canRedo());
 	}
 
@@ -710,7 +755,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		if (!g || pin.hidden) return;
 		const marker = L.marker(this.ll(pin), {
 			icon: pinIcon(pin),
-			draggable: this.editing,
+			draggable: this.canShape(),
 			keyboard: false,
 			riseOnHover: true,
 		});
@@ -772,9 +817,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 				return;
 			}
 			if (this.mode === "route") return;
-			// Con una nota enlazada, el clic la abre (con la edición activa, solo con Ctrl/Cmd); si no, selecciona la ruta (para curvarla).
+			// En Visualización, su nota; en Edición, la selecciona (para curvarla) y con Ctrl/Cmd abre la nota.
 			const where = Keymap.isModEvent(e.originalEvent);
-			if (route.link && (!this.editing || where)) {
+			if (!this.editing || (route.link && where)) {
 				void this.openPinLink(route, where);
 				return;
 			}
@@ -797,7 +842,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			for (let i = 0; i < route.nodeIds.length - 1; i++) {
 				// Etiqueta «número · ruta» (el número es el del diálogo de la ruta). Si la ruta muestra
 				// sus puntos de curva, la etiqueta sube un poco para no tapar el punto del centro.
-				const withHandles = this.editing && this.selectedRouteId === route.id;
+				const withHandles = this.canShape() && this.selectedRouteId === route.id;
 				const label = segmentLabel(route, i, nodes, withHandles);
 				if (!label) continue;
 				label.on("click", () => void this.editSegment(route, i));
@@ -805,11 +850,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 			}
 		}
 
-		// Nodos (arrastrables en modo edición).
+		// Nodos (arrastrables en Edición, con Navegar).
 		route.nodeIds.forEach((id) => {
 			const n = nodes.get(id);
 			if (!n) return;
-			const marker = nodeMarker(n, route.color, { draggable: this.editing, selected: this.measureFrom?.nodeId === id });
+			const marker = nodeMarker(n, route.color, { draggable: this.canShape(), selected: this.measureFrom?.nodeId === id });
 			marker.on("click", (e: L.LeafletMouseEvent) => this.onNodeClick(n, e));
 			marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
 				L.DomEvent.stop(e.originalEvent);
@@ -872,7 +917,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		});
 
 		// Puntos de curva: solo en edición y para la ruta seleccionada (para no saturar el mapa).
-		if (this.editing && this.selectedRouteId === route.id) this.renderBendHandles(route, nodes, g.routes);
+		if (this.canShape() && this.selectedRouteId === route.id) this.renderBendHandles(route, nodes, g.routes);
 	}
 
 	private redrawRouteLine(route: MapRoute, nodes: Map<string, RouteNode>): void {
@@ -969,9 +1014,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private renderToolbar(): void {
 		const tb = this.toolbarEl;
 		tb.empty();
-		const tool = (mode: Mode, icon: string, label: string) => {
+		const tool = (mode: Mode, icon: string, label: string): HTMLElement | null => {
+			if (!toolAllowed(mode, this.editing)) return null;
 			const b = this.toolButton(tb, icon, label, () => this.setMode(this.mode === mode ? "navigate" : mode));
 			b.toggleClass("is-active", this.mode === mode);
+			return b;
 		};
 		// Deshacer / rehacer los cambios del mapa.
 		this.undoBtn = this.toolButton(tb, "undo-2", T("mapView.undo"), () => this.undo());
@@ -1089,14 +1136,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 			setTooltip(color, T("mapView.penColor"));
 			color.addEventListener("input", () => (this.plugin.penColor = color.value));
 		}
-		const eraser = this.toolButton(
-			tb,
-			"eraser",
-			T("mapView.eraserErasesPenStrokesRight"),
-			() => this.setMode(this.mode === "eraser" ? "navigate" : "eraser"),
-		);
-		eraser.toggleClass("is-active", this.mode === "eraser");
-		eraser.oncontextmenu = (evt) => {
+		const eraser = tool("eraser", "eraser", T("mapView.eraserErasesPenStrokesRight"));
+		if (eraser) eraser.oncontextmenu = (evt) => {
 			evt.preventDefault();
 			const m = new Menu();
 			m.addItem((i) =>
@@ -1113,13 +1154,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 			done.addClass("mod-cta");
 		}
 		tb.createDiv("strakes-toolbar-sep");
-		const lockTip = this.editing
-			? T("mapView.editingOnDragMarkersAnd")
-			: T("mapView.lockedTurnOnEditing");
-		this.toolButton(tb, this.editing ? "unlock" : "lock", lockTip, () => {
-			this.editing = !this.editing;
-			this.renderAll();
-		}).toggleClass("is-active", this.editing);
 		if (this.editing)
 			this.toolButton(
 				tb,
@@ -1216,7 +1250,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		});
 		this.zonePolygons.set(zone.id, poly);
 		g.zones.addLayer(poly);
-		if (this.editing) this.renderZoneHandles(zone, poly, g.zones, selected);
+		if (this.canShape()) this.renderZoneHandles(zone, poly, g.zones, selected);
 		else if (this.mode === "zone")
 			for (const p of zone.points)
 				g.zones.addLayer(L.circleMarker(this.ll(p), { pane: "markerPane", radius: 3, color: zone.borderColor, fillColor: "#fff", fillOpacity: 1, weight: 2, interactive: false }));
@@ -1250,8 +1284,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	/**
 	 * Clic en una zona. Fuera de Navegar no estorba: el clic va al mapa (colocar un marcador, una
-	 * ruta, medir, dibujar otra zona…). En Navegar, con la edición desbloqueada la selecciona (para
-	 * mover sus vértices; con Ctrl/Cmd, abre su nota); si no, abre su nota.
+	 * ruta, medir, dibujar otra zona…). En Navegar, en Edición la selecciona (para
+	 * mover sus vértices; con Ctrl/Cmd, abre su nota); en Visualización, abre su nota.
 	 */
 	private onZoneClick(e: L.LeafletMouseEvent): void {
 		if (this.mode !== "navigate") {
@@ -1259,10 +1293,12 @@ export class MapView extends TextFileView implements HistoryOwner {
 			return;
 		}
 		const evt = e.originalEvent;
-		this.pickZone(this.zonesAt(this.pt(e.latlng)), evt, (zone) => {
+		// En Visualización solo cuentan las que tienen nota: las demás no hacen nada.
+		const zones = this.zonesAt(this.pt(e.latlng)).filter((z) => this.editing || z.link);
+		this.pickZone(zones, evt, (zone) => {
 			const where = Keymap.isModEvent(evt);
-			if (zone.link && (!this.editing || where)) void this.openPinLink(zone, where);
-			else if (this.editing) {
+			if (!this.editing || (zone.link && where)) void this.openPinLink(zone, where);
+			else {
 				this.selectedZoneId = this.selectedZoneId === zone.id ? null : zone.id;
 				this.renderAll();
 			}
@@ -1421,13 +1457,13 @@ export class MapView extends TextFileView implements HistoryOwner {
 				else data.zones.push(r.zone);
 			}
 			if (this.selectedZoneId && !data.zones.some((z) => z.id === this.selectedZoneId)) this.selectedZoneId = null;
-			this.persist();
+			this.persistDialog();
 			this.renderAll();
 		}).open();
 	}
 
 	/**
-	 * Asideros de una zona (con la edición desbloqueada): ● vértices, en todas las zonas, que se
+	 * Asideros de una zona (en Edición, con Navegar): ● vértices, en todas las zonas, que se
 	 * arrastran y se quitan con doble clic o clic derecho (mínimo 3); ◦ fantasmas a mitad de cada
 	 * lado, solo en la seleccionada, que al arrastrarlos crean un vértice. Un vértice soltado cerca de
 	 * un nodo o del vértice de otra zona toma su posición (sin vínculo).
@@ -1461,19 +1497,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 			this.persist();
 			this.renderAll();
 		};
-		// Dibujando una zona, un clic en un asidero pone ahí el vértice nuevo (si no, el asidero se queda el clic).
-		const clickInZoneMode = (m: L.Marker) =>
-			m.on("click", (e: L.LeafletMouseEvent) => {
-				if (this.mode !== "zone") return;
-				L.DomEvent.stop(e.originalEvent);
-				this.addZoneVertex(m.getLatLng());
-			});
 
 		zone.points.forEach((pt, j) => {
 			const m = L.marker(this.ll(pt), { icon: handleIcon("strakes-bend"), draggable: true, keyboard: false });
 			setColor(m);
 			m.bindTooltip(T("mapView.vertexDoubleClickOrRight"), tip);
-			clickInZoneMode(m);
 			// Con el ancla apagada, cada vértice se mueve solo aunque otro esté en el mismo punto.
 			let origin: Pt | null = null;
 			m.on("dragstart", () => {
@@ -1501,8 +1529,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			};
 			m.on("dblclick", (e: L.LeafletMouseEvent) => {
 				L.DomEvent.stop(e.originalEvent);
-				// Dibujando una zona, el doble clic son dos clics de vértice: no se quita nada.
-				if (this.mode !== "zone") remove();
+				remove();
 			});
 			// Clic derecho: lo quita directamente (no hay más opciones).
 			m.on("contextmenu", (e: L.LeafletMouseEvent) => {
@@ -1518,7 +1545,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 			const ghost = L.marker(this.ll({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), { icon: handleIcon("strakes-bend-ghost"), draggable: true, keyboard: false });
 			setColor(ghost);
 			ghost.bindTooltip(T("mapView.dragToAddAVertex"), tip);
-			clickInZoneMode(ghost);
 			let inserted = false;
 			const ghostOrigin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 			ghost.on("dragstart", () => {
@@ -1548,18 +1574,20 @@ export class MapView extends TextFileView implements HistoryOwner {
 					.onClick(() => this.sendPinToPlayers(zone)),
 			);
 		}
-		m.addItem((i) => i.setTitle(T("mapView.edit")).setIcon("pencil").onClick(() => this.openZoneModal(zone, false)));
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.editShape"))
-				.setIcon("pentagon")
-				.onClick(() => {
-					// Desbloquea la edición y la selecciona: aparecen sus vértices.
-					this.editing = true;
-					this.selectedZoneId = zone.id;
-					this.renderAll();
-				}),
-		);
+		if (this.editing) {
+			m.addItem((i) => i.setTitle(T("mapView.edit")).setIcon("pencil").onClick(() => this.openZoneModal(zone, false)));
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.editShape"))
+					.setIcon("pentagon")
+					.onClick(() => {
+						// Con Navegar y seleccionada: aparecen sus vértices.
+						this.setMode("navigate");
+						this.selectedZoneId = zone.id;
+						this.renderAll();
+					}),
+			);
+		}
 		m.addItem((i) =>
 			i
 				.setTitle(zone.players ? T("mapView.hideFromPlayers") : T("mapView.showToPlayers"))
@@ -1570,19 +1598,21 @@ export class MapView extends TextFileView implements HistoryOwner {
 					this.renderAll();
 				}),
 		);
-		this.addMoveToLayerItem(m, evt, zone);
-		m.addSeparator();
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.delete"))
-				.setIcon("trash-2")
-				.setWarning(true)
-				.onClick(() => {
-					this.deleteZone(zone);
-					this.persist();
-					this.renderAll();
-				}),
-		);
+		if (this.editing) {
+			this.addMoveToLayerItem(m, evt, zone);
+			m.addSeparator();
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.delete"))
+					.setIcon("trash-2")
+					.setWarning(true)
+					.onClick(() => {
+						this.deleteZone(zone);
+						this.persist();
+						this.renderAll();
+					}),
+			);
+		}
 		m.showAtMouseEvent(evt);
 	}
 
@@ -2054,8 +2084,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	/**
 	 * Unidad del mapa, junto a «Medir». Cambiarla convierte la escala y las distancias y áreas escritas a
-	 * mano (conserva el tamaño real) y se puede deshacer. Se ve siempre, pero solo se puede cambiar con la
-	 * edición desbloqueada; bloqueada, se ve atenuada y su texto de ayuda lo explica.
+	 * mano (conserva el tamaño real) y se puede deshacer. Se ve siempre, pero solo se puede cambiar en
+	 * Edición; en Visualización, se ve atenuada y su texto de ayuda lo explica.
 	 */
 	private renderUnitSelect(tb: HTMLElement): void {
 		const data = this.mapData;
@@ -2074,7 +2104,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			wrap,
 			this.editing
 				? T("mapView.mapUnitChangingItConverts")
-				: T("mapView.mapUnitUnlockEditingTo"),
+				: T("mapView.mapUnitSwitchToEditing"),
 		);
 		select.addEventListener("change", () => {
 			convertMapUnit(data, select.value);
@@ -2197,13 +2227,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 		const match = (name: string) => !q || name.toLowerCase().includes(q);
 
 		// Capas del usuario: cada marcador, ruta o zona puede estar en una o en ninguna.
-		const layersSec = this.collapsibleSection(panel, "layers", T("mapView.layers"), data.layers.length, {
-			icon: "plus",
-			tip: T("mapView.newLayer"),
-			onClick: () => void this.addLayer(),
-		});
+		const newLayer = { icon: "plus", tip: T("mapView.newLayer"), onClick: () => void this.addLayer() };
+		const layersSec = this.collapsibleSection(panel, "layers", T("mapView.layers"), data.layers.length, this.editing ? newLayer : undefined);
 		if (!data.layers.length)
-			layersSec.createDiv({ cls: "strakes-panel-meta strakes-panel-empty", text: T("mapView.noLayersCreateOneWith") });
+			layersSec.createDiv({ cls: "strakes-panel-meta strakes-panel-empty", text: this.editing ? T("mapView.noLayersCreateOneWith") : T("mapView.noLayers") });
 		for (const layer of data.layers.filter((l) => match(l.name))) {
 			const row = layersSec.createDiv("strakes-panel-row strakes-layer-row");
 			row.toggleClass("is-current", layer.id === this.currentLayerId);
@@ -2271,7 +2298,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			row.createDiv({ cls: "strakes-panel-name", text: r.name });
 			row.createDiv({ cls: "strakes-panel-meta", text: formatTotal(routeTotal(data, r, nodes), data.unit) });
 			row.onclick = () => {
-				this.selectedRouteId = r.id;
+				if (this.editing) this.selectedRouteId = r.id;
 				const line = this.routeLines.get(r.id);
 				if (line && line.getLatLngs().length) this.map?.flyToBounds(line.getBounds().pad(0.3), { duration: 0.5 });
 				this.renderAll();
@@ -2299,12 +2326,15 @@ export class MapView extends TextFileView implements HistoryOwner {
 			row.onclick = () => {
 				const poly = this.zonePolygons.get(z.id);
 				if (poly) this.map?.flyToBounds(poly.getBounds().pad(0.3), { duration: 0.5 });
+				if (!this.editing) return;
+				this.selectedZoneId = z.id;
+				this.renderAll();
 			};
 			row.oncontextmenu = (evt) => this.zoneMenu(z, evt);
 		}
 
 		// Escala
-		const scaleSec = this.section(panel, T("mapView.scale"), "scale", T("mapView.calibrateScale"), () => this.setMode("calibrate"));
+		const scaleSec = this.section(panel, T("mapView.scale"), this.editing ? { icon: "scale", tip: T("mapView.calibrateScale"), onClick: () => this.setMode("calibrate") } : null);
 		scaleSec.createDiv({
 			cls: "strakes-panel-meta",
 			text: data.scale
@@ -2415,15 +2445,16 @@ export class MapView extends TextFileView implements HistoryOwner {
 		row("zones", T("mapView.zones"), T("mapView.zoneNames"));
 	}
 
-	/** Sección fija del panel (Escala): título y un botón con icono a la derecha. */
-	private section(parent: HTMLElement, title: string, icon: string, tip: string, onClick: () => void): HTMLElement {
+	/** Sección fija del panel (Escala): título y, si lo lleva, un botón con icono a la derecha. */
+	private section(parent: HTMLElement, title: string, action: { icon: string; tip: string; onClick: () => void } | null): HTMLElement {
 		const sec = parent.createDiv("strakes-panel-section");
 		const head = sec.createDiv("strakes-panel-head");
 		head.createSpan({ text: title });
+		if (!action) return sec;
 		const b = head.createEl("button", { cls: "clickable-icon" });
-		setIcon(b, icon);
-		setTooltip(b, tip);
-		b.onclick = onClick;
+		setIcon(b, action.icon);
+		setTooltip(b, action.tip);
+		b.onclick = action.onClick;
 		return sec;
 	}
 
@@ -2499,7 +2530,49 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	// ---------- Modos ----------
 
+	/** Si lo que hay en el mapa se puede arrastrar y cambiar de forma: en Edición, sin otra herramienta activa. */
+	private canShape(): boolean {
+		return this.editing && this.mode === "navigate";
+	}
+
+	/** De Visualización a Edición, o al revés (el botón de la cabecera, Ctrl+E y el comando). */
+	toggleEditing(): void {
+		this.setEditing(!this.editing);
+	}
+
+	/**
+	 * Cambia de modo. La herramienta activa que no esté en el modo nuevo se deja; lo que se estaba dibujando se termina, como
+	 * con Intro.
+	 */
+	setEditing(on: boolean): void {
+		if (!this.mapData || on === this.editing) return;
+		if (this.mode === "zone") this.finishZone();
+		if (!toolAllowed(this.mode, on)) this.setMode("navigate");
+		this.editing = on;
+		if (!on) {
+			this.selectedRouteId = null;
+			this.selectedZoneId = null;
+		}
+		this.sealHistory();
+		this.updateModeButtons();
+		this.renderAll();
+	}
+
+	/** Los de la cabecera: cambiar de modo, como el de las notas, y las propiedades, que son solo de Edición. */
+	private updateModeButtons(): void {
+		if (this.modeBtn) {
+			setIcon(this.modeBtn, this.editing ? "book-open" : "edit-3");
+			setTooltip(this.modeBtn, this.editing ? T("mapView.switchToViewing") : T("mapView.switchToEditing"));
+		}
+		if (!this.propsBtn) return;
+		this.propsBtn.toggleClass("is-disabled", !this.editing);
+		if (this.editing) this.propsBtn.removeAttribute("aria-disabled");
+		else this.propsBtn.setAttr("aria-disabled", "true");
+		setTooltip(this.propsBtn, this.editing ? T("mapView.mapProperties") : T("mapView.mapPropertiesSwitchToEditing"));
+	}
+
 	private setMode(mode: Mode): void {
+		if (!toolAllowed(mode, this.editing)) return;
 		if (this.mode === "route" && mode !== "route") this.finishRoute();
 		// Se sale de «elegir destino» sin elegirlo (Esc u otra herramienta): si el portal se
 		// quedó sin nombre (AUTO sin destino todavía), se vuelve a abrir su diálogo.
@@ -2638,6 +2711,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	private onMapContextMenu(e: L.LeafletMouseEvent): void {
+		// Todo lo que ofrece crea algo.
+		if (!this.editing) return;
 		const p = this.pt(e.latlng);
 		const m = new Menu();
 		m.addItem((i) => i.setTitle(T("mapView.addMarkerHere")).setIcon("map-pin").onClick(() => this.createPin(p)));
@@ -2702,13 +2777,15 @@ export class MapView extends TextFileView implements HistoryOwner {
 					if (idx >= 0) data.pins[idx] = edited;
 					else data.pins.push(edited);
 					if (action === "pick-target") {
+						// El diálogo pudo quedar abierto al pasar a Visualización: el destino se elige en Edición.
+						this.setEditing(true);
 						this.pickTargetPin = edited;
 						this.setMode("pick-target");
 					}
 				}
 				// Los portales con AUTO que apuntan a este marcador toman su nombre nuevo.
 				applyAutoNames(data.pins);
-				this.persist();
+				this.persistDialog();
 				this.renderAll();
 			},
 			{
@@ -2757,11 +2834,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 				this.openPinModal(pin, false);
 				return;
 		}
-		// Clic principal: abrir la nota o, con la edición activa, editarlo (con Ctrl/Cmd, su nota). El portal / escalera se usa
-		// con clic derecho.
+		// Clic principal: en Visualización, su nota; en Edición, su diálogo (con Ctrl/Cmd, la nota). El portal / escalera se usa
+		// desde el menú.
 		const where = Keymap.isModEvent(evt);
-		if (pin.link && (!this.editing || where)) void this.openPinLink(pin, where);
-		else if (this.editing) this.openPinModal(pin, false);
+		if (!this.editing || (pin.link && where)) void this.openPinLink(pin, where);
+		else this.openPinModal(pin, false);
 	}
 
 	private goPortal(pin: MapPin): void {
@@ -2840,7 +2917,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					.onClick(() => this.sendPinToPlayers(pin)),
 			);
 		}
-		m.addItem((i) => i.setTitle(T("mapView.edit")).setIcon("pencil").onClick(() => this.openPinModal(pin, false)));
+		if (this.editing) m.addItem((i) => i.setTitle(T("mapView.edit")).setIcon("pencil").onClick(() => this.openPinModal(pin, false)));
 		m.addItem((i) =>
 			i
 				.setTitle(pin.players ? T("mapView.hideFromPlayers") : T("mapView.showToPlayers"))
@@ -2851,52 +2928,54 @@ export class MapView extends TextFileView implements HistoryOwner {
 					this.renderAll();
 				}),
 		);
-		this.addMoveToLayerItem(m, evt, pin);
-		if (this.anchorNode(pin))
+		if (this.editing) {
+			this.addMoveToLayerItem(m, evt, pin);
+			if (this.anchorNode(pin))
+				m.addItem((i) =>
+					i
+						.setTitle(T("mapView.unanchorFromNode"))
+						.setIcon("unlink")
+						.onClick(() => {
+							pin.nodeId = undefined;
+							this.persist();
+							this.renderAll();
+						}),
+				);
 			m.addItem((i) =>
 				i
-					.setTitle(T("mapView.unanchorFromNode"))
-					.setIcon("unlink")
+					.setTitle(T("mapView.duplicate"))
+					.setIcon("copy")
 					.onClick(() => {
-						pin.nodeId = undefined;
+						// La copia, desplazada, nace suelta.
+						const copy: MapPin = {
+							...structuredClone(pin),
+							id: uid(),
+							x: pin.x + 20,
+							y: pin.y - 20,
+							name: T("mapView.copy", { name: pin.name }),
+							autoName: undefined,
+							nodeId: undefined,
+						};
+						this.mapData!.pins.push(copy);
 						this.persist();
 						this.renderAll();
 					}),
 			);
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.duplicate"))
-				.setIcon("copy")
-				.onClick(() => {
-					// La copia, desplazada, nace suelta.
-					const copy: MapPin = {
-						...structuredClone(pin),
-						id: uid(),
-						x: pin.x + 20,
-						y: pin.y - 20,
-						name: T("mapView.copy", { name: pin.name }),
-						autoName: undefined,
-						nodeId: undefined,
-					};
-					this.mapData!.pins.push(copy);
-					this.persist();
-					this.renderAll();
-				}),
-		);
-		m.addSeparator();
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.delete"))
-				.setWarning(true)
-				.setIcon("trash-2")
-				.onClick(() => {
-					const data = this.mapData!;
-					data.pins = data.pins.filter((x) => x.id !== pin.id);
-					for (const o of data.pins) if (o.targetPinId === pin.id) o.targetPinId = undefined;
-					this.persist();
-					this.renderAll();
-				}),
-		);
+			m.addSeparator();
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.delete"))
+					.setWarning(true)
+					.setIcon("trash-2")
+					.onClick(() => {
+						const data = this.mapData!;
+						data.pins = data.pins.filter((x) => x.id !== pin.id);
+						for (const o of data.pins) if (o.targetPinId === pin.id) o.targetPinId = undefined;
+						this.persist();
+						this.renderAll();
+					}),
+			);
+		}
 		m.showAtMouseEvent(evt);
 	}
 
@@ -3064,13 +3143,13 @@ export class MapView extends TextFileView implements HistoryOwner {
 				const idx = data.routes.findIndex((r) => r.id === edited.id);
 				if (idx >= 0) data.routes[idx] = edited;
 			}
-			this.persist();
+			this.persistDialog();
 			this.renderAll();
 		}).open();
 	}
 
 	private async editSegment(route: MapRoute, i: number): Promise<void> {
-		if (this.mode !== "navigate" && this.mode !== "pin") return;
+		if (!this.editing || (this.mode !== "navigate" && this.mode !== "pin")) return;
 		const result = await editSegmentDialog(this.app, this.mapData!, route, i);
 		if (!result) return;
 		route.segments[i] = result.distance;
@@ -3115,59 +3194,61 @@ export class MapView extends TextFileView implements HistoryOwner {
 					.onClick(() => this.sendPinToPlayers(route)),
 			);
 		}
-		m.addItem((i) => i.setTitle(T("mapView.editRouteAndDistances")).setIcon("pencil").onClick(() => this.openRouteModal(route)));
-		const extend = (atStart: boolean) => {
-			this.startRouteMode();
-			this.activeRouteId = route.id;
-			this.activeRouteIsNew = false;
-			this.extendAtStart = atStart;
-			this.renderAll();
-		};
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.curveThisRoute"))
-				.setIcon("spline")
-				.onClick(() => {
-					this.editing = true;
-					this.selectedRouteId = route.id;
-					this.renderAll();
-				}),
-		);
-		m.addItem((i) => i.setTitle(T("mapView.extendFromTheStart")).setIcon("route").onClick(() => extend(true)));
-		m.addItem((i) => i.setTitle(T("mapView.extendFromTheEnd")).setIcon("route").onClick(() => extend(false)));
-		if (at)
+		if (this.editing) {
+			m.addItem((i) => i.setTitle(T("mapView.editRouteAndDistances")).setIcon("pencil").onClick(() => this.openRouteModal(route)));
+			const extend = (atStart: boolean) => {
+				this.startRouteMode();
+				this.activeRouteId = route.id;
+				this.activeRouteIsNew = false;
+				this.extendAtStart = atStart;
+				this.renderAll();
+			};
 			m.addItem((i) =>
 				i
-					.setTitle(T("mapView.insertNodeHere"))
-					.setIcon("plus-circle")
+					.setTitle(T("mapView.curveThisRoute"))
+					.setIcon("spline")
 					.onClick(() => {
-						splitSegment(data, route, nearestSegment(data, route, at), at);
+						this.setMode("navigate");
+						this.selectedRouteId = route.id;
+						this.renderAll();
+					}),
+			);
+			m.addItem((i) => i.setTitle(T("mapView.extendFromTheStart")).setIcon("route").onClick(() => extend(true)));
+			m.addItem((i) => i.setTitle(T("mapView.extendFromTheEnd")).setIcon("route").onClick(() => extend(false)));
+			if (at)
+				m.addItem((i) =>
+					i
+						.setTitle(T("mapView.insertNodeHere"))
+						.setIcon("plus-circle")
+						.onClick(() => {
+							splitSegment(data, route, nearestSegment(data, route, at), at);
+							this.persist();
+							this.renderAll();
+						}),
+				);
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.reverseDirection"))
+					.setIcon("arrow-left-right")
+					.onClick(() => {
+						// El inicio pasa a ser el final: cambia la numeración de los tramos.
+						reverseRoute(route);
 						this.persist();
 						this.renderAll();
 					}),
 			);
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.reverseDirection"))
-				.setIcon("arrow-left-right")
-				.onClick(() => {
-					// El inicio pasa a ser el final: cambia la numeración de los tramos.
-					reverseRoute(route);
-					this.persist();
-					this.renderAll();
-				}),
-		);
-		if ((route.bends ?? []).some((b) => b.length))
-			m.addItem((i) =>
-				i
-					.setTitle(T("mapView.removeAllCurves"))
-					.setIcon("x")
-					.onClick(() => {
-						route.bends = route.bends!.map(() => []);
-						this.persist();
-						this.renderAll();
-					}),
-			);
+			if ((route.bends ?? []).some((b) => b.length))
+				m.addItem((i) =>
+					i
+						.setTitle(T("mapView.removeAllCurves"))
+						.setIcon("x")
+						.onClick(() => {
+							route.bends = route.bends!.map(() => []);
+							this.persist();
+							this.renderAll();
+						}),
+				);
+		}
 		m.addItem((i) =>
 			i
 				.setTitle(route.players ? T("mapView.hideFromPlayers") : T("mapView.showToPlayers"))
@@ -3177,31 +3258,34 @@ export class MapView extends TextFileView implements HistoryOwner {
 					this.persist();
 					this.renderAll();
 				}),
-		);		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.smoothCurves"))
-				.setIcon("waves")
-				.setChecked(route.smooth !== false)
-				.onClick(() => {
-					route.smooth = route.smooth === false;
-					this.persist();
-					this.renderAll();
-				}),
 		);
-		this.addMoveToLayerItem(m, evt, route);
-		m.addSeparator();
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.deleteRoute"))
-				.setWarning(true)
-				.setIcon("trash-2")
-				.onClick(() => {
-					data.routes = data.routes.filter((r) => r.id !== route.id);
-					pruneNodes(data);
-					this.persist();
-					this.renderAll();
-				}),
-		);
+		if (this.editing) {
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.smoothCurves"))
+					.setIcon("waves")
+					.setChecked(route.smooth !== false)
+					.onClick(() => {
+						route.smooth = route.smooth === false;
+						this.persist();
+						this.renderAll();
+					}),
+			);
+			this.addMoveToLayerItem(m, evt, route);
+			m.addSeparator();
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.deleteRoute"))
+					.setWarning(true)
+					.setIcon("trash-2")
+					.onClick(() => {
+						data.routes = data.routes.filter((r) => r.id !== route.id);
+						pruneNodes(data);
+						this.persist();
+						this.renderAll();
+					}),
+			);
+		}
 		m.showAtMouseEvent(evt);
 	}
 
@@ -3230,15 +3314,17 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private nodeMenu(node: RouteNode, evt: MouseEvent): void {
 		const data = this.mapData!;
 		const m = new Menu();
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.startRouteFromThisNode"))
-				.setIcon("route")
-				.onClick(() => {
-					this.startRouteMode();
-					this.appendNode(this.ensureActiveRoute(), node.id);
-				}),
-		);
+		if (this.editing) {
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.startRouteFromThisNode"))
+					.setIcon("route")
+					.onClick(() => {
+						this.startRouteMode();
+						this.appendNode(this.ensureActiveRoute(), node.id);
+					}),
+			);
+		}
 		m.addItem((i) =>
 			i
 				.setTitle(T("mapView.measureFromHere"))
@@ -3248,18 +3334,20 @@ export class MapView extends TextFileView implements HistoryOwner {
 					this.measurePick(node, node.id);
 				}),
 		);
-		m.addSeparator();
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.deleteNode"))
-				.setWarning(true)
-				.setIcon("trash-2")
-				.onClick(() => {
-					deleteNode(data, node.id);
-					this.persist();
-					this.renderAll();
-				}),
-		);
+		if (this.editing) {
+			m.addSeparator();
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.deleteNode"))
+					.setWarning(true)
+					.setIcon("trash-2")
+					.onClick(() => {
+						deleteNode(data, node.id);
+						this.persist();
+						this.renderAll();
+					}),
+			);
+		}
 		m.showAtMouseEvent(evt);
 	}
 
@@ -3462,17 +3550,29 @@ export class MapView extends TextFileView implements HistoryOwner {
 		const layer = data.layers.find((l) => l.id === layerId);
 		if (!layer) return;
 		const m = new Menu();
+		if (this.editing) {
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.rename"))
+					.setIcon("pencil")
+					.onClick(async () => {
+						const name = await promptText(this.app, T("mapView.renameLayer"), { value: layer.name });
+						if (name?.trim()) {
+							layer.name = name.trim();
+							this.persist();
+							this.renderAll();
+						}
+					}),
+			);
+		}
 		m.addItem((i) =>
 			i
-				.setTitle(T("mapView.rename"))
-				.setIcon("pencil")
-				.onClick(async () => {
-					const name = await promptText(this.app, T("mapView.renameLayer"), { value: layer.name });
-					if (name?.trim()) {
-						layer.name = name.trim();
-						this.persist();
-						this.renderAll();
-					}
+				.setTitle(layer.visible ? T("mapView.hideLayer") : T("mapView.showLayer"))
+				.setIcon(layer.visible ? "eye-off" : "eye")
+				.onClick(() => {
+					layer.visible = !layer.visible;
+					this.persist();
+					this.renderAll();
 				}),
 		);
 		m.addItem((i) =>
@@ -3495,28 +3595,30 @@ export class MapView extends TextFileView implements HistoryOwner {
 					this.renderAll();
 				}),
 		);
-		m.addSeparator();
-		m.addItem((i) =>
-			i
-				.setTitle(T("mapView.deleteLayer"))
-				.setWarning(true)
-				.setIcon("trash-2")
-				.onClick(() => {
-					// Lo que contiene se queda en el mapa, sin capa; se deshace, así que no pregunta (P9).
-					for (const p of data.pins) if (p.layerId === layerId) p.layerId = null;
-					for (const r of data.routes) if (r.layerId === layerId) r.layerId = null;
-					for (const z of data.zones) if (z.layerId === layerId) z.layerId = null;
-					data.layers = data.layers.filter((l) => l.id !== layerId);
-					if (this.currentLayerId === layerId) this.currentLayerId = null;
-					this.persist();
-					this.renderAll();
-				}),
-		);
+		if (this.editing) {
+			m.addSeparator();
+			m.addItem((i) =>
+				i
+					.setTitle(T("mapView.deleteLayer"))
+					.setWarning(true)
+					.setIcon("trash-2")
+					.onClick(() => {
+						// Lo que contiene se queda en el mapa, sin capa; se deshace, así que no pregunta (P9).
+						for (const p of data.pins) if (p.layerId === layerId) p.layerId = null;
+						for (const r of data.routes) if (r.layerId === layerId) r.layerId = null;
+						for (const z of data.zones) if (z.layerId === layerId) z.layerId = null;
+						data.layers = data.layers.filter((l) => l.id !== layerId);
+						if (this.currentLayerId === layerId) this.currentLayerId = null;
+						this.persist();
+						this.renderAll();
+					}),
+			);
+		}
 		m.showAtMouseEvent(evt);
 	}
 
 	private openProps(): void {
-		if (!this.mapData) return;
+		if (!this.mapData || !this.editing) return;
 		new MapPropsModal(
 			this.app,
 			this.mapData,

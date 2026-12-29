@@ -436,6 +436,16 @@ export default class StrakesTTRPG extends Plugin {
 			},
 		});
 		this.addCommand({ id: "create-map", name: T("main.createNewMapFromAn"), callback: () => this.pickImageForMap() });
+		this.addCommand({
+			id: "toggle-map-mode",
+			name: T("main.toggleMapMode"),
+			checkCallback: (checking) => {
+				const view = this.app.workspace.getActiveViewOfType(MapView);
+				if (!view?.mapData) return false;
+				if (!checking) view.toggleEditing();
+				return true;
+			},
+		});
 		this.addCommand({ id: "create-statblock", name: T("main.createStatblock"), callback: () => void newStatblock(this) });
 		this.addCommand({ id: "create-player-character", name: T("main.createCharacter"), callback: () => void newStatblock(this, undefined, true) });
 		this.addCommand({ id: "create-spell", name: T("main.createSpell"), callback: () => void newSpell(this) });
@@ -817,7 +827,10 @@ export default class StrakesTTRPG extends Plugin {
 		for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${folder}/${image.basename} ${n}.${MAP_EXTENSION}`);
 		const data = emptyMap(image.path, size.width, size.height, this.settings.displayUnit);
 		const file = await this.app.vault.create(path, JSON.stringify(data, null, "\t"));
-		await this.app.workspace.getLeaf(true).openFile(file);
+		const leaf = this.app.workspace.getLeaf(true);
+		await leaf.openFile(file);
+		// Los mapas se abren en Visualización; el recién creado, listo para preparar.
+		if (leaf.view instanceof MapView) leaf.view.setEditing(true);
 		notify(T("main.mapCreated", { path: file.path }));
 	}
 
