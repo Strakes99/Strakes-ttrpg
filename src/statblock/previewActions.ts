@@ -1,22 +1,17 @@
 import { ItemView } from "obsidian";
 import { T, TranslationKey } from "../i18n";
 import type StrakesTTRPG from "../main";
+import { setIconDisabled } from "../ui/controls";
 import { resizeObserverFor } from "../ui/dom";
 
 /** Lo común de las vistas con vista previa: los formularios y el editor de plantillas (1.10, paso 14a). */
 
 /**
- * Deshacer y rehacer, desactivados sin pasos. Con `aria-disabled` además de `is-disabled` (paso 11c.3i3b; al probarlo no se
- * distinguían): es lo que atenúa Obsidian en sus iconos (`.clickable-icon[aria-disabled=true]`).
+ * Deshacer y rehacer, desactivados sin pasos (paso 11c.3i3b; al probarlo no se distinguían).
  */
 export function syncHistoryButtons(undo: HTMLElement | undefined, redo: HTMLElement | undefined, index: number, steps: number): void {
-	const set = (el: HTMLElement | undefined, off: boolean) => {
-		el?.toggleClass("is-disabled", off);
-		if (off) el?.setAttr("aria-disabled", "true");
-		else el?.removeAttribute("aria-disabled");
-	};
-	set(undo, index <= 0);
-	set(redo, index >= steps - 1);
+	setIconDisabled(undo, index <= 0);
+	setIconDisabled(redo, index >= steps - 1);
 }
 
 /**

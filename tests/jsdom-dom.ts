@@ -61,6 +61,16 @@ export const migrated = new Map<HTMLElement, (win: Window) => void>();
 	migrated.set(this, run);
 	return () => migrated.delete(this);
 };
+// Lo que usan la barra y las opciones de los mapas (1.12, paso 3b).
+P.empty ??= function (this: HTMLElement) {
+	this.replaceChildren();
+};
+P.removeClass ??= function (this: HTMLElement, c: string) {
+	this.classList.remove(c);
+};
+P.removeClasses ??= function (this: HTMLElement, c: string[]) {
+	this.classList.remove(...c);
+};
 // Lo que usan los títulos fijos (1.11, paso 2a).
 (dom.window.HTMLElement.prototype as unknown as Record<string, unknown>).toggleClass ??= function (this: HTMLElement, c: string, on: boolean) {
 	this.classList.toggle(c, on);

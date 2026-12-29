@@ -1,5 +1,5 @@
 import * as L from "leaflet";
-import { segmented, sliderWithNumber } from "../ui/controls";
+import { segmented, setIconDisabled, sliderWithNumber } from "../ui/controls";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { notify } from "../ui/notify";
 import { Keymap, Menu, PaneType, Scope, setIcon, setTooltip, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
@@ -135,6 +135,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private overlay: L.LayerGroup | null = null; // medición y efectos
 	private draftLayer: L.LayerGroup | null = null; // vista previa al dibujar rutas
 	private pendingBends: Pt[] = [];
+	/** Cuadro abierto de la barra («Lo que ves tú» o «Lo que ven los jugadores») y cómo dejar de esperar el clic fuera. */
+	private seeOpen: "dm" | "players" | null = null;
+	private seeRelease: (() => void) | null = null;
+	/** La ruta que se extiende, como estaba antes: «Descartar» la deja así. En una nueva, null. */
+	private routeBefore: MapRoute | null = null;
 
 	private mode: Mode = "navigate";
 	/**
@@ -206,6 +211,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private panelEl!: HTMLElement;
 	/** Parte del panel que se redibuja (el buscador queda fuera para no perder el foco). */
 	private panelBodyEl!: HTMLElement;
+	/** Opciones de la herramienta activa, en una línea sobre el mapa (`renderOptions`), y la caja del mapa que las contiene. */
+	private optionsEl!: HTMLElement;
+	private stageEl!: HTMLElement;
 	private statusEl!: HTMLElement;
 	private errorEl!: HTMLElement;
 	private panelOpen = true;
@@ -215,7 +223,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	 * texto tal cual: así ningún guardado de Obsidian puede sobrescribir el archivo dañado.
 	 */
 	private brokenText: string | null = null;
-	/** Aviso de imagen no encontrada. Va en la barra de estado junto a las demás indicaciones (ver renderStatus). */
+	/** Aviso de imagen no encontrada. Va en una línea debajo del mapa (ver renderStatus). */
 	private imageWarning = "";
 
 	constructor(leaf: WorkspaceLeaf, private plugin: StrakesTTRPG) {
@@ -282,7 +290,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 		);
 		this.toolbarEl = root.createDiv("strakes-map-toolbar");
 		const body = root.createDiv("strakes-map-body");
-		this.mapEl = body.createDiv("strakes-map-canvas");
+		this.stageEl = body.createDiv("strakes-map-stage");
+		this.mapEl = this.stageEl.createDiv("strakes-map-canvas");
+		this.optionsEl = this.stageEl.createDiv("strakes-map-options");
 		this.panelEl = body.createDiv("strakes-map-panel");
 		// Buscador común a capas, marcadores, rutas y zonas, fijo arriba del panel.
 		const filterEl = this.panelEl.createEl("input", {
@@ -299,12 +309,18 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.errorEl.hide();
 		this.statusEl = root.createDiv("strakes-map-status");
 
+		// La cabecera, como en los formularios (P18): modo, propiedades, Deshacer y Rehacer. `addAction` pone cada botón delante
+		// de los anteriores: van al revés.
+		this.redoBtn = this.addAction("redo-2", T("mapView.redo"), () => this.redo());
+		this.undoBtn = this.addAction("undo-2", T("mapView.undo"), () => this.undo());
+		this.updateHistoryButtons();
 		this.propsBtn = this.addAction("settings", T("mapView.mapProperties"), () => this.openProps());
 		this.modeBtn = this.addAction("edit-3", T("mapView.switchToEditing"), () => this.toggleEditing());
 		this.updateModeButtons();
 	}
 
 	async onClose(): Promise<void> {
+		this.closeSee();
 		if (this.liveFrame) window.cancelAnimationFrame(this.liveFrame);
 		if (this.drawFrame) this.mapEl.win.cancelAnimationFrame(this.drawFrame);
 		this.fogLayer?.remove();
@@ -323,6 +339,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 	 * seguir mostrando la región de los jugadores: lo que ven ellos no cambia sin querer.
 	 */
 	private afterResize(): void {
+		this.placeSee();
+		this.fitOptions();
 		const map = this.map;
 		if (!map) return;
 		const pc = this.plugin.playerContent;
@@ -400,6 +418,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			this.portalArrows = false;
 			this.needsFit = true;
 			this.mode = "navigate";
+			this.draftZone = [];
 			this.pickTargetPin = null;
 			this.syncMapHandlers();
 			this.activeRouteId = null;
@@ -430,7 +449,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.activeRouteId = null;
 		this.mode = "navigate";
 		this.toolbarEl.hide();
-		this.mapEl.hide();
+		this.stageEl.hide();
 		this.panelEl.hide();
 		this.statusEl.hide();
 		this.errorEl.empty();
@@ -450,7 +469,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.errorEl.hide();
 		this.errorEl.empty();
 		this.toolbarEl.show();
-		this.mapEl.show();
+		this.stageEl.show();
 		this.panelEl.show();
 		this.needsFit = true;
 		window.setTimeout(() => this.map?.invalidateSize(), 50);
@@ -589,13 +608,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	private updateHistoryButtons(): void {
-		const set = (b: HTMLElement | null, on: boolean) => {
-			if (!b) return;
-			b.toggleClass("is-disabled", !on);
-			(b as HTMLButtonElement).disabled = !on;
-		};
-		set(this.undoBtn, this.undoStack.length > this.undoFloor || (this.mode === "zone" && this.draftZone.length > 0));
-		set(this.redoBtn, this.canRedo());
+		setIconDisabled(this.undoBtn, !(this.undoStack.length > this.undoFloor || (this.mode === "zone" && this.draftZone.length > 0)));
+		setIconDisabled(this.redoBtn, !this.canRedo());
 	}
 
 	// ---------- Mapa base ----------
@@ -1011,33 +1025,23 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	// ---------- Barra de herramientas, panel y estado ----------
 
+	/** La barra (1.12, paso 3b): herramientas, Ver, Jugadores y el panel. Las opciones de cada herramienta, en `renderOptions`. */
 	private renderToolbar(): void {
 		const tb = this.toolbarEl;
 		tb.empty();
-		const tool = (mode: Mode, icon: string, label: string): HTMLElement | null => {
-			if (!toolAllowed(mode, this.editing)) return null;
-			const b = this.toolButton(tb, icon, label, () => this.setMode(this.mode === mode ? "navigate" : mode));
-			b.toggleClass("is-active", this.mode === mode);
-			return b;
-		};
-		// Deshacer / rehacer los cambios del mapa.
-		this.undoBtn = this.toolButton(tb, "undo-2", T("mapView.undo"), () => this.undo());
-		this.redoBtn = this.toolButton(tb, "redo-2", T("mapView.redo"), () => this.redo());
 		this.updateHistoryButtons();
-		tb.createDiv("strakes-toolbar-sep");
+		const tool = (mode: Mode, icon: string, label: string) => {
+			if (!toolAllowed(mode, this.editing)) return;
+			this.toolButton(tb, icon, label, () => this.setMode(this.mode === mode ? "navigate" : mode)).toggleClass("is-active", this.mode === mode);
+		};
 		tool("navigate", "hand", T("mapView.navigate"));
 		tool("pin", "map-pin", T("mapView.addMarker"));
 		tool("route", "route", T("mapView.createRoute"));
 		tool("zone", "pentagon", T("mapView.createZone"));
-		// Medir: el botón y, con la herramienta activa, su panel debajo (paso de viaje y resultado).
-		const measureWrap = tb.createDiv("strakes-measure-tool");
-		this.toolButton(measureWrap, "ruler", T("mapView.measureDistanceAndTravelTime"), () =>
-			this.setMode(this.mode === "measure" ? "navigate" : "measure"),
-		).toggleClass("is-active", this.mode === "measure");
-		if (this.mode === "measure") this.renderMeasurePanel(measureWrap.createDiv("strakes-measure-panel"));
-		this.renderUnitSelect(tb);
+		tool("measure", "ruler", T("mapView.measureDistanceAndTravelTime"));
+		tool("calibrate", "drafting-compass", T("mapView.scaleAndUnit"));
 		// Niebla de guerra: pincel para descubrir o cubrir (si el mapa no tiene la niebla activada, el botón la activa).
-		const fogBtn = this.toolButton(tb, "cloud-fog", T("mapView.fogOfWarBrushTo"), () => {
+		this.toolButton(tb, "cloud-fog", T("mapView.fogOfWarBrushTo"), () => {
 			if (this.mode === "fog") return this.setMode("navigate");
 			const data = this.mapData;
 			if (!data) return;
@@ -1050,172 +1054,334 @@ export class MapView extends TextFileView implements HistoryOwner {
 			// Para pintar hay que verla.
 			this.fogHidden = false;
 			this.setMode("fog");
-		});
-		fogBtn.toggleClass("is-active", this.mode === "fog");
-		// Ocultar la niebla en tu vista para editar el mapa con comodidad (no la borra; los jugadores la siguen viendo).
-		if (this.mapData?.fog?.enabled)
-			this.toolButton(
-				tb,
-				this.fogHidden ? "cloud-off" : "cloud",
-				this.fogHidden
-					? T("mapView.fogHiddenInYourView")
-					: T("mapView.hideTheFogInYour"),
-				() => {
-					this.fogHidden = !this.fogHidden;
-					if (this.fogHidden && this.mode === "fog") this.setMode("navigate");
-					else this.renderAll();
-				},
-			).toggleClass("is-active", this.fogHidden);
-		if (this.mode === "fog") {
-			const s = this.plugin.settings;
-			const seg = segmented<"reveal" | "cover">(
-				tb,
-				[
-					{ value: "reveal", label: T("mapView.reveal"), tip: T("mapView.brushToRevealRightClick") },
-					{ value: "cover", label: T("mapView.cover"), tip: T("mapView.brushToCoverRightClick") },
-				],
-				s.fogBrushMode,
-				(mode) => {
-					s.fogBrushMode = mode;
-					void this.plugin.saveSettings();
-					this.renderToolbar();
-				},
-				"strakes-fog-mode",
-			);
-			for (const [mode, b] of seg.buttons) {
-				b.oncontextmenu = (evt) => {
-					evt.preventDefault();
-					this.fogAll(mode);
-				};
-			}
-			// Tamaño del pincel en píxeles de la imagen: deslizador logarítmico y campo numérico, con las
-			// unidades del mapa al lado si tiene escala (texto, no se escriben).
-			const range = this.fogBrushRange();
-			sliderWithNumber(tb, {
-				...range,
-				step: 1,
-				scale: { min: 0, max: BRUSH_STEPS, toValue: (p) => brushSizeAt(p, range), toPosition: (v) => brushPosition(v, range) },
-				value: () => this.fogBrushSize(),
-				show: (v) => String(Math.round(v)),
-				drag: (v) => {
-					s.fogBrushSize = v;
-					refresh();
-				},
-				release: () => void this.plugin.saveSettings(),
-				typed: (v) => {
-					s.fogBrushSize = clampBrushSize(v, range);
-					void this.plugin.saveSettings();
-					refresh();
-				},
-				sliderCls: "strakes-fog-size",
-			});
-			tb.createSpan({ cls: "strakes-fog-size-unit", text: "px" });
-			const unitsEl = tb.createSpan({ cls: "strakes-fog-size-unit" });
-			const refresh = () => {
-				const px = this.fogBrushSize();
-				const data = this.mapData;
-				const units = data?.scale ? formatDistance(px * data.scale, data.unit) : "";
-				unitsEl.setText(units ? `(≈ ${units})` : "");
-			};
-			refresh();
-		}
+		}).toggleClass("is-active", this.mode === "fog");
 		// Láser, lápiz y borrador (los dibujos no se guardan).
-		tool(
-			"laser",
-			"crosshair",
-			T("mapView.laserPointWithTheCursor"),
-		);
-		tool(
-			"pen",
-			"pen",
-			T("mapView.penDrawingsArentSavedTheyre"),
-		);
-		if (this.mode === "pen") {
-			const color = tb.createEl("input", { type: "color", cls: "strakes-pen-color" });
-			color.value = this.penColor();
-			setTooltip(color, T("mapView.penColor"));
-			color.addEventListener("input", () => (this.plugin.penColor = color.value));
-		}
-		const eraser = tool("eraser", "eraser", T("mapView.eraserErasesPenStrokesRight"));
-		if (eraser) eraser.oncontextmenu = (evt) => {
-			evt.preventDefault();
-			const m = new Menu();
-			m.addItem((i) =>
-				i
-					.setTitle(T("mapView.clearAllDrawings"))
-					.setIcon("trash-2")
-					.setWarning(true)
-					.onClick(() => this.clearDrawings()),
-			);
-			m.showAtMouseEvent(evt);
-		};
-		if (this.mode === "route") {
-			const done = this.toolButton(tb, "check", T("mapView.finishRouteEnter"), () => this.finishRoute());
-			done.addClass("mod-cta");
-		}
-		tb.createDiv("strakes-toolbar-sep");
+		tool("laser", "crosshair", T("mapView.laserPointWithTheCursor"));
+		tool("pen", "pen", T("mapView.penDrawingsArentSavedTheyre"));
+		tool("eraser", "eraser", T("mapView.eraserErasesPenStrokes"));
 		if (this.editing)
-			this.toolButton(
-				tb,
-				"anchor",
-				this.autoAnchor
-					? T("mapView.autoAnchoringOnWhatYou")
-					: T("mapView.autoAnchoringOffNothingSnaps"),
-				() => {
-					this.autoAnchor = !this.autoAnchor;
-					this.renderToolbar();
-				},
-			).toggleClass("is-active", this.autoAnchor);
-		this.renderLabelTools(tb);
-		// Flechas de los portales: hacia dónde lleva cada uno, sin usarlos. Solo para el DM; no se guarda.
-		this.toolButton(
-			tb,
-			"signpost",
-			this.portalArrows
-				? T("mapView.portalAndStairsArrowsShown")
-				: T("mapView.showWherePortalsAndStairs"),
-			() => {
-				this.portalArrows = !this.portalArrows;
-				this.renderPortalArrows();
+			this.toolButton(tb, "anchor", this.autoAnchor ? T("mapView.autoAnchoringOnWhatYou") : T("mapView.autoAnchoringOffNothingSnaps"), () => {
+				this.autoAnchor = !this.autoAnchor;
 				this.renderToolbar();
-			},
-		).toggleClass("is-active", this.portalArrows);
-		const fit = this.toolButton(
-			tb,
-			"fullscreen",
-			T("mapView.fitTheWholeMapRight"),
-			() => this.exactZoom(() => this.map?.flyToBounds(this.bounds(), { duration: 0.5 })),
-		);
-		fit.oncontextmenu = (evt) => {
-			evt.preventDefault();
-			this.fitForPlayers();
-		};
+			}).toggleClass("is-active", this.autoAnchor);
+
+		// Ver: lo que se ve en tu vista. Lo que tiene varias opciones, en su cuadro; lo que solo se enciende o se apaga, un botón.
 		tb.createDiv("strakes-toolbar-sep");
-		// Pantalla de jugadores: enviar lo que hay dentro del marco, o seguir tu vista en tiempo real.
-		const onScreen = this.isOnPlayerScreen();
-		this.toolButton(
-			tb,
-			"monitor-up",
-			onScreen
-				? T("mapView.sendThisViewToThe")
-				: T("mapView.sendTheMapToThe"),
-			() => this.sendViewToPlayers(),
-		);
-		this.toolButton(
-			tb,
-			"cast",
-			this.livePlayers
-				? T("mapView.liveViewOnThePlayers")
-				: T("mapView.liveViewMakeThePlayers"),
-			() => this.toggleLivePlayers(),
-		).toggleClass("is-active", this.livePlayers);
+		this.renderSee(tb, "dm");
+		// Flechas de los portales: hacia dónde lleva cada uno, sin usarlos. Solo para el DM; no se guarda.
+		this.toolButton(tb, "signpost", this.portalArrows ? T("mapView.portalAndStairsArrowsShown") : T("mapView.showWherePortalsAndStairs"), () => {
+			this.portalArrows = !this.portalArrows;
+			this.renderPortalArrows();
+			this.renderToolbar();
+		}).toggleClass("is-active", this.portalArrows);
+		// Ocultar la niebla en tu vista (no la borra; los jugadores la siguen viendo). Sin niebla, desactivado: la barra no se mueve.
+		const hasFog = this.mapData?.fog?.enabled === true;
+		const hidden = hasFog && this.fogHidden;
+		const fogTip = !hasFog ? T("mapView.theMapHasNoFog") : hidden ? T("mapView.fogHiddenInYourView") : T("mapView.hideTheFogInYour");
+		const fogBtn = this.toolButton(tb, hidden ? "cloud-off" : "cloud", fogTip, () => {
+			if (!hasFog) return;
+			this.fogHidden = !this.fogHidden;
+			if (this.fogHidden && this.mode === "fog") this.setMode("navigate");
+			else this.renderAll();
+		});
+		fogBtn.toggleClass("is-active", hidden);
+		setIconDisabled(fogBtn, !hasFog);
+		this.toolButton(tb, "fullscreen", T("mapView.fitTheWholeMap"), () => this.exactZoom(() => this.map?.flyToBounds(this.bounds(), { duration: 0.5 })));
+
+		// Pantalla de jugadores: enviar lo que hay dentro del marco, seguir tu vista en tiempo real o encuadrar el mapa entero.
+		tb.createDiv("strakes-toolbar-sep");
+		this.renderSee(tb, "players");
+		this.toolButton(tb, "monitor-up", this.isOnPlayerScreen() ? T("mapView.sendThisViewToThe") : T("mapView.sendTheMapToThe"), () => this.sendViewToPlayers());
+		this.toolButton(tb, "cast", this.livePlayers ? T("mapView.liveViewOnThePlayers") : T("mapView.liveViewMakeThePlayers"), () => this.toggleLivePlayers()).toggleClass("is-active", this.livePlayers);
+		this.toolButton(tb, "proportions", T("mapView.fitTheWholeMapForPlayers"), () => this.fitForPlayers());
+
 		tb.createDiv("strakes-toolbar-spacer");
-		this.toolButton(tb, "panel-right", this.panelOpen ? T("mapView.hidePanel") : T("mapView.showHidePanel"), () => {
+		this.toolButton(tb, "layers", this.panelOpen ? T("mapView.hidePanel") : T("mapView.showHidePanel"), () => {
 			this.panelOpen = !this.panelOpen;
 			this.renderPanel();
 			this.renderToolbar();
 			window.setTimeout(() => this.afterResize(), 50);
 		}).toggleClass("is-active", this.panelOpen);
+		this.placeSee();
+		this.renderOptions();
+	}
+
+	/**
+	 * «Lo que ves tú» y «Lo que ven los jugadores»: un botón con su cuadro, con una casilla por tipo y otra para sus nombres. Los
+	 * tipos se guardan en el mapa; los nombres, no (son circunstanciales). Sigue abierto mientras se marcan casillas.
+	 */
+	private renderSee(tb: HTMLElement, who: "dm" | "players"): void {
+		const wrap = tb.createDiv("strakes-see");
+		const title = who === "dm" ? T("mapView.whatYouSee") : T("mapView.whatPlayersSee");
+		const open = this.seeOpen === who;
+		const button = this.toolButton(wrap, who === "dm" ? "eye" : "monitor", title, () => {
+			const wasOpen = this.seeOpen === who;
+			this.closeSee();
+			if (!wasOpen) this.openSee(who);
+		});
+		setIcon(button.createSpan("strakes-see-arrow"), "chevron-down");
+		button.toggleClass("is-active", open);
+		button.setAttr("aria-expanded", String(open));
+		const data = this.mapData;
+		if (!open || !data) return;
+
+		const menu = wrap.createDiv("strakes-see-menu");
+		menu.createDiv({ cls: "strakes-see-title", text: title });
+		const check = (name: string, text: string, on: boolean, off: boolean, set: (v: boolean) => void) => {
+			const label = menu.createEl("label", { cls: "strakes-see-check" });
+			const box = label.createEl("input", { type: "checkbox" });
+			box.checked = on;
+			box.disabled = off;
+			box.setAttr("aria-label", name);
+			label.toggleClass("is-disabled", off);
+			label.createSpan({ text });
+			box.addEventListener("change", () => {
+				// La barra se rehace al cambiar algo: el foco vuelve a la misma casilla, para seguir con el teclado.
+				const i = this.seeChecks().indexOf(box);
+				set(box.checked);
+				this.seeChecks()[i]?.focus();
+			});
+		};
+		const path = this.file?.path ?? "";
+		const names = who === "dm" ? this.labels : this.plugin.playerLabels(path);
+		const row = (key: keyof LabelState, text: string, shown: boolean, setShown: (v: boolean) => void) => {
+			check(text, text, shown, false, (v) => {
+				setShown(v);
+				this.persist();
+				this.renderAll();
+			});
+			// Sin el tipo no hay nombres que enseñar; se conserva lo elegido.
+			check(`${text}: ${T("mapView.withName")}`, T("mapView.withName"), names[key], !shown, (v) => {
+				const next = { ...names, [key]: v };
+				if (who === "dm") {
+					this.labels = next;
+					this.renderAll();
+				} else if (path) this.plugin.setPlayerLabels(path, next);
+			});
+		};
+		if (who === "dm") {
+			row("pins", T("mapView.markers"), data.showPins, (v) => (data.showPins = v));
+			row("routes", T("mapView.routes"), data.showRoutes, (v) => (data.showRoutes = v));
+			row("zones", T("mapView.zones"), data.showZones, (v) => (data.showZones = v));
+		} else {
+			row("pins", T("mapView.markers"), data.playerPins, (v) => (data.playerPins = v));
+			row("routes", T("mapView.routes"), data.playerRoutes, (v) => (data.playerRoutes = v));
+			row("zones", T("mapView.zones"), data.playerZones, (v) => (data.playerZones = v));
+			menu.createDiv({ cls: "strakes-see-note", text: T("mapView.theyOnlySeeWhatIs") });
+		}
+	}
+
+	private seeChecks(): HTMLInputElement[] {
+		return Array.from(this.toolbarEl.querySelectorAll<HTMLInputElement>(".strakes-see-menu input"));
+	}
+
+	private openSee(who: "dm" | "players"): void {
+		this.seeOpen = who;
+		// Un clic en cualquier otro sitio lo cierra. El documento, el de ahora: la pestaña puede pasar a otra ventana.
+		const doc = this.toolbarEl.doc;
+		const onDown = (e: Event) => {
+			if (!(e.target as HTMLElement | null)?.closest?.(".strakes-see")) this.closeSee();
+		};
+		doc.addEventListener("pointerdown", onDown, true);
+		this.seeRelease = () => doc.removeEventListener("pointerdown", onDown, true);
+		this.renderToolbar();
+	}
+
+	/** Quita solo el cuadro, sin rehacer la barra: el clic que lo cierra puede ser en otro de sus botones, y se perdería. */
+	private closeSee(): void {
+		if (!this.seeOpen) return;
+		this.seeOpen = null;
+		this.seeRelease?.();
+		this.seeRelease = null;
+		const menu = this.toolbarEl.querySelector(".strakes-see-menu");
+		const button = menu?.parentElement?.querySelector("button");
+		button?.removeClass("is-active");
+		button?.setAttribute("aria-expanded", "false");
+		menu?.remove();
+	}
+
+	/** El cuadro empieza bajo su botón; si se sale por la derecha, se corre lo justo. */
+	private placeSee(): void {
+		const menu = this.toolbarEl.querySelector<HTMLElement>(".strakes-see-menu");
+		if (!menu) return;
+		menu.setCssProps({ "--strakes-see-shift": "0px" });
+		const over = menu.getBoundingClientRect().right - this.toolbarEl.getBoundingClientRect().right;
+		if (over > 0) menu.setCssProps({ "--strakes-see-shift": `${-Math.ceil(over)}px` });
+	}
+
+	/** «100 px = 5 km», o que no hay escala. */
+	private scaleText(): string {
+		const data = this.mapData;
+		return data?.scale ? `100 px = ${formatDistance(data.scale * 100, data.unit)}` : T("mapView.noScale");
+	}
+
+	// ---------- Opciones de la herramienta (1.12, paso 3b) ----------
+
+	/**
+	 * Lo que se puede elegir con la herramienta activa y qué hacer con ella, siempre en una línea, con los botones al final. Va
+	 * sobre el mapa: al cambiar de herramienta, el mapa no se mueve. Con Navegar, solo si hay una ruta o una zona seleccionada.
+	 */
+	private renderOptions(): void {
+		const el = this.optionsEl;
+		el.empty();
+		const data = this.mapData;
+		if (!data) return;
+		const box = el.createDiv("strakes-options-box");
+		const start = (icon: string, tip = modeHint(this.mode)) => {
+			const i = box.createSpan("strakes-options-icon");
+			setIcon(i, icon);
+			if (tip) setTooltip(i, tip);
+		};
+		// La ayuda es lo primero que se acorta si no cabe: entera, al pasar el cursor.
+		const hint = (text: string) => setTooltip(box.createSpan({ cls: "strakes-options-hint", text }), text);
+		const button = (text: string, onClick: () => void, tip = "") => {
+			const b = box.createEl("button", { text });
+			if (tip) setTooltip(b, tip);
+			b.onclick = onClick;
+			return b;
+		};
+		const drawing = (started: boolean, finish: () => void, discard: () => void) => {
+			button(T("mapView.finish"), finish, T("mapView.enterOrEsc")).addClass("mod-cta");
+			button(T("mapView.discard"), discard, T("mapView.removeWhatYouDrew")).disabled = !started;
+		};
+		const selected = (icon: string, name: string, text: string) => {
+			start(icon, "");
+			box.createSpan({ cls: "strakes-options-name", text: name });
+			hint(text);
+		};
+		switch (this.mode) {
+			case "navigate": {
+				const route = data.routes.find((r) => r.id === this.selectedRouteId);
+				const zone = data.zones.find((z) => z.id === this.selectedZoneId);
+				if (route) selected("route", route.name, T("mapView.dragToCurveOrMove"));
+				else if (zone) selected("pentagon", zone.name.trim() || T("mapView.unnamed"), T("mapView.dragToMoveOrAddVertex"));
+				else {
+					box.remove();
+					return;
+				}
+				break;
+			}
+			case "pin":
+				start("map-pin");
+				hint(T("mapView.clickToPlaceIt"));
+				this.layerNote(box);
+				break;
+			case "route":
+				start("route");
+				hint(T("mapView.routeKeys"));
+				drawing(this.activeRoute() !== null, () => this.finishRoute(), () => this.discardRoute());
+				break;
+			case "zone":
+				start("pentagon");
+				hint(T("mapView.zoneKeys"));
+				drawing(this.draftZone.length > 0, () => this.finishZone(), () => this.discardZone());
+				break;
+			case "measure":
+				start("ruler", `${modeHint("measure")} · ${T("mapView.scale")}: ${this.scaleText()}`);
+				this.measureOptions(box, hint);
+				break;
+			case "fog":
+				start("cloud-fog");
+				this.fogOptions(box);
+				button(T("mapView.revealAll"), () => this.fogAll("reveal"));
+				button(T("mapView.coverAll"), () => this.fogAll("cover"));
+				break;
+			case "laser":
+				start("crosshair");
+				hint(T("mapView.pointOrDragToDraw"));
+				break;
+			case "pen": {
+				start("pen");
+				const color = box.createEl("input", { type: "color", cls: "strakes-pen-color" });
+				color.value = this.penColor();
+				setTooltip(color, T("mapView.penColor"));
+				color.addEventListener("input", () => (this.plugin.penColor = color.value));
+				hint(T("mapView.drawingsArentSaved"));
+				button(T("mapView.clearAllDrawings"), () => this.clearDrawings());
+				break;
+			}
+			case "eraser":
+				start("eraser");
+				hint(T("mapView.clickOrDragOverStroke"));
+				button(T("mapView.clearAllDrawings"), () => this.clearDrawings());
+				break;
+			case "calibrate":
+				start("drafting-compass", "");
+				box.createSpan({ cls: "strakes-options-value", text: this.scaleText() });
+				this.renderUnitSelect(box);
+				hint(T("mapView.clickTwoPointsWhoseReal"));
+				break;
+			case "pick-target":
+				start("orbit", "");
+				hint(T("mapView.clickTheMapOrAnother"));
+				break;
+		}
+		this.fitOptions();
+	}
+
+	/** Si las opciones no caben en su línea: primero, sin «Tamaño»; después, sin nada de lo que se puede quitar (`strakes-options-extra`) y más juntas. */
+	private fitOptions(): void {
+		const box = this.optionsEl.firstElementChild;
+		if (!box) return;
+		const steps = ["is-tight", "is-compact"];
+		box.removeClasses(steps);
+		for (const cls of steps) if (box.scrollWidth > box.clientWidth) box.addClass(cls);
+	}
+
+	/** La capa en la que se creará lo nuevo, si hay una activa. */
+	private layerNote(box: HTMLElement): void {
+		const layer = this.mapData?.layers.find((l) => l.id === this.currentLayerId);
+		if (layer) box.createSpan({ cls: "strakes-options-hint", text: T("mapView.layerName", { name: layer.name }) });
+	}
+
+	/** Pincel de niebla: descubrir o cubrir, y su tamaño. */
+	private fogOptions(box: HTMLElement): void {
+		const s = this.plugin.settings;
+		segmented<"reveal" | "cover">(
+			box,
+			[
+				{ value: "reveal", label: T("mapView.reveal") },
+				{ value: "cover", label: T("mapView.cover") },
+			],
+			s.fogBrushMode,
+			(mode) => {
+				s.fogBrushMode = mode;
+				void this.plugin.saveSettings();
+				this.renderOptions();
+			},
+			"strakes-fog-mode",
+		);
+		box.createSpan({ cls: "strakes-options-size", text: T("mapView.size") });
+		// Tamaño del pincel en píxeles de la imagen: deslizador logarítmico y campo numérico, con las
+		// unidades del mapa al lado si tiene escala (texto, no se escriben).
+		const range = this.fogBrushRange();
+		const size = sliderWithNumber(box, {
+			...range,
+			step: 1,
+			scale: { min: 0, max: BRUSH_STEPS, toValue: (p) => brushSizeAt(p, range), toPosition: (v) => brushPosition(v, range) },
+			value: () => this.fogBrushSize(),
+			show: (v) => String(Math.round(v)),
+			drag: (v) => {
+				s.fogBrushSize = v;
+				refresh();
+			},
+			release: () => void this.plugin.saveSettings(),
+			typed: (v) => {
+				s.fogBrushSize = clampBrushSize(v, range);
+				void this.plugin.saveSettings();
+				refresh();
+			},
+			sliderCls: "strakes-fog-size strakes-options-extra",
+		});
+		setTooltip(size.number, T("mapView.brushSize"));
+		box.createSpan({ cls: "strakes-fog-size-unit strakes-options-extra", text: "px" });
+		const unitsEl = box.createSpan({ cls: "strakes-fog-size-unit strakes-options-extra" });
+		const refresh = () => {
+			const data = this.mapData;
+			const units = data?.scale ? formatDistance(this.fogBrushSize() * data.scale, data.unit) : "";
+			unitsEl.setText(units ? `(≈ ${units})` : "");
+		};
+		refresh();
 	}
 
 	// ---------- Zonas (1.3) ----------
@@ -1378,7 +1544,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	/**
-	 * Clic derecho en «Descubrir» o «Cubrir»: todo el mapa de una vez. Cubrir todo quita los trazos;
+	 * «Descubrir todo» y «Cubrir todo»: el mapa entero de una vez. Cubrir todo quita los trazos;
 	 * descubrir todo deja un único trazo que abarca la imagen entera. Se puede deshacer.
 	 */
 	private fogAll(mode: "reveal" | "cover"): void {
@@ -1423,28 +1589,58 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.renderAll();
 	}
 
-	/** Cierra la zona que se está dibujando (Enter o clic en el primer vértice) y abre su diálogo. */
+	/** Deja la herramienta Zona y devuelve los vértices puestos. */
+	private leaveZone(): Pt[] {
+		const pts = this.draftZone;
+		this.draftZone = [];
+		if (this.mode === "zone") {
+			this.mode = "navigate";
+			this.syncMapHandlers();
+		}
+		this.alignGuide?.remove();
+		this.alignGuide = null;
+		this.showSnap(null);
+		return pts;
+	}
+
+	private newZone(points: Pt[]): MapZone {
+		// Como en las rutas: un color de la paleta, rotando; el mismo para el relleno y el borde.
+		const color = ROUTE_COLORS[this.mapData!.zones.length % ROUTE_COLORS.length];
+		return { id: uid(), name: "", points, layerId: this.currentLayerId, color, borderColor: color, autoName: true };
+	}
+
+	/**
+	 * Termina la zona que se está dibujando (Intro, Esc, clic en el primer vértice u otra herramienta) y abre su diálogo. Como
+	 * una ruta (Z10): ya está en el mapa, y cancelar el diálogo la deja. Con menos de 3 vértices aún no es una zona.
+	 */
 	private finishZone(): void {
 		const data = this.mapData;
 		if (!data) return;
-		const pts = this.draftZone;
-		this.draftZone = [];
-		this.setMode("navigate");
+		const pts = this.leaveZone();
 		if (pts.length < 3) {
 			if (pts.length) notify(T("mapView.aZoneNeedsAtLeast"));
+			this.renderAll();
 			return;
 		}
-		const zone: MapZone = {
-			id: uid(),
-			name: "",
-			points: pts,
-			layerId: this.currentLayerId,
-			// Como en las rutas: un color de la paleta, rotando; el mismo para el relleno y el borde.
-			color: ROUTE_COLORS[data.zones.length % ROUTE_COLORS.length],
-			borderColor: ROUTE_COLORS[data.zones.length % ROUTE_COLORS.length],
-			autoName: true,
-		};
+		const zone = this.newZone(pts);
+		data.zones.push(zone);
+		this.persist();
+		this.renderAll();
 		this.openZoneModal(zone, true);
+	}
+
+	/** «Descartar» de la zona a medias. Si ya se podía cerrar, Deshacer la trae cerrada. */
+	private discardZone(): void {
+		const data = this.mapData;
+		if (!data) return;
+		const pts = this.leaveZone();
+		if (pts.length >= 3) {
+			data.zones.push(this.newZone(pts));
+			this.persist();
+			data.zones.pop();
+			this.persist();
+		}
+		this.renderAll();
 	}
 
 	private openZoneModal(zone: MapZone, isNew: boolean): void {
@@ -2083,29 +2279,21 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	/**
-	 * Unidad del mapa, junto a «Medir». Cambiarla convierte la escala y las distancias y áreas escritas a
-	 * mano (conserva el tamaño real) y se puede deshacer. Se ve siempre, pero solo se puede cambiar en
-	 * Edición; en Visualización, se ve atenuada y su texto de ayuda lo explica.
+	 * Unidad del mapa, en las opciones de Escala. Cambiarla convierte la escala y las distancias y áreas
+	 * escritas a mano (conserva el tamaño real) y se puede deshacer.
 	 */
-	private renderUnitSelect(tb: HTMLElement): void {
+	private renderUnitSelect(parent: HTMLElement): void {
 		const data = this.mapData;
 		if (!data) return;
-		// El texto de ayuda va en un envoltorio: un <select> desactivado no recibe el ratón.
-		const wrap = tb.createDiv("strakes-unit-select");
-		const select = wrap.createEl("select", { cls: "dropdown" });
+		const row = parent.createEl("label", { cls: "strakes-unit-select" });
+		row.createSpan({ text: T("mapView.unit") });
+		const select = row.createEl("select", { cls: "dropdown" });
 		const options = unitOptions();
 		for (const o of options) select.createEl("option", { value: o.value, text: o.value });
 		// Una unidad escrita a mano (p. ej. «días») se conserva como opción.
 		if (data.unit && !options.some((o) => o.value === data.unit)) select.createEl("option", { value: data.unit, text: data.unit });
 		select.value = data.unit;
-		select.disabled = !this.editing;
-		wrap.toggleClass("is-locked", !this.editing);
-		setTooltip(
-			wrap,
-			this.editing
-				? T("mapView.mapUnitChangingItConverts")
-				: T("mapView.mapUnitSwitchToEditing"),
-		);
+		setTooltip(row, T("mapView.mapUnitChangingItConverts"));
 		select.addEventListener("change", () => {
 			convertMapUnit(data, select.value);
 			this.clearMeasure();
@@ -2139,7 +2327,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	/**
-	 * Clic derecho en «Encuadrar todo el mapa»: el mapa entero en la pantalla de jugadores.
+	 * El mapa entero en la pantalla de jugadores.
 	 *  - En tiempo real: tu vista se mueve para que el marco de los jugadores lo abarque (y ellos la siguen).
 	 *  - Si no: se les envía el mapa entero sin mover tu vista (si ya lo ven, vuela; si la ventana está cerrada, se abre).
 	 */
@@ -2261,11 +2449,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 			more.onclick = (evt) => this.layerMenu(layer.id, evt);
 		}
 
-		// Marcadores. En la cabecera, los interruptores del tipo (todos los marcadores).
-		const pinsSec = this.collapsibleSection(panel, "pins", T("mapView.markers"), data.pins.length, undefined, (tools) => {
-			this.visToggle(tools, "dm", data.showPins, (v) => (data.showPins = v), T("mapView.allMarkers"));
-			this.visToggle(tools, "players", data.playerPins, (v) => (data.playerPins = v), T("mapView.allMarkers"));
-		});
+		// Marcadores
+		const pinsSec = this.collapsibleSection(panel, "pins", T("mapView.markers"), data.pins.length);
 		if (!data.pins.length) pinsSec.createDiv({ cls: "strakes-panel-meta strakes-panel-empty", text: T("mapView.noMarkers") });
 		for (const p of data.pins.filter((x) => match(x.name)).sort((a, b) => a.name.localeCompare(b.name))) {
 			const row = pinsSec.createDiv("strakes-panel-row");
@@ -2280,11 +2465,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 			row.oncontextmenu = (evt) => this.pinMenu(p, evt);
 		}
 
-		// Rutas. En la cabecera, los interruptores del tipo (todas las rutas).
-		const routesSec = this.collapsibleSection(panel, "routes", T("mapView.routes"), data.routes.length, undefined, (tools) => {
-			this.visToggle(tools, "dm", data.showRoutes, (v) => (data.showRoutes = v), T("mapView.allRoutes"));
-			this.visToggle(tools, "players", data.playerRoutes, (v) => (data.playerRoutes = v), T("mapView.allRoutes"));
-		});
+		// Rutas
+		const routesSec = this.collapsibleSection(panel, "routes", T("mapView.routes"), data.routes.length);
 		if (!data.routes.length) routesSec.createDiv({ cls: "strakes-panel-meta strakes-panel-empty", text: T("mapView.noRoutes") });
 		const nodes = nodeMap(data);
 		for (const r of data.routes.filter((x) => match(x.name))) {
@@ -2306,11 +2488,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 			row.oncontextmenu = (evt) => this.routeMenu(r, evt);
 		}
 
-		// Zonas (1.3). En la cabecera, los interruptores del tipo (todas las zonas).
-		const zonesSec = this.collapsibleSection(panel, "zones", T("mapView.zones"), data.zones.length, undefined, (tools) => {
-			this.visToggle(tools, "dm", data.showZones, (v) => (data.showZones = v), T("mapView.allZones"));
-			this.visToggle(tools, "players", data.playerZones, (v) => (data.playerZones = v), T("mapView.allZones"));
-		});
+		// Zonas (1.3)
+		const zonesSec = this.collapsibleSection(panel, "zones", T("mapView.zones"), data.zones.length);
 		if (!data.zones.length) zonesSec.createDiv({ cls: "strakes-panel-meta strakes-panel-empty", text: T("mapView.noZones") });
 		for (const z of data.zones.filter((x) => match(x.name))) {
 			const row = zonesSec.createDiv("strakes-panel-row");
@@ -2332,15 +2511,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 			};
 			row.oncontextmenu = (evt) => this.zoneMenu(z, evt);
 		}
-
-		// Escala
-		const scaleSec = this.section(panel, T("mapView.scale"), this.editing ? { icon: "scale", tip: T("mapView.calibrateScale"), onClick: () => this.setMode("calibrate") } : null);
-		scaleSec.createDiv({
-			cls: "strakes-panel-meta",
-			text: data.scale
-				? `100 px = ${formatDistance(data.scale * 100, data.unit)}`
-				: T("mapView.noScaleEnterTheDistance"),
-		});
 		this.panelEl.scrollTop = scroll;
 	}
 
@@ -2362,9 +2532,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	/**
 	 * Interruptor de visibilidad del panel: ojo = vista del DM, pantalla = jugadores. Cada clic se
-	 * guarda en el mapa. `what` completa el tooltip de los interruptores de tipo («todas las rutas»).
+	 * guarda en el mapa.
 	 */
-	private visToggle(parent: HTMLElement, kind: "dm" | "players", on: boolean, set: (v: boolean) => void, what?: string): void {
+	private visToggle(parent: HTMLElement, kind: "dm" | "players", on: boolean, set: (v: boolean) => void): void {
 		const tip =
 			kind === "dm"
 				? on
@@ -2373,89 +2543,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 				: on
 					? T("mapView.visibleToPlayersClickTo")
 					: T("mapView.hiddenFromPlayersClickTo");
-		this.iconToggle(parent, kind, on, what ? `${tip} (${what})` : tip, () => {
+		this.iconToggle(parent, kind, on, tip, () => {
 			set(!on);
 			this.persist();
 			this.renderAll();
 		});
-	}
-
-	/**
-	 * Sección de etiquetas de la barra: 🏷 | ojo (tus etiquetas) y pantalla (las de los jugadores).
-	 * Los generales encienden o apagan todos los tipos a la vez (si alguno está encendido, los apagan).
-	 * Clic derecho en la sección: cuadro con una fila por tipo; se recuerda si estaba desplegado.
-	 * Nada de esto se guarda en el mapa (decisión del desarrollador: es circunstancial).
-	 */
-	private renderLabelTools(tb: HTMLElement): void {
-		const sec = tb.createDiv("strakes-label-tools");
-		const icon = sec.createSpan("strakes-label-icon");
-		setIcon(icon, "tag");
-		setTooltip(icon, T("mapView.labelsRightClickToChoose"));
-		const dm = this.labels;
-		const path = this.file?.path ?? "";
-		const pl = this.plugin.playerLabels(path);
-		const any = (s: LabelState) => s.pins || s.routes || s.zones;
-		const setDm = (s: LabelState) => {
-			this.labels = s;
-			this.renderAll();
-		};
-		const setPl = (s: LabelState) => {
-			if (path) this.plugin.setPlayerLabels(path, s);
-		};
-		const tip = (kind: "dm" | "players", on: boolean, what?: string) => {
-			const base =
-				kind === "dm"
-					? on
-						? T("mapView.yourLabelsShownClickTo")
-						: T("mapView.yourLabelsHiddenClickTo")
-					: on
-						? T("mapView.labelsShownToPlayersClick")
-						: T("mapView.labelsHiddenFromPlayersClick");
-			return what ? `${base} (${what})` : base;
-		};
-		this.iconToggle(sec, "dm", any(dm), tip("dm", any(dm)), () => {
-			const v = !any(dm);
-			setDm({ pins: v, routes: v, zones: v });
-		});
-		this.iconToggle(sec, "players", any(pl), tip("players", any(pl)), () => {
-			const v = !any(pl);
-			setPl({ pins: v, routes: v, zones: v });
-		});
-		sec.oncontextmenu = (e) => {
-			e.preventDefault();
-			this.plugin.settings.labelsMenuOpen = !this.plugin.settings.labelsMenuOpen;
-			void this.plugin.saveSettings();
-			this.renderToolbar();
-		};
-		if (!this.plugin.settings.labelsMenuOpen) return;
-		const menu = sec.createDiv("strakes-label-menu");
-		menu.oncontextmenu = (e) => e.stopPropagation();
-		const row = (key: keyof LabelState, name: string, what: string) => {
-			const r = menu.createDiv("strakes-label-row");
-			r.createSpan({ cls: "strakes-label-name", text: name });
-			this.iconToggle(r, "dm", dm[key], tip("dm", dm[key], what), () => setDm({ ...dm, [key]: !dm[key] }));
-			this.iconToggle(r, "players", pl[key], tip("players", pl[key], what), () => setPl({ ...pl, [key]: !pl[key] }));
-		};
-		row("pins", T("mapView.markers"), T("mapView.markerNames"));
-		row(
-			"routes",
-			T("mapView.routes"),
-			T("mapView.youNumberAndRouteOf"),
-		);
-		row("zones", T("mapView.zones"), T("mapView.zoneNames"));
-	}
-
-	/** Sección fija del panel (Escala): título y, si lo lleva, un botón con icono a la derecha. */
-	private section(parent: HTMLElement, title: string, action: { icon: string; tip: string; onClick: () => void } | null): HTMLElement {
-		const sec = parent.createDiv("strakes-panel-section");
-		const head = sec.createDiv("strakes-panel-head");
-		head.createSpan({ text: title });
-		if (!action) return sec;
-		const b = head.createEl("button", { cls: "clickable-icon" });
-		setIcon(b, action.icon);
-		setTooltip(b, action.tip);
-		b.onclick = action.onClick;
-		return sec;
 	}
 
 	/**
@@ -2469,14 +2561,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 		title: string,
 		count: number,
 		action?: { icon: string; tip: string; onClick: () => void },
-		/** Botones extra de la cabecera (p. ej. los interruptores de visibilidad del tipo). */
-		tools?: (el: HTMLElement) => void,
 	): HTMLElement {
 		const collapsed = this.plugin.settings.collapsedMapSections;
 		const sec = parent.createDiv("strakes-panel-section is-collapsible");
 		const head = sec.createDiv("strakes-panel-head");
-		// Los interruptores del tipo, a la izquierda: en la misma columna que los de cada fila.
-		if (tools) tools(head.createDiv("strakes-panel-tools"));
 		const toggle = head.createDiv("strakes-panel-toggle");
 		toggle.createSpan({ text: title });
 		toggle.createSpan({ cls: "strakes-panel-count", text: String(count) });
@@ -2514,18 +2602,13 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 
+	/** Debajo del mapa, solo el aviso de imagen no encontrada (la ayuda de cada herramienta, en `renderOptions`). */
 	private renderStatus(): void {
-		let editHint = "";
-		if (this.editing && this.mode === "navigate")
-			editHint = this.selectedRouteId
-				? T("mapView.curvingDragTheRoutesPoints")
-				: T("mapView.editingDragMarkersAndNodes");
-		// La indicación y el resultado de Medir van en su panel, no aquí.
-		const parts = [this.imageWarning, this.mode === "measure" ? "" : modeHint(this.mode), editHint].filter(Boolean);
 		this.statusEl.empty();
-		if (this.imageWarning) setIcon(this.statusEl.createSpan("strakes-warning-icon"), "triangle-alert");
-		this.statusEl.appendText(parts.join("  ·  "));
-		this.statusEl.toggle(parts.length > 0);
+		this.statusEl.toggle(!!this.imageWarning);
+		if (!this.imageWarning) return;
+		setIcon(this.statusEl.createSpan("strakes-warning-icon"), "triangle-alert");
+		this.statusEl.appendText(this.imageWarning);
 	}
 
 	// ---------- Modos ----------
@@ -2546,7 +2629,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 	 */
 	setEditing(on: boolean): void {
 		if (!this.mapData || on === this.editing) return;
-		if (this.mode === "zone") this.finishZone();
 		if (!toolAllowed(this.mode, on)) this.setMode("navigate");
 		this.editing = on;
 		if (!on) {
@@ -2564,16 +2646,17 @@ export class MapView extends TextFileView implements HistoryOwner {
 			setIcon(this.modeBtn, this.editing ? "book-open" : "edit-3");
 			setTooltip(this.modeBtn, this.editing ? T("mapView.switchToViewing") : T("mapView.switchToEditing"));
 		}
-		if (!this.propsBtn) return;
-		this.propsBtn.toggleClass("is-disabled", !this.editing);
-		if (this.editing) this.propsBtn.removeAttribute("aria-disabled");
-		else this.propsBtn.setAttr("aria-disabled", "true");
-		setTooltip(this.propsBtn, this.editing ? T("mapView.mapProperties") : T("mapView.mapPropertiesSwitchToEditing"));
+		setIconDisabled(this.propsBtn, !this.editing);
+		if (this.propsBtn) setTooltip(this.propsBtn, this.editing ? T("mapView.mapProperties") : T("mapView.mapPropertiesSwitchToEditing"));
 	}
 
 	private setMode(mode: Mode): void {
 		if (!toolAllowed(mode, this.editing)) return;
+		// El cuadro taparía las opciones de la herramienta.
+		this.closeSee();
+		// Lo que se estaba dibujando se termina, como con Intro.
 		if (this.mode === "route" && mode !== "route") this.finishRoute();
+		if (this.mode === "zone" && mode !== "zone") this.finishZone();
 		// Se sale de «elegir destino» sin elegirlo (Esc u otra herramienta): si el portal se
 		// quedó sin nombre (AUTO sin destino todavía), se vuelve a abrir su diálogo.
 		const abandoned = this.mode === "pick-target" && mode !== "pick-target" ? this.pickTargetPin : null;
@@ -2619,7 +2702,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	private escape(): void {
-		if (this.mode === "route") this.finishRoute();
+		if (this.seeOpen) this.closeSee();
+		else if (this.mode === "route") this.finishRoute();
 		else this.setMode("navigate");
 	}
 
@@ -3003,6 +3087,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			data.routes.push(route);
 			this.activeRouteId = route.id;
 			this.activeRouteIsNew = true;
+			this.routeBefore = null;
 			this.extendAtStart = false;
 			// Asegura que la capa de la ruta se vea mientras se dibuja.
 			const layer = data.layers.find((l) => l.id === layerId);
@@ -3093,19 +3178,42 @@ export class MapView extends TextFileView implements HistoryOwner {
 			L.circleMarker(this.ll(b), { radius: 4, color: route.color, fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(layer);
 	}
 
-	private finishRoute(): void {
-		const data = this.mapData;
-		const route = this.activeRoute();
-		const wasNew = this.activeRouteIsNew;
+	/** Deja la herramienta Ruta. */
+	private leaveRoute(): void {
 		this.activeRouteId = null;
 		this.activeRouteIsNew = false;
 		this.extendAtStart = false;
+		this.routeBefore = null;
 		// Puntos de curva sin nodo final: se descartan.
 		this.pendingBends = [];
 		if (this.mode === "route") {
 			this.mode = "navigate";
 			this.syncMapHandlers();
 		}
+	}
+
+	/** «Descartar» de la ruta a medias: la nueva se quita y la que se extendía vuelve a como estaba. Se puede deshacer. */
+	private discardRoute(): void {
+		const data = this.mapData;
+		const route = this.activeRoute();
+		// Con un solo nodo aún no es una ruta: como al terminarla, sin rastro en el historial.
+		if (!data || !route || (this.activeRouteIsNew && route.nodeIds.length < 2)) {
+			this.finishRoute();
+			return;
+		}
+		const before = this.routeBefore;
+		this.leaveRoute();
+		data.routes = data.routes.flatMap((r) => (r.id !== route.id ? [r] : before ? [before] : []));
+		pruneNodes(data);
+		this.persist();
+		this.renderAll();
+	}
+
+	private finishRoute(): void {
+		const data = this.mapData;
+		const route = this.activeRoute();
+		const wasNew = this.activeRouteIsNew;
+		this.leaveRoute();
 		if (data && route) {
 			if (route.nodeIds.length < 2) {
 				data.routes = data.routes.filter((r) => r.id !== route.id);
@@ -3200,6 +3308,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 				this.startRouteMode();
 				this.activeRouteId = route.id;
 				this.activeRouteIsNew = false;
+				this.routeBefore = structuredClone(route);
 				this.extendAtStart = atStart;
 				this.renderAll();
 			};
@@ -3417,17 +3526,17 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	/**
-	 * Panel de Medir, debajo de su botón: el paso de viaje y el resultado. Si el camino más corto y
-	 * el más rápido son distintos, dos filas; la elegida (por defecto, la más corta) se resalta en
-	 * el mapa. Los textos se recalculan al cambiar de paso, sin volver a medir (al cambiar la unidad del mapa, la medida se quita).
+	 * Opciones de Medir: el paso de viaje y el resultado. Si el camino más corto y el más rápido son distintos, los dos; el
+	 * elegido (por defecto, el más corto) se resalta en el mapa. Los textos se recalculan al cambiar de paso, sin volver a medir
+	 * (al cambiar la unidad del mapa, la medida se quita).
 	 */
-	private renderMeasurePanel(panel: HTMLElement): void {
+	private measureOptions(box: HTMLElement, hint: (text: string) => void): void {
 		const data = this.mapData;
 		if (!data) return;
 		const pace = this.plugin.settings.travelPace;
 		// Paso del viaje: cambia el tiempo calculado (se recuerda entre sesiones).
 		segmented<Pace>(
-			panel,
+			box,
 			(Object.keys(PACES) as Pace[]).map((p) => {
 				const perDay = PACES[p].hoursPerDay.toLocaleString(numberLocale());
 				// Velocidad en el sistema del mapa (km/h en los métricos, millas/h en el resto).
@@ -3445,42 +3554,37 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 		const m = this.lastMeasure;
 		if (!m) {
-			panel.createDiv({ cls: "strakes-measure-hint", text: this.measureMessage || modeHint("measure") });
+			hint(this.measureMessage || T("mapView.clickTwoNodesOrPoints"));
 			return;
 		}
-		const row = (title: string | null, dist: string, time: string, choice?: { selected: boolean; pick: () => void }) => {
-			const r = panel.createDiv("strakes-measure-row");
-			if (title) r.createDiv({ cls: "strakes-measure-title", text: title });
-			r.createDiv({ text: dist });
-			r.createDiv({ cls: "strakes-measure-time", text: time });
+		const result = (title: string, { dist, time }: { dist: string; time: string }, choice?: { selected: boolean; pick: () => void }) => {
+			const r = box.createEl(choice ? "button" : "span", { cls: "strakes-measure-result" });
+			if (title) r.createSpan({ cls: "strakes-measure-title", text: `${title}: ` });
+			r.appendText(`${dist} · ${time}`);
+			const all = `${title ? `${title}: ` : ""}${dist} · ${time}`;
+			setTooltip(r, all);
 			if (!choice) return;
-			r.addClass("is-choice");
 			r.toggleClass("is-selected", choice.selected);
-			setTooltip(r, T("mapView.clickToSeeItOn"));
 			r.onclick = () => {
 				choice.pick();
 				this.drawMeasure();
-				this.renderToolbar();
+				this.renderOptions();
 			};
 		};
 
 		if (m.kind === "line") {
 			const t = distanceTime(data, m.distance, pace);
-			const time =
-				t === null
-					? T("mapView.noTimeTheUnitIsnt", { unit: data.unit })
-					: formatTravelTime(t, pace);
-			row(T("mapView.straightLine"), formatDistance(m.distance, data.unit), time);
+			const time = t === null ? T("mapView.noTimeTheUnitIsnt", { unit: data.unit }) : formatTravelTime(t, pace);
+			result(T("mapView.straightLine"), { dist: formatDistance(m.distance, data.unit), time });
 			return;
 		}
 		const shortest = this.pathTexts(m.shortest, pace);
 		if (!m.fastest) {
-			row(null, shortest.dist, shortest.time);
+			result("", shortest);
 			return;
 		}
-		const fastest = this.pathTexts(m.fastest, pace);
-		row(T("mapView.shortest"), shortest.dist, shortest.time, { selected: m.show === "shortest", pick: () => (m.show = "shortest") });
-		row(T("mapView.fastest"), fastest.dist, fastest.time, { selected: m.show === "fastest", pick: () => (m.show = "fastest") });
+		result(T("mapView.shortest"), shortest, { selected: m.show === "shortest", pick: () => (m.show = "shortest") });
+		result(T("mapView.fastest"), this.pathTexts(m.fastest, pace), { selected: m.show === "fastest", pick: () => (m.show = "fastest") });
 	}
 
 	/** Distancia (con los tramos sin distancia) y tiempo de viaje de un camino, al paso indicado. */

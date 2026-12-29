@@ -559,7 +559,7 @@ export class ZoneModal extends Modal {
 
 		dialogFooter(this, {
 			main: { text: T("mapModals.save"), onClick: () => this.finish("save") },
-			aside: this.isNew ? [] : [{ text: T("mapModals.delete"), destructive: true, onClick: () => this.finish("delete") }],
+			aside: [{ text: T("mapModals.delete"), destructive: true, onClick: () => this.finish("delete") }],
 		});
 	}
 

@@ -1462,6 +1462,13 @@ button.strakes-init-thumb svg {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
 }
+/* La caja del mapa y, encima, las opciones de la herramienta activa. */
+.strakes-map-stage {
+	position: relative;
+	flex: 1;
+	display: flex;
+	min-width: 0;
+}
 .strakes-map-canvas {
 	flex: 1;
 	min-width: 0;
@@ -1619,29 +1626,31 @@ button.strakes-init-thumb svg {
 .leaflet-pane.strakes-above-fog-pane { z-index: 550; }
 /* Círculo del pincel de niebla. */
 .strakes-fog-brush { stroke: var(--interactive-accent); stroke-dasharray: 4 4; }
-/* Barra del pincel de niebla: «Descubrir | Cubrir» compactos (sin ocupar todo el ancho) y el tamaño. */
-.strakes-segmented.strakes-fog-mode { flex: none; }
-.strakes-segmented.strakes-fog-mode button {
+/* Opciones de las herramientas del mapa: los botones pegados y los campos, de la altura de los demás. */
+.strakes-options-box .strakes-segmented button {
 	flex: none;
 	padding: 0 var(--size-4-2);
 	height: 24px;
 }
+.strakes-options-box > input.strakes-slider-number { height: 24px; }
 /* Más específico que input[type=range] de Obsidian (width: 100px); sin encogerse en la barra. */
 input[type="range"].strakes-fog-size {
-	width: 180px;
+	width: 120px;
 	flex: none;
 }
-/* Unidad del mapa en la barra, junto a «Medir». En Visualización, atenuada; el <select>
-   desactivado no recibe el ratón, así que el texto de ayuda lo muestra su envoltorio. */
-.strakes-unit-select { flex: none; }
+/* Unidad del mapa, en las opciones de Escala. */
+.strakes-unit-select {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	color: var(--text-muted);
+}
 .strakes-unit-select select.dropdown {
 	height: 24px;
 	padding-top: 0;
 	padding-bottom: 0;
 	font-size: var(--font-ui-small);
 }
-.strakes-unit-select.is-locked { opacity: var(--strakes-dimmed-opacity); }
-.strakes-unit-select.is-locked select.dropdown { pointer-events: none; }
 /* Unidades del tamaño del pincel (px y, con escala, unidades del mapa). */
 .strakes-fog-size-unit {
 	flex: none;
@@ -1677,100 +1686,123 @@ input[type="range"].strakes-fog-size {
 	background: none;
 	cursor: pointer;
 }
-/* Medir: panel debajo de su botón con el paso de viaje y el resultado. */
-.strakes-measure-tool {
-	position: relative;
-	display: flex;
-}
-.strakes-measure-panel {
+/* Opciones de la herramienta activa: una línea sobre el mapa, a la derecha de los botones de zoom. */
+.strakes-map-options {
 	position: absolute;
-	top: calc(100% + 4px);
-	left: 0;
+	top: var(--size-4-2);
+	left: 52px;
+	right: var(--size-4-2);
 	/* Por encima de las capas de Leaflet (z-index hasta 700). */
-	z-index: 1001;
-	width: 300px;
+	z-index: 1000;
 	display: flex;
-	flex-direction: column;
-	gap: var(--size-2-3);
-	padding: var(--size-2-3);
+	pointer-events: none;
+}
+.strakes-options-box {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: var(--size-4-1) var(--size-4-2);
+	overflow-x: auto;
 	background: var(--background-primary);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
 	box-shadow: var(--shadow-s);
 	font-size: var(--font-ui-small);
+	white-space: nowrap;
+	pointer-events: auto;
 }
-.strakes-measure-hint {
+.strakes-options-box > * { flex: none; }
+.strakes-options-box > button {
+	height: 24px;
+	padding: 0 var(--size-4-2);
+	font-size: var(--font-ui-small);
+}
+.strakes-options-icon {
+	display: flex;
 	color: var(--text-muted);
-	white-space: normal;
+	--icon-size: var(--icon-s);
 }
-.strakes-measure-row {
-	padding: var(--size-4-1) var(--size-2-3);
+.strakes-options-name { font-weight: var(--font-semibold); }
+/* Lo que se acorta si no cabe; los botones, nunca. */
+.strakes-options-box > .strakes-options-hint,
+.strakes-options-box > .strakes-options-name,
+.strakes-options-box > .strakes-measure-result {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.strakes-options-hint,
+.strakes-options-size { color: var(--text-muted); }
+.strakes-options-box.is-tight .strakes-options-size,
+.strakes-options-box.is-compact .strakes-options-extra { display: none; }
+.strakes-options-box.is-compact { gap: var(--size-4-1); }
+.strakes-options-box.is-compact > button,
+.strakes-options-box.is-compact .strakes-segmented button { padding: 0 var(--size-2-3); }
+.strakes-options-box.is-compact > input.strakes-slider-number { width: 48px; }
+/* Resultado de medir; con dos caminos, el elegido es el que se ve en el mapa. */
+.strakes-options-box > button.strakes-measure-result {
+	display: block;
+	background: none;
 	border: 1px solid transparent;
-	border-radius: var(--radius-s);
+	box-shadow: none;
 }
-.strakes-measure-row.is-choice { cursor: pointer; }
-.strakes-measure-row.is-choice:hover { background: var(--background-modifier-hover); }
-.strakes-measure-row.is-selected {
+.strakes-options-box > button.strakes-measure-result:hover { background: var(--background-modifier-hover); }
+.strakes-options-box > button.strakes-measure-result.is-selected {
 	border-color: var(--interactive-accent);
 	background: var(--background-modifier-hover);
 }
 .strakes-measure-title { font-weight: var(--font-semibold); }
-.strakes-measure-time { color: var(--text-muted); }
-/* Sección de etiquetas de la barra: 🏷 | ojo (tus etiquetas) y pantalla (las de los jugadores).
-   Clic derecho en la sección: cuadro con una fila por tipo, alineado a la derecha bajo los iconos. */
-.strakes-label-tools {
+/* «Lo que ves tú» y «Lo que ven los jugadores»: el botón de la barra y su cuadro, con una fila por tipo. */
+.strakes-see {
 	position: relative;
 	display: flex;
-	align-items: center;
-	gap: var(--size-2-1);
-	/* Barras a los dos lados: la sección se lee como un solo grupo, no como tres botones. */
-	margin: 0 var(--size-4-1);
-	padding: 0 var(--size-4-1);
-	border-left: 1px solid var(--background-modifier-border);
-	border-right: 1px solid var(--background-modifier-border);
 }
-.strakes-label-icon {
+.strakes-see > .strakes-tool { gap: var(--size-2-1); }
+.strakes-see-arrow {
 	display: flex;
-	padding: 0 var(--size-4-1);
-	color: var(--text-muted);
+	--icon-size: var(--icon-xs);
 }
-.strakes-label-menu {
+.strakes-see-menu {
 	position: absolute;
 	top: calc(100% + 4px);
-	right: 0;
-	/* Por encima de las capas de Leaflet (z-index hasta 700). */
+	left: var(--strakes-see-shift, 0);
+	/* Por encima de las capas de Leaflet (z-index hasta 700) y de las opciones de la herramienta. */
 	z-index: 1001;
-	display: flex;
-	flex-direction: column;
-	gap: var(--size-2-1);
-	padding: var(--size-4-1);
+	display: grid;
+	grid-template-columns: auto auto;
+	gap: var(--size-4-2) var(--size-4-4);
+	padding: var(--size-4-3);
 	background: var(--background-primary);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
 	box-shadow: var(--shadow-s);
+	font-size: var(--font-ui-small);
+	white-space: nowrap;
 }
-.strakes-label-row {
+.strakes-see-title,
+.strakes-see-note { grid-column: 1 / -1; }
+.strakes-see-title { font-weight: var(--font-semibold); }
+/* Sin ensanchar el cuadro: ocupa el ancho que marcan las casillas. */
+.strakes-see-note {
+	width: 0;
+	min-width: 100%;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	white-space: normal;
+}
+.strakes-see-check {
 	display: flex;
 	align-items: center;
-	gap: var(--size-2-1);
 }
-.strakes-label-name {
-	flex: 1;
-	padding: 0 var(--size-4-2) 0 var(--size-4-1);
-	white-space: nowrap;
-	font-size: var(--font-ui-small);
-}
+.strakes-see-check.is-disabled { opacity: var(--strakes-dimmed-opacity); }
 /* Interruptores de visibilidad (ojo = DM, pantalla = jugadores): apagados, tachados y en gris. */
 .strakes-vis-toggle.is-off { color: var(--text-faint); }
 .strakes-panel-row.is-hidden .strakes-panel-name { color: var(--text-faint); }
 /* Interruptores del tipo en la cabecera: misma columna que los de las filas (padding y gap de .strakes-panel-row). */
-.strakes-panel-tools {
-	display: flex;
-	align-items: center;
-	gap: var(--size-2-3);
-	padding-left: var(--size-4-1);
-}
-.strakes-panel-tools .clickable-icon { padding: var(--size-2-1); }
 /* Buscador del panel: fijo arriba al desplazarse. */
 .strakes-panel-filter {
 	position: sticky;
@@ -2122,10 +2154,6 @@ input[type="range"].strakes-fog-size {
 	border-color: var(--text-error);
 }
 /* Selector de paso de viaje en la barra del mapa */
-.strakes-pace {
-	flex: none;
-	margin-left: var(--size-4-1);
-}
 
 /* Título de la nota en la vista previa de un pin (Ctrl + cursor sobre el pin) */
 .hover-popover.strakes-pin-preview {

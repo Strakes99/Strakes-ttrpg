@@ -22,6 +22,16 @@ export interface SegmentOption<K extends string> {
 	blocked?: { tip: string; onClick: () => void };
 }
 
+/**
+ * Desactiva un botón con icono. Con `aria-disabled` (es lo que atenúa Obsidian en sus iconos) y no con `disabled`: así se
+ * sigue viendo su texto al pasar el cursor. Quien lo use comprueba en el clic si hay algo que hacer.
+ */
+export function setIconDisabled(el: HTMLElement | null | undefined, off: boolean): void {
+	el?.toggleClass("is-disabled", off);
+	if (off) el?.setAttr("aria-disabled", "true");
+	else el?.removeAttribute("aria-disabled");
+}
+
 export interface Segmented<K extends string> {
 	el: HTMLElement;
 	buttons: Map<K, HTMLButtonElement>;

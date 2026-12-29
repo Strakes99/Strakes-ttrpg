@@ -406,8 +406,6 @@ export interface StrakesSettings {
 	mapZoomStep: number;
 	/** Editor de mapas: marco de la vista de jugadores y rectángulo de lo que ven. */
 	showPlayerFrame: boolean;
-	/** Editor de mapas: cuadro de etiquetas por tipo desplegado (clic derecho en la sección de etiquetas). */
-	labelsMenuOpen: boolean;
 	/** Mapas: color del láser (y color inicial del lápiz). */
 	laserColor: string;
 	/** Mapas: segundos que tardan en desvanecerse los trazos del láser. */
@@ -578,7 +576,6 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	notPlayerTransparency: 60,
 	mapZoomStep: 0.5,
 	showPlayerFrame: true,
-	labelsMenuOpen: false,
 	laserColor: "#ff2a2a",
 	laserFadeSeconds: 3,
 	drawWidth: 4,
