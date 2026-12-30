@@ -57,7 +57,7 @@ export function renderPinIconInto(el: HTMLElement, icon: string, color: string |
 	else el.setText(icon);
 }
 
-function defaultPinIcon(pin: MapPin): string {
+export function defaultPinIcon(pin: MapPin): string {
 	return pin.portal ? "orbit" : pin.link ? "scroll-text" : "map-pin";
 }
 

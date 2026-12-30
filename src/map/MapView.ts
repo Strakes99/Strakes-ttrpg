@@ -6,7 +6,8 @@ import { Keymap, Menu, PaneType, Scope, setIcon, setTooltip, TextFileView, TFile
 import { numberLocale, T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { LabelState, MapRegion, uid, VIEW_TYPE_MAP } from "../types";
-import { loadImageSize, promptText } from "../ui/modals";
+import { menuPlace, showMenu } from "../ui/menu";
+import { choiceDialog, loadImageSize, promptText } from "../ui/modals";
 import { DrawingLayer, laserStrokeExpired, Stroke } from "./drawing";
 import { constrainAngle, curvePoint, distToSegment, Pt } from "./geometry";
 // Mayús pulsada antes de hacer clic también arrastra (para alinear): ver leafletPatch.ts.
@@ -18,6 +19,7 @@ import { applyAutoNames } from "./autoName";
 import { linktextOf, parseWikilink, resolveWikilink } from "./links";
 import {
 	bendsOf,
+	ItemType,
 	isItemVisible,
 	isPlayerVisible,
 	legsTime,
@@ -62,6 +64,8 @@ import {
 	shortestPath,
 	splitSegment,
 } from "./mapData";
+import { containerText, layerKey, MapPanel } from "./MapPanel";
+import { alsoRevealed, hiddenBy, MapItem, setItemShown, showAround, Who } from "./panelData";
 import { editSegmentDialog, MapPropsModal, PinModal, RouteModal, ZoneModal } from "./mapModals";
 import { regionBounds } from "../player/PlayerMap";
 import { FogLayer } from "./fogLayer";
@@ -154,8 +158,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 	/** Capa activa: si es una capa del usuario, los pines y rutas nuevos van ahí. */
 	private currentLayerId: string | null = null;
 	private selectedRouteId: string | null = null;
-	/** Texto del buscador del panel (capas, marcadores, rutas y zonas). */
-	private filter = "";
 
 	private activeRouteId: string | null = null;
 	private activeRouteIsNew = false;
@@ -209,8 +211,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private toolbarEl!: HTMLElement;
 	private mapEl!: HTMLElement;
 	private panelEl!: HTMLElement;
-	/** Parte del panel que se redibuja (el buscador queda fuera para no perder el foco). */
-	private panelBodyEl!: HTMLElement;
+	private panel!: MapPanel;
+	/** Lo que señala un elemento oculto (`pointOut`). */
+	private spot: { layer: L.Layer; timer: number } | null = null;
 	/** Opciones de la herramienta activa, en una línea sobre el mapa (`renderOptions`), y la caja del mapa que las contiene. */
 	private optionsEl!: HTMLElement;
 	private stageEl!: HTMLElement;
@@ -293,18 +296,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.stageEl = body.createDiv("strakes-map-stage");
 		this.mapEl = this.stageEl.createDiv("strakes-map-canvas");
 		this.optionsEl = this.stageEl.createDiv("strakes-map-options");
-		this.panelEl = body.createDiv("strakes-map-panel");
-		// Buscador común a capas, marcadores, rutas y zonas, fijo arriba del panel.
-		const filterEl = this.panelEl.createEl("input", {
-			type: "search",
-			cls: "strakes-panel-filter",
-			attr: { placeholder: T("mapView.search") },
-		});
-		filterEl.oninput = () => {
-			this.filter = filterEl.value;
-			this.renderPanel();
-		};
-		this.panelBodyEl = this.panelEl.createDiv("strakes-panel-content");
+		this.panelEl = this.stageEl.createDiv("strakes-map-panel");
+		this.panelOpen = this.plugin.settings.mapPanelOpen;
+		this.panel = this.createPanel(this.panelEl);
 		this.errorEl = body.createDiv("strakes-map-error");
 		this.errorEl.hide();
 		this.statusEl = root.createDiv("strakes-map-status");
@@ -321,6 +315,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	async onClose(): Promise<void> {
 		this.closeSee();
+		this.clearSpot();
 		if (this.liveFrame) window.cancelAnimationFrame(this.liveFrame);
 		if (this.drawFrame) this.mapEl.win.cancelAnimationFrame(this.drawFrame);
 		this.fogLayer?.remove();
@@ -410,6 +405,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.hideBroken();
 		this.mapData = normalizeMap(raw, this.plugin.settings.displayUnit);
 		if (clear) {
+			this.panel?.reset();
 			this.editing = false;
 			this.selectedRouteId = null;
 			this.selectedZoneId = null;
@@ -450,7 +446,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.mode = "navigate";
 		this.toolbarEl.hide();
 		this.stageEl.hide();
-		this.panelEl.hide();
 		this.statusEl.hide();
 		this.errorEl.empty();
 		this.errorEl.createEl("h3", { text: T("mapView.thisMapCantBeOpened") });
@@ -470,7 +465,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.errorEl.empty();
 		this.toolbarEl.show();
 		this.stageEl.show();
-		this.panelEl.show();
 		this.needsFit = true;
 		window.setTimeout(() => this.map?.invalidateSize(), 50);
 	}
@@ -1098,9 +1092,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 		tb.createDiv("strakes-toolbar-spacer");
 		this.toolButton(tb, "layers", this.panelOpen ? T("mapView.hidePanel") : T("mapView.showHidePanel"), () => {
 			this.panelOpen = !this.panelOpen;
+			// Se recuerda para el próximo mapa; los que ya están abiertos siguen como estaban.
+			this.plugin.settings.mapPanelOpen = this.panelOpen;
+			void this.plugin.saveSettings();
 			this.renderPanel();
 			this.renderToolbar();
-			window.setTimeout(() => this.afterResize(), 50);
 		}).toggleClass("is-active", this.panelOpen);
 		this.placeSee();
 		this.renderOptions();
@@ -1624,6 +1620,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		}
 		const zone = this.newZone(pts);
 		data.zones.push(zone);
+		showAround(data, "zones", zone.layerId, "dm");
 		this.persist();
 		this.renderAll();
 		this.openZoneModal(zone, true);
@@ -1784,16 +1781,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					}),
 			);
 		}
-		m.addItem((i) =>
-			i
-				.setTitle(zone.players ? T("mapView.hideFromPlayers") : T("mapView.showToPlayers"))
-				.setIcon(zone.players ? "monitor-off" : "monitor")
-				.onClick(() => {
-					zone.players = zone.players ? undefined : true;
-					this.persist();
-					this.renderAll();
-				}),
-		);
+		this.addPlayersItem(m, "zones", zone);
 		if (this.editing) {
 			this.addMoveToLayerItem(m, evt, zone);
 			m.addSeparator();
@@ -1809,7 +1797,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					}),
 			);
 		}
-		m.showAtMouseEvent(evt);
+		showMenu(m, evt);
 	}
 
 	/**
@@ -2403,204 +2391,121 @@ export class MapView extends TextFileView implements HistoryOwner {
 		return b;
 	}
 
-	private renderPanel(): void {
-		const panel = this.panelBodyEl;
-		const data = this.mapData;
-		// Al redibujar se conserva el desplazamiento (si no, volvería arriba con cada clic).
-		const scroll = this.panelEl.scrollTop;
-		panel.empty();
-		this.panelEl.toggle(this.panelOpen);
-		if (!data || !this.panelOpen) return;
-		const q = this.filter.trim().toLowerCase();
-		const match = (name: string) => !q || name.toLowerCase().includes(q);
+	// ---------- Panel (1.12, paso 3c; `MapPanel.ts`) ----------
 
-		// Capas del usuario: cada marcador, ruta o zona puede estar en una o en ninguna.
-		const newLayer = { icon: "plus", tip: T("mapView.newLayer"), onClick: () => void this.addLayer() };
-		const layersSec = this.collapsibleSection(panel, "layers", T("mapView.layers"), data.layers.length, this.editing ? newLayer : undefined);
-		if (!data.layers.length)
-			layersSec.createDiv({ cls: "strakes-panel-meta strakes-panel-empty", text: this.editing ? T("mapView.noLayersCreateOneWith") : T("mapView.noLayers") });
-		for (const layer of data.layers.filter((l) => match(l.name))) {
-			const row = layersSec.createDiv("strakes-panel-row strakes-layer-row");
-			row.toggleClass("is-current", layer.id === this.currentLayerId);
-			row.toggleClass("is-hidden", !layer.visible);
-			this.visToggle(row, "dm", layer.visible, (v) => (layer.visible = v));
-			this.visToggle(row, "players", layer.players === true, (v) => (layer.players = v || undefined));
-			const nPins = data.pins.filter((p) => p.layerId === layer.id).length;
-			const nRoutes = data.routes.filter((r) => r.layerId === layer.id).length;
-			const nZones = data.zones.filter((z) => z.layerId === layer.id).length;
-			const name = row.createDiv({ cls: "strakes-panel-name", text: layer.name });
-			setTooltip(name, layer.id === this.currentLayerId ? T("mapView.stopUsingLayer") : T("mapView.clickToMakeItActive"));
-			name.onclick = () => {
-				this.currentLayerId = this.currentLayerId === layer.id ? null : layer.id;
-				this.renderPanel();
-			};
-			const counts = row.createDiv("strakes-panel-meta strakes-layer-counts");
-			for (const [n, icon, tip] of [
-				[nPins, "map-pin", T("mapView.markers")],
-				[nRoutes, "route", T("mapView.routes")],
-				[nZones, "pentagon", T("mapView.zones")],
-			] as const) {
-				const one = counts.createSpan({ text: String(n) });
-				setIcon(one.createSpan(), icon);
-				setTooltip(one, tip);
-			}
-			const more = row.createEl("button", { cls: "clickable-icon" });
-			setIcon(more, "more-horizontal");
-			more.onclick = (evt) => this.layerMenu(layer.id, evt);
-		}
-
-		// Marcadores
-		const pinsSec = this.collapsibleSection(panel, "pins", T("mapView.markers"), data.pins.length);
-		if (!data.pins.length) pinsSec.createDiv({ cls: "strakes-panel-meta strakes-panel-empty", text: T("mapView.noMarkers") });
-		for (const p of data.pins.filter((x) => match(x.name)).sort((a, b) => a.name.localeCompare(b.name))) {
-			const row = pinsSec.createDiv("strakes-panel-row");
-			row.toggleClass("is-hidden", p.hidden === true);
-			this.visToggle(row, "dm", !p.hidden, (v) => (p.hidden = v ? undefined : true));
-			this.visToggle(row, "players", p.players === true, (v) => (p.players = v || undefined));
-			const sw = row.createDiv("strakes-swatch is-round");
-			sw.setCssStyles({ background: p.color });
-			row.createDiv({ cls: "strakes-panel-name", text: p.name });
-			row.createDiv({ cls: "strakes-panel-meta", text: data.layers.find((l) => l.id === p.layerId)?.name ?? "" });
-			row.onclick = () => this.map?.flyTo(this.ll(p), Math.max(this.map.getZoom(), 0), { duration: 0.6 });
-			row.oncontextmenu = (evt) => this.pinMenu(p, evt);
-		}
-
-		// Rutas
-		const routesSec = this.collapsibleSection(panel, "routes", T("mapView.routes"), data.routes.length);
-		if (!data.routes.length) routesSec.createDiv({ cls: "strakes-panel-meta strakes-panel-empty", text: T("mapView.noRoutes") });
-		const nodes = nodeMap(data);
-		for (const r of data.routes.filter((x) => match(x.name))) {
-			const row = routesSec.createDiv("strakes-panel-row");
-			row.toggleClass("is-current", r.id === this.selectedRouteId);
-			row.toggleClass("is-hidden", r.hidden === true);
-			this.visToggle(row, "dm", !r.hidden, (v) => (r.hidden = v ? undefined : true));
-			this.visToggle(row, "players", r.players === true, (v) => (r.players = v || undefined));
-			const sw = row.createDiv("strakes-swatch");
-			sw.setCssStyles({ background: r.color });
-			row.createDiv({ cls: "strakes-panel-name", text: r.name });
-			row.createDiv({ cls: "strakes-panel-meta", text: formatTotal(routeTotal(data, r, nodes), data.unit) });
-			row.onclick = () => {
-				if (this.editing) this.selectedRouteId = r.id;
-				const line = this.routeLines.get(r.id);
-				if (line && line.getLatLngs().length) this.map?.flyToBounds(line.getBounds().pad(0.3), { duration: 0.5 });
+	private createPanel(el: HTMLElement): MapPanel {
+		return new MapPanel(el, {
+			data: () => this.mapData,
+			isEditing: () => this.editing,
+			currentLayer: () => this.currentLayerId,
+			setCurrentLayer: (id) => {
+				this.currentLayerId = id;
+				// La herramienta Marcador dice en qué capa se creará.
+				this.renderOptions();
+			},
+			isSelected: (type, item) => item.id === (type === "routes" ? this.selectedRouteId : type === "zones" ? this.selectedZoneId : null),
+			changed: () => {
+				this.persist();
 				this.renderAll();
-			};
-			row.oncontextmenu = (evt) => this.routeMenu(r, evt);
-		}
-
-		// Zonas (1.3)
-		const zonesSec = this.collapsibleSection(panel, "zones", T("mapView.zones"), data.zones.length);
-		if (!data.zones.length) zonesSec.createDiv({ cls: "strakes-panel-meta strakes-panel-empty", text: T("mapView.noZones") });
-		for (const z of data.zones.filter((x) => match(x.name))) {
-			const row = zonesSec.createDiv("strakes-panel-row");
-			row.toggleClass("is-current", z.id === this.selectedZoneId);
-			row.toggleClass("is-hidden", z.hidden === true);
-			this.visToggle(row, "dm", !z.hidden, (v) => (z.hidden = v ? undefined : true));
-			this.visToggle(row, "players", z.players === true, (v) => (z.players = v || undefined));
-			const sw = row.createDiv("strakes-swatch");
-			sw.setCssStyles({ background: z.color });
-			row.createDiv({ cls: "strakes-panel-name", text: z.name.trim() || T("mapView.unnamed") });
-			const area = zoneArea(data, z);
-			row.createDiv({ cls: "strakes-panel-meta", text: area ? displayArea(area.value, data.unit) : "" });
-			row.onclick = () => {
-				const poly = this.zonePolygons.get(z.id);
-				if (poly) this.map?.flyToBounds(poly.getBounds().pad(0.3), { duration: 0.5 });
-				if (!this.editing) return;
-				this.selectedZoneId = z.id;
-				this.renderAll();
-			};
-			row.oncontextmenu = (evt) => this.zoneMenu(z, evt);
-		}
-		this.panelEl.scrollTop = scroll;
-	}
-
-	/**
-	 * Botón con icono de ojo (vista del DM) o pantalla (jugadores), como el ojo de los
-	 * combatientes: apagado, el icono sale tachado y en gris.
-	 */
-	private iconToggle(parent: HTMLElement, kind: "dm" | "players", on: boolean, tip: string, onClick: () => void): HTMLElement {
-		const b = parent.createEl("button", { cls: "clickable-icon strakes-vis-toggle" });
-		setIcon(b, kind === "dm" ? (on ? "eye" : "eye-off") : on ? "monitor" : "monitor-off");
-		b.toggleClass("is-off", !on);
-		setTooltip(b, tip);
-		b.onclick = (e) => {
-			e.stopPropagation();
-			onClick();
-		};
-		return b;
-	}
-
-	/**
-	 * Interruptor de visibilidad del panel: ojo = vista del DM, pantalla = jugadores. Cada clic se
-	 * guarda en el mapa.
-	 */
-	private visToggle(parent: HTMLElement, kind: "dm" | "players", on: boolean, set: (v: boolean) => void): void {
-		const tip =
-			kind === "dm"
-				? on
-					? T("mapView.visibleInYourViewClick")
-					: T("mapView.hiddenInYourViewClick")
-				: on
-					? T("mapView.visibleToPlayersClickTo")
-					: T("mapView.hiddenFromPlayersClickTo");
-		this.iconToggle(parent, kind, on, tip, () => {
-			set(!on);
-			this.persist();
-			this.renderAll();
+			},
+			goTo: (type, item) => this.goToItem(type, item),
+			toggleItem: (type, id, who) => void this.toggleItem(type, id, who),
+			itemMenu: (type, item, evt) => {
+				if (type === "pins") this.pinMenu(item as MapPin, evt);
+				else if (type === "routes") this.routeMenu(item as MapRoute, evt);
+				else this.zoneMenu(item as MapZone, evt);
+			},
+			layerMenu: (id, evt) => this.layerMenu(id, evt),
+			addLayer: () => void this.addLayer(),
+			settings: () => this.plugin.settings,
+			saveSettings: () => void this.plugin.saveSettings(),
 		});
 	}
 
-	/**
-	 * Sección plegable del panel: clic en el título para plegar/desplegar.
-	 * Muestra el número de elementos junto al título. El estado se recuerda
-	 * (ajustes del plugin, común a todos los mapas). Devuelve el cuerpo de la sección.
-	 */
-	private collapsibleSection(
-		parent: HTMLElement,
-		key: string,
-		title: string,
-		count: number,
-		action?: { icon: string; tip: string; onClick: () => void },
-	): HTMLElement {
-		const collapsed = this.plugin.settings.collapsedMapSections;
-		const sec = parent.createDiv("strakes-panel-section is-collapsible");
-		const head = sec.createDiv("strakes-panel-head");
-		const toggle = head.createDiv("strakes-panel-toggle");
-		toggle.createSpan({ text: title });
-		toggle.createSpan({ cls: "strakes-panel-count", text: String(count) });
-		if (action) {
-			const b = head.createEl("button", { cls: "clickable-icon" });
-			setIcon(b, action.icon);
-			setTooltip(b, action.tip);
-			b.onclick = (e) => {
-				e.stopPropagation();
-				action.onClick();
-			};
-		}
-		// La flecha de plegar, al otro extremo.
-		const chevron = head.createDiv("strakes-panel-chevron clickable-icon");
-		const body = sec.createDiv("strakes-panel-body");
-		const apply = () => {
-			const isCollapsed = collapsed.includes(key);
-			sec.toggleClass("is-collapsed", isCollapsed);
-			setIcon(chevron, isCollapsed ? "chevron-left" : "chevron-down");
-			const tip = isCollapsed ? T("mapView.expand") : T("mapView.collapse");
-			setTooltip(toggle, tip);
-			setTooltip(chevron, tip);
-		};
-		const flip = () => {
-			const i = collapsed.indexOf(key);
-			if (i >= 0) collapsed.splice(i, 1);
-			else collapsed.push(key);
-			void this.plugin.saveSettings();
-			apply();
-		};
-		toggle.onclick = flip;
-		chevron.onclick = flip;
-		apply();
-		return body;
+	private renderPanel(): void {
+		this.panelEl.toggle(this.panelOpen);
+		// Las opciones de la herramienta le dejan sitio.
+		this.stageEl.toggleClass("has-panel", this.panelOpen);
+		if (this.panelOpen) this.panel.render();
 	}
 
+	/** Clic en una fila del panel: el mapa va al elemento y, en Edición, lo selecciona. Uno oculto se señala un momento, sin mostrarlo. */
+	private goToItem(type: ItemType, item: MapItem): void {
+		const map = this.map;
+		const data = this.mapData;
+		if (!map || !data) return;
+		const hidden = hiddenBy(data, type, item, "dm") !== null;
+		const points = (type === "pins" ? [item as MapPin] : type === "routes" ? routePath(item as MapRoute, nodeMap(data)) : (item as MapZone).points).map((p) => this.ll(p));
+		if (points.length === 1) map.flyTo(points[0], Math.max(map.getZoom(), 0), { duration: 0.6 });
+		else if (points.length) {
+			// En lo que deja libre el panel; en un mapa estrecho ocupa casi todo, y no se cuenta con él.
+			const side = map.getSize().x > 640 ? this.panelEl.offsetWidth : 0;
+			map.flyToBounds(L.latLngBounds(points).pad(0.3), { duration: 0.5, paddingBottomRight: [side, 0] });
+		}
+		if (hidden) this.pointOut(type, points);
+		else if (this.editing && this.mode === "navigate" && type !== "pins") {
+			this.selectedRouteId = type === "routes" ? item.id : null;
+			this.selectedZoneId = type === "zones" ? item.id : null;
+			this.renderAll();
+		}
+	}
+
+	/** Dibuja un momento dónde está algo que no se ve. */
+	private pointOut(type: ItemType, points: L.LatLng[]): void {
+		this.clearSpot();
+		if (!this.map || !points.length) return;
+		const style = { className: "strakes-map-spot", weight: 4, interactive: false };
+		const spot = points.length === 1 ? L.circleMarker(points[0], { ...style, radius: 20 }) : type === "zones" ? L.polygon(points, style) : L.polyline(points, { ...style, fill: false });
+		this.spot = { layer: spot.addTo(this.map), timer: window.setTimeout(() => this.clearSpot(), 2500) };
+	}
+
+	private clearSpot(): void {
+		if (!this.spot) return;
+		window.clearTimeout(this.spot.timer);
+		this.spot.layer.remove();
+		this.spot = null;
+	}
+
+	/**
+	 * El ojo o la pantalla de un elemento. Si se ve, lo oculta; si no, lo muestra con todo lo que lo oculta (él, su capa y su
+	 * tipo) y dice qué más ha encendido. Si los jugadores fueran a ver algo más, pregunta antes.
+	 */
+	private async toggleItem(type: ItemType, id: string, who: Who): Promise<void> {
+		const find = () => (this.mapData?.[type] as MapItem[] | undefined)?.find((x) => x.id === id);
+		let item = find();
+		if (!this.mapData || !item) return;
+		const why = hiddenBy(this.mapData, type, item, who);
+		let asked = false;
+		if (why && who === "players") {
+			const count = alsoRevealed(this.mapData, type, item);
+			if (count) {
+				const message = T("mapView.playersWillAlsoSee", { what: containerText(why, type), count });
+				asked = (await choiceDialog(this.app, T("mapView.showToPlayers"), message, [{ text: T("mapView.show"), value: true, cta: true }])) === true;
+				if (!asked) return;
+				// Con el diálogo abierto, el archivo pudo cambiar: el elemento de ahora.
+				item = find();
+				if (!this.mapData || !item) return;
+			}
+		}
+		if (why) {
+			const opened = containerText(showAround(this.mapData, type, item.layerId, who), type);
+			if (opened && !asked) notify(who === "dm" ? T("mapView.alsoShown", { what: opened }) : T("mapView.alsoShownToPlayers", { what: opened }));
+		}
+		setItemShown(item, who, why !== null);
+		this.persist();
+		this.renderAll();
+	}
+
+	/** «Mostrar a los jugadores» u «Ocultar a los jugadores», como la pantalla de su fila del panel. */
+	private addPlayersItem(m: Menu, type: ItemType, item: MapItem): void {
+		const shown = hiddenBy(this.mapData!, type, item, "players") === null;
+		m.addItem((i) =>
+			i
+				.setTitle(shown ? T("mapView.hideFromPlayers") : T("mapView.showToPlayers"))
+				.setIcon(shown ? "monitor-off" : "monitor")
+				.onClick(() => void this.toggleItem(type, item.id, "players")),
+		);
+	}
 
 	/** Debajo del mapa, solo el aviso de imagen no encontrada (la ayuda de cada herramienta, en `renderOptions`). */
 	private renderStatus(): void {
@@ -2859,7 +2764,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 					for (const o of data.pins) if (o.targetPinId === edited.id) o.targetPinId = undefined;
 				} else {
 					if (idx >= 0) data.pins[idx] = edited;
-					else data.pins.push(edited);
+					else {
+						data.pins.push(edited);
+						// Lo nuevo se ve: si no, parecería que no se ha creado.
+						showAround(data, "pins", edited.layerId, "dm");
+					}
 					if (action === "pick-target") {
 						// El diálogo pudo quedar abierto al pasar a Visualización: el destino se elige en Edición.
 						this.setEditing(true);
@@ -3002,16 +2911,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			);
 		}
 		if (this.editing) m.addItem((i) => i.setTitle(T("mapView.edit")).setIcon("pencil").onClick(() => this.openPinModal(pin, false)));
-		m.addItem((i) =>
-			i
-				.setTitle(pin.players ? T("mapView.hideFromPlayers") : T("mapView.showToPlayers"))
-				.setIcon(pin.players ? "monitor-off" : "monitor")
-				.onClick(() => {
-					pin.players = pin.players ? undefined : true;
-					this.persist();
-					this.renderAll();
-				}),
-		);
+		this.addPlayersItem(m, "pins", pin);
 		if (this.editing) {
 			this.addMoveToLayerItem(m, evt, pin);
 			if (this.anchorNode(pin))
@@ -3060,7 +2960,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					}),
 			);
 		}
-		m.showAtMouseEvent(evt);
+		showMenu(m, evt);
 	}
 
 	// ---------- Rutas ----------
@@ -3090,9 +2990,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			this.routeBefore = null;
 			this.extendAtStart = false;
 			// Asegura que la capa de la ruta se vea mientras se dibuja.
-			const layer = data.layers.find((l) => l.id === layerId);
-			if (layer) layer.visible = true;
-			data.showRoutes = true;
+			showAround(data, "routes", layerId, "dm");
 		}
 		return route;
 	}
@@ -3270,6 +3168,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	/** «Mover a capa»: submenú con «Sin capa» y las capas del usuario. */
 	private addMoveToLayerItem(m: Menu, evt: MouseEvent, item: { layerId: string | null }): void {
+		const place = menuPlace(evt);
 		m.addItem((i) =>
 			i
 				.setTitle(T("mapView.moveToLayer"))
@@ -3285,7 +3184,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					if (this.mapData!.layers.length) sub.addSeparator();
 					for (const l of this.mapData!.layers)
 						sub.addItem((si) => si.setTitle(l.name).setIcon("layers").setChecked(l.id === item.layerId).onClick(() => choose(l.id)));
-					sub.showAtMouseEvent(evt);
+					place(sub);
 				}),
 		);
 	}
@@ -3358,16 +3257,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 						}),
 				);
 		}
-		m.addItem((i) =>
-			i
-				.setTitle(route.players ? T("mapView.hideFromPlayers") : T("mapView.showToPlayers"))
-				.setIcon(route.players ? "monitor-off" : "monitor")
-				.onClick(() => {
-					route.players = route.players ? undefined : true;
-					this.persist();
-					this.renderAll();
-				}),
-		);
+		this.addPlayersItem(m, "routes", route);
 		if (this.editing) {
 			m.addItem((i) =>
 				i
@@ -3395,7 +3285,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					}),
 			);
 		}
-		m.showAtMouseEvent(evt);
+		showMenu(m, evt);
 	}
 
 	private onNodeClick(node: RouteNode, e: L.LeafletMouseEvent): void {
@@ -3645,6 +3535,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		const layer = { id: uid(), name: name.trim(), visible: true };
 		this.mapData.layers.push(layer);
 		this.currentLayerId = layer.id;
+		this.panel.setView("layers");
 		this.persist();
 		this.renderAll();
 	}
@@ -3712,13 +3603,22 @@ export class MapView extends TextFileView implements HistoryOwner {
 						for (const r of data.routes) if (r.layerId === layerId) r.layerId = null;
 						for (const z of data.zones) if (z.layerId === layerId) z.layerId = null;
 						data.layers = data.layers.filter((l) => l.id !== layerId);
+						this.forgetFold(layerKey(layerId));
 						if (this.currentLayerId === layerId) this.currentLayerId = null;
 						this.persist();
 						this.renderAll();
 					}),
 			);
 		}
-		m.showAtMouseEvent(evt);
+		showMenu(m, evt);
+	}
+
+	private forgetFold(key: string): void {
+		const folded = this.plugin.settings.collapsedMapSections;
+		const i = folded.indexOf(key);
+		if (i < 0) return;
+		folded.splice(i, 1);
+		void this.plugin.saveSettings();
 	}
 
 	private openProps(): void {

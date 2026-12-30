@@ -442,8 +442,11 @@ export interface StrakesSettings {
 	customMasteries: CustomRule[];
 	propertyOverrides: Record<string, RuleOverride>;
 	customProperties: CustomRule[];
-	/** Secciones plegadas del panel lateral del mapa ("layers", "pins", "routes", "zones"). */
+	/** Lo plegado en el panel de los mapas: los tipos ("pins", "routes", "zones"), las capas ("layer:<id>") y «Sin capa» ("layer:"). */
 	collapsedMapSections: string[];
+	/** El panel de los mapas, abierto o cerrado, y su vista (1.12). */
+	mapPanelOpen: boolean;
+	mapPanelView: "layers" | "types";
 	combat: CombatState;
 	/**
 	 * Encuentros guardados (1.5, paso 7): lo último marcado al guardar y al cargar, para la próxima vez. Al guardar:
@@ -585,6 +588,8 @@ export const DEFAULT_SETTINGS: StrakesSettings = {
 	fogBrushSize: 60,
 	fogBrushMode: "reveal",
 	collapsedMapSections: [],
+	mapPanelOpen: true,
+	mapPanelView: "layers",
 	customConditions: [],
 	conditionOverrides: {},
 	weaponOverrides: {},

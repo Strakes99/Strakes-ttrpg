@@ -1464,6 +1464,8 @@ button.strakes-init-thumb svg {
 }
 /* La caja del mapa y, encima, las opciones de la herramienta activa. */
 .strakes-map-stage {
+	--strakes-map-panel-width: 260px;
+	container: strakes-map-stage / inline-size;
 	position: relative;
 	flex: 1;
 	display: flex;
@@ -1488,87 +1490,67 @@ button.strakes-init-thumb svg {
 	color: var(--text-muted);
 }
 
-/* Panel lateral */
+/* Panel de los mapas (1.12, paso 3c): sobre el mapa, a la derecha, tan alto como su contenido. */
 .strakes-map-panel {
-	width: 240px;
-	flex-shrink: 0;
-	overflow-y: auto;
-	border-left: 1px solid var(--background-modifier-border);
-	background: var(--background-primary);
+	position: absolute;
+	top: var(--size-4-2);
+	right: var(--size-4-2);
+	/* Como las opciones de la herramienta: por encima de Leaflet y debajo de los cuadros de la barra. */
+	z-index: 1000;
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-3);
+	box-sizing: border-box;
+	width: var(--strakes-map-panel-width);
+	max-width: calc(100% - 2 * var(--size-4-2));
+	max-height: calc(100% - 2 * var(--size-4-2));
 	padding: var(--size-2-3);
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	box-shadow: var(--shadow-s);
 	font-size: var(--font-ui-small);
 }
-.strakes-panel-section + .strakes-panel-section {
-	margin-top: var(--size-4-2);
-	padding-top: var(--size-4-2);
-	border-top: 1px solid var(--background-modifier-border);
-}
-/* Secciones plegables del panel (Capas, Marcadores, Rutas, Zonas) */
-.strakes-panel-toggle {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-1);
-	flex: 1;
-	min-width: 0;
-	cursor: pointer;
-	user-select: none;
-}
-.strakes-panel-toggle:hover {
-	color: var(--text-normal);
-}
-.strakes-panel-chevron {
-	display: flex;
-	padding: var(--size-2-1);
-	cursor: pointer;
-}
-.strakes-panel-chevron svg {
-	width: 12px;
-	height: 12px;
-}
-.strakes-panel-count {
-	margin-left: var(--size-2-1);
-	padding: 0 var(--size-4-1);
-	border-radius: var(--radius-s);
-	background: var(--background-modifier-hover);
-	font-weight: var(--font-medium);
-	text-transform: none;
-	letter-spacing: 0;
-}
-.strakes-panel-section.is-collapsed > .strakes-panel-body {
-	display: none;
-}
-.strakes-panel-section.is-collapsed > .strakes-panel-head {
-	margin-bottom: 0;
-}
-.strakes-panel-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--size-2-3);
-	font-weight: var(--font-semibold);
-	text-transform: uppercase;
+.strakes-panel-filter { flex: none; width: 100%; }
+.strakes-map-panel .strakes-panel-views { flex: none; }
+.strakes-panel-views button {
+	height: 24px;
+	padding: 0 var(--size-4-2);
 	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-	letter-spacing: 0.04em;
-	margin-bottom: var(--size-4-1);
 }
-
+.strakes-panel-content {
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+.strakes-panel-group { border-radius: var(--radius-s); }
+.strakes-panel-group + .strakes-panel-group { margin-top: var(--size-2-1); }
+.strakes-panel-head,
 .strakes-panel-row {
 	display: flex;
 	align-items: center;
-	gap: var(--size-2-3);
+	gap: var(--size-2-1);
 	padding: var(--size-2-1) var(--size-4-1);
 	border-radius: var(--radius-s);
+}
+.strakes-panel-head {
+	background: var(--background-secondary);
+	font-weight: var(--font-semibold);
+}
+.strakes-panel-row {
+	/* Los ojos, en la misma columna que los de la capa: su relleno, la flecha (icono y relleno) y la separación. */
+	padding-inline-start: calc(var(--size-4-1) + var(--icon-s) + 3 * var(--size-2-1));
 	cursor: pointer;
 }
 .strakes-panel-row:hover { background: var(--background-modifier-hover); }
-.strakes-panel-row.is-current {
-	background: var(--background-modifier-active-hover);
-}
-.strakes-layer-row.is-current .strakes-panel-name { font-weight: var(--font-bold); }
-.strakes-panel-empty {
-	white-space: normal;
-	padding: var(--size-2-1) var(--size-4-1);
+.strakes-panel-row.is-current { background: var(--background-modifier-active-hover); }
+.strakes-panel-body.is-collapsed { display: none; }
+.strakes-panel-head .clickable-icon,
+.strakes-panel-row .clickable-icon {
+	flex: none;
+	height: auto;
+	padding: var(--size-2-1);
+	--icon-size: var(--icon-s);
 }
 .strakes-panel-name {
 	flex: 1;
@@ -1576,22 +1558,99 @@ button.strakes-init-thumb svg {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	cursor: pointer;
+}
+.strakes-panel-name:focus-visible {
+	outline: 2px solid var(--background-modifier-border-focus);
+	outline-offset: -2px;
+	border-radius: var(--radius-s);
+}
+.strakes-panel-name.is-loose {
+	color: var(--text-muted);
+	font-style: italic;
+	cursor: default;
+}
+.strakes-panel-current {
+	margin-inline-start: var(--size-4-1);
+	color: var(--text-accent);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
 }
 .strakes-panel-meta {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	color: var(--text-faint);
 	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
 	white-space: nowrap;
 }
-/* Marcadores, rutas y zonas de cada capa: el número y su icono. */
-.strakes-layer-counts,
-.strakes-layer-counts span {
-	display: inline-flex;
-	align-items: center;
-	--icon-size: var(--icon-xs);
+.strakes-panel-empty {
+	padding: var(--size-2-1) var(--size-4-1);
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
 }
-.strakes-layer-counts { gap: var(--size-4-2); }
-.strakes-layer-counts > span { gap: var(--size-2-1); }
-.strakes-panel-row .clickable-icon { padding: var(--size-2-1); }
+/* Qué es cada elemento, con su color: redondo, un marcador; cuadrado, una ruta o una zona. */
+.strakes-panel-icon {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 18px;
+	height: 18px;
+	margin: 0 var(--size-2-1);
+	overflow: hidden;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--strakes-item-color);
+	color: #fff;
+	font-size: 10px;
+	line-height: 1;
+	--icon-size: 11px;
+}
+.strakes-panel-icon.is-pins { border-radius: 50%; }
+.strakes-panel-icon.is-light { color: #000; }
+.strakes-panel-icon svg {
+	width: 11px;
+	height: 11px;
+}
+/* Lo que no se ve en el mapa; la pantalla de los jugadores no se atenúa con ello, que es otra cosa. */
+.strakes-panel-head.is-dimmed > .strakes-panel-name,
+.strakes-panel-row.is-dimmed > .strakes-panel-name,
+.strakes-panel-row.is-dimmed > .strakes-panel-icon,
+.strakes-vis-toggle.is-inherited { opacity: var(--strakes-dimmed-opacity); }
+.strakes-panel-new {
+	display: flex;
+	gap: var(--size-4-1);
+	width: 100%;
+	justify-content: flex-start;
+	margin-top: var(--size-2-1);
+	font-size: var(--font-ui-small);
+}
+.strakes-panel-new > span:first-child {
+	display: flex;
+	--icon-size: var(--icon-s);
+}
+/* Arrastrar: un elemento a otra capa, o una capa a otro sitio de la lista. */
+.strakes-panel-group.is-drop-inside { box-shadow: inset 0 0 0 2px var(--interactive-accent); }
+.strakes-panel-group.is-drop-before { box-shadow: 0 -2px 0 var(--interactive-accent); }
+.strakes-panel-group.is-drop-after { box-shadow: 0 2px 0 var(--interactive-accent); }
+/* Dónde está un elemento oculto, al pulsar su fila. */
+.strakes-map-spot {
+	stroke: var(--interactive-accent);
+	fill: var(--interactive-accent);
+	fill-opacity: 0.2;
+	animation: strakes-map-spot 0.8s ease-in-out infinite alternate;
+}
+/* Una línea no se rellena: Leaflet lo pone como atributo y la regla de arriba le ganaría. */
+.strakes-map-spot[fill="none"] { fill: none; }
+@keyframes strakes-map-spot {
+	from { opacity: 1; }
+	to { opacity: 0.35; }
+}
 /* Editor con el mapa en la pantalla de jugadores: lo que ellos no ven, semitransparente
    (filter y no opacity: Leaflet escribe la opacidad de los marcadores en línea). */
 .strakes-map-canvas .strakes-not-player { filter: opacity(var(--strakes-not-player-opacity, 0.4)); }
@@ -1697,6 +1756,15 @@ input[type="range"].strakes-fog-size {
 	display: flex;
 	pointer-events: none;
 }
+/* Con el panel abierto, le dejan sitio; si el mapa es estrecho, el panel va debajo. */
+.strakes-map-stage.has-panel > .strakes-map-options { right: calc(var(--strakes-map-panel-width) + 2 * var(--size-4-2)); }
+@container strakes-map-stage (max-width: 640px) {
+	.strakes-map-stage.has-panel > .strakes-map-options { right: var(--size-4-2); }
+	.strakes-map-panel {
+		top: 52px;
+		max-height: calc(100% - 52px - var(--size-4-2));
+	}
+}
 .strakes-options-box {
 	display: flex;
 	align-items: center;
@@ -1801,27 +1869,6 @@ input[type="range"].strakes-fog-size {
 .strakes-see-check.is-disabled { opacity: var(--strakes-dimmed-opacity); }
 /* Interruptores de visibilidad (ojo = DM, pantalla = jugadores): apagados, tachados y en gris. */
 .strakes-vis-toggle.is-off { color: var(--text-faint); }
-.strakes-panel-row.is-hidden .strakes-panel-name { color: var(--text-faint); }
-/* Interruptores del tipo en la cabecera: misma columna que los de las filas (padding y gap de .strakes-panel-row). */
-/* Buscador del panel: fijo arriba al desplazarse. */
-.strakes-panel-filter {
-	position: sticky;
-	top: -6px;
-	z-index: 1;
-	width: 100%;
-	margin-bottom: var(--size-2-3);
-}
-.strakes-swatch {
-	width: 12px;
-	height: 4px;
-	border-radius: 2px;
-	flex-shrink: 0;
-}
-.strakes-swatch.is-round {
-	width: 10px;
-	height: 10px;
-	border-radius: 50%;
-}
 
 /* Pines */
 .strakes-pin-wrap {

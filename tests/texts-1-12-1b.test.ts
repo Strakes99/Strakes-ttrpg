@@ -48,9 +48,10 @@ t("«más opciones», siempre igual", code.includes('"more-vertical"'), false);
 const order = (file: string, start: string, list: string[]) => {
 	const text = src(file);
 	const from = text.indexOf(start);
-	const at = list.map((k) => text.indexOf(`"${k}"`, from));
+	// Lo que va con «(» es la pieza que añade la opción.
+	const at = list.map((k) => text.indexOf(k.endsWith("(") ? k : `"${k}"`, from));
 	return at.every((n, i) => n > 0 && (!i || n > at[i - 1]));
 };
-t("menú de una ruta", order("map/MapView.ts", "private routeMenu(", ["mapView.openNote", "mapView.editRouteAndDistances", "mapView.curveThisRoute", "mapView.extendFromTheStart", "mapView.reverseDirection", "mapView.removeAllCurves", "mapView.hideFromPlayers", "mapView.smoothCurves", "mapView.deleteRoute"]), true);
+t("menú de una ruta", order("map/MapView.ts", "private routeMenu(", ["mapView.openNote", "mapView.editRouteAndDistances", "mapView.curveThisRoute", "mapView.extendFromTheStart", "mapView.reverseDirection", "mapView.removeAllCurves", "this.addPlayersItem(", "mapView.smoothCurves", "mapView.deleteRoute"]), true);
 t("menú de un combatiente", order("initiative/combatantRows.ts", "export function rowMenu(", ["initiativeView.currentTurn", "initiativeView.frameOrChangePortrait", "initiativeView.changeStatblock", "initiativeView.markAsEnemy", "initiativeView.showToPlayers", "initiativeView.duplicate", "initiativeView.moveUp", "initiativeView.remove"]), true);
 t("menú de un punto de curva: quitar, al final", order("map/MapView.ts", "m.on(\"contextmenu\"", ["mapView.convertToNode", "mapView.removeCurvePoint"]), true);

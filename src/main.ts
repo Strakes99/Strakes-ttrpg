@@ -302,6 +302,8 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings.encounterColumnWidths = Object.fromEntries(Object.entries(loaded.encounterColumnWidths ?? {}).filter(([, w]) => typeof w === "number" && w >= 24));
 		// Copia propia: si no, se modificaría el array de DEFAULT_SETTINGS al plegar secciones.
 		this.settings.collapsedMapSections = Array.isArray(loaded.collapsedMapSections) ? [...loaded.collapsedMapSections] : [];
+		this.settings.mapPanelOpen = loaded.mapPanelOpen !== false;
+		if (loaded.mapPanelView !== "types") this.settings.mapPanelView = "layers";
 		this.settings.customConditions = Array.isArray(loaded.customConditions) ? [...loaded.customConditions] : [];
 		this.settings.conditionOverrides = loaded.conditionOverrides && typeof loaded.conditionOverrides === "object" ? { ...loaded.conditionOverrides } : {};
 		// Armas, armaduras, maestrías y propiedades (1.7, paso 2): copias propias; las propias sin id o sin nombre se descartan.

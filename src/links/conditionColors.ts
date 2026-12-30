@@ -44,6 +44,12 @@ export function contrast(a: Rgb, b: Rgb): number {
 	return (x + 0.05) / (y + 0.05);
 }
 
+/** Un color claro, en el que el blanco no se distingue. Si no es hexadecimal, no se sabe: false. */
+export function isLightColor(color: string): boolean {
+	const c = parseHex(color);
+	return !!c && contrast(c, WHITE) < 2;
+}
+
 /** El color acercado a `toward` lo justo para el contraste pedido con `background` (o él mismo si ya lo tiene). */
 function readableOn(c: Rgb, background: Rgb, toward: Rgb): string {
 	if (contrast(c, background) >= TARGET) return toHex(c);
