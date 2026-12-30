@@ -71,6 +71,7 @@ import { alsoRevealed, hiddenBy, MapItem, setItemShown, showAround, Who } from "
 import { editSegmentDialog, MapPropsModal, PinModal, RouteModal, ZoneModal } from "./mapModals";
 import { regionBounds } from "../player/PlayerMap";
 import { FogLayer } from "./fogLayer";
+import { mapSettingsChanged } from "./mapSettings";
 import { addZoomButtons } from "./zoomButtons";
 import { BRUSH_STEPS, brushPosition, brushSizeAt, brushSizeRange, clampBrushSize, DEFAULT_FOG_COLOR, FogStroke } from "./fogData";
 
@@ -277,7 +278,12 @@ export class MapView extends TextFileView implements HistoryOwner {
 		root.empty();
 		root.addClass("strakes-map-view");
 		// Iconos SVG importados o recargados: redibujar los pines.
-		this.registerEvent(this.plugin.events.on("icons", () => this.renderAll()));
+		this.registerEvent(
+			this.plugin.events.on("icons", () => {
+				this.panel.invalidate();
+				this.renderAll();
+			}),
+		);
 		// Pantalla de jugadores: qué muestra, qué región y de qué tamaño es su ventana.
 		this.registerEvent(this.plugin.events.on("player-content", () => this.renderAll()));
 		this.registerEvent(this.plugin.events.on("player-map-view", () => this.updatePlayerFrame()));
@@ -288,8 +294,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 				if (path === this.file?.path) this.renderToolbar();
 			}),
 		);
+		const changed = mapSettingsChanged(() => this.plugin.settings);
 		this.registerEvent(
 			this.plugin.events.on("settings", () => {
+				if (!changed()) return;
+				this.panel.invalidate();
 				this.applyMapSettings();
 				this.renderAll();
 			}),

@@ -1542,6 +1542,10 @@ button.strakes-init-thumb svg {
 	/* Los ojos, en la misma columna que los de la capa: su relleno, la flecha (icono y relleno) y la separación. */
 	padding-inline-start: calc(var(--size-4-1) + var(--icon-s) + 3 * var(--size-2-1));
 	cursor: pointer;
+	/* El navegador solo coloca las que se ven (1.12, 3e); las demás ocupan esta altura, la de una fila sin su
+	   relleno, que el navegador suma aparte. */
+	content-visibility: auto;
+	contain-intrinsic-block-size: auto calc(var(--icon-s) + 2 * var(--size-2-1));
 }
 .strakes-panel-row:hover { background: var(--background-modifier-hover); }
 .strakes-panel-row.is-current { background: var(--background-modifier-active-hover); }

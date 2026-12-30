@@ -14,6 +14,7 @@ import { isItemVisible, ItemType, MapData, MapPin, MapZone, nodeMap, normalizeMa
 import { LabelState } from "../types";
 import { ensureZonePane, mapBounds, nodeMarker, pinIcon, portalArrowLayers, pinTooltipOptions, pinTooltipText, routeNameLabel, toLatLng, zoneNameLabel, zoneStyle } from "./render";
 import { FogLayer } from "./fogLayer";
+import { mapSettingsChanged } from "./mapSettings";
 import { addZoomButtons } from "./zoomButtons";
 import { pointInPolygon } from "./geometry";
 
@@ -82,8 +83,10 @@ export class MapEmbed extends Component {
 	onload(): void {
 		this.registerEvent(this.plugin.events.on("icons", () => this.render()));
 		// Ajuste «Bloquear los mapas incrustados»: bloquea y quita (o devuelve) el candado.
+		const changed = mapSettingsChanged(() => this.plugin.settings);
 		this.registerEvent(
 			this.plugin.events.on("settings", () => {
+				if (!changed()) return;
 				// También redibuja: la transparencia del relleno de las zonas es un ajuste.
 				this.render();
 				this.applyLock();

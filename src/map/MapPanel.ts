@@ -48,6 +48,9 @@ export function containerText(around: Container, type: ItemType): string {
 	return parts.join(", ");
 }
 
+/** Lo que el panel no enseña: sitio y forma de los elementos (las distancias y las áreas de «Por tipo» van aparte) y la niebla. */
+const NOT_SHOWN = new Set(["x", "y", "points", "nodes", "nodeIds", "nodeId", "bends", "segments", "times", "target", "targetPinId", "fog", "image"]);
+
 /** El panel de los mapas (1.12, paso 3c): sobre el mapa, a la derecha, con sus elementos por capas o por tipo. */
 export class MapPanel {
 	private readonly views: Segmented<PanelView>;
@@ -55,6 +58,9 @@ export class MapPanel {
 	private filter = "";
 	/** Vista elegida en un mapa sin capas, que se abre en «Por tipo» sea cual sea la recordada. */
 	private looseView: PanelView = "types";
+	/** Lo último dibujado: su contenido (`contentKey`) y los objetos del mapa que usan sus botones. */
+	private drawn: { key: string; objects: object[] } | null = null;
+	private rows: { el: HTMLElement; type: ItemType; item: MapItem }[] = [];
 	private drag: { type: ItemType; item: MapItem } | { layer: string } | null = null;
 
 	constructor(
@@ -95,18 +101,48 @@ export class MapPanel {
 		this.render();
 	}
 
+	/** La próxima vez se rehace entero, aunque el mapa sea igual (otros iconos u otro idioma). */
+	invalidate(): void {
+		this.drawn = null;
+	}
+
+	/**
+	 * Todo lo que se ve en el panel, salvo lo seleccionado. Cada cambio del mapa llama a `render`, y rehacer cientos de filas
+	 * costaba más que el propio mapa (1.12, 3e): si esto no cambia, se dejan las que hay. Lo que no se conozca cuenta como visible.
+	 */
+	private contentKey(data: MapData, view: PanelView): string {
+		const nodes = nodeMap(data);
+		const meta = view === "types" ? [...data.routes.map((r) => formatTotal(routeTotal(data, r, nodes), data.unit)), ...data.zones.map((z) => this.areaText(data, z))] : [];
+		const state = [view, this.host.isEditing(), this.filter, this.host.currentLayer(), this.host.settings().collapsedMapSections, meta];
+		return JSON.stringify([state, data], (k: string, v: unknown) => (NOT_SHOWN.has(k) ? undefined : v));
+	}
+
+	private markSelected(): void {
+		for (const { el, type, item } of this.rows) el.toggleClass("is-current", this.host.isSelected(type, item));
+	}
+
 	render(): void {
 		const data = this.host.data();
+		const view = data?.layers.length ? this.host.settings().mapPanelView : this.looseView;
+		if (data) {
+			const key = this.contentKey(data, view);
+			// Sus botones actúan sobre estos objetos: con otros (deshacer, un cambio desde fuera), se rehace aunque se vea igual.
+			const objects = [data, ...data.layers, ...data.pins, ...data.routes, ...data.zones];
+			const last = this.drawn;
+			if (last?.key === key && last.objects.length === objects.length && objects.every((x, i) => x === last.objects[i])) return this.markSelected();
+			this.drawn = { key, objects };
+		} else this.drawn = null;
+		this.rows = [];
 		// Al redibujar se conservan el desplazamiento y el foco (con el teclado, se sigue en el mismo botón).
 		const scroll = this.body.scrollTop;
 		const active = this.body.doc.activeElement;
 		const focus = active && this.body.contains(active) ? (active as HTMLElement).dataset.focus : undefined;
 		this.body.empty();
 		if (!data) return;
-		const view = data.layers.length ? this.host.settings().mapPanelView : this.looseView;
 		this.views.select(view);
 		if (view === "layers") this.renderLayers(data);
 		else this.renderTypes(data);
+		this.markSelected();
 		this.body.scrollTop = scroll;
 		if (focus) Array.from(this.body.querySelectorAll<HTMLElement>("[data-focus]")).find((x) => x.dataset.focus === focus)?.focus({ preventScroll: true });
 	}
@@ -257,7 +293,7 @@ export class MapPanel {
 	private row(parent: HTMLElement, data: MapData, type: ItemType, item: MapItem, meta = ""): void {
 		const key = `${type}:${item.id}`;
 		const row = parent.createDiv("strakes-panel-row");
-		row.toggleClass("is-current", this.host.isSelected(type, item));
+		this.rows.push({ el: row, type, item });
 		row.toggleClass("is-dimmed", hiddenBy(data, type, item, "dm") !== null);
 		for (const who of ["dm", "players"] as const) {
 			const why = hiddenBy(data, type, item, who);
