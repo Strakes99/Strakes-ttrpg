@@ -380,8 +380,9 @@ export function routeTotal(data: MapData, route: MapRoute, nodes = nodeMap(data)
 	return { total, unknown, segments: n };
 }
 
+/** Con hasta 2 decimales, los de los campos: lo escrito se ve igual. */
 export function formatDistance(value: number, unit: string): string {
-	const rounded = value >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
+	const rounded = Math.round(value * 100) / 100;
 	return `${rounded.toLocaleString(numberLocale())} ${unit}`.trim();
 }
 

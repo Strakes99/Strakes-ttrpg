@@ -54,8 +54,8 @@ export function zoneArea(data: MapData, zone: MapZone): { value: number; estimat
 	return null;
 }
 
-/** Área en unidades² del mapa, lista para mostrar: «12,5 km²» (con hasta 2 decimales; sin ellos desde 100). */
+/** Área en unidades² del mapa, lista para mostrar: «12,5 km²» (con hasta 2 decimales). */
 export function displayArea(value: number, unit: string): string {
-	const rounded = value >= 100 ? Math.round(value) : Math.round(value * 100) / 100;
+	const rounded = Math.round(value * 100) / 100;
 	return `${rounded.toLocaleString(numberLocale())} ${unit}²`.trim();
 }

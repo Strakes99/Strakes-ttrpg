@@ -111,4 +111,4 @@ const fixed = (re: RegExp) => rules.filter((r) => re.test(r.body) && !ON_MAP.tes
 t("ningún espacio fijo en px", fixed(/(?:^|[;\s])(?:padding|margin|gap|row-gap|column-gap)[a-z-]*:[^;]*(?<![\w.-])[1-9]\d*px/), []);
 t("ningún grosor de letra fijo", fixed(/font-weight:\s*\d/), []);
 const dimmed = rules.filter((r) => /disabled|is-locked$|is-off|is-excluded|\.strakes-(init-row|mass-row|builtin-cond)\.is-hidden$/.test(r.selector) && /(?:^|[;\s])opacity:/.test(r.body));
-t("lo desactivado y lo oculto, con una sola transparencia", [dimmed.length, dimmed.filter((r) => !r.body.includes("opacity: var(--strakes-dimmed-opacity)")).map((r) => r.selector)], [14, []]);
+t("lo desactivado y lo oculto, con una sola transparencia", [dimmed.length, dimmed.filter((r) => !r.body.includes("opacity: var(--strakes-dimmed-opacity)")).map((r) => r.selector)], [15, []]);

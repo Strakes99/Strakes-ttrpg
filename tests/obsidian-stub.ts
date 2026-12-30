@@ -140,6 +140,15 @@ export class Menu {
 	showAtMouseEvent(): void {
 		Menu.last = this;
 	}
+	private hidden: () => void = () => {};
+	onHide(run: () => void): void {
+		this.hidden = run;
+	}
+	hide(): this {
+		if (Menu.last === this) Menu.last = null;
+		this.hidden();
+		return this;
+	}
 }
 interface MenuItemStub {
 	setTitle(t: string): MenuItemStub;

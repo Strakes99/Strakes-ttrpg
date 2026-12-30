@@ -1,4 +1,5 @@
 import { AbstractInputSuggest, App, ButtonComponent, FuzzySuggestModal, Modal, Setting, TFile } from "obsidian";
+import { labelAbove } from "./controls";
 import { T } from "../i18n";
 import { IMAGE_EXTENSIONS } from "../types";
 import type { IconConflict, IconConflictChoice } from "../map/icons";
@@ -86,6 +87,8 @@ export interface PromptOptions {
 	placeholder?: string;
 	value?: string;
 	description?: string;
+	/** El nombre del campo, encima de él (P17). */
+	label?: string;
 	extra?: { text: string; onClick: () => void };
 	/** Una casilla a la izquierda de los botones (1.10: «Personaje jugador» al crear un statblock). */
 	check?: { text: string; value: boolean; onChange: (v: boolean) => void };
@@ -115,7 +118,8 @@ class PromptModal extends Modal {
 	onOpen(): void {
 		this.titleEl.setText(this.title);
 		if (this.opts.description) this.contentEl.createEl("p", { text: this.opts.description, cls: "setting-item-description" });
-		const input = this.contentEl.createEl("input", {
+		const host = this.opts.label ? labelAbove(this.contentEl, this.opts.label, "strakes-prompt-field") : this.contentEl;
+		const input = host.createEl("input", {
 			type: "text",
 			cls: "strakes-prompt-input",
 			attr: { placeholder: this.opts.placeholder ?? "" },

@@ -2,6 +2,7 @@ import { ItemView, Menu, MenuItem, setTooltip, WorkspaceLeaf, WorkspaceWindow } 
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { segmented } from "../ui/controls";
+import { showMenu } from "../ui/menu";
 import { holdField, watchTyping } from "../ui/typing";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { watchStatusBarGap } from "../ui/statusBarGap";
@@ -315,7 +316,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 				.setIcon("trash-2")
 				.onClick(() => this.tracker.clearAll()),
 		);
-		m.showAtMouseEvent(evt);
+		showMenu(m, evt);
 	}
 
 	// ---------- Lista ----------

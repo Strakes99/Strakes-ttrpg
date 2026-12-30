@@ -24,6 +24,7 @@ input[type="text"].strakes-slider-number {
 .strakes-wide-input {
 	width: 100%;
 }
+.strakes-f-field.strakes-prompt-field { width: 100%; }
 /* La casilla a la izquierda de los botones de un diálogo (1.10: «Personaje jugador» al crear un statblock). */
 .strakes-prompt-check {
 	display: inline-flex;
@@ -2261,6 +2262,15 @@ input[type="range"].strakes-fog-size {
 	top: 8px;
 	right: 8px;
 	z-index: 1000; /* por encima de los paneles de Leaflet */
+}
+/* Los botones + y − (`addZoomButtons`), también en el editor: el mismo recuadro, en vertical. */
+.leaflet-left .strakes-map-zoom.leaflet-control {
+	flex-direction: column;
+	margin: var(--size-4-2) 0 0 var(--size-4-2);
+}
+.leaflet-left .strakes-map-zoom.is-hidden { display: none; }
+.strakes-map-embed-toolbar,
+.strakes-map-zoom {
 	display: flex;
 	gap: var(--size-2-1);
 	padding: var(--size-2-1);
@@ -2269,14 +2279,21 @@ input[type="range"].strakes-fog-size {
 	box-shadow: var(--shadow-s);
 	opacity: 0.85;
 }
-.strakes-map-embed-toolbar:hover {
+.strakes-map-embed-toolbar:hover,
+.strakes-map-zoom:hover {
 	opacity: 1;
 }
-.strakes-map-embed-toolbar .clickable-icon {
+:is(.strakes-map-embed-toolbar, .strakes-map-zoom) .clickable-icon {
 	padding: var(--size-4-1);
 }
-/* Botón de etiquetas con alguna encendida. */
-.strakes-map-embed-toolbar .clickable-icon.is-active { color: var(--interactive-accent); }
+:is(.strakes-map-embed-toolbar, .strakes-map-zoom) .clickable-icon.is-disabled {
+	opacity: var(--strakes-dimmed-opacity);
+	cursor: default;
+}
+.strakes-map-embed-toolbar .clickable-icon.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
 /* Diálogos con pie: el contenido se desplaza en su propio hueco y los botones
    (Eliminar ‖ Guardar · Cancelar) quedan debajo, siempre visibles (accesibilidad). En Obsidian
    1.15 el que se desplaza es .modal; aquí pasa a ser .modal-content. */
@@ -2285,10 +2302,20 @@ input[type="range"].strakes-fog-size {
 	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
+	/* Aire entre lo último y la línea del pie, y (abajo) entre la línea y los botones (1.12, 3d). */
+	padding-bottom: var(--size-4-4);
 }
 .strakes-modal-footer {
 	flex-shrink: 0;
 	border-top: 1px solid var(--background-modifier-border);
+	padding-top: var(--size-4-4);
+}
+/* La fila de botones no es una opción: sin el recuadro ni los márgenes de las filas de ajustes, tampoco al pasar el cursor. */
+.strakes-modal-footer > .setting-item.setting-item.setting-item {
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
 }
 /* Las acciones aparte (Eliminar, Ocultar, Restablecer), a la izquierda del todo. */
 .strakes-footer-aside {

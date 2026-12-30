@@ -1,4 +1,5 @@
 import { setIcon } from "obsidian";
+import { closedByThisClick, closeOutside } from "./menu";
 
 /** Una opción del menú en columnas. */
 export interface GridMenuItem {
@@ -17,18 +18,16 @@ export interface GridMenuItem {
  * contenido, así que con muchas opciones se hacía muy largo (pedido del desarrollador, 1.4).
  *  - Las opciones se reparten en columnas de `perColumn` como máximo, de arriba abajo.
  *  - `footer`: opciones aparte, debajo de todas, tras un separador.
- *  - Se cierra al elegir una opción, con un clic fuera o con Escape.
+ *  - Se cierra al elegir una opción, con un clic fuera (también en el botón que lo abrió) o con Escape.
  */
 export function showGridMenu(evt: MouseEvent, items: GridMenuItem[], footer: GridMenuItem[] = [], perColumn = 10): void {
+	if (closedByThisClick(evt)) return;
 	const doc = (evt.target as Node | null)?.ownerDocument ?? activeDocument;
 	const win = doc.defaultView ?? window;
 	const menu = doc.body.createDiv("menu strakes-grid-menu");
 	const grid = menu.createDiv("strakes-grid-menu-grid");
 	grid.setCssProps({ "--strakes-grid-rows": String(Math.min(perColumn, Math.max(1, items.length))) });
 
-	const onDown = (e: PointerEvent) => {
-		if (!menu.contains(e.target as Node)) close();
-	};
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key !== "Escape") return;
 		e.preventDefault();
@@ -37,9 +36,10 @@ export function showGridMenu(evt: MouseEvent, items: GridMenuItem[], footer: Gri
 	};
 	const close = () => {
 		menu.remove();
-		doc.removeEventListener("pointerdown", onDown, true);
+		release();
 		doc.removeEventListener("keydown", onKey, true);
 	};
+	const release = closeOutside(evt, (at) => menu.contains(at), close);
 	const add = (parent: HTMLElement, it: GridMenuItem) => {
 		const el = parent.createDiv("menu-item");
 		const icon = el.createDiv("menu-item-icon");
@@ -67,6 +67,5 @@ export function showGridMenu(evt: MouseEvent, items: GridMenuItem[], footer: Gri
 	const x = Math.max(8, Math.min(evt.clientX, win.innerWidth - r.width - 8));
 	const y = Math.max(8, Math.min(evt.clientY, win.innerHeight - r.height - 8));
 	menu.setCssStyles({ left: `${x}px`, top: `${y}px` });
-	doc.addEventListener("pointerdown", onDown, true);
 	doc.addEventListener("keydown", onKey, true);
 }

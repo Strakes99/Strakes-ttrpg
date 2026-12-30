@@ -36,6 +36,7 @@ import {
 	formatHours,
 	formatTravelTime,
 	MapData,
+	MapLayer,
 	MapPin,
 	MapRoute,
 	MapZone,
@@ -64,11 +65,13 @@ import {
 	shortestPath,
 	splitSegment,
 } from "./mapData";
+import { applyEdits, applyRouteEdits, checkLayer } from "./dialogEdits";
 import { containerText, layerKey, MapPanel } from "./MapPanel";
 import { alsoRevealed, hiddenBy, MapItem, setItemShown, showAround, Who } from "./panelData";
 import { editSegmentDialog, MapPropsModal, PinModal, RouteModal, ZoneModal } from "./mapModals";
 import { regionBounds } from "../player/PlayerMap";
 import { FogLayer } from "./fogLayer";
+import { addZoomButtons } from "./zoomButtons";
 import { BRUSH_STEPS, brushPosition, brushSizeAt, brushSizeRange, clampBrushSize, DEFAULT_FOG_COLOR, FogStroke } from "./fogData";
 
 /** ¿Mayús pulsada en este evento de Leaflet? (al arrastrar, su originalEvent es el del ratón) */
@@ -619,7 +622,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 			wheelPxPerZoomLevel: 100,
 			attributionControl: false,
 			boxZoom: false,
+			// Los nuestros (`addZoomButtons`).
+			zoomControl: false,
 		});
+		addZoomButtons(map);
 		map.on("click", (e: L.LeafletMouseEvent) => this.onMapClick(e));
 		map.on("move", () => this.followLive());
 		// Dibujando una zona: el círculo indica dónde se pegaría el próximo vértice. Con Mayús (rutas,
@@ -1641,18 +1647,36 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	private openZoneModal(zone: MapZone, isNew: boolean): void {
-		const data = this.mapData!;
-		new ZoneModal(this.app, data, zone, isNew, this.file?.path ?? "", (r) => {
-			if (r.action === "delete") this.deleteZone(zone);
-			else {
-				const i = data.zones.findIndex((z) => z.id === r.zone.id);
-				if (i >= 0) data.zones[i] = r.zone;
+		const before = structuredClone(zone);
+		new ZoneModal(this.app, this.mapData!, zone, isNew, this.file?.path ?? "", (r) => {
+			const data = this.dialogTarget(r.newLayers);
+			if (!data) return;
+			const current = data.zones.find((z) => z.id === zone.id);
+			if (r.action === "delete") {
+				if (current) this.deleteZone(current);
+			} else {
+				if (current) applyEdits(current, before, r.zone);
 				else data.zones.push(r.zone);
+				checkLayer(data, current ?? r.zone);
 			}
 			if (this.selectedZoneId && !data.zones.some((z) => z.id === this.selectedZoneId)) this.selectedZoneId = null;
 			this.persistDialog();
 			this.renderAll();
 		}).open();
+	}
+
+	/**
+	 * El mapa en el que guardar un diálogo, con las capas creadas en él: el de ahora, y no el de cuando se abrió, que Obsidian
+	 * cambia por otro si el archivo se modifica desde fuera (3.8). Si el archivo ha quedado dañado, avisa: null.
+	 */
+	private dialogTarget(newLayers: MapLayer[]): MapData | null {
+		const data = this.mapData;
+		if (!data) {
+			notify(T("mapView.theMapFileIsntValid"));
+			return null;
+		}
+		for (const layer of newLayers) if (!data.layers.some((l) => l.id === layer.id)) data.layers.push(layer);
+		return data;
 	}
 
 	/**
@@ -2732,6 +2756,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private createPin(p: Pt, nodeId?: string): void {
 		const data = this.mapData;
 		if (!data) return;
+		// Los colores del último creado (van al final de la lista).
+		const last = data.pins[data.pins.length - 1];
 		const pin: MapPin = {
 			id: uid(),
 			name: "",
@@ -2739,9 +2765,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 			y: p.y,
 			layerId: this.currentLayerId,
 			portal: false,
-			color: DEFAULT_PIN_COLOR,
+			color: last?.color ?? DEFAULT_PIN_COLOR,
 			icon: "",
-			iconColor: DEFAULT_ICON_COLOR,
+			iconColor: last ? last.iconColor : DEFAULT_ICON_COLOR,
 			// Los marcadores nuevos toman el nombre automático; escribir uno lo desactiva.
 			autoName: true,
 			nodeId,
@@ -2750,29 +2776,31 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	private openPinModal(pin: MapPin, isNew: boolean): void {
-		const data = this.mapData!;
+		const before = structuredClone(pin);
 		new PinModal(
 			this.app,
-			data,
+			this.mapData!,
 			pin,
 			isNew,
 			this.file?.path ?? "",
-			({ action, pin: edited }) => {
-				const idx = data.pins.findIndex((x) => x.id === edited.id);
+			({ action, pin: edited, newLayers }) => {
+				const data = this.dialogTarget(newLayers);
+				if (!data) return;
+				const current = data.pins.find((x) => x.id === edited.id);
 				if (action === "delete") {
-					if (idx >= 0) data.pins.splice(idx, 1);
+					data.pins = data.pins.filter((x) => x.id !== edited.id);
 					for (const o of data.pins) if (o.targetPinId === edited.id) o.targetPinId = undefined;
 				} else {
-					if (idx >= 0) data.pins[idx] = edited;
-					else {
-						data.pins.push(edited);
-						// Lo nuevo se ve: si no, parecería que no se ha creado.
-						showAround(data, "pins", edited.layerId, "dm");
-					}
+					if (current) applyEdits(current, before, edited);
+					else data.pins.push(edited);
+					const saved = current ?? edited;
+					checkLayer(data, saved);
+					// Lo nuevo se ve: si no, parecería que no se ha creado.
+					if (isNew) showAround(data, "pins", saved.layerId, "dm");
 					if (action === "pick-target") {
 						// El diálogo pudo quedar abierto al pasar a Visualización: el destino se elige en Edición.
 						this.setEditing(true);
-						this.pickTargetPin = edited;
+						this.pickTargetPin = saved;
 						this.setMode("pick-target");
 					}
 				}
@@ -2827,9 +2855,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 				this.openPinModal(pin, false);
 				return;
 		}
-		// Clic principal: en Visualización, su nota; en Edición, su diálogo (con Ctrl/Cmd, la nota). El portal / escalera se usa
-		// desde el menú.
+		// Clic principal: en Visualización, su nota o, si no tiene y es un portal, usarlo; en Edición, su diálogo (con Ctrl/Cmd, la
+		// nota). Un portal con nota se usa desde el menú.
 		const where = Keymap.isModEvent(evt);
+		if (!this.editing && !pin.link && pin.portal) return this.goPortal(pin);
 		if (!this.editing || (pin.link && where)) void this.openPinLink(pin, where);
 		else this.openPinModal(pin, false);
 	}
@@ -3119,7 +3148,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 				if (wasNew) this.forgetRoute(route.id);
 			} else if (wasNew) {
 				this.forgetRoute(route.id, true);
-				this.openRouteModal(route);
+				this.openRouteModal(route, true);
 			}
 			this.persist();
 		}
@@ -3139,15 +3168,23 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.lastSnapshot = last;
 	}
 
-	private openRouteModal(route: MapRoute): void {
-		const data = this.mapData!;
-		new RouteModal(this.app, data, route, this.file?.path ?? "", (edited, deleted) => {
-			if (deleted) {
+	private openRouteModal(route: MapRoute, isNew = false): void {
+		const before = structuredClone(route);
+		new RouteModal(this.app, this.mapData!, route, isNew, this.file?.path ?? "", (edited, newLayers) => {
+			const current = this.mapData?.routes.find((r) => r.id === route.id);
+			// Borrada desde fuera, con sus nodos: no hay dónde guardar.
+			if (this.mapData && edited && !current) {
+				notify(T("mapView.routeNoLongerThere"));
+				return;
+			}
+			const data = this.dialogTarget(newLayers);
+			if (!data) return;
+			if (!edited) {
 				data.routes = data.routes.filter((r) => r.id !== route.id);
 				pruneNodes(data);
-			} else if (edited) {
-				const idx = data.routes.findIndex((r) => r.id === edited.id);
-				if (idx >= 0) data.routes[idx] = edited;
+			} else if (current) {
+				applyRouteEdits(current, before, edited);
+				checkLayer(data, current);
 			}
 			this.persistDialog();
 			this.renderAll();
@@ -3156,12 +3193,21 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	private async editSegment(route: MapRoute, i: number): Promise<void> {
 		if (!this.editing || (this.mode !== "navigate" && this.mode !== "pin")) return;
+		const before = structuredClone(route);
 		const result = await editSegmentDialog(this.app, this.mapData!, route, i);
 		if (!result) return;
-		route.segments[i] = result.distance;
-		route.times ??= [];
-		while (route.times.length < route.segments.length) route.times.push(null);
-		route.times[i] = result.time;
+		const after = structuredClone(before);
+		after.segments[i] = result.distance;
+		after.times ??= [];
+		while (after.times.length < after.segments.length) after.times.push(null);
+		after.times[i] = result.time;
+		// La ruta de ahora, con los mismos tramos: con el diálogo abierto, el archivo pudo cambiar.
+		const current = this.mapData?.routes.find((r) => r.id === route.id);
+		if (!current || current.nodeIds.join() !== before.nodeIds.join()) {
+			notify(T("mapView.routeNoLongerThere"));
+			return;
+		}
+		applyRouteEdits(current, before, after);
 		this.persist();
 		this.renderAll();
 	}
@@ -3492,7 +3538,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	private async calibratePick(p: Pt): Promise<void> {
-		const data = this.mapData!;
+		const opened = this.mapData!;
 		if (!this.calibrateFrom) {
 			this.calibrateFrom = p;
 			this.overlay!.clearLayers();
@@ -3504,10 +3550,12 @@ export class MapView extends TextFileView implements HistoryOwner {
 		L.polyline([this.ll(a), this.ll(p)], { className: "strakes-measure-line is-straight", weight: 4, interactive: false }).addTo(this.overlay!);
 		const px = pixelDistance(a, p);
 		const val = await promptText(this.app, T("mapView.calibrateScale"), {
-			description: T("mapView.whatsTheRealDistanceBetween", { unit: data.unit }),
-			placeholder: `50 ${data.unit}`,
+			label: T("mapView.realDistanceBetween"),
+			description: T("mapView.whatsTheRealDistanceBetween", { unit: opened.unit }),
 		});
 		this.overlay!.clearLayers();
+		const data = this.mapData;
+		if (!data) return;
 		const parsed = val ? parseDistanceInput(val) : null;
 		if (parsed && parsed.value > 0 && px > 0) {
 			// Con otra unidad de longitud, el mapa se queda en la suya y el valor se convierte (5 ft en un
@@ -3530,7 +3578,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	// ---------- Capas y propiedades ----------
 
 	private async addLayer(): Promise<void> {
-		const name = await promptText(this.app, T("mapView.newLayer"), { placeholder: T("mapView.citiesRoadsDmSecrets") });
+		const name = await promptText(this.app, T("mapView.newLayer"), { label: T("mapModals.name") });
 		if (!name?.trim() || !this.mapData) return;
 		const layer = { id: uid(), name: name.trim(), visible: true };
 		this.mapData.layers.push(layer);
@@ -3551,9 +3599,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 					.setTitle(T("mapView.rename"))
 					.setIcon("pencil")
 					.onClick(async () => {
-						const name = await promptText(this.app, T("mapView.renameLayer"), { value: layer.name });
-						if (name?.trim()) {
-							layer.name = name.trim();
+						const name = await promptText(this.app, T("mapView.renameLayer"), { value: layer.name, label: T("mapModals.name") });
+						const current = this.mapData?.layers.find((l) => l.id === layerId);
+						if (name?.trim() && current) {
+							current.name = name.trim();
 							this.persist();
 							this.renderAll();
 						}

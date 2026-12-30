@@ -4,15 +4,15 @@ import { distanceTime, emptyMap, formatDistance, formatTotal, milesPerUnit, pace
 import { displayArea } from "../src/map/zones";
 import { t } from "./helpers";
 
-t("distancia: en la unidad del mapa", formatDistance(3.14, "km"), "3,1 km");
-t("distancia: desde 100, sin decimales", formatDistance(123.4, "ft"), "123 ft");
+t("distancia: en la unidad del mapa", formatDistance(3.14, "km"), "3,14 km");
+t("distancia: desde 100, también con decimales", formatDistance(123.4, "ft"), "123,4 ft");
 t("distancia: unidad escrita a mano", formatDistance(3, "días"), "3 días");
 t("total: en la unidad del mapa", formatTotal({ total: 100, unknown: 1, segments: 3 }, "mi"), "100 mi + 1 tramo sin distancia");
 t("total: sin tramos", formatTotal({ total: 0, unknown: 0, segments: 0 }, "mi"), "—");
 
 t("área: en la unidad del mapa", displayArea(12.5, "km"), "12,5 km²");
 t("área: hasta 2 decimales", displayArea(9.290304, "m"), "9,29 m²");
-t("área: desde 100, sin decimales", displayArea(929.03, "m"), "929 m²");
+t("área: desde 100, también con decimales", displayArea(929.03, "m"), "929,03 m²");
 
 
 // Velocidad de los pasos de viaje: en el sistema del mapa.

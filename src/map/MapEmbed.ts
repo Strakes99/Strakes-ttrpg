@@ -4,6 +4,8 @@ import { App, Component, Keymap, Menu, setIcon, setTooltip, TFile } from "obsidi
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { resizeObserverFor } from "../ui/dom";
+import { setIconDisabled } from "../ui/controls";
+import { showMenu } from "../ui/menu";
 import { loadImageSize } from "../ui/modals";
 import { onMiddleClick, PinHoverParent } from "./hover";
 import { inPlayerScreen, openWhere } from "../links/noteLinks";
@@ -12,6 +14,7 @@ import { isItemVisible, ItemType, MapData, MapPin, MapZone, nodeMap, normalizeMa
 import { LabelState } from "../types";
 import { ensureZonePane, mapBounds, nodeMarker, pinIcon, portalArrowLayers, pinTooltipOptions, pinTooltipText, routeNameLabel, toLatLng, zoneNameLabel, zoneStyle } from "./render";
 import { FogLayer } from "./fogLayer";
+import { addZoomButtons } from "./zoomButtons";
 import { pointInPolygon } from "./geometry";
 
 /** Lo que Obsidian pasa a quien crea un embed (API interna `app.embedRegistry`). */
@@ -60,6 +63,8 @@ export class MapEmbed extends Component {
 	/** Candado de este mapa (no se recuerda: al volver a dibujar la nota, abierto). */
 	private locked = false;
 	private toolbarEl: HTMLElement | null = null;
+	/** Pone al día los botones + y − (y los quita con `false`). */
+	private zoomButtons: ((shown?: boolean) => void) | null = null;
 
 	constructor(
 		private plugin: StrakesTTRPG,
@@ -173,8 +178,11 @@ export class MapEmbed extends Component {
 			boxZoom: false,
 			// La rueda la gestionamos nosotros (ver captureWheel).
 			scrollWheelZoom: false,
+			// Los nuestros (`addZoomButtons`).
+			zoomControl: false,
 		});
 		this.map = map;
+		this.zoomButtons = addZoomButtons(map, () => (this.isLocked() ? T("mapEmbed.unlockToUse") : null));
 		this.content = L.layerGroup().addTo(map);
 		ensureZonePane(map);
 		this.fogLayer = new FogLayer(map, 0.5);
@@ -303,16 +311,20 @@ export class MapEmbed extends Component {
 		return this.locked || this.plugin.settings.lockAllEmbeds;
 	}
 
-	/** Bloqueado: sin zoom ni arrastre (la rueda la gestiona captureWheel). Los clics siguen funcionando. */
+	/**
+	 * Bloqueado: la vista no se mueve (la rueda la gestiona captureWheel; los portales, goPortal). Los demás clics siguen
+	 * funcionando. Con el ajuste de bloquear todos no hay candado que abrir: + y − no salen.
+	 */
 	private applyLock(): void {
 		const map = this.map;
 		if (!map) return;
 		const on = !this.isLocked();
-		for (const handler of [map.dragging, map.touchZoom, map.doubleClickZoom]) {
+		for (const handler of [map.dragging, map.touchZoom, map.doubleClickZoom, map.keyboard]) {
 			if (on) handler.enable();
 			else handler.disable();
 		}
 		this.wrapper?.toggleClass("is-locked", !on);
+		this.zoomButtons?.(!this.plugin.settings.lockAllEmbeds);
 	}
 
 	private buildToolbar(parent: HTMLElement): void {
@@ -330,18 +342,13 @@ export class MapEmbed extends Component {
 			return b;
 		};
 		button("layers", T("mapEmbed.layers"), (evt) => this.layersMenu(evt));
-		// Etiquetas: clic, todas a la vez; clic derecho, por tipo. Resaltado si hay alguna encendida.
+		// Etiquetas, todas a la vez; por tipo, en el menú de las capas. Resaltado si hay alguna encendida.
 		const anyLabel = this.labels.pins || this.labels.routes || this.labels.zones;
 		const tag = button("tag", anyLabel ? T("mapEmbed.hideLabels") : T("mapEmbed.labelsRightClickToChoose"), () => {
 			const on = !anyLabel;
 			this.setLabels({ pins: on, routes: on, zones: on });
 		});
 		tag.toggleClass("is-active", anyLabel);
-		tag.oncontextmenu = (evt) => {
-			evt.preventDefault();
-			evt.stopPropagation();
-			this.labelsMenu(evt);
-		};
 		// Flechas de los portales: hacia dónde lleva cada uno. No se recuerdan.
 		button(
 			"signpost",
@@ -354,7 +361,6 @@ export class MapEmbed extends Component {
 				if (this.wrapper) this.buildToolbar(this.wrapper);
 			},
 		).toggleClass("is-active", this.portalArrows);
-		button("fullscreen", T("mapEmbed.fitAll"), () => this.fitWhole(true));
 		// Ocultar la niebla (solo si el mapa la tiene activada): no la borra.
 		if (this.data?.fog?.enabled)
 			button(
@@ -366,10 +372,14 @@ export class MapEmbed extends Component {
 					if (this.wrapper) this.buildToolbar(this.wrapper);
 				},
 			).toggleClass("is-active", this.fogHidden);
-		// Candado: bloquea el zoom y el arrastre. Con el ajuste de bloquear todos, no aparece.
-		if (!this.plugin.settings.lockAllEmbeds)
+		// Encuadrar y el candado, que bloquea la vista. Con el ajuste de bloquear todos, no aparecen.
+		if (!this.plugin.settings.lockAllEmbeds) {
+			const fit = button("fullscreen", this.locked ? T("mapEmbed.unlockToUse") : T("mapView.fitTheWholeMap"), () => {
+				if (!this.locked) this.fitWhole(true);
+			});
+			setIconDisabled(fit, this.locked);
 			button(
-				this.locked ? "lock" : "unlock",
+				this.locked ? "lock" : "lock-open",
 				this.locked
 					? T("mapEmbed.lockedNoZoomOrDragging")
 					: T("mapEmbed.lockZoomAndDragging"),
@@ -379,6 +389,7 @@ export class MapEmbed extends Component {
 					if (this.wrapper) this.buildToolbar(this.wrapper);
 				},
 			);
+		}
 		button("external-link", T("mapEmbed.openTheMapToEdit"), (evt) => {
 			void this.app.workspace.getLeaf(Keymap.isModEvent(evt) ? "split" : "tab").openFile(this.file);
 		});
@@ -408,8 +419,8 @@ export class MapEmbed extends Component {
 		if (this.wrapper) this.buildToolbar(this.wrapper);
 	}
 
-	private labelsMenu(evt: MouseEvent): void {
-		const m = new Menu();
+	/** Los nombres por tipo, en el menú de las capas. */
+	private addLabelItems(m: Menu): void {
 		const item = (key: keyof LabelState, title: string, icon: string) =>
 			m.addItem((i) =>
 				i
@@ -421,7 +432,6 @@ export class MapEmbed extends Component {
 		item("pins", T("mapEmbed.markerNames"), "map-pin");
 		item("routes", T("mapEmbed.routeNames"), "route");
 		item("zones", T("mapEmbed.zoneNames"), "pentagon");
-		m.showAtMouseEvent(evt);
 	}
 
 	private layersMenu(evt: MouseEvent): void {
@@ -444,6 +454,8 @@ export class MapEmbed extends Component {
 		typeItem("pins", T("mapEmbed.markers"), "map-pin");
 		typeItem("routes", T("mapEmbed.routes"), "route");
 		typeItem("zones", T("mapEmbed.zones"), "pentagon");
+		m.addSeparator();
+		this.addLabelItems(m);
 		if (data.layers.length) m.addSeparator();
 		for (const layer of data.layers) {
 			const on = this.layerOverride.get(layer.id) ?? layer.visible;
@@ -458,7 +470,7 @@ export class MapEmbed extends Component {
 					}),
 			);
 		}
-		m.showAtMouseEvent(evt);
+		showMenu(m, evt);
 	}
 
 	// ---------- Contenido ----------
@@ -552,7 +564,7 @@ export class MapEmbed extends Component {
 			if (zones.length <= 1) return open(zones[0] ?? zone);
 			const m = new Menu();
 			for (const z of zones) m.addItem((i) => i.setTitle(z.name.trim() || T("mapEmbed.unnamedZone")).setIcon("pentagon").onClick(() => open(z)));
-			m.showAtMouseEvent(evt);
+			showMenu(m, evt);
 		};
 		poly.on("click", (e: L.LeafletMouseEvent) => pick(e.latlng, e.originalEvent));
 		onMiddleClick(poly, (e) => this.map && pick(this.map.mouseEventToLatLng(e), e));
@@ -577,9 +589,10 @@ export class MapEmbed extends Component {
 	private pinMarker(pin: MapPin): L.Marker {
 		const marker = L.marker(toLatLng(pin), { icon: pinIcon(pin), keyboard: false, riseOnHover: true });
 		marker.bindTooltip(pinTooltipText(pin), pinTooltipOptions(pin, this.labels.pins));
-		// Clic principal: abrir la nota enlazada.
+		// Clic principal: abrir la nota enlazada; sin nota, usar el portal / escalera.
 		marker.on("click", (e: L.LeafletMouseEvent) => {
 			if (pin.link) this.openNote(pin.link, e.originalEvent);
+			else if (pin.portal) this.goPortal(pin);
 		});
 		onMiddleClick(marker, (e) => pin.link && this.openNote(pin.link, e));
 		// Clic derecho: si es portal / escalera, teletransporta directamente.
@@ -599,6 +612,10 @@ export class MapEmbed extends Component {
 		const dest = target ?? pin.target;
 		if (!dest) {
 			notify(T("mapEmbed.thisPortalStairsHasNo"));
+			return;
+		}
+		if (this.isLocked()) {
+			notify(T(this.plugin.settings.lockAllEmbeds ? "mapEmbed.allLockedNoPortals" : "mapEmbed.lockedNoPortals"));
 			return;
 		}
 		map.flyTo(toLatLng(dest), target ? map.getZoom() : pin.target!.zoom, { duration: 0.9 });

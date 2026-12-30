@@ -1,4 +1,4 @@
-import { App, ColorComponent, Modal, setIcon, Setting, TextComponent } from "obsidian";
+import { App, ColorComponent, Modal, setIcon, Setting, setTooltip, TextComponent } from "obsidian";
 import { notify } from "../ui/notify";
 import { T } from "../i18n";
 import { uid } from "../types";
@@ -8,6 +8,9 @@ import { IconColorControl, IconPicker } from "../ui/iconPicker";
 import { autoPinName, nameFromLink } from "./autoName";
 import { makeWikilink, parseWikilink, resolveWikilink, wikilinkFor } from "./links";
 import { DEFAULT_ICON_COLOR, formatHours, MapData, MapLayer, parseHoursInput, segmentTime, MapPin, MapRoute, MapZone, nodeMap, segmentDistance, fieldNumber, unitFactor, unitOptions } from "./mapData";
+import type { ItemType } from "./mapData";
+import { containerText } from "./MapPanel";
+import { hiddenBy, MapItem } from "./panelData";
 import { zoneArea } from "./zones";
 import { DEFAULT_FOG_COLOR } from "./fogData";
 
@@ -68,11 +71,7 @@ export function editSegmentDialog(app: App, data: MapData, route: MapRoute, i: n
 		let distInput: HTMLInputElement | null = null;
 		new Setting(el)
 			.setName(T("mapModals.segmentDistanceUnit", { unit: data.unit || T("mapModals.noUnit") }))
-			.setDesc(
-				data.scale
-					? T("mapModals.emptyEstimatedFromTheMap")
-					: T("mapModals.theMapHasNoScale"),
-			)
+			.setDesc(data.scale ? "" : T("mapModals.theMapHasNoScale"))
 			.addText((t) => {
 				distInput = t.inputEl;
 				t.setPlaceholder(estDist !== null ? `≈ ${fieldNumber(estDist)}` : "?");
@@ -129,7 +128,7 @@ function layerDropdown(
 		dd.setValue(value ?? "");
 		dd.onChange(async (v) => {
 			if (v !== "__new__") return onChange(v || null);
-			const name = await promptText(app, T("mapModals.newLayer2"), { placeholder: T("mapModals.layerName") });
+			const name = await promptText(app, T("mapModals.newLayer2"), { label: T("mapModals.name") });
 			if (name && name.trim()) {
 				const layer = { id: uid(), name: name.trim(), visible: true };
 				pending.push(layer);
@@ -149,10 +148,24 @@ function warnNegativeDistances(segments: number[]): void {
 	notify(T("mapModals.negativeDistance", { list, count: segments.length }), 8000);
 }
 
-/** Añade al mapa las capas creadas en un diálogo (al guardarlo). */
-function commitLayers(data: MapData, pending: MapLayer[]): void {
-	for (const layer of pending) if (!data.layers.some((l) => l.id === layer.id)) data.layers.push(layer);
-	pending.length = 0;
+/**
+ * Fila «Visible para los jugadores». Si aun así no lo verían, dice qué lo oculta: su capa, su tipo o los dos. Devuelve cómo
+ * actualizarla al cambiar la capa.
+ */
+function playersRow(el: HTMLElement, data: MapData, pending: MapLayer[], type: ItemType, item: MapItem): () => void {
+	const row = new Setting(el).setName(T("mapModals.visibleToPlayers"));
+	const refresh = () => {
+		const why = item.players ? hiddenBy({ ...data, layers: [...data.layers, ...pending] }, type, item, "players") : null;
+		row.setDesc(why ? T("mapModals.hiddenBy", { what: containerText(why, type) }) : "");
+	};
+	row.addToggle((t) =>
+		t.setValue(item.players === true).onChange((on) => {
+			item.players = on || undefined;
+			refresh();
+		}),
+	);
+	refresh();
+	return refresh;
 }
 
 // ---------- Pin ----------
@@ -160,6 +173,8 @@ function commitLayers(data: MapData, pending: MapLayer[]): void {
 export interface PinModalResult {
 	action: "save" | "delete" | "pick-target";
 	pin: MapPin;
+	/** Capas creadas en el diálogo: quien lo guarda las añade al mapa. */
+	newLayers: MapLayer[];
 }
 
 /** Acciones sobre la carpeta de iconos que el diálogo ofrece (las implementa el plugin). */
@@ -195,8 +210,6 @@ export class PinModal extends Modal {
 			sourcePath,
 			{
 				autoTip: T("mapModals.automaticNameTheLinkedNotes"),
-				linkDesc: T("mapModals.optionalSavedAsAWikilink"),
-				autoPlaceholder: T("mapModals.linkANoteOrA"),
 			},
 			() => autoPinName(this.pin, this.data.pins),
 		);
@@ -217,7 +230,7 @@ export class PinModal extends Modal {
 		this.fields.render(el, this.firstRender);
 		this.firstRender = false;
 
-		// Portal / escalera: se usa con clic derecho. Al activarlo, las opciones de
+		// Portal / escalera. Al activarlo, las opciones de
 		// destino aparecen en esta misma fila (antes del interruptor).
 		const portal = new Setting(el).setName(T("mapModals.portalStairs"));
 		if (p.portal) this.addPortalControls(portal);
@@ -265,11 +278,13 @@ export class PinModal extends Modal {
 			},
 		});
 
-		layerDropdown(this.app, new Setting(el).setName(T("mapModals.layer")), this.data, this.newLayers, p.layerId, (id) => (p.layerId = id), () => this.render());
-		new Setting(el)
-			.setName(T("mapModals.visibleToPlayers"))
-			.setDesc(T("mapModals.itsTypeAndLayerMust"))
-			.addToggle((t) => t.setValue(p.players === true).onChange((on) => (p.players = on || undefined)));
+		const layerRow = new Setting(el).setName(T("mapModals.layer"));
+		const players = playersRow(el, this.data, this.newLayers, "pins", p);
+		const setLayer = (id: string | null) => {
+			p.layerId = id;
+			players();
+		};
+		layerDropdown(this.app, layerRow, this.data, this.newLayers, p.layerId, setLayer, () => this.render());
 
 		dialogFooter(this, {
 			main: { text: T("mapModals.save"), onClick: () => this.finish("save") },
@@ -319,8 +334,7 @@ export class PinModal extends Modal {
 			);
 			return;
 		}
-		if (action !== "delete") commitLayers(this.data, this.newLayers);
-		this.onDone({ action, pin: this.pin });
+		this.onDone({ action, pin: this.pin, newLayers: action === "delete" ? [] : this.newLayers });
 		this.close();
 	}
 
@@ -353,8 +367,8 @@ class NameLinkFields {
 		private app: App,
 		private item: Linkable,
 		private sourcePath: string,
-		/** Textos de la casilla AUTO, de la fila «Nota» y de ejemplo del nombre con AUTO (por defecto, «Enlaza una nota»). */
-		private texts: { autoTip: string; linkDesc: string; autoPlaceholder?: string },
+		/** Texto de la casilla «Automático». */
+		private texts: { autoTip: string },
 		private autoNameOf: () => string | null = () => nameFromLink(item.link),
 	) {}
 
@@ -366,7 +380,6 @@ class NameLinkFields {
 				if (item.autoName) {
 					item.autoName = undefined;
 					if (this.autoCheck) this.autoCheck.checked = false;
-					t.setPlaceholder("");
 				}
 			});
 			this.nameInput = t.inputEl;
@@ -376,7 +389,7 @@ class NameLinkFields {
 		const autoCheck = autoLabel.createEl("input", { type: "checkbox" });
 		autoCheck.checked = item.autoName === true;
 		autoLabel.appendText(T("mapModals.auto"));
-		autoLabel.setAttribute("aria-label", this.texts.autoTip);
+		setTooltip(autoLabel, this.texts.autoTip);
 		autoCheck.onchange = () => {
 			item.autoName = autoCheck.checked || undefined;
 			this.refreshAutoName();
@@ -387,9 +400,8 @@ class NameLinkFields {
 		let headingHost: HTMLElement;
 		new Setting(el)
 			.setName(T("mapModals.note"))
-			.setDesc(this.texts.linkDesc)
 			.addText((t) => {
-				t.setPlaceholder(T("mapModals.note2")).setValue(item.link ?? "");
+				t.setValue(item.link ?? "");
 				t.inputEl.addClass("strakes-wide-input");
 				this.linkInput = t.inputEl;
 				new FileInputSuggest(
@@ -435,15 +447,9 @@ class NameLinkFields {
 	 */
 	refreshAutoName(): void {
 		const item = this.item;
-		if (!item.autoName) {
-			this.nameInput?.setAttribute("placeholder", "");
-			return;
-		}
+		if (!item.autoName) return;
 		item.name = this.autoNameOf() ?? "";
-		if (this.nameInput) {
-			this.nameInput.value = item.name;
-			this.nameInput.setAttribute("placeholder", this.texts.autoPlaceholder ?? T("mapModals.linkANote"));
-		}
+		if (this.nameInput) this.nameInput.value = item.name;
 	}
 
 	private renderHeadings(host: HTMLElement): void {
@@ -475,6 +481,7 @@ class NameLinkFields {
 export interface ZoneModalResult {
 	action: "save" | "delete";
 	zone: MapZone;
+	newLayers: MapLayer[];
 }
 
 /**
@@ -502,7 +509,6 @@ export class ZoneModal extends Modal {
 		this.zone = structuredClone(zone);
 		this.fields = new NameLinkFields(app, this.zone, sourcePath, {
 			autoTip: T("mapModals.automaticNameTheLinkedNotes2"),
-			linkDesc: T("mapModals.optionalSavedAsAWikilink2"),
 		});
 	}
 
@@ -532,22 +538,20 @@ export class ZoneModal extends Modal {
 		const estimate = zoneArea(this.data, { ...z, area: undefined });
 		new Setting(el)
 			.setName(T("mapModals.zoneAreaUnit", { unit: this.data.unit || T("mapModals.noUnit") }))
-			.setDesc(
-				this.data.scale
-					? T("mapModals.emptyCalculatedFromTheMap")
-					: T("mapModals.theMapHasNoScale2"),
-			)
+			.setDesc(this.data.scale ? "" : T("mapModals.theMapHasNoScale"))
 			.addText((t) => {
 				t.setPlaceholder(estimate ? `≈ ${fieldNumber(estimate.value)}` : "?");
 				t.setValue(z.area === undefined ? "" : fieldNumber(z.area));
 				numberField(t, (n) => n > 0, (n) => (z.area = n ?? undefined));
 			});
 
-		layerDropdown(this.app, new Setting(el).setName(T("mapModals.layer")), this.data, this.newLayers, z.layerId, (id) => (z.layerId = id), () => this.render());
-		new Setting(el)
-			.setName(T("mapModals.visibleToPlayers"))
-			.setDesc(T("mapModals.itsTypeAndLayerMust"))
-			.addToggle((t) => t.setValue(z.players === true).onChange((on) => (z.players = on || undefined)));
+		const layerRow = new Setting(el).setName(T("mapModals.layer"));
+		const players = playersRow(el, this.data, this.newLayers, "zones", z);
+		const setLayer = (id: string | null) => {
+			z.layerId = id;
+			players();
+		};
+		layerDropdown(this.app, layerRow, this.data, this.newLayers, z.layerId, setLayer, () => this.render());
 		// Niebla (solo si el mapa la tiene activada).
 		if (this.data.fog?.enabled)
 			new Setting(el)
@@ -565,8 +569,7 @@ export class ZoneModal extends Modal {
 
 	private finish(action: ZoneModalResult["action"]): void {
 		if (action === "save" && !fieldsOk(this.contentEl)) return;
-		if (action === "save") commitLayers(this.data, this.newLayers);
-		this.onDone({ action, zone: this.zone });
+		this.onDone({ action, zone: this.zone, newLayers: action === "save" ? this.newLayers : [] });
 		this.close();
 	}
 
@@ -588,19 +591,19 @@ export class RouteModal extends Modal {
 		app: App,
 		private data: MapData,
 		route: MapRoute,
+		private isNew: boolean,
 		sourcePath: string,
-		private onDone: (r: MapRoute | null, deleted: boolean) => void,
+		private onDone: (r: MapRoute | null, newLayers: MapLayer[]) => void,
 	) {
 		super(app);
 		this.route = structuredClone(route);
 		this.fields = new NameLinkFields(app, this.route, sourcePath, {
 			autoTip: T("mapModals.automaticNameTheLinkedNotes2"),
-			linkDesc: T("mapModals.optionalSavedAsAWikilink3"),
 		});
 	}
 
 	onOpen(): void {
-		this.titleEl.setText(T("mapModals.route"));
+		this.titleEl.setText(this.isNew ? T("mapModals.newRoute") : T("mapModals.editRoute"));
 		this.render();
 	}
 
@@ -610,24 +613,21 @@ export class RouteModal extends Modal {
 		const r = this.route;
 		this.fields.render(el, false);
 		new Setting(el).setName(T("mapModals.color")).addColorPicker((c) => c.setValue(r.color).onChange((v) => (r.color = v)));
-		layerDropdown(this.app, new Setting(el).setName(T("mapModals.layer")), this.data, this.newLayers, r.layerId, (id) => (r.layerId = id), () => this.render());
-		new Setting(el)
-			.setName(T("mapModals.visibleToPlayers"))
-			.setDesc(T("mapModals.itsTypeAndLayerMust"))
-			.addToggle((t) => t.setValue(r.players === true).onChange((on) => (r.players = on || undefined)));
+		const layerRow = new Setting(el).setName(T("mapModals.layer"));
+		const players = playersRow(el, this.data, this.newLayers, "routes", r);
+		const setLayer = (id: string | null) => {
+			r.layerId = id;
+			players();
+		};
+		layerDropdown(this.app, layerRow, this.data, this.newLayers, r.layerId, setLayer, () => this.render());
 		new Setting(el)
 			.setName(T("mapModals.smoothCurves"))
-			.setDesc(T("mapModals.theLinePassesThroughThe"))
 			.addToggle((t) => t.setValue(r.smooth !== false).onChange((v) => (r.smooth = v)));
 
 		el.createEl("h4", { text: T("mapModals.segments") });
 		el.createDiv({
 			cls: "setting-item-description",
-			text:
-				(this.data.scale
-					? T("mapModals.distanceEmptyEstimatedFromThe")
-					: T("mapModals.distanceTheMapHasNo")) +
-				T("mapModals.timeHoursAtNormalPace"),
+			text: (this.data.scale ? "" : `${T("mapModals.theMapHasNoScale")} `) + T("mapModals.timeHoursAtNormalPace"),
 		});
 		const nodes = nodeMap(this.data);
 		const box = el.createDiv("strakes-seg-list");
@@ -665,12 +665,11 @@ export class RouteModal extends Modal {
 			if (!fieldsOk(el)) return;
 			const negative = this.route.segments.flatMap((d, i) => (d !== null && d < 0 ? [i] : []));
 			if (negative.length) warnNegativeDistances(negative);
-			commitLayers(this.data, this.newLayers);
-			this.onDone(this.route, false);
+			this.onDone(this.route, this.newLayers);
 			this.close();
 		};
 		const remove = () => {
-			this.onDone(null, true);
+			this.onDone(null, []);
 			this.close();
 		};
 		dialogFooter(this, {

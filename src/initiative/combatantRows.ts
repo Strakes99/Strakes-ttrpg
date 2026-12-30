@@ -1,5 +1,6 @@
 import { Menu, setIcon, setTooltip, TFile } from "obsidian";
 import { notify } from "../ui/notify";
+import { showMenu } from "../ui/menu";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { Combatant, Portrait } from "../types";
@@ -264,7 +265,7 @@ export function linkedStatblockMenu(plugin: StrakesTTRPG, evt: MouseEvent, ancho
 	m.addItem((i) => i.setTitle(T("initiativeView.statblockEdit")).setIcon("pencil").onClick(() => void openStatblockEditor(plugin, file)));
 	m.addItem((i) => i.setTitle(T("initiativeView.changeStatblock")).setIcon("replace").onClick(change));
 	m.addItem((i) => i.setTitle(T("initiativeView.unlinkStatblock")).setIcon("unlink").onClick(remove));
-	m.showAtMouseEvent(evt);
+	showMenu(m, evt);
 }
 
 /** Elegir o cambiar el statblock de un combatiente (su menú, o el pergamino atenuado de una fila sin statblock). */
@@ -318,7 +319,7 @@ export function rowMenu(evt: MouseEvent, ctx: RowsContext, c: Combatant): void {
 	m.addItem((i) => i.setTitle(T("initiativeView.moveDown")).setIcon("arrow-down").onClick(() => tracker.move(c.id, 1)));
 	m.addSeparator();
 	m.addItem((i) => i.setTitle(T("initiativeView.remove")).setWarning(true).setIcon("trash-2").onClick(() => tracker.remove(c.id)));
-	m.showAtMouseEvent(evt);
+	showMenu(m, evt);
 }
 
 /**
