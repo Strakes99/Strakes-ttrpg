@@ -2,11 +2,11 @@ import { contentLanguage, TC, TranslationKey } from "../i18n";
 import type { ConditionCatalog } from "../initiative/conditions";
 import { signed } from "../statblock/compute";
 import { CREATURE_TYPES, DAMAGE_TYPES, DamageType, damageTypesOf } from "../statblock/data";
-import type { DamagePiece } from "../statblock/damageColors";
+import { damageOfType, DamagePiece } from "../statblock/damageColors";
 import { inlineOnly } from "../statblock/highlight";
 import { areaSizeText, blockValues, capitalize, checkLabel, damageWithType, fmt, listAnd, milesText, conditionName, distance, distancesIn, keepLinks, LabelValue, listOr, plainLinks, plainTags, RangeParts, rangeWithArea, SpellRowData, StatblockLayout, TABLE_PLUS } from "../statblock/layout";
 import { PropertyBlock, propertyBlock, propertyRange, SpellFieldId, StatblockTemplate, TABLE_RANGE, Units, unitsOf } from "../statblock/template";
-import { characterTier, COMPONENTS, CastingTime, Duration, Healing, HEALING_TYPES, isHealingText, parseRepeats, Scaling, scaledPart, scalingOf, Spell, SpellArea, SpellDamagePart, SpellTargets, TARGET_KINDS } from "./data";
+import { activeOptions, characterTier, COMPONENTS, CastingTime, Duration, Healing, HEALING_TYPES, isHealingText, optionsByLevel, parseRepeats, Scaling, scaledPart, scalingOf, Spell, SpellArea, SpellDamagePart, SpellTargets, TARGET_KINDS } from "./data";
 
 /**
  * La maqueta de un conjuro (1.8, paso 2; maqueta final de conjuros, secciones 2 y 5): el valor de cada campo de las
@@ -220,15 +220,16 @@ const healingLabel = (text: string) => (isHealingText(text) ? tk(`spell.healingT
 const healingColor = (p: Healing) => p.type ?? "healing";
 /**
  * Una parte de la curación en la ficha (1.11): «2d8 + mod.», «2d4 + 4 PG temporales», «Mitad del daño en PG temporales».
- * `named`, «5 de curación»: con otras que dan PG temporales o máximos, para distinguirla. `tail`, lo que sube.
+ * `named`, «5 de curación»: con otras que dan PG temporales o máximos, para distinguirla. `tail`, lo que sube. `same`, la
+ * de otro nivel con el mismo tipo que la anterior (1.12): solo los dados.
  */
-function healingPart(p: Healing, named: boolean, first: boolean, tail: string): string {
+function healingPart(p: Healing, named: boolean, first: boolean, tail: string, same = false): string {
 	if (p.text) {
 		const label = healingLabel(p.text);
 		const text = first || !isHealingText(p.text) ? label : label.charAt(0).toLocaleLowerCase() + label.slice(1);
 		return p.type ? tk("spell.healingAs", { what: text, type: tk(`spell.healingType.${p.type}`) }) : text;
 	}
-	return [rollText(p), p.type || named ? tk(`spell.healingType.${healingColor(p)}`) : "", tail].filter(Boolean).join(" ");
+	return [rollText(p), !same && (p.type || named) ? tk(`spell.healingType.${healingColor(p)}`) : "", tail].filter(Boolean).join(" ");
 }
 /** Una parte de la curación en la tabla de conjuros: «2d8 curación», «5 PG máx.», «cura la mitad del daño», «da … en PG temp.». */
 function healingCell(p: Healing): string {
@@ -269,6 +270,20 @@ const levelTail = (p: SpellDamagePart | Healing, withLevel: boolean, sc: Scaling
 };
 
 /**
+ * Lo que pasa a ser el daño o la curación en cada nivel del personaje (1.12): «El daño pasa a ser 1d10 en el nivel 5, 1d12 en
+ * el 11 y 2d6 en el 17.», sin el modificador. El tipo, solo si cambia o si no hay nada antes del primer nivel.
+ */
+function replacedText(what: string, options: readonly { parts: SpellDamagePart[]; from?: number }[], plural = false): string {
+	const groups = optionsByLevel(options.filter((o) => o.parts.length));
+	const later = groups.filter((g) => g.level > 1);
+	if (!later.length) return "";
+	const typed = groups.length === later.length || new Set(groups.flatMap((g) => g.options.map((o) => o.parts.map((p) => String(p.type)).join()))).size > 1;
+	const one = (o: { parts: SpellDamagePart[] }) => o.parts.map((p) => [rollText({ ...p, mod: p.dice ? undefined : p.mod }), typed ? damageType(p.type) : ""].filter(Boolean).join(" ")).join(tk("sbAttack.plus"));
+	const steps = later.map((g, i) => tk(i ? "spell.higher.atNextLevel" : "spell.higher.atLevel", { what: listOr(g.options.map(one)), level: g.level }));
+	return `${tk(what)} ${tk(plural ? "spell.higher.becomesPlural" : "spell.higher.becomes", { list: listAnd(steps) })}.`;
+}
+
+/**
  * «Usar un espacio de conjuro de nivel superior» escrito solo (1.10, paso 11c.3i4; pedido del desarrollador el
  * 2026-12-19), para cuando la nota no lo trae: lo que sube del daño, de la curación y de los objetivos (1.11), según cuándo sube, como en el
  * manual: «El daño aumenta en 1d6 por cada nivel de espacio de conjuro por encima de 3.», «El daño aumenta en 1d10 cuando
@@ -277,7 +292,10 @@ const levelTail = (p: SpellDamagePart | Healing, withLevel: boolean, sc: Scaling
  */
 export function autoHigherLevel(sp: Spell): string {
 	const sc = scalingOf(sp.level, sp.scaling);
-	if ((sc.when === "slot" || sc.when === "every") && (sp.level === undefined || sp.level < 1 || sp.level >= 9)) return "";
+	// Lo que cambia de dados con el nivel del personaje (1.12), sea cual sea el del conjuro.
+	const byType = (type?: Healing["type"]) => sp.healing.map((o) => ({ ...o, parts: o.parts.filter((p) => p.type === type && !p.text).map(({ type: _type, ...p }): SpellDamagePart => p) }));
+	const replaced = [replacedText("spell.higher.damage", sp.damage), replacedText("spell.higher.healing", byType()), ...HEALING_TYPES.map((type) => replacedText(`spell.higher.${type}`, byType(type), true))].filter(Boolean);
+	if ((sc.when === "slot" || sc.when === "every") && (sp.level === undefined || sp.level < 1 || sp.level >= 9)) return replaced.join(" ");
 	/** «{{change}} por cada nivel…»; `total`, lo que queda la vez `n` que sube, si se sabe. */
 	const close = (change: string, total: (n: number) => string = () => "") => {
 		switch (sc.when) {
@@ -315,16 +333,35 @@ export function autoHigherLevel(sp: Spell): string {
 	// La curación, los PG temporales y los PG máximos, cada uno en su frase (1.11).
 	const heals = (type?: Healing["type"]) => sp.healing.flatMap((o) => o.parts).filter((p) => p.type === type && !p.text).map(({ type: _type, ...p }): SpellDamagePart => p);
 	const healing = [sentence("spell.higher.healing", heals()), ...HEALING_TYPES.map((type) => sentence(`spell.higher.${type}`, heals(type), true))];
-	return [sentence("spell.higher.damage", sp.damage.flatMap((o) => o.parts)), ...healing, targets].filter(Boolean).join(" ");
+	return [...replaced, sentence("spell.higher.damage", sp.damage.flatMap((o) => o.parts)), ...healing, targets].filter(Boolean).join(" ");
 }
 
 /**
  * Las opciones del daño o de la curación, en trozos: las partes unidas por «más» y las opciones, por «o», sin color; cada
  * parte, con `part` (`first`, la primera de todas). `plus`, lo que une las partes: en la tabla, `TABLE_PLUS`.
  */
-function damagePieces<P>(options: P[][], part: (p: P, first: boolean) => DamagePiece[], plus = tk("sbAttack.plus")): DamagePiece[] {
+function damagePieces<P>(options: P[][], part: (p: P, first: boolean, option: number, index: number) => DamagePiece[], plus = tk("sbAttack.plus")): DamagePiece[] {
 	const or = ` ${tk("spell.or")} `;
-	return options.flatMap((o, i) => [...(i ? [{ text: or }] : []), ...o.flatMap((p, j) => [...(j ? [{ text: plus }] : []), ...part(p, !i && !j)])]);
+	return options.flatMap((o, i) => [...(i ? [{ text: or }] : []), ...o.flatMap((p, j) => [...(j ? [{ text: plus }] : []), ...part(p, !i && !j, i, j)])]);
+}
+
+/**
+ * En la ficha, las opciones de todos los niveles del personaje (1.12): «1d8 + mod. fuerza, 1d10 + mod. (nivel 5)». `same`, si
+ * la parte lleva el mismo tipo que la suya del nivel anterior: no se repite.
+ */
+function levelPieces<P extends { type?: unknown }>(options: readonly { parts: P[]; from?: number }[], part: (p: P, first: boolean, same: boolean) => DamagePiece[]): DamagePiece[] {
+	return optionsByLevel(options).flatMap((g, n, groups) => {
+		const before = groups[n - 1]?.options;
+		const same = (p: P, i: number, j: number) => {
+			const was = before?.[Math.min(i, before.length - 1)].parts[j];
+			return was !== undefined && String(was.type) === String(p.type);
+		};
+		return [
+			...(n ? [{ text: ", " }] : []),
+			...damagePieces(g.options.map((o) => o.parts), (p, first, i, j) => part(p, first && !n, same(p, i, j))),
+			...(g.level > 1 ? [{ text: ` (${tk("spell.fromLevel", { level: g.level })})` }] : []),
+		];
+	});
 }
 
 /** Un valor con sus trozos (`pieces`; los del daño, con su color); sin valor, nada. */
@@ -363,14 +400,20 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 	 * de su tipo, como en las frases de los ataques; los «+» y los «o», sin color.
 	 */
 	const damageLv = (): LabelValue | undefined => {
-		const pieces = damagePieces(sp.damage.map((o) => o.parts), (p) => damageWithType(rollText(p), p.type, levelTail(p, damageLevel, scaling)));
+		const pieces = levelPieces(sp.damage, (p, _first, same) => {
+			const roll = rollText(p);
+			const tail = levelTail(p, damageLevel, scaling);
+			if (!same || !roll) return damageWithType(roll, p.type, tail);
+			const types = damageTypesOf(p.type);
+			return [{ text: [roll, tail].filter(Boolean).join(" "), ...(types.length === 1 ? { damage: damageOfType(types[0]) } : {}) }];
+		});
 		return withPieces(lv("damage", pieces.map((p) => p.text).join("")), () => pieces);
 	};
 	const healingLevel = block("healing")?.withPerLevel === true;
 	/** «Curación», en trozos como el daño (1.11): «5 PG máximos más 5 de curación», cada parte con su color. */
 	const healingLv = (): LabelValue | undefined => {
 		const named = sp.healing.some((o) => o.parts.some((p) => p.type));
-		const pieces = damagePieces(sp.healing.map((o) => o.parts), (p, first) => [{ text: healingPart(p, named, first, levelTail(p, healingLevel, scaling)), damage: healingColor(p) }]);
+		const pieces = levelPieces(sp.healing, (p, first, same) => [{ text: healingPart(p, named, first, levelTail(p, healingLevel, scaling), same), damage: healingColor(p) }]);
 		return withPieces(lv("healing", pieces.map((p) => p.text).join("")), () => pieces);
 	};
 	/** «Salvación»: «Destreza (mitad del daño si la supera)» (1.11); un texto propio, con formato. */
@@ -441,7 +484,8 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 	// En la hoja de un PJ (`level`, su nivel; paso 11c.3i4), lo que sube con el nivel del personaje, ya subido.
 	const sc = scalingOf(sp.level, sp.scaling);
 	const tier = sc.when === "character" ? characterTier(level, sc.levels) : 0;
-	const parts = sp.damage.map((o) => o.parts.map((p) => scaledPart(p, tier)));
+	// Y, de lo que cambia de dados con el nivel, solo lo que vale (1.12); una criatura, como a nivel 1.
+	const parts = activeOptions(sp.damage, level).map((o) => o.parts.map((p) => scaledPart(p, tier)));
 	const first = sp.casting_time[0];
 	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
 	// Los objetivos, también con lo que sube con el nivel del personaje.
@@ -451,7 +495,7 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 	const damage = damagePieces(parts, (p) => damageWithType(rollText(p), p.type, "", true), TABLE_PLUS);
 	// La curación con su palabra detrás, también en su color (1.10, paso 11c.3d, H3): «2d8 + mod. curación»; con texto (1.11,
 	// punto 5.22), delante: «cura la mitad del daño». Los PG temporales y los máximos, con los suyos (1.11).
-	const healing = damagePieces(sp.healing.map((o) => o.parts.map((p) => scaledPart(p, tier))), (p) => [{ text: healingCell(p), damage: healingColor(p) }], TABLE_PLUS);
+	const healing = damagePieces(activeOptions(sp.healing, level).map((o) => o.parts.map((p) => scaledPart(p, tier))), (p) => [{ text: healingCell(p), damage: healingColor(p) }], TABLE_PLUS);
 	return {
 		...(required ? { required } : {}),
 		ritual: sp.ritual,

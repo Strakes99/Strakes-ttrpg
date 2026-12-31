@@ -7,7 +7,7 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { CombatState, Combatant, Encounter, Portrait } from "../types";
 import { makeDraggable } from "../ui/draggable";
-import { choiceDialog, confirmDialog } from "../ui/modals";
+import { choiceDialog, confirmDialog, FileInputSuggest } from "../ui/modals";
 import { closePopoversFor } from "../links/linkPopover";
 import { enterPicksSuggestion, iconButton, linkedStatblockMenu, rowMenu, RowsContext, statblockStatsAt } from "./combatantRows";
 import { StatblockPickerModal, StatblockSuggest } from "./statblockPicker";
@@ -30,6 +30,9 @@ import {
 } from "./encounters";
 import { EncounterTable, flagCell, inNoteCell, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
 import { checkbox, EncounterNameSuggest, encounterSummary, loadEncounterDialog, loadEncounterFrom, saveEncounterDialog } from "./encounterUi";
+import { linkable, renderEncounterLinks, watchEncounterLinks } from "./encounterLinks";
+import { tagRemove } from "../statblock/formKit";
+import { setLinks } from "./linkData";
 import { nameField } from "./nameText";
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
 import { rollText, signedMod } from "./statblockLink";
@@ -54,9 +57,9 @@ interface OpenEncounter {
 	sortedOrder: string;
 }
 
-/** Lo que deshacer y rehacer cambian: los combatientes, las marcas y la ronda y el turno (no el nombre). */
-type Snapshot = Pick<Encounter, "round" | "currentId" | "marks" | "combatants">;
-const snapshot = (e: Encounter): string => JSON.stringify({ round: e.round, currentId: e.currentId, marks: e.marks, combatants: e.combatants } satisfies Snapshot);
+/** Lo que deshacer y rehacer cambian: los combatientes, las marcas, la ronda y el turno y los enlaces (no el nombre). */
+type Snapshot = Pick<Encounter, "round" | "currentId" | "marks" | "combatants" | "links">;
+const snapshot = (e: Encounter): string => JSON.stringify({ round: e.round, currentId: e.currentId, marks: e.marks, combatants: e.combatants, links: e.links } satisfies Snapshot);
 /** Cuántos pasos se pueden deshacer. */
 const HISTORY_LIMIT = 100;
 
@@ -255,6 +258,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 	async show(): Promise<void> {
 		this.load();
 		this.watchKeys();
+		watchEncounterLinks(this, this.plugin.app, () => this.open?.tracker.links, () => this.scheduleRender());
 		this.registerEvent(this.plugin.events.on("encounters", () => !this.open && this.scheduleRender()));
 		// Cualquier cambio de un tracker (también el de este encuentro) o de los ajustes: se redibuja.
 		this.registerEvent(this.plugin.events.on("combat", () => this.open && this.scheduleRender()));
@@ -366,6 +370,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		enc.currentId = snap.currentId;
 		enc.marks = snap.marks;
 		enc.combatants.splice(0, enc.combatants.length, ...snap.combatants);
+		setLinks(enc, snap.links);
 		h.last = json;
 		// Las fichas flotantes con el statblock de un combatiente de este encuentro se rehacen (o se cierran).
 		this.plugin.events.trigger("combat");
@@ -634,6 +639,27 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		return o ? { plugin: this.plugin, tracker: o.tracker } : null;
 	}
 
+	/** «Notas y mapas» (1.12, paso 5): etiquetas como las de los formularios, con sugerencias al escribir. */
+	private linksField(parent: HTMLElement, o: OpenEncounter): void {
+		const { app } = this.plugin;
+		// No es un `label`: pulsar su nombre pulsaría la primera ×.
+		const field = parent.createDiv("strakes-f-field is-compact");
+		field.createSpan({ cls: "strakes-f-label", text: T("encounters.links") });
+		const box = field.createDiv("strakes-sb-tags");
+		const chips = box.createDiv("strakes-sb-tag-list");
+		const { tracker } = o;
+		renderEncounterLinks(app, chips, tracker.links, { wrap: () => chips.createSpan("strakes-sb-tag") });
+		tracker.links.forEach((path, i) => tagRemove(chips.children[i] as HTMLElement, () => tracker.removeLink(path)));
+		const input = box.createEl("input", { type: "text", cls: "strakes-sb-input strakes-sb-tag-input", attr: { placeholder: T("encounters.linkPlaceholder"), "aria-label": T("encounters.links") } });
+		input.dataset.focusKey = "enc:link";
+		new FileInputSuggest(app, input, linkable(tracker.links), (f) => {
+			// El campo queda vacío y con el foco, para añadir otro.
+			input.value = "";
+			delete input.dataset.typing;
+			tracker.addLink(f.path);
+		});
+	}
+
 	private renderEditor(): void {
 		const o = this.open;
 		const rows = this.rows;
@@ -692,6 +718,8 @@ export class EncountersPanel extends Component implements HistoryOwner {
 				enc.name = name.value;
 				this.refreshDirty();
 			});
+
+		this.linksField(fields, o);
 
 		// Combatientes: agrupar los iguales y la tabla (ordenar, con los encabezados; el botón de ordenar
 		// por iniciativa se quitó el 2026-11-28).

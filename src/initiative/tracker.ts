@@ -6,6 +6,7 @@ import { ActiveCondition, allConditions, combatantConditions, concentrationDC, c
 import { CasterRef, Combatant, CombatState, ConditionEntry, EntryDuration, EntrySave, Portrait, uid } from "../types";
 import { memoryKey, portraitKeys, recalledPortrait, rememberPortrait, splitName } from "./portrait";
 import type { FormChange } from "./formChange";
+import { setLinks } from "./linkData";
 import { damageTraits, isImmuneToCondition, useNames } from "./statblockLink";
 import { derive } from "../statblock/compute";
 import type { Statblock } from "../statblock/data";
@@ -241,7 +242,7 @@ export class InitiativeTracker {
 
 	private snapshot(): string {
 		const s = this.state;
-		return JSON.stringify({ combatants: s.combatants, round: s.round, currentId: s.currentId });
+		return JSON.stringify({ combatants: s.combatants, round: s.round, currentId: s.currentId, links: s.links });
 	}
 
 	/**
@@ -330,6 +331,7 @@ export class InitiativeTracker {
 		s.combatants = snap.combatants;
 		s.round = snap.round;
 		s.currentId = snap.currentId;
+		setLinks(s, snap.links);
 		h.last = json;
 		this.changed();
 	}
@@ -776,9 +778,11 @@ export class InitiativeTracker {
 	/**
 	 * Mete combatientes ya hechos (un encuentro guardado, 1.5 paso 7): con `replace`, en lugar de los que hay, y con
 	 * la ronda y el turno dados (si no, ronda 1 y sin turno); si no, se añaden. Se ordenan por iniciativa. Sin avisos:
-	 * entran tal como se guardaron. Se deshace con ↶, como todo.
+	 * entran tal como se guardaron. Con sus notas y mapas (`links`, 1.12): sustituyen a los del combate o, al añadir, se suman.
+	 * Se deshace con ↶, como todo.
 	 */
-	insert(list: Combatant[], opts: { replace: boolean; round?: number; currentId?: string | null }): void {
+	insert(list: Combatant[], opts: { replace: boolean; round?: number; currentId?: string | null; links?: readonly string[] }): void {
+		setLinks(this.state, [...(opts.replace ? [] : this.links), ...(opts.links ?? [])]);
 		if (opts.replace) {
 			this.state.combatants = [...list];
 			this.state.round = opts.round ?? 1;
@@ -786,6 +790,23 @@ export class InitiativeTracker {
 		} else this.combatants.push(...list);
 		if (!this.store) this.arrive(list);
 		this.sortInPlace();
+		this.changed();
+	}
+
+	/** Las notas y los mapas enlazados, por su ruta (1.12). */
+	get links(): readonly string[] {
+		return this.state.links ?? [];
+	}
+
+	addLink(path: string): void {
+		if (this.links.includes(path)) return;
+		setLinks(this.state, [...this.links, path]);
+		this.changed();
+	}
+
+	removeLink(path: string): void {
+		if (!this.links.includes(path)) return;
+		setLinks(this.state, this.links.filter((p) => p !== path));
 		this.changed();
 	}
 
@@ -1187,6 +1208,7 @@ export class InitiativeTracker {
 	}
 
 	clearAll(): void {
+		setLinks(this.state, []);
 		this.state.combatants = [];
 		this.state.round = 1;
 		this.state.currentId = null;

@@ -11,7 +11,7 @@ import { SpellFormVis, spellShownBy, spellTemplateUsage } from "../statblock/for
 import { Draft } from "../statblock/notes";
 import { allSpellTemplates, defaultSpellTemplate, spellTemplateFor } from "../statblock/template";
 import { autoHigherLevel, targetName } from "./layout";
-import { CANTRIP_LEVELS, CAST_UNITS, COMPONENTS, defaultScalingWhen, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, HEALING_TYPES, healingText, isHealingText, isSpell, normalizeSpellDraft, parseRepeats, RANGE_TYPES, readPerLevel, readSpell, SAVE_SUCCESS, SCHOOLS, Spell, TARGET_KINDS } from "./data";
+import { CANTRIP_LEVELS, CAST_UNITS, COMPONENTS, defaultScalingWhen, parseFromLevel, parseLevels, SCALING_WHEN, ScalingWhen, DURATION_ENDS, DURATION_TYPES, DURATION_UNITS, HEALING_TYPES, healingText, isHealingText, isSpell, normalizeSpellDraft, parseRepeats, RANGE_TYPES, readPerLevel, readSpell, SAVE_SUCCESS, SCHOOLS, Spell, TARGET_KINDS } from "./data";
 
 /**
  * Formulario de un conjuro (1.8, paso 5; rehecho en la 1.10, paso 11c.3f, con la maqueta de formularios V2). Usa las
@@ -68,11 +68,13 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 	const one = oneSlot<SpellFormVis>;
 	/**
 	 * Lo que sube (1.11, punto 5.9): dados, un número o repeticiones, que al salir del campo quedan «×1» (en la nota, «x1»).
-	 * `bonus`, también «1d4+1». Lo demás se marca.
+	 * `bonus`, también «1d4+1». O desde qué nivel del personaje vale la opción (1.12): «N5» (en la nota, «level 5»). Lo demás se marca.
 	 */
 	const perLevelField = (parent: HTMLElement, obj: Obj, bonus: boolean) => {
-		const el = diceInput(parent, obj, "per_level", (text) => !!readPerLevel(text, bonus));
+		const el = diceInput(parent, obj, "per_level", (text) => !!readPerLevel(text, bonus) || !!parseFromLevel(text));
 		tidyOnBlur(el, obj, "per_level", (text) => {
+			const from = parseFromLevel(text);
+			if (from) return { value: `level ${from}`, shown: T("spellForm.fromLevel", { level: from }) };
 			const n = parseRepeats(text);
 			return n ? { value: `x${n}`, shown: `×${n}` } : undefined;
 		});

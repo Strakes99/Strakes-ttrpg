@@ -12,12 +12,15 @@ import { closeMassConditions, showMassConditionMenu } from "./massConditions";
 import { TurnStatblock } from "./turnStatblock";
 import { buildAddForm, iconButton, renderCombatantRow, RowsContext } from "./combatantRows";
 import { chooseAndLoadEncounter, saveEncounterDialog } from "./encounterUi";
+import { EncounterLinkModal, renderEncounterLinks, watchEncounterLinks } from "./encounterLinks";
 import { showNoticeHistory } from "../links/linkPopover";
 
 /** Panel del DM para gestionar el orden de iniciativa. */
 export class InitiativeView extends ItemView implements HistoryOwner {
 	private listEl!: HTMLElement;
 	private headerEl!: HTMLElement;
+	/** Las notas y los mapas del combate, al pie (1.12, paso 5). */
+	private linksEl!: HTMLElement;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: StrakesTTRPG) {
 		super(leaf);
@@ -53,6 +56,8 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		this.formEl = main.createDiv("strakes-init-add is-hidden");
 		this.form = buildAddForm(this.formEl, this.rows);
 		this.listEl = main.createDiv("strakes-init-list");
+		this.linksEl = main.createDiv("strakes-init-links");
+		watchEncounterLinks(this, this.app, () => this.tracker.links, () => this.scheduleRender());
 		// Lo escrito a medias en un campo se conserva al redibujar; Esc lo descarta.
 		watchTyping(this.listEl);
 		watchTyping(this.formEl);
@@ -206,6 +211,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		const viewScroll = this.contentEl.scrollTop;
 		this.renderHeader();
 		this.renderList();
+		this.renderLinks();
 		// Antes de rehacer la ficha de la condición, que se coloca junto a su icono.
 		this.listEl.scrollTop = listScroll;
 		this.contentEl.scrollTop = viewScroll;
@@ -265,18 +271,26 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		(redo as HTMLButtonElement).disabled = !this.tracker.canRedo;
 	}
 
-	/** ⋯: lo destructivo (2026-11-28; se puede deshacer con ↶). Con el candado cerrado, lo que borra, desactivado (Z2). */
+	/** Una opción de menú que el candado cerrado desactiva: el motivo sale al pasar el cursor por ella (toda la fila, no solo el texto). */
+	private lockable(i: MenuItem, title: string, whyLocked: string): MenuItem {
+		const text = createSpan({ text: title });
+		const content = createFragment();
+		content.append(text);
+		i.setTitle(content).setDisabled(this.locked);
+		if (this.locked) setTooltip(text.closest<HTMLElement>(".menu-item") ?? text, whyLocked);
+		return i;
+	}
+
+	/** ⋯: enlazar notas y mapas (1.12) y lo destructivo (2026-11-28; se puede deshacer con ↶). Con el candado cerrado, lo que borra, desactivado (Z2). */
 	private moreMenu(evt: MouseEvent): void {
 		const m = new Menu();
-		// Bloqueado, el motivo sale al pasar el cursor por la opción (toda la fila, no solo el texto).
-		const erase = (i: MenuItem, title: string, whyLocked: string) => {
-			const text = createSpan({ text: title });
-			const content = createFragment();
-			content.append(text);
-			i.setTitle(content).setDisabled(this.locked).setWarning(true);
-			if (this.locked) setTooltip(text.closest<HTMLElement>(".menu-item") ?? text, whyLocked);
-			return i;
-		};
+		const erase = (i: MenuItem, title: string, whyLocked: string) => this.lockable(i, title, whyLocked).setWarning(true);
+		m.addItem((i) =>
+			this.lockable(i, T("initiativeView.addLink"), T("initiativeView.unlockToChangeLinks"))
+				.setIcon("link")
+				.onClick(() => this.addLink()),
+		);
+		m.addSeparator();
 		m.addItem((i) => i.setTitle(T("initiativeView.restartCombatRound1")).setIcon("rotate-ccw").onClick(() => this.tracker.restart()));
 		// También con el candado cerrado: ya no actúan (1.12, paso 2b).
 		m.addItem((i) =>
@@ -298,6 +312,34 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 				.onClick(() => this.tracker.clearAll()),
 		);
 		showMenu(m, evt);
+	}
+
+	// ---------- Notas y mapas ----------
+
+	private addLink(): void {
+		new EncounterLinkModal(this.app, this.tracker.links, (path) => this.tracker.addLink(path)).open();
+	}
+
+	/** La fila del pie, solo con algún enlace. Con el candado cerrado se abren, pero no se añaden ni se quitan. */
+	private renderLinks(): void {
+		const el = this.linksEl;
+		el.empty();
+		const { links } = this.tracker;
+		el.toggleClass("is-hidden", !links.length);
+		if (!links.length) return;
+		const list = el.createDiv("strakes-init-link-list");
+		renderEncounterLinks(this.app, list, links, {
+			wrap: () => list.createSpan("strakes-init-link"),
+			menu: (m, path) => {
+				m.addItem((i) =>
+					this.lockable(i, T("initiativeView.removeLink"), T("initiativeView.unlockToChangeLinks"))
+						.setIcon("x")
+						.setSection("danger")
+						.onClick(() => this.tracker.removeLink(path)),
+				);
+			},
+		});
+		if (!this.locked) iconButton(list, "plus", T("initiativeView.addLink"), () => this.addLink());
 	}
 
 	// ---------- Lista ----------

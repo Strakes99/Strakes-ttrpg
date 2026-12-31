@@ -38,6 +38,7 @@ import {
 } from "./types";
 import { DraftOrigin, EncountersPanel } from "./initiative/EncountersPanel";
 import { applyRenames, listEncounters, writeEncounter } from "./initiative/encounters";
+import { renameLinks } from "./initiative/linkData";
 import { askIconConflict, ImagePickerModal, isImageFile, loadImageSize } from "./ui/modals";
 import { registerStatblockBlock } from "./statblock/processor";
 import { registerSpellBlock } from "./spells/processor";
@@ -862,6 +863,7 @@ export default class StrakesTTRPG extends Plugin {
 				if (c.portrait && c.portrait.path === oldPath) c.portrait.path = file.path;
 				if (c.statblock === oldPath) c.statblock = file.path;
 			}
+			renameLinks(s, new Map([[oldPath, file.path]]));
 		}, JSON.stringify(oldPath));
 		// Retratos recordados por nombre.
 		for (const p of Object.values(this.settings.portraitMemory)) {

@@ -180,7 +180,32 @@ export function damageField(s: Obj, body: SpellText, higherRaw: string): Obj[] {
 	else scaleDamage(s, parts, higherRaw);
 	const bare = inflict.filter((t) => !covered.has(t));
 	if (bare.length) options.push([{ type: typeOf(bare) }]);
+	// Otros dados en cada nivel del personaje (1.12), en lugar de lo que sube: una opción por nivel.
+	const steps = replacedDice(s);
+	if (steps && options.length === 1 && options[0].length === 1) {
+		// El que empieza después del nivel 1 se suma al del arma, que ya lleva el modificador (*Golpe Certero*).
+		const mod = options[0][0].mod || (steps[0][0] === 1 && ABILITY_TO_DAMAGE.test(text)) || undefined;
+		options.splice(0, 1, ...steps.map(([level, dice]): Part[] => [{ ...options[0][0], dice, mod, per_level: `level ${level}` }]));
+	}
 	return options.map((o) => ({ parts: o.map((p) => ordered(p, ["dice", "bonus", "type", "mod", "count", "per_level"])) }));
+}
+
+/** «Usas tu característica de lanzamiento en las tiradas de ataque y de daño» (*Shillelagh*). */
+const ABILITY_TO_DAMAGE = /spellcasting ability[^.]*\bdamage rolls|caracter[ií]stica[^.]*\btiradas de ataque y (?:de )?daño/iu;
+
+/**
+ * Los dados de cada nivel del personaje, si no son el doble, el triple… de los primeros (*Shillelagh*: 1d8, 1d10, 1d12 y 2d6)
+ * o si no hay ninguno a nivel 1 (*Golpe Certero* de 2024: 1d6 desde el 5).
+ */
+function replacedDice(s: Obj): [number, string][] | undefined {
+	const list = [s.scalingLevelDice].flat().filter(isObj);
+	if (s.level !== 0 || list.length !== 1 || !isObj(list[0].scaling)) return undefined;
+	const steps = Object.entries(list[0].scaling).map(([level, dice]): [number, string] => [Number(level), str(dice)]).sort((a, b) => a[0] - b[0]);
+	const read = steps.map(([, dice]) => /^(\d+)d(\d+)$/.exec(dice));
+	const [first] = read;
+	if (!first || read.some((m) => !m)) return undefined;
+	if (steps[0][0] > 1) return steps;
+	return read.every((m) => m && m[2] === first[2] && Number(m[1]) % Number(first[1]) === 0) ? undefined : steps;
 }
 
 /** Los aumentos `{@scaledamage BASE|niveles|AUMENTO}` o `{@scaledice …}`: las bases, el aumento y su frase hasta ahí. */

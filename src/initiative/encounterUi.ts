@@ -382,7 +382,7 @@ export async function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts
 		},
 		include,
 	);
-	tracker.insert(result.combatants, { replace: opts.replace, round: result.round, currentId: result.currentId });
+	tracker.insert(result.combatants, { replace: opts.replace, round: result.round, currentId: result.currentId, links: enc.links });
 	notify(T("encounters.loaded", { name: enc.name, count: result.combatants.length }));
 	if (result.rolls.length) notify(result.rolls.join("\n"), 6000);
 	if (result.lostCasters) notify(T("encounters.lostCasters", { count: result.lostCasters }), 8000);

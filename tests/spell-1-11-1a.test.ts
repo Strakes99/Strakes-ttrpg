@@ -161,7 +161,7 @@ const join = (p: { text: string }[] | undefined) => p?.map((x) => x.text).join("
 	};
 	const p = (draft.damage as { parts: Obj[] }[])[0].parts[0];
 	t("«Aumento»: se ve «×1»; «2X» queda «×2» y se guarda «x2»; «3x2d6», marcado", [seen, type(up, "2X"), up.value, p.per_level, type(up, "3x2d6")], ["×1", false, "×2", "x2", true]);
-	t("Lo que admiten, al pasar el ratón", [tip(dmg, "Aumento") ?? null, tip(dmg, "Dados") ?? null, !!tip(heal, "Dados")], ["Dados (1d6), un número (5) o repeticiones (x1).", null, true]);
+	t("Lo que admiten, al pasar el ratón", [tip(dmg, "Aumento") ?? null, tip(dmg, "Dados") ?? null, !!tip(heal, "Dados")], ["Dados (1d6), un número (5), repeticiones (x1) o el nivel desde el que vale (N5).", null, true]);
 	const [dice, ...rest] = inputs(heal);
 	const h = (draft.healing as { parts: Obj[] }[])[0].parts[0];
 	const first = [dice.value, rest.every((x) => x.disabled), h.bonus];

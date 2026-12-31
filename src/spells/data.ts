@@ -168,6 +168,8 @@ export function parseLevels(v: unknown): number[] {
 /** Una opción del daño: sus partes, unidas por «más». Las opciones, unidas por «o». */
 export interface SpellDamageOption {
 	parts: SpellDamagePart[];
+	/** Desde qué nivel del personaje vale (1.12), hasta que llega el siguiente (`activeOptions`); sin él, siempre. */
+	from?: number;
 }
 
 /** Lo que da una curación que no es curar (1.11): PG temporales o PG máximos. */
@@ -195,6 +197,8 @@ export interface Healing {
 /** Una opción de la curación, como las del daño (1.11): sus partes, unidas por «más». Las opciones, unidas por «o». */
 export interface HealingOption {
 	parts: Healing[];
+	/** Como en el daño (1.12). */
+	from?: number;
 }
 
 /** Las curaciones con texto que se reconocen y se traducen: por su id y escritas, en los dos idiomas. */
@@ -225,6 +229,33 @@ export function parseRepeats(v: unknown): number | undefined {
 export function readPerLevel(v: unknown, bonus: boolean): string | undefined {
 	const repeats = parseRepeats(v);
 	return repeats ? `x${repeats}` : bonus ? diceBonus(v) : dice(v);
+}
+
+/**
+ * El nivel del personaje desde el que vale una opción (1.12), escrito en `per_level` en lugar de lo que sube: «N5», «L5»,
+ * «nivel 5» o «level 5» (así queda en la nota), del 1 al 20.
+ */
+export function parseFromLevel(v: unknown): number | undefined {
+	const m = /^(?:n|l|lvl?|niv|nivel|level)\.?\s*(\d{1,2})$/i.exec(str(v));
+	const n = m ? Number(m[1]) : 0;
+	return n >= 1 && n <= 20 ? n : undefined;
+}
+/** El de una opción de la nota: el de cualquiera de sus partes vale para toda ella. */
+const readFrom = (parts: readonly unknown[]): { from?: number } => {
+	const from = parts.map((p) => (isObj(p) ? parseFromLevel(p.per_level) : undefined)).find((n) => n !== undefined);
+	return from === undefined ? {} : { from };
+};
+
+/** Las opciones que valen a un nivel del personaje (sin él, una criatura: el 1): las que no dicen nivel y las del último alcanzado. */
+export function activeOptions<O extends { from?: number }>(options: readonly O[], level = 1): O[] {
+	const last = Math.max(0, ...options.map((o) => (o.from !== undefined && o.from <= level ? o.from : 0)));
+	return options.filter((o) => o.from === undefined || o.from === last);
+}
+
+/** Las opciones agrupadas por el nivel desde el que valen, en orden; las que no lo dicen, con las del 1. */
+export function optionsByLevel<O extends { from?: number }>(options: readonly O[]): { level: number; options: O[] }[] {
+	const levels = [...new Set(options.map((o) => o.from ?? 1))].sort((a, b) => a - b);
+	return levels.map((level) => ({ level, options: options.filter((o) => (o.from ?? 1) === level) }));
 }
 
 /** Cuántas veces ha subido con el nivel del personaje (`level`): los niveles de `levels` que ya tiene. */
@@ -468,8 +499,9 @@ function readDamage(v: unknown): SpellDamageOption[] {
 	const out: SpellDamageOption[] = [];
 	for (const x of items) {
 		if (!isObj(x)) continue;
-		const parts = (Array.isArray(x.parts) ? x.parts : []).map(readDamagePart).filter((p): p is SpellDamagePart => !!p);
-		if (parts.length) out.push({ parts });
+		const raw: unknown[] = Array.isArray(x.parts) ? x.parts : [];
+		const parts = raw.map(readDamagePart).filter((p): p is SpellDamagePart => !!p);
+		if (parts.length) out.push({ parts, ...readFrom(raw) });
 	}
 	return out;
 }
@@ -499,7 +531,7 @@ function readHealingPart(v: unknown): Healing | undefined {
 const healingOptions = (v: unknown): Raw[] => (Array.isArray(v) ? (v as unknown[]) : [v]).filter(isObj).map((x) => (Array.isArray(x.parts) ? x : { parts: [x] }));
 function readHealing(v: unknown): HealingOption[] {
 	return healingOptions(v)
-		.map((o) => ({ parts: (o.parts as unknown[]).map(readHealingPart).filter((p): p is Healing => !!p) }))
+		.map((o) => ({ parts: (o.parts as unknown[]).map(readHealingPart).filter((p): p is Healing => !!p), ...readFrom(o.parts as unknown[]) }))
 		.filter((o) => o.parts.length);
 }
 

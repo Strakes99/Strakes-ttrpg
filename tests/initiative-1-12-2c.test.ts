@@ -32,7 +32,7 @@ const file = Object.assign(new TFile(), { path: "S/Orco.md", basename: "Orco" })
 function plugin() {
 	const p = fakePlugin();
 	p.settings = { ...structuredClone(DEFAULT_SETTINGS), ...p.settings, statblockPrefix: "", pcPrefix: "", statblockSuffix: "" };
-	Object.assign(p.app, { vault: { getAbstractFileByPath: (k: string) => (k === file.path ? file : null), getMarkdownFiles: () => [], adapter: { exists: async () => false, list: async () => ({ files: [], folders: [] }) } } });
+	Object.assign(p.app, { vault: { on: () => ({}), getAbstractFileByPath: (k: string) => (k === file.path ? file : null), getMarkdownFiles: () => [], adapter: { exists: async () => false, list: async () => ({ files: [], folders: [] }) } } });
 	Object.assign(p.app.metadataCache, { getFileCache: () => ({ frontmatter: ORC }) });
 	Object.assign(p.events, { on: () => ({}) });
 	Object.assign(p, { manifest: { dir: "plugin", id: "strakes-ttrpg" }, noteUses: { keepHp() {}, inNote: () => false }, tracker: new InitiativeTracker(p) });
@@ -223,4 +223,30 @@ void test("cargar: la opción de cada modo, entre los botones y la tabla", async
 	assert.match(before[0]!, /Omitir/);
 	el.querySelectorAll<HTMLElement>(".strakes-enc-mode button")[1].click();
 	assert.match(what()[0]!, /ronda/);
+});
+
+void test("notas y mapas de un encuentro (1.12, paso 5): se añaden y se quitan, con deshacer", async () => {
+	const p = plugin();
+	const panel = new EncountersPanel(p, doc);
+	const enc = { ...encounter(p), links: ["Lugares/Cripta.md", "Mapas/Cripta.smap"] };
+	(panel as unknown as { edit(path: string, e: Encounter): void }).edit("Encuentros/Cripta.md", enc);
+	const chips = () => [...panel.el.querySelectorAll(".strakes-sb-tag")].map((c) => c.querySelector("a")?.getAttribute("data-href"));
+	const redraw = () => (panel as unknown as { renderEditor(): void }).renderEditor();
+	assert.deepEqual(chips(), ["Lugares/Cripta", "Mapas/Cripta.smap"]);
+	const box = panel.el.querySelector(".strakes-sb-tags")!;
+	assert.equal(box.closest("label"), null);
+	box.querySelector<HTMLElement>(".strakes-sb-tag-remove")!.click();
+	redraw();
+	assert.deepEqual([chips(), footer(panel.el)[0][2]], [["Mapas/Cripta.smap"], false]);
+	await flush();
+	panel.stepHistory(true);
+	assert.deepEqual([chips().length, footer(panel.el)[0][2]], [2, true]);
+	// El buscador del campo (el último que se crea es el de la fila de añadir).
+	const inner = panel as unknown as { open: unknown; linksField(parent: HTMLElement, o: unknown): void };
+	inner.linksField(doc.createElement("div"), inner.open);
+	Object.assign(globalThis, { Event: dom.window.Event });
+	(AbstractInputSuggest as unknown as { last: { selectSuggestion(f: unknown): void } }).last.selectSuggestion({ path: "Otra.md", extension: "md" });
+	redraw();
+	assert.deepEqual([chips().at(-1), panel.el.querySelector<HTMLInputElement>(".strakes-sb-tag-input")!.value], ["Otra", ""]);
+	await panel.close(false);
 });

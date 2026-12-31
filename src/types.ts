@@ -255,6 +255,8 @@ export interface CombatState {
 	combatants: Combatant[];
 	currentId: string | null;
 	round: number;
+	/** Las notas y los mapas enlazados, por su ruta (1.12); sin ninguno, no está. */
+	links?: string[];
 }
 
 /**
@@ -338,6 +340,8 @@ export interface Encounter {
 	/** Columnas y ronda y turno marcados (lo desmarcado se conserva, pero no se carga por defecto). */
 	marks: EncounterMarks;
 	combatants: Combatant[];
+	/** Las notas y los mapas enlazados, por su ruta (1.12); sin ninguno, no está. */
+	links?: string[];
 }
 
 /** "overlay": caja en una esquina; si la pantalla de jugadores está vacía, se amplía para llenarla. */

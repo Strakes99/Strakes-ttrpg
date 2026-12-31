@@ -2,6 +2,7 @@ import { normalizePath } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { CombatState, Combatant, ConditionEntry, Encounter, EncounterColumns, EncounterGroupIgnore, EncounterLoadOptions, EncounterLoadSettings, EncounterMarks, EncounterSaveOptions, Portrait, uid } from "../types";
 import { splitName } from "./portrait";
+import { renameLinks } from "./linkData";
 import { lastNumber, parseInitiative } from "./tracker";
 import { initiativeInput } from "./statblockLink";
 
@@ -114,8 +115,8 @@ export async function deleteEncounter(plugin: StrakesTTRPG, path: string): Promi
 }
 
 /**
- * Al renombrar o mover un archivo de la bóveda: los statblocks de los encuentros lo siguen (los retratos no se guardan
- * en los encuentros desde la 1.5.1, paso 3b). `renames`: pares [antes, después]. Cambia el encuentro en el sitio; devuelve si cambió algo.
+ * Al renombrar o mover un archivo de la bóveda: los statblocks, las notas y los mapas de los encuentros lo siguen (los
+ * retratos no se guardan en los encuentros desde la 1.5.1, paso 3b). `renames`: pares [antes, después]. Cambia el encuentro en el sitio; devuelve si cambió algo.
  */
 export function applyRenames(encounter: Encounter, renames: [string, string][]): boolean {
 	const map = new Map(renames);
@@ -128,7 +129,7 @@ export function applyRenames(encounter: Encounter, renames: [string, string][]):
 			changed = true;
 		}
 	}
-	return changed;
+	return renameLinks(encounter, map) || changed;
 }
 
 // ---------------------------------------------------------------- lectura
@@ -170,6 +171,7 @@ export function normalizeEncounter(raw: unknown, fallbackName: string): Encounte
 			...(c.ownUses === true ? { ownUses: true } : {}),
 		});
 	}
+	const links = Array.isArray(r.links) ? [...new Set(r.links.filter((p): p is string => typeof p === "string" && p !== ""))] : [];
 	const currentId = typeof r.currentId === "string" && combatants.some((c) => c.id === r.currentId) ? r.currentId : null;
 	return {
 		name: typeof r.name === "string" && r.name.trim() ? r.name.trim() : fallbackName,
@@ -177,6 +179,7 @@ export function normalizeEncounter(raw: unknown, fallbackName: string): Encounte
 		currentId,
 		marks: normalizeMarks(r.marks),
 		combatants,
+		...(links.length ? { links } : {}),
 	};
 }
 
@@ -250,7 +253,7 @@ export function draftFromCombat(state: CombatState, opts: EncounterSaveOptions):
 		.map(({ portrait: _portrait, ...c }) => c);
 	const lostCasters = relinkConditions(combatants, new Map(combatants.map((c) => [c.id, c.id])));
 	const currentId = state.currentId !== null && combatants.some((c) => c.id === state.currentId) ? state.currentId : null;
-	return { encounter: { name: "", round: currentId ? state.round : 1, currentId, marks, combatants }, lostCasters };
+	return { encounter: { name: "", round: currentId ? state.round : 1, currentId, marks, combatants, ...(state.links?.length ? { links: [...state.links] } : {}) }, lostCasters };
 }
 
 /** ¿Lleva el encuentro nuevo algún PJ o aliado del combate del que salió? (la casilla «Incluir los PJ y aliados») */

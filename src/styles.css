@@ -642,6 +642,43 @@ button.strakes-init-thumb svg {
 	scrollbar-gutter: stable;
 	margin-right: calc(-1 * var(--strakes-init-gutter, 0px));
 }
+.strakes-init-links.is-hidden {
+	display: none;
+}
+/* Las notas y los mapas del combate, fijos al pie (1.12, paso 5): con muchos, se desplazan aparte. */
+.strakes-init-links {
+	flex: none;
+	max-height: 25%;
+	overflow-y: auto;
+	padding-top: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+}
+.strakes-init-link-list {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1) var(--size-4-3);
+}
+.strakes-init-link {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	min-width: 0;
+	max-width: 100%;
+	font-size: var(--font-ui-small);
+}
+.strakes-enc-link {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.strakes-enc-link-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--text-muted);
+	--icon-size: var(--icon-s);
+}
 .strakes-init-empty {
 	color: var(--text-faint);
 	text-align: center;
