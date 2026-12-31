@@ -229,16 +229,9 @@ void (async () => {
 		const at = rows.findIndex((r) => r.name === L("optionsShow"));
 		return rows.slice(at).map((r) => (r.el.classList.contains("strakes-tpl-sub") ? `  ${r.name}` : r.name));
 	};
-	t("orden: qué se ve, la forma y su casilla (con escalón)", editor({}), [L("optionsShow"), L("optionsLook"), `  ${L("optionsCards")}`]);
-	t("con «Solo los nombres», «Opciones en lista»", editor({ optionsLook: "names" }), [L("optionsShow"), L("optionsLook"), `  ${L("optionsList")}`]);
-	t(
-		"aparte y plegadas: la forma de las sin elegir, sin escalón, y su casilla de tarjetas",
-		editor({ optionsShow: "folded", optionsUnchosen: "folded" }),
-		[L("optionsShow"), L("optionsLook"), `  ${L("optionsCards")}`, L("optionsUnchosen"), `  ${L("optionsUnchosenCards")}`],
-	);
-	t("aparte y solo los nombres: su casilla de lista", editor({ optionsShow: "folded", optionsUnchosen: "names" }).slice(-2), [L("optionsUnchosen"), `  ${L("optionsUnchosenList")}`]);
-	t("con las demás y solo los nombres: sin casilla (manda la de las elegidas)", editor({ optionsShow: "all", optionsUnchosen: "names" }).slice(-1), [L("optionsUnchosen")]);
-	t("los nombres", [L("optionsCards"), L("optionsUnchosenCards")], ["Opciones en tarjetas", "Opciones sin elegir en tarjetas"]);
+	// Desde la 1.12 (paso 5), las casillas van dentro del desplegable de la forma: `template-editor-1-12-5`.
+	t("orden: qué se ve y la forma", editor({}), [L("optionsShow"), L("optionsLook")]);
+	t("con «Aparte», la de las sin elegir, sin escalón", editor({ optionsShow: "folded", optionsUnchosen: "folded" }), [L("optionsShow"), L("optionsLook"), L("optionsUnchosen")]);
 
 	// ---------- El atenuado: la marca y su dibujo ----------
 	t(

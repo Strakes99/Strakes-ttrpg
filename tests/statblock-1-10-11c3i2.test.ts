@@ -144,7 +144,7 @@ let panel: HTMLElement = dom.window.document.createElement("div");
 const look = (render: (el: HTMLElement, t: StatblockTemplate, ctx: LookContext) => void, tpl: StatblockTemplate) => {
 	rows = [];
 	panel = dom.window.document.createElement("div");
-	render(panel, tpl, { app: {} as never, readOnly: false, commit: (apply) => apply(), live: (apply) => apply(), done: () => {}, open: new Set(["frame"]) });
+	render(panel, tpl, { app: {} as never, readOnly: false, commit: (apply) => apply(), live: (apply) => apply(), done: () => {}, open: new Set(["frame", "lines", "boxes"]) });
 	return names();
 };
 const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "property", field, ...extra }) as PropertyBlock;
@@ -205,10 +205,10 @@ const tpl = (blocks: Block[], extra: Partial<StatblockTemplate> = {}) => normali
 {
 	const section = blockOptions({ type: "section", field: "spellcasting", cards: true, bigData: true } as Block);
 	const entry = blockOptions({ type: "entry", section: "spellcasting", name: "Conjuros", card: true, bigData: true } as Block);
-	const card = ["Título centrado", "Fila de datos", "Etiqueta", "Texto grande", "En cuadro", "Espacios en la tarjeta", "Característica de lanzamiento"];
+	const card = ["Título centrado", "Fila de datos", "Etiqueta", "Texto grande", "En cuadro", "Espacios de conjuro", "Característica de lanzamiento"];
 	t("C28: en la sección", card.filter((n) => section.includes(n)), card);
 	t("C28: en una entrada suelta, las mismas", card.filter((n) => entry.includes(n)), card);
-	t("C28: en otra sección, sin las de lanzamiento", blockOptions({ type: "entry", section: "traits", name: "X", card: true, bigData: true } as Block).includes("Espacios en la tarjeta"), false);
+	t("C28: en otra sección, sin las de lanzamiento", blockOptions({ type: "entry", section: "traits", name: "X", card: true, bigData: true } as Block).includes("Espacios de conjuro"), false);
 	const root: Block[] = [{ type: "section", field: "spellcasting", cards: true, centerTitle: true, bigData: { labelAt: "above", inBox: true }, slotsLayout: "rows", abilityLine: false, statsInRow: true }];
 	sectionToEntries(root, [0], ["Conjuros"]);
 	t("C28: «Convertir en entradas» las conserva todas", root, [{ type: "entry", section: "spellcasting", name: "Conjuros", card: true, centerTitle: true, bigData: { labelAt: "above", inBox: true }, slotsLayout: "rows", abilityLine: false, statsInRow: true }]);
@@ -251,32 +251,31 @@ void (async () => {
 {
 	const plain = tpl([]);
 	const framed = tpl([], { appearance: { border: { width: 2 } } });
-	t("C13: «Margen interior», en «Marco y líneas» y solo con marco (no en General)", [look(renderAppearance, plain).includes("Margen interior"), look(renderAppearance, framed).includes("Margen interior"), look(renderGeneral, framed).includes("Margen interior")], [false, true, false]);
+	t("C13: «Margen interior», en «Marco» y solo con marco (no en General)", [look(renderAppearance, plain).includes("Margen interior"), look(renderAppearance, framed).includes("Margen interior"), look(renderGeneral, framed).includes("Margen interior")], [false, true, false]);
 	t("General: sin la sección «Entradas»", look(renderGeneral, plain).includes("Mostrar el origen de las entradas"), false);
 	const spell = tpl([], { kind: "spell" });
-	t("General de conjuro: «Forma de las casillas», al final de Textos", look(renderGeneral, spell).slice(-1), ["Forma de las casillas"]);
-	t("Entradas: lo de General, la forma de las casillas y los iconos, en tres secciones", look(renderEntries, plain), [
-		"Junto al nombre",
+	t("«Forma de las casillas», en Apariencia y no en General (1.12, paso 5)", [look(renderGeneral, spell).includes("Forma de las casillas"), look(renderAppearance, spell).includes("Forma de las casillas"), look(renderAppearance, plain).includes("Forma de las casillas")], [false, true, true]);
+	t("Entradas: contenido, usos y opciones", look(renderEntries, plain), [
+		"Contenido",
 		"Mostrar el origen de las entradas",
 		"Iconos de acción",
 		"Datos destacados",
 		"Usos",
-		"Usos y recuperación",
-		"Usos",
-		"Contador de usos",
-		"Forma de las casillas",
+		"Posición de los usos",
+		"Recarga abreviada",
+		"Forma de los usos",
+		"Número del contador",
 		"Opciones",
-		// Desde la versión 3 de la maqueta de las opciones en la hoja: qué se ve, la forma y su casilla.
+		// Qué se ve y la forma, con su reparto en la misma fila (1.12, paso 5).
 		"Opciones sin elegir",
 		"Forma de las opciones",
-		"Opciones en tarjetas",
 	]);
 	rows = [];
 	look(renderEntries, plain);
 	t("C20: con las demás, aparte y plegadas u ocultas (por defecto)", rowOf("Opciones sin elegir").dropdown, { value: "", options: ["all", "folded", ""], change: rowOf("Opciones sin elegir").dropdown?.change });
 	const app = look(renderAppearance, plain);
 	const groups = Array.from(panel.querySelectorAll("summary")).map((x) => x.textContent);
-	t("Apariencia: «Marco y líneas», sin «Otros»", [groups.includes("Marco y líneas"), groups.includes("Otros"), app.includes("Fondo de los cuadros"), app.includes("Iconos de acción")], [true, false, true, false]);
+	t("Apariencia: «Marco», sin «Otros»", [groups.includes("Marco"), groups.includes("Otros"), app.includes("Fondo de los cuadros"), app.includes("Iconos de acción")], [true, false, true, false]);
 	t("C13: «Líneas de borde a borde», solo con marco", [app.includes("Líneas de borde a borde"), look(renderAppearance, framed).includes("Líneas de borde a borde")], [false, true]);
 	look(renderAppearance, plain);
 	t("C12: la barra tapa el borde", rowOf("Color de la barra de arriba y abajo").desc, "Tapa el borde de arriba y de abajo.");

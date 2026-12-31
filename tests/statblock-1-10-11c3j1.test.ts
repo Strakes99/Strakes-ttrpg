@@ -35,12 +35,12 @@ const altMap = alt as Record<string, string>;
 	t(
 		"T4: «Forma» en los bloques; cada contador con su nombre",
 		[esMap["templateEditor.opt.style"], esMap["templateEditor.look.usesDisplayCounter"], esMap["templateEditor.look.counterShows"], esMap["templateEditor.look.part.counter"]],
-		["Forma", "Contador", "Contador de usos", "Usos con nombre"],
+		["Forma", "Contador", "Número del contador", "Usos con nombre"],
 	);
 	t("T11: «Restablecer», también en la pregunta", [esMap["templateEditor.look.reset"], /^¿Restablecer/.test(esMap["templateEditor.look.resetAllConfirm"]), /^Reset/.test(enMap["templateEditor.look.resetAllConfirm"])], ["Restablecer", true, true]);
 	t("T11: las unidades con palabra, igual en los dos idiomas", [esMap["templateEditor.look.feetWord"], enMap["templateEditor.look.feetWord"]], ["Palabra («30 pies»)", "Abbreviation (“30 ft.”)"]);
 	const caps = /Acciones Adicionales|Acción Adicional|de Guarida|de Ritual, de Concentración/;
-	const t14 = ["templateEditor.look.iconsDesc", "templateEditor.opt.withIconDesc", "templateEditor.look.countersSpellDesc"];
+	const t14 = ["templateEditor.opt.withIconDesc", "templateEditor.look.countersSpellDesc"];
 	t("T14: en español, mayúscula solo al principio; en el alternativo, en cada palabra", [t14.filter((k) => caps.test(esMap[k])), t14.filter((k) => !caps.test(altMap[k] ?? ""))], [[], []]);
 	t("T15: «Sin bloques» dice qué hacer", esMap["templateEditor.noBlocks"], "Sin bloques. Añade uno con +.");
 	t("T18: los botones que abren un diálogo, con «…»", ["templateEditor.rename", "templateEditor.importOpen", "templateEditor.exportOpen"].map((k) => [esMap[k].endsWith("…"), enMap[k].endsWith("…")]), [[true, true], [true, true], [true, true]]);

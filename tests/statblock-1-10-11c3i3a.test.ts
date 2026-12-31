@@ -131,10 +131,10 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		[
 			[content, [opt("field"), opt("detailAc"), opt("visibleEmpty")]],
 			[look, [opt("label"), opt("labelText"), opt("large"), opt("inBox"), opt("sub"), "Atenuado", opt("align")]],
-			[more, [opt("lineBefore"), opt("lineAfter")]],
+			[more, [opt("lines")]],
 		],
 	);
-	t("«Ancho completo», en «Más opciones»", groups(prop("ac"), { canSpan: true })[2], [more, [opt("lineBefore"), opt("lineAfter"), opt("fullWidth")]]);
+	t("«Ancho completo», en «Más opciones»", groups(prop("ac"), { canSpan: true })[2], [more, [opt("lines"), opt("fullWidth")]]);
 	t("dentro de un grupo a ancho completo, la línea en «Más opciones»", [groups(prop("ac"), { canSpan: true, spanByGroup: true })[2][0], panel.querySelectorAll(".strakes-tpl-opt-group")[2]?.textContent], [more, T("templateEditor.opt.fullWidthByGroup")]);
 	t("«Casilla en cada letra», en «Aspecto»", groups(prop("components"), { kind: "spell" })[1][1].slice(-1), [opt("withCircles")]);
 	t("S6: lo que depende de otra, con ella (Cómo se escriben los PX)", groups(prop("challenge"))[0][1].slice(-3), [opt("xpLair"), opt("xpStyle"), opt("visibleEmpty")]);
@@ -147,7 +147,7 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		],
 	);
 	// Con las líneas en «Más opciones» (T6, 11c.3j2), ya no tienen un solo grupo.
-	const lineRows = [opt("lineBefore"), opt("lineAfter")];
+	const lineRows = [opt("lines")];
 	t("Rejilla: Aspecto y Más opciones", groups({ type: "grid", columns: 2, blocks: [] }), [[look, [opt("columns"), opt("stack"), opt("columnLines"), opt("widths")]], [more, lineRows]]); // «Apilar», justo debajo de «Columnas» (U7, 11c.8c)
 	t("Rejilla: la explicación, arriba", panel.firstElementChild?.textContent, opt("gridHint"));
 	// «Características con habilidades» (paso 11c.5); «Número grande», solo con las puntuaciones.
@@ -157,7 +157,7 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		[
 			// «Dato principal», justo debajo de «Puntuaciones» (Q4, 11c.8c).
 			[content, [opt("saves"), opt("skillsShown"), opt("scores"), opt("mainData"), opt("withInitiative"), opt("withConcentration")]],
-			[look, [opt("arrangement"), opt("fullNames"), opt("profMarks"), opt("boxed")]],
+			[look, [opt("columns"), opt("fullNames"), opt("profMarks"), opt("boxed")]],
 			[more, lineRows],
 		],
 	);
@@ -170,14 +170,14 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		[opt("style"), opt("saves"), opt("mainData"), opt("fullNames")],
 	]);
 	t("Ficha sin puntuaciones, sin «Dato principal»", groups({ type: "abilities", style: "cards", scores: false })[1][1], [opt("style"), opt("saves"), opt("fullNames")]);
-	t("Características con habilidades: sin puntuaciones, sin «Dato principal»", groups({ type: "abilitySkills", scores: false })[1][1], [opt("arrangement"), opt("fullNames"), opt("profMarks"), opt("boxed")]);
+	t("Características con habilidades: sin puntuaciones, sin «Dato principal»", groups({ type: "abilitySkills", scores: false })[1][1], [opt("columns"), opt("fullNames"), opt("profMarks"), opt("boxed")]);
 	t("Salvaciones: «Todas las salvaciones» y, con ella, en una columna y las marcas", [groups(prop("saves"))[0][1], groups(prop("saves", { all: true }))[0][1]], [
 		[opt("field"), opt("allSaves"), opt("visibleEmpty")],
-		[opt("field"), opt("allSaves"), opt("allSavesOneColumn"), opt("profMarks"), opt("modFirst"), opt("withConcentration")],
+		[opt("field"), opt("allSaves"), opt("columns"), opt("profMarks"), opt("modFirst"), opt("withConcentration")],
 	]);
-	t("Habilidades: con «Todas las habilidades», también las marcas", groups(prop("skills", { all: true }))[0][1], [opt("field"), opt("allSkills"), opt("allOneColumn"), opt("profMarks"), opt("modFirst"), opt("withInitiative")]);
+	t("Habilidades: con «Todas las habilidades», también las marcas", groups(prop("skills", { all: true }))[0][1], [opt("field"), opt("allSkills"), opt("columns"), opt("profMarks"), opt("modFirst"), opt("withInitiative")]);
 	t("Características con habilidades: todo encendido por defecto", [opt("saves"), opt("scores"), opt("fullNames"), opt("profMarks"), opt("boxed")].map((n) => (groups({ type: "abilitySkills" }), rowOf(n).toggle?.value)), [true, true, true, true, true]);
-	t("Plegable: Aspecto y Más opciones", groups({ type: "collapsible", title: "X", blocks: [] }), [[look, [opt("title"), opt("collapsed")]], [more, lineRows]]);
+	t("Plegable: Aspecto y Más opciones", groups({ type: "collapsible", title: "X", blocks: [] }), [[look, [opt("title"), opt("fold")]], [more, lineRows]]);
 	t("Línea de tipo: Contenido y Más opciones", groups({ type: "subtitle", field: "typeLine" }).map((g) => g[0]), [content, more]);
 	t("Título: solo las líneas, sin título de grupo", groups({ type: "title", field: "name" }), [["", lineRows]]);
 	t(
@@ -190,16 +190,16 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		],
 	);
 	t(
-		"Línea de nivel y descripción",
+		"Línea de nivel (en español, sin «Nivel en ordinal») y descripción",
 		[groups({ type: "levelLine" } as Block).map((g) => g[1]), groups({ type: "description" } as Block).map((g) => g[0])],
-		[[[opt("levelWithRitual")], [opt("ordinal")], lineRows], [look, more]],
+		[[[opt("levelWithRitual")], lineRows], [look, more]],
 	);
 	t(
 		"Entrada",
 		groups({ type: "entry", section: "actions", name: "Garra" }, { canSpan: true }),
 		[
 			[content, [opt("entryName")]],
-			[look, [opt("card"), opt("entryFold"), opt("showKind")]],
+			[look, [opt("card"), opt("fold"), opt("showKind")]],
 			[more, [...lineRows, opt("fullWidth")]],
 		],
 	);
@@ -225,7 +225,7 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 		[
 			[content, [opt("section"), opt("spellLists"), opt("unprepared"), opt("spellList"), opt("spellOrder"), opt("spellCounts")]],
 			[look, [opt("title"), opt("cards"), opt("slotCount")]],
-			[more, [opt("lineBefore"), opt("lineAfter"), opt("atBottom")]],
+			[more, [opt("lines"), opt("atBottom")]],
 		],
 	);
 	// «Conjuros sin preparar en lista» (maqueta de las opciones en la hoja, versión 3): solo con los no preparados aparte.
@@ -235,7 +235,7 @@ const [content, look, more] = [opt("group.content"), opt("group.look"), opt("gro
 	// Y detrás, «Recuperación de los espacios» (paso 11c.7e, al probarlo), que solo sale con ellos aparte.
 	t("con los espacios aparte, sin el número (C10)", groups(spells({ cards: true, bigData: true, slotsLayout: "rows" }))[1][1].slice(-3), [opt("slotsLayout"), opt("slotsRecovery"), opt("abilityLine")]);
 	t("con tarjetas sin la fila de datos, al final", groups(spells({ cards: true }))[1][1].slice(-2), [opt("dataRow"), opt("slotCount")]);
-	t("otra sección: sin número de espacios", groups({ type: "section", field: "actions" })[1][1], [opt("title"), opt("cards"), opt("entriesFold")]);
+	t("otra sección: sin número de espacios", groups({ type: "section", field: "actions" })[1][1], [opt("title"), opt("cards"), opt("fold")]);
 }
 
 // ---------- T1: la fila «Título» ----------

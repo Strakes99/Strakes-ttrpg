@@ -329,7 +329,7 @@ void test("arreglo: la tabla sale también suelta y en una casilla de rejilla (a
 
 {
 	const es = JSON.parse(readFileSync("src/i18n/locales/es.json", "utf8")) as Record<string, string>;
-	t("textos nuevos", [es["templateEditor.opt.abilitiesCards"], es["templateEditor.opt.oneRow"], es["templateEditor.opt.allSaves"], es["templateEditor.opt.allSavesOneColumn"]], ["Ficha", "Una fila", "Todas las salvaciones", "Todas las salvaciones en una columna"]);
+	t("textos nuevos", [es["templateEditor.opt.abilitiesCards"], es["templateEditor.opt.oneRow"], es["templateEditor.opt.allSaves"]], ["Ficha", "Una fila", "Todas las salvaciones"]);
 	const css = readFileSync("src/styles.css", "utf8");
 	const q = (w: number, n: number) => css.includes(`@container strakes-ability-cards (max-width: ${w}em) {\n\t.strakes-stat-abilities.is-cards > .strakes-stat-ability-cards {\n\t\t--strakes-card-cols: ${n};`);
 	t("«Ficha» con poco sitio: 3, 2 y 1 por fila (7 em por ficha)", [q(47, 3), q(23, 2), q(15, 1)], [true, true, true]);

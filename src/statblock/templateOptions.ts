@@ -2,7 +2,7 @@ import { extraButton, moveArrows, resetArrow, stepRow } from "../ui/settingRows"
 import { ColumnBar, columnBar, ColumnBarOptions, Share, toShares, toWeights, withAuto } from "../ui/columnBar";
 import { AbstractInputSuggest, App, Setting } from "obsidian";
 import { attachWrap } from "../links/wrapSelection";
-import { T, TC, TranslationKey } from "../i18n";
+import { contentLanguage, T, TC, TranslationKey } from "../i18n";
 import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, EntryBlock, SpellListLook, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock, gridTrack, SPELL_COLUMN_ORDER, SPELL_WIDTH_COLUMNS, SYMBOL_WIDTH, SpellTableBlock, WeaponTableBlock, drawnWidths, setTableWidths, tableColumns, tableColumnWeights, widthOwners } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { ORIGIN_TYPES } from "./data";
@@ -463,17 +463,45 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				.setDisabled(readOnly)
 				.onChange((v) => ctx.commit(() => put(b, key, v ? undefined : true))),
 		);
-	/** Las dos líneas, con su explicación (C23), en «Más opciones». */
 	/** «Dato principal» (paso 11c.5): el número grande, el modificador (por defecto) o la puntuación. */
 	const mainData = () =>
 		dropdown(opt("mainData"), "big", [
 			["mod", opt("mainMod")],
 			["score", opt("mainScore")],
 		]);
+	/** «Líneas»: antes, después o las dos (1.12; eran dos interruptores), con su explicación (C23), en «Más opciones». */
 	const lines = () => {
 		into("more");
-		toggle(opt("lineBefore"), "lineBefore", false, opt("lineDesc"));
-		toggle(opt("lineAfter"), "lineAfter", false, opt("lineDesc"));
+		pick(
+			row(opt("lines"), opt("lineDesc")),
+			[
+				["", opt("linesNone")],
+				["before", opt("linesBefore")],
+				["after", opt("linesAfter")],
+				["both", opt("linesBoth")],
+			],
+			(() => {
+				const { lineBefore, lineAfter } = b as { lineBefore?: boolean; lineAfter?: boolean };
+				return lineBefore && lineAfter ? "both" : lineBefore ? "before" : lineAfter ? "after" : "";
+			})(),
+			(v) => {
+				put(b, "lineBefore", v === "before" || v === "both" || undefined);
+				put(b, "lineAfter", v === "after" || v === "both" || undefined);
+			},
+		);
+	};
+	/**
+	 * Un desplegable que decide varias claves a la vez (1.12, paso 5: donde había dos interruptores para una sola elección);
+	 * la primera opción es la de por defecto. `store` escribe lo elegido.
+	 */
+	const pick = (s: Setting, options: [string, string][], now: string, store: (v: string) => void) => {
+		s.addDropdown((d) => {
+			for (const [value, label] of options) d.addOption(value, label);
+			d.setValue(now)
+				.setDisabled(readOnly)
+				.onChange((v) => ctx.commit(() => store(v)));
+		});
+		return resetArrow(s, now === options[0][0], readOnly, () => ctx.commit(() => store(options[0][0]))), s;
 	};
 	/** Una lista; la primera opción es la de por defecto (no se escribe). */
 	/** «Orden» de las tablas y de las listas de conjuros (1.11, punto 5.10). */
@@ -594,32 +622,21 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 	const textStyle = (def: TextPart) =>
 		dropdown(opt("textStyle"), "style", [def, ...partsOfKind(ctx.kind).filter((p) => p !== def)].map((p): [string, string] => [p, partName(p, ctx.kind)]));
 	/**
-	 * Lo que se pliega (la tabla de conjuros, por nivel; las entradas de una sección, paso 12a), con `fold` (`open` o `closed`): el
-	 * interruptor y, debajo, si va plegado al abrir la nota. Al apagarlo y encenderlo, vuelve como estaba.
+	 * «Plegable», igual en todas partes (S14; 1.12, paso 5): No · Abierto · Plegado, en `fold`. En el bloque «Plegable», sin el
+	 * «No» (`collapsed`).
 	 */
-	const foldRows = (target: { fold?: "open" | "closed" }, name: string, collapsed: string) => {
-		const fold = target.fold;
-		row(opt(name)).addToggle((t) =>
-			t
-				.setValue(fold !== undefined)
-				.setDisabled(readOnly)
-				.onChange((on) =>
-					ctx.commit(() => {
-						if (!on) keep(target, "fold", fold);
-						put(target, "fold", on ? (kept.get(target)?.fold ?? "open") : undefined);
-					}),
-				),
+	const foldRow = (target: { fold?: "open" | "closed" }, desc?: string) =>
+		pick(
+			row(opt("fold"), desc),
+			[
+				["", opt("foldNo")],
+				["open", opt("foldOpen")],
+				["closed", opt("foldClosed")],
+			],
+			target.fold ?? "",
+			(v) => put(target, "fold", v || undefined),
 		);
-		if (fold)
-			under(() =>
-				row(opt(collapsed)).addToggle((t) =>
-					t
-						.setValue(fold === "closed")
-						.setDisabled(readOnly)
-						.onChange((v) => ctx.commit(() => (target.fold = v ? "closed" : "open"))),
-				),
-			);
-	};
+
 	/**
 	 * Cómo se ve un valor con su etiqueta (`CellShape`; 1.10, paso 12a), igual en una propiedad y en la fila de datos de una
 	 * tarjeta: «Etiqueta» (dónde va), «Texto grande» y «En cuadro». `def`: la forma por defecto; `ownLabel`: lo que va debajo de
@@ -641,7 +658,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		resetArrow(label, now.labelAt === def.labelAt, readOnly, () => set({ labelAt: def.labelAt }));
 		if (now.labelAt !== "none" && ownLabel) under(ownLabel);
 		for (const key of ["large", "inBox"] as const)
-			row(opt(key)).addToggle((t) =>
+			row(opt(key), key === "inBox" ? opt("inBoxDesc") : undefined).addToggle((t) =>
 				t
 					.setValue(now[key] === true)
 					.setDisabled(readOnly)
@@ -865,8 +882,20 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					});
 			}
 			if (b.field === "initiative") toggle(opt("detailInitiative"), "detail", true);
-			if (b.field === "senses") toggle(opt("passive"), "passive", true);
-			if (b.field === "senses" && b.passive !== false) under(() => toggle(opt("passiveEmpty"), "passiveEmpty", false, opt("passiveEmptyDesc")));
+			if (b.field === "senses")
+				pick(
+					row(opt("passive"), opt("passiveDesc")),
+					[
+						["", opt("cellShow.always")],
+						["others", opt("passiveOthers")],
+						["no", opt("cellShow.never")],
+					],
+					b.passive === false ? "no" : b.passiveEmpty ? "others" : "",
+					(v) => {
+						put(b, "passive", v === "no" ? false : undefined);
+						put(b, "passiveEmpty", v === "others" || undefined);
+					},
+				);
 			if (b.field === "speed") toggle(opt("walkLabel"), "walkLabel", false, opt("walkLabelDesc"));
 			// «Todas las habilidades» y, desde el paso 11c.5, «Todas las salvaciones»: en su tabla, con sus marcas si se quiere.
 			if (b.field === "skills" || b.field === "saves") {
@@ -874,11 +903,15 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				toggle(opt(skills ? "allSkills" : "allSaves"), "all", false, opt(skills ? "allSkillsDesc" : "allSavesDesc"));
 				if (b.all)
 					under(() => {
-						row(opt(skills ? "allOneColumn" : "allSavesOneColumn")).addToggle((t) =>
-							t
-								.setValue(b.allColumns === 1)
-								.setDisabled(readOnly)
-								.onChange((v) => ctx.commit(() => put(b, "allColumns", v ? 1 : undefined))),
+						dropdown(
+							opt("columns"),
+							"allColumns",
+							[
+								["1", T("templateEditor.look.columnsOne")],
+								["2", T("templateEditor.look.columnsTwo")],
+							],
+							Number,
+							"2",
 						);
 						toggle(opt("profMarks"), "marks", false, opt("profMarksDesc"));
 						toggle(opt("modFirst"), "modFirst", false, opt("modFirstDesc"));
@@ -961,8 +994,19 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				if (b.split)
 					under(() => {
 						toggle(T("statblock.class"), "splitClass", true);
-						toggle(T("statblock.pcLevel"), "splitLevel", true);
-						if (b.splitLevel !== false) under(() => toggle(opt("splitLevelHide"), "splitLevelHide", false, opt("splitLevelHideDesc")));
+						pick(
+							row(T("statblock.pcLevel"), opt("splitLevelDesc")),
+							[
+								["", opt("cellShow.always")],
+								["several", opt("splitLevelSeveral")],
+								["no", opt("cellShow.never")],
+							],
+							b.splitLevel === false ? "no" : b.splitLevelHide ? "several" : "",
+							(v) => {
+								put(b, "splitLevel", v === "no" ? false : undefined);
+								put(b, "splitLevelHide", v === "several" || undefined);
+							},
+						);
 						toggle(T("statblock.subclass"), "splitSubclass", true);
 					});
 				// Sin separar, cómo se escribe el nivel: con escalón, porque depende de «Separar en campos» (U8, paso 11c.8c; S24).
@@ -1047,7 +1091,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			// Los dados de golpe y las salvaciones contra la muerte (1.10, paso 12a): en casillas o en contador, como las entradas, y,
 			// las salvaciones, en línea o en columnas.
 			if (b.field === "hitDice" || b.field === "deathSaves")
-				dropdown(T("sbForm.usesDisplay"), "usesDisplay", [
+				dropdown(T("templateEditor.look.usesDisplay"), "usesDisplay", [
 					["", T("sbForm.usesDisplayTemplate")],
 					["boxes", T("sbForm.usesDisplayBoxes")],
 					["counter", T("sbForm.usesDisplayCounter")],
@@ -1138,12 +1182,12 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			toggle(opt("withConcentration"), "concentration", false, opt("concentrationUnderCon"));
 			into("look");
 			dropdown(
-				opt("arrangement"),
+				opt("columns"),
 				"layout",
 				[
-					["1", T("settings.oneColumn")],
-					["2", T("settings.twoColumns")],
-					["3", T("settings.threeColumns")],
+					["1", T("templateEditor.look.columnsOne")],
+					["2", T("templateEditor.look.columnsTwo")],
+					["3", T("templateEditor.look.columnsThree")],
 					["6", opt("oneRow")],
 				],
 				Number,
@@ -1176,7 +1220,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			// Con tarjetas (1.10, paso 7c; maqueta 17.2): el nombre centrado y la fila de datos en grande.
 			if (!(b.cards && under(() => cardLook(slotCount)))) slotCount();
 			// «Entradas plegables» (1.10, paso 12a). No en la de lanzamiento de conjuros: sus bloques no llevan nombre bajo su título.
-			if (!spells) foldRows(b, "entriesFold", "entriesCollapsed");
+			if (!spells) foldRow(b, opt("foldEntriesDesc"));
 			// Donde hay entradas de varios tipos (1.11, Z17).
 			if (isOriginSection(b.field) || b.field === "loose") toggle(opt("showKinds"), "showKind", false, opt("showKindDesc"));
 			lines();
@@ -1194,8 +1238,11 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		case "levelLine":
 			explain("levelLineHint");
 			toggle(opt("levelWithRitual"), "withRitual", false, opt("levelWithRitualDesc"));
-			into("look");
-			toggle(opt("ordinal"), "ordinal", false, opt("ordinalDesc"));
+			// Solo cambia algo en inglés (S6; 1.12, paso 5).
+			if (contentLanguage() === "en") {
+				into("look");
+				toggle(opt("ordinal"), "ordinal", false, opt("ordinalDesc"));
+			}
 			lines();
 			return;
 		case "description":
@@ -1338,7 +1385,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			into("look");
 			titleRow("title", TC("statblock.spellTable.title"));
 			// «Plegable por nivel» y, con él, «Plegado al abrir la nota» (C18).
-			foldRows(b, "spellTableFold", "collapsed");
+			foldRow(b, opt("foldLevelsDesc"));
 			if (tableColumns(b).length > 1) tableWidths(row(opt("widths"), opt("widthsDesc")), b, ctx);
 			lines();
 			return;
@@ -1375,7 +1422,15 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			explain("collapsibleHint");
 			into("look");
 			titleRow("title", "");
-			toggle(opt("collapsed"), "collapsed", false);
+			pick(
+				row(opt("fold")),
+				[
+					["", opt("foldOpen")],
+					["closed", opt("foldClosed")],
+				],
+				b.collapsed ? "closed" : "",
+				(v) => put(b, "collapsed", v === "closed" || undefined),
+			);
 			lines();
 			return;
 		case "entry": {
@@ -1407,7 +1462,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				if (spells) slotCountRow();
 			};
 			if (!(b.card && under(() => cardLook(slotCount)))) slotCount();
-			foldRows(b, "entryFold", "entryCollapsed");
+			foldRow(b);
 			if (!spells) toggle(opt("showKind"), "showKind", false, opt("showKindDesc"));
 			lines();
 			return;

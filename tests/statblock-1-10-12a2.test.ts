@@ -198,5 +198,5 @@ void (async () => {
 	const rule = /\n\.strakes-stat-top-cell \{([^}]*)\}/.exec(css)?.[1] ?? "";
 	t("una rejilla dentro de otra no hereda sus columnas ni sus anchos", ["--sb-grid-columns: initial", "--sb-grid-template: initial"].map((x) => rule.includes(x)), [true, true]);
 	const src = readFileSync("src/statblock/templateOptions.ts", "utf8");
-	t("editor: «Entradas plegables», no en la de lanzamiento de conjuros", src.includes('if (!spells) foldRows(b, "entriesFold", "entriesCollapsed")'), true);
+	t("editor: «Plegable», no en la de lanzamiento de conjuros", src.includes('if (!spells) foldRow(b, opt("foldEntriesDesc"))'), true);
 }

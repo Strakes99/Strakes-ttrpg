@@ -1,6 +1,6 @@
 // 1.10, paso 11c.3i3b: la flecha de restablecer (T17) detrás de los desplegables, colores, campos de texto y deslizadores
 // del editor de plantillas (no en los interruptores ni en lo obligatorio), y «Restablecer todo» en todos los grupos de
-// Apariencia, también «Marco y líneas».
+// Apariencia, también los del marco.
 import { ExtraButtonComponent, Setting } from "obsidian";
 import { dom } from "./jsdom-dom";
 import { T, setTranslateContent, TranslationKey } from "../src/i18n";
@@ -213,8 +213,7 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	const entries = tpl({ recovery: "below" });
 	rows = [];
 	renderEntries(dom.window.document.createElement("div"), entries, ctx());
-	// «Usos» es también el título de su sección: la fila, la última con ese nombre.
-	t("Entradas: desplegables con flecha", [arrow(look("recovery")), rows.filter((r) => r.name === look("usesDisplay")).pop()?.arrow?.disabled, arrow(look("counters"))], [false, true, true]);
+	t("Entradas: desplegables con flecha", [arrow(look("recovery")), arrow(look("usesDisplay")), arrow(look("optionsLook"))], [false, true, true]);
 	click(look("recovery"));
 	t("Entradas: al pulsarla, se borra", entries.recovery, undefined);
 
@@ -224,9 +223,9 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	renderAppearance(dom.window.document.createElement("div"), app, ctx(["title", "frame"]));
 	t("Apariencia: grosor cambiado, con flecha", arrow(look("weight")), false);
 	t("Apariencia: los colores, con flecha", arrow(look("background")), true);
-	t("Apariencia: «Restablecer todo» en todos los grupos, también «Marco y líneas»", groupResets.length >= 3, true);
-	t("«Marco y líneas» sin cambios: desactivado", groupResets[groupResets.length - 1].disabled, true);
+	t("Apariencia: «Restablecer todo» en todos los grupos, también los del marco", groupResets.length >= 3, true);
+	t("«Cuadros y casillas» sin cambios: desactivado", groupResets[groupResets.length - 1].disabled, true);
 	groupResets.length = 0;
 	renderAppearance(dom.window.document.createElement("div"), tpl({ appearance: { border: { width: 2 } } }), ctx());
-	t("«Marco y líneas» con el borde cambiado: activo", groupResets[groupResets.length - 1].disabled, false);
+	t("«Marco» con el borde cambiado: activo; «Líneas» y «Cuadros y casillas», no", groupResets.slice(-3).map((r) => r.disabled), [false, true, true]);
 }

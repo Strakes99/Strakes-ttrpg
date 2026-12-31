@@ -155,7 +155,7 @@ void (async () => {
 	const show = T("templateEditor.look.optionsShow");
 	const unchosen = T("templateEditor.look.optionsUnchosen");
 	const names = editor({ optionsShow: "folded" });
-	t("editor: qué se ve, la forma de las elegidas y su casilla, y la de las sin elegir", names.slice(names.indexOf(show)), [show, T("templateEditor.look.optionsLook"), T("templateEditor.look.optionsCards"), unchosen]);
+	t("editor: qué se ve, la forma de las elegidas y la de las sin elegir", names.slice(names.indexOf(show)), [show, T("templateEditor.look.optionsLook"), unchosen]);
 	const row = rows.find((r) => r.name === unchosen)!;
 	t("sin escalón (S24: depende de dos filas) y con la etiqueta «PJ»", [row.el.classList.contains("strakes-tpl-sub"), row.nameEl.querySelector(".strakes-tpl-pc")?.textContent], [false, "PJ"]);
 	t("con «Con las demás», también", editor({ optionsShow: "all" }).includes(unchosen), true);

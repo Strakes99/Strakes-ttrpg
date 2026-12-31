@@ -107,8 +107,8 @@ function numberSetting(
 }
 
 /** Una opción de sí o no que se escribe solo encendida. */
-function flagRow(el: HTMLElement, t: StatblockTemplate, key: "shortRecharge" | "hideMeleeReach" | "optionsList" | "optionsUnchosenList" | "optionsCards" | "optionsUnchosenCards", ctx: LookContext): Setting {
-	return new Setting(el).setName(L(key)).addToggle((c) =>
+function flagRow(el: HTMLElement, t: StatblockTemplate, key: "longLabels" | "shortRecharge" | "showOrigin", ctx: LookContext): Setting {
+	return new Setting(el).setName(L(key)).setDesc(L(`${key}Desc`)).addToggle((c) =>
 		c
 			.setValue(!!t[key])
 			.setDisabled(ctx.readOnly)
@@ -210,26 +210,11 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 		if (t.alsoUnits?.includes(u)) style(u, 2);
 	}
 	// Solo en las de statblock: los conjuros no tienen alcance de ataque ni recarga.
-	if (!spell) flagRow(el, t, "hideMeleeReach", ctx).setDesc(L("hideMeleeReachDesc"));
 	heading("sectionTexts");
-	new Setting(el)
-		.setName(L("longLabels"))
-		.setDesc(L("longLabelsDesc"))
-		.addToggle((c) =>
-			c
-				.setValue(!!t.longLabels)
-				.setDisabled(readOnly)
-				.onChange((v) =>
-					ctx.commit(() => {
-						if (v) t.longLabels = true;
-						else delete t.longLabels;
-					}),
-				),
-		);
+	flagRow(el, t, "longLabels", ctx);
 	// En las de conjuro no hay pestaña «Entradas»: la forma de las casillas (Ritual, Concentración y los círculos de los
 	// componentes) va aquí (decidido el 2026-12-19).
-	if (spell) return void boxShape(el, t, ctx);
-	flagRow(el, t, "shortRecharge", ctx).setDesc(L("shortRechargeDesc"));
+	if (spell) return;
 	// Las frases de los ataques y las salvaciones (1.10, paso 1): las de 2024 o las de 2014.
 	const phrases = new Setting(el)
 		.setName(L("attackPhrases"))
@@ -248,6 +233,21 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 				),
 		);
 	resetArrow(phrases, t.attackPhrases === undefined, readOnly, () => ctx.commit(() => delete t.attackPhrases));
+	// Encendido por defecto, por el nombre (S14): apagado, `hideMeleeReach`.
+	new Setting(el)
+		.setName(L("meleeReach"))
+		.setDesc(L("meleeReachDesc"))
+		.addToggle((c) =>
+			c
+				.setValue(!t.hideMeleeReach)
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v) delete t.hideMeleeReach;
+						else t.hideMeleeReach = true;
+					}),
+				),
+		);
 }
 
 /**
@@ -257,9 +257,8 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void {
 	const { readOnly } = ctx;
 	/** Un desplegable cuyo primer valor (`""`) no se escribe. */
-	const pick = (key: "recovery" | "usesDisplay" | "counterShows" | "highlights" | "optionsShow" | "optionsLook" | "optionsUnchosen", options: [string, string][], desc = true) => {
-		const s = new Setting(el).setName(L(key));
-		if (desc) s.setDesc(L(`${key}Desc`));
+	const pick = (key: "recovery" | "usesDisplay" | "counterShows" | "optionsShow", options: [string, string][]) => {
+		const s = new Setting(el).setName(L(key)).setDesc(L(`${key}Desc`));
 		s.addDropdown((d) => {
 			for (const [v, label] of options) d.addOption(v, label);
 			d.setValue((t[key] as string | undefined) ?? "")
@@ -276,35 +275,33 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	};
 	// Por secciones, como General (pedido al probar el 11c.3i2): lo de junto al nombre, los usos y las opciones.
 	const heading = (key: string) => new Setting(el).setName(L(key)).setHeading();
-	heading("entriesName");
+	heading("entriesContent");
 	// Solo en un PJ: con la etiqueta «PJ» (U1, paso 11c.8c).
-	const origin = new Setting(el)
-		.setName(L("showOrigin"))
-		.setDesc(L("showOriginDesc"))
-		.addToggle((c) =>
-			c
-				.setValue(!!t.showOrigin)
-				.setDisabled(readOnly)
-				.onChange((v) =>
-					ctx.commit(() => {
-						if (v) t.showOrigin = true;
-						else delete t.showOrigin;
-					}),
-				),
-		);
+	const origin = flagRow(el, t, "showOrigin", ctx);
 	pcTag(origin.nameEl);
 	lookToggle(el, t, ctx, L("icons"), ["icons"], L("iconsDesc"));
 	// Los datos destacados de las entradas (1.10, paso 7c): en línea (por defecto desde la prueba del 11c.3i2) o no se ven; en
 	// las tarjetas con «Fila de datos», en la fila.
-	pick("highlights", [
-		["", L("highlightsInline")],
-		["hidden", L("highlightsHidden")],
-	]);
+	new Setting(el)
+		.setName(L("highlights"))
+		.setDesc(L("highlightsDesc"))
+		.addToggle((c) =>
+			c
+				.setValue(t.highlights !== "hidden")
+				.setDisabled(readOnly)
+				.onChange((v) =>
+					ctx.commit(() => {
+						if (v) delete t.highlights;
+						else t.highlights = "hidden";
+					}),
+				),
+		);
 	heading("entriesUses");
 	pick("recovery", [
 		["", L("recoveryAfter")],
 		["below", L("recoveryBelow")],
 	]);
+	flagRow(el, t, "shortRecharge", ctx);
 	// Cómo se ven los usos de todas las entradas (1.10, paso 7; maqueta 5.3); cada una puede cambiarlo («Mostrar como»).
 	pick("usesDisplay", [
 		["", L("usesDisplayAuto")],
@@ -315,7 +312,6 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 		["", L("counterRemaining")],
 		["used", L("counterUsed")],
 	]);
-	boxShape(el, t, ctx);
 	// Las opciones de las entradas (1.10, paso 8; maqueta 5.4): qué se ve, cómo se ven las elegidas y cómo las sin elegir
 	// (maqueta de las opciones en la hoja, versión 3, aprobada el 2026-12-23; antes, primero la forma). Los valores guardados,
 	// los de antes.
@@ -329,34 +325,44 @@ export function renderEntries(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 		]).nameEl,
 	);
 	// Cómo se ven las elegidas y, debajo, su casilla: con «Solo los nombres», uno por línea; si no, en tarjetas.
-	pick("optionsLook", [
-		["", L("optionsOpen")],
+	// La forma y su reparto, en un solo desplegable (1.12, paso 5; eran tres filas): `look` y, detrás de «+», la casilla que le toca
+	// («en tarjetas» o, con «Solo los nombres», «en lista»).
+	const lookRow = (name: string, look: "optionsLook" | "optionsUnchosen", list: "optionsList" | "optionsUnchosenList", cards: "optionsCards" | "optionsUnchosenCards", options: [string, string][]) => {
+		const flag = (v: string | undefined) => (v === "names" ? list : cards);
+		const written = `${t[look] ?? ""}${t[flag(t[look])] ? "+" : ""}`;
+		// Una casilla que no cuenta en este momento no cambia lo que se ve: la forma, sin ella.
+		const now = options.some(([v]) => v === written) ? written : (t[look] ?? "");
+		const set = (v: string) =>
+			ctx.commit(() => {
+				const shape = v.replace("+", "");
+				delete t[look];
+				delete t[list];
+				delete t[cards];
+				if (shape) (t as unknown as Record<string, unknown>)[look] = shape;
+				if (v.endsWith("+")) t[flag(shape)] = true;
+			});
+		const s = new Setting(el).setName(L(look)).addDropdown((d) => {
+			for (const [v, label] of options) d.addOption(v, label);
+			d.setValue(now).setDisabled(readOnly).onChange(set);
+		});
+		if (name) s.setDesc(name);
+		return resetArrow(s, now === "", readOnly, () => set("")), s;
+	};
+	const folded: [string, string][] = [
 		["folded", L("optionsFolded")],
-		["names", L("optionsNames")],
-	]);
-	stepRow(flagRow(el, t, t.optionsLook === "names" ? "optionsList" : "optionsCards", ctx), 1);
-	// «Forma de las opciones sin elegir» (1.10, paso 11c.9; maqueta de las opciones en la hoja, O1 y O6): con «Ocultas», no
-	// sale. Depende de dos filas («Opciones sin elegir» y «Forma de las opciones», que copia con «Como las elegidas»): detrás
-	// de la última y sin escalón (S24). Por defecto, como las elegidas.
-	if (t.optionsShow) {
-		const s = pick(
-			"optionsUnchosen",
-			[
-				["", L("optionsSame")],
-				["folded", L("optionsFolded")],
-				["names", L("optionsNames")],
-			],
-			false,
-		);
-		pcTag(s.nameEl);
-		// Su casilla: aparte y con «Solo los nombres», en lista (con «Con las demás» van intercaladas y manda «Opciones en
-		// lista»); «Plegadas», en tarjetas.
-		if (t.optionsShow === "folded" && t.optionsUnchosen === "names") pcTag(stepRow(flagRow(el, t, "optionsUnchosenList", ctx), 1).nameEl);
-		if (t.optionsUnchosen === "folded") pcTag(stepRow(flagRow(el, t, "optionsUnchosenCards", ctx), 1).nameEl);
-	}
+		["folded+", L("optionsFoldedCards")],
+	];
+	const names: [string, string][] = [
+		["names", L("optionsNamesRow")],
+		["names+", L("optionsNamesList")],
+	];
+	lookRow(L("optionsLookDesc"), "optionsLook", "optionsList", "optionsCards", [["", L("optionsOpen")], ["+", L("optionsOpenCards")], ...folded, ...names]);
+	// La de las sin elegir (paso 11c.9): sin escalón, porque depende de dos filas (S24). Con las demás, los nombres van como los de
+	// las elegidas: sin «en lista».
+	if (t.optionsShow)
+		pcTag(lookRow("", "optionsUnchosen", "optionsUnchosenList", "optionsUnchosenCards", [["", L("optionsSame")], ...folded, ...(t.optionsShow === "folded" ? names : [["names", L("optionsNames")] as [string, string]])]).nameEl);
 }
 
-/** Hay marco (fondo, borde o barra): con él se notan el margen interior y las líneas de borde a borde (C13). */
 const hasFrame = (t: StatblockTemplate) => appearanceCss(t.appearance).classes.includes("has-frame");
 
 /** Sí o no de la apariencia; «no» no se escribe. */
@@ -388,7 +394,11 @@ function boxShape(el: HTMLElement, t: StatblockTemplate, ctx: LookContext): void
 }
 
 /** Los textos del statblock, en el orden de «Apariencia». */
-const TEXT_GROUPS = ["title", "subtitle", "heading", "label", "boxLabel", "value", "text", "entryName", "optionName", "highlight", "large", "recovery", "counter"] as const;
+const TEXT_SECTIONS = [
+	["sectionHead", ["title", "subtitle", "heading"]],
+	["sectionProperties", ["label", "boxLabel", "value", "large"]],
+	["sectionEntries", ["text", "entryName", "optionName", "counter", "highlight", "recovery"]],
+] as const;
 
 /** La plantilla tiene algo con «Títulos de sección»: un Plegable o una tabla con título (1.10, paso 11c.3d, E8). */
 const usesHeading = (blocks: readonly Block[]): boolean =>
@@ -396,7 +406,7 @@ const usesHeading = (blocks: readonly Block[]): boolean =>
 const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 /** Las claves de la apariencia del grupo «Marco y líneas». */
-const FRAME_KEYS = ["background", "border", "bar", "padding", "lines", "boxes"];
+const FRAME_KEYS = ["background", "border", "bar", "padding"];
 
 export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: LookContext): void {
 	const { readOnly } = outer;
@@ -610,41 +620,45 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 	const spell = templateKind(t) === "spell";
 	const m = ctx.measured;
 	const weightLabel = (w: number) => (w === 400 ? L("weightNormal") : w === 700 ? L("weightBold") : String(w));
-	for (const part of TEXT_GROUPS) {
-		// En los conjuros, ni entradas con usos ni opciones de clase.
-		if (spell && ((part === "heading" && !usesHeading(t.blocks)) || part === "recovery" || part === "counter" || part === "optionName")) continue;
-		const level = spell && part === "subtitle";
-		group(part, L(level ? "part.levelLine" : `part.${part}`), L(level ? "part.levelLineDesc" : `part.${part}Desc`), (body) => {
-			// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.
-			const same = part !== "text" && get([part, "sameAsText"]) === true;
-			if (part !== "text")
-				new Setting(body)
-					.setName(L("sameAsText"))
-					.setDesc(L("sameAsTextDesc"))
-					.addToggle((c) =>
-						c
-							.setValue(same)
-							.setDisabled(readOnly)
-							.onChange((v) => ctx.commit(() => (v ? setSameAsText(t, part) : unsetSameAsText(t, part, m?.text.text, m?.base)))),
-					);
-			const from = same ? "text" : part;
-			const seen: LookSample = m?.text[from] ?? {};
-			const off = readOnly || same;
-			fontSetting(body, [part, "font"], (get([from, "font"]) as string | undefined) ?? "", seen.font, off);
-			sizeSetting(body, [from, "size"], seen.size, same);
-			choice(
-				body,
-				L("weight"),
-				[from, "weight"],
-				WEIGHTS.map((w): [number, string] => [w, weightLabel(w)]),
-				seen.weight === undefined ? undefined : weightLabel(seen.weight),
-				same,
-			);
-			yesNoChoice(body, L("smallCaps"), [from, "smallCaps"], seen.smallCaps, same);
-			yesNoChoice(body, L("italic"), [from, "italic"], seen.italic, same);
-			color(body, L("color"), [from, "color"], seen.color, same);
-			if (part === "heading") toggle(body, L("lineBelow"), ["heading", "lineBelow"]);
-		});
+	const heading = (key: string) => new Setting(el).setName(L(key)).setHeading();
+	for (const [section, parts] of TEXT_SECTIONS) {
+		heading(section);
+		for (const part of parts) {
+			// En los conjuros, ni entradas con usos ni opciones de clase.
+			if (spell && ((part === "heading" && !usesHeading(t.blocks)) || part === "recovery" || part === "counter" || part === "optionName")) continue;
+			const level = spell && part === "subtitle";
+			group(part, L(level ? "part.levelLine" : `part.${part}`), L(level ? "part.levelLineDesc" : `part.${part}Desc`), (body) => {
+				// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.
+				const same = part !== "text" && get([part, "sameAsText"]) === true;
+				if (part !== "text")
+					new Setting(body)
+						.setName(L("sameAsText"))
+						.setDesc(L("sameAsTextDesc"))
+						.addToggle((c) =>
+							c
+								.setValue(same)
+								.setDisabled(readOnly)
+								.onChange((v) => ctx.commit(() => (v ? setSameAsText(t, part) : unsetSameAsText(t, part, m?.text.text, m?.base)))),
+						);
+				const from = same ? "text" : part;
+				const seen: LookSample = m?.text[from] ?? {};
+				const off = readOnly || same;
+				fontSetting(body, [part, "font"], (get([from, "font"]) as string | undefined) ?? "", seen.font, off);
+				sizeSetting(body, [from, "size"], seen.size, same);
+				choice(
+					body,
+					L("weight"),
+					[from, "weight"],
+					WEIGHTS.map((w): [number, string] => [w, weightLabel(w)]),
+					seen.weight === undefined ? undefined : weightLabel(seen.weight),
+					same,
+				);
+				yesNoChoice(body, L("smallCaps"), [from, "smallCaps"], seen.smallCaps, same);
+				yesNoChoice(body, L("italic"), [from, "italic"], seen.italic, same);
+				color(body, L("color"), [from, "color"], seen.color, same);
+				if (part === "heading") toggle(body, L("lineBelow"), ["heading", "lineBelow"]);
+			});
+		}
 	}
 
 	// ---------------------------------------------------------------- daño y curación (1.10, paso 10a; maqueta 13)
@@ -689,6 +703,7 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 	// las casillas, a «Entradas» (ya no hay «Otros»).
 	const px = (v: number) => L("px", { n: num(v) });
 	// «Restablecer todo» (T17): lo de este grupo está en varias claves de la apariencia (`FRAME_KEYS`).
+	heading("sectionFrame");
 	group("frame", L("frame"), undefined, (frame) => {
 		// Sin medir (el fondo transparente, el borde o la barra sin dibujar), el selector enseña el color que se ve por
 		// defecto, no el del texto (visto por el desarrollador tras probar el paso 11c.3d).
@@ -713,10 +728,15 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 				seen: m?.padding && unit?.[0] ? m.padding[0] / unit[0] : undefined,
 			});
 		}
+	}, FRAME_KEYS);
+	group("lines", L("linesGroup"), undefined, (frame) => {
 		color(frame, L("linesColor"), ["lines", "color"], m?.lines?.color);
 		number(frame, L("linesWidth"), ["lines", "width"], { min: 0, max: 6, step: 1, start: 1, unit: px, seen: m?.lines?.width });
 		// Solo con marco, que es cuando se nota (C13).
 		if (hasFrame(t)) toggle(frame, L("linesFull"), ["lines", "fullWidth"], L("linesFullDesc"));
+	});
+	group("boxes", L("boxesGroup"), undefined, (frame) => {
 		color(frame, L("boxes"), ["boxes", "background"], m?.boxes);
-	}, FRAME_KEYS);
+		boxShape(frame, t, ctx);
+	}, ["boxes", "counters"]);
 }

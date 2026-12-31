@@ -122,7 +122,7 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	t("12b: dónde va la etiqueta", optionsOf(prop("pb")).row("Etiqueta").dropdown?.options, ["before", "after", "above", "below", "none"]);
 	{
 		const b = prop("saves", { all: true, inBox: true });
-		const has = () => ["Etiqueta", "Texto de la etiqueta", "Alineación", "Texto grande", "En cuadro", "Visible aunque esté vacío"].map((n) => optionsOf(b).names().includes(n));
+		const has = () => ["Etiqueta", "Texto de la etiqueta", "Alineación", "Texto grande", "En cuadro", "Mostrar sin datos"].map((n) => optionsOf(b).names().includes(n));
 		t("12b: la tabla, sin etiqueta por defecto y sin lo que no hace nada", [optionsOf(b).row("Etiqueta").dropdown?.value, optionsOf(b).row("Etiqueta").dropdown?.options, has()], ["", ["", "above", "below"], [true, false, false, false, false, false]]);
 		optionsOf(b).row("Etiqueta").dropdown?.change("below");
 		t("12b: con etiqueta, su texto y su alineación", [b.labelAt, has()], ["below", [true, true, true, false, false, false]]);
@@ -144,14 +144,14 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	t("C3: el texto de detrás apagado pasa a sin los PX", [b.detail, b.xp], [undefined, false]);
 }
 {
-	// C21: «Visible aunque esté vacío» y su texto.
+	// C21: «Mostrar sin datos» y su texto.
 	const b = prop("languages");
 	const o = optionsOf(b);
-	t("C21: apagado, sin texto", [o.row("Visible aunque esté vacío").toggle?.value, o.names().includes("Texto si está vacío")], [false, false]);
-	o.row("Visible aunque esté vacío").toggle?.change(true);
-	t("C21: encendido, con su texto", [b.hideEmpty, optionsOf(b).names().includes("Texto si está vacío")], [false, true]);
+	t("C21: apagado, sin texto", [o.row("Mostrar sin datos").toggle?.value, o.names().includes("Texto sin datos")], [false, false]);
+	o.row("Mostrar sin datos").toggle?.change(true);
+	t("C21: encendido, con su texto", [b.hideEmpty, optionsOf(b).names().includes("Texto sin datos")], [false, true]);
 	b.ifMissing = "Ninguno";
-	optionsOf(b).row("Visible aunque esté vacío").toggle?.change(false);
+	optionsOf(b).row("Mostrar sin datos").toggle?.change(false);
 	t("C21: apagado con un texto escrito, se conserva sin contar", [b.hideEmpty, b.ifMissing], [true, "Ninguno"]);
 	t("C21: con Casilla, ninguno", optionsOf(prop("ritual", { style: "check" }), { kind: "spell" }).names().some((n) => /vacío/.test(n)), false);
 }
@@ -217,31 +217,28 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	// C18 y C22: la tabla de conjuros.
 	const b = { type: "spellTable" } as Extract<Block, { type: "spellTable" }>;
 	let o = optionsOf(b);
-	t("C18: sin plegar, sin «Plegado al abrir la nota»", [o.row("Plegable por nivel").toggle?.value, o.names().includes("Plegado al abrir la nota")], [false, false]);
-	o.row("Plegable por nivel").toggle?.change(true);
-	t("C18: plegable, abierto", b.fold, "open");
-	optionsOf(b).row("Plegado al abrir la nota").toggle?.change(true);
+	// Una sola fila desde la 1.12 (paso 5).
+	t("C18: «Plegable», en No", [o.row("Plegable").dropdown?.value, o.row("Plegable").dropdown?.options], ["", ["", "open", "closed"]]);
+	o.row("Plegable").dropdown?.change("open");
+	t("C18: abierto", b.fold, "open");
+	optionsOf(b).row("Plegable").dropdown?.change("closed");
 	t("C18: plegado", b.fold, "closed");
 	optionsOf(b).row("Conjuros sin preparar").dropdown?.change("folded");
 	t("12a: «Aparte»", b.preparedOnly, "folded");
 	optionsOf(b).row("Conjuros sin preparar").dropdown?.change("hidden");
 	t("C22: «No preparados: Ocultos» es preparedOnly", b.preparedOnly, true);
-	o = optionsOf(b);
-	o.row("Plegable por nivel").toggle?.change(false);
-	optionsOf(b).row("Plegable por nivel").toggle?.change(true);
-	t("C18: al volver a encenderlo, plegado como antes", b.fold, "closed");
+	optionsOf(b).row("Plegable").dropdown?.change("");
+	t("C18: en No, sin la clave", "fold" in b, false);
 }
 
 {
-	// Paso 12a: «Entradas plegables», como «Plegable por nivel», y la forma de una propiedad en controles separados.
+	// Paso 12a: «Plegable» en las entradas, como en la tabla, y la forma de una propiedad en controles separados.
 	const s = { type: "section", field: "traits" } as Extract<Block, { type: "section" }>;
-	optionsOf(s).row("Entradas plegables").toggle?.change(true);
-	t("12a: entradas plegables, desplegadas", s.fold, "open");
-	optionsOf(s).row("Plegadas al abrir la nota").toggle?.change(true);
-	t("12a: plegadas al abrir la nota", s.fold, "closed");
-	optionsOf(s).row("Entradas plegables").toggle?.change(false);
-	t("12a: apagado, sin la opción de debajo", ["fold" in s, optionsOf(s).names().includes("Plegadas al abrir la nota")], [false, false]);
-	t("12a: no en la de lanzamiento de conjuros", optionsOf({ type: "section", field: "spellcasting" }).names().includes("Entradas plegables"), false);
+	optionsOf(s).row("Plegable").dropdown?.change("closed");
+	t("12a: entradas plegables, plegadas", s.fold, "closed");
+	optionsOf(s).row("Plegable").dropdown?.change("");
+	t("12a: en No, sin la clave", "fold" in s, false);
+	t("12a: no en la de lanzamiento de conjuros", optionsOf({ type: "section", field: "spellcasting" }).names().includes("Plegable"), false);
 
 	const b = prop("ac") as PropertyBlock;
 	t("12a: alineación, a la izquierda por defecto", [optionsOf(b).row("Alineación").dropdown?.value, optionsOf(b).row("Alineación").dropdown?.options.length], ["", 3]);
@@ -265,10 +262,10 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	const row = prop("initiative", { style: "row" });
 	t("12a: Iniciativa en fila: «Forma» y el texto de la etiqueta, sin dónde va", ["Forma", "Texto de la etiqueta", "Etiqueta", "Texto grande", "En cuadro"].map((n) => optionsOf(row).names().includes(n)), [true, true, false, false, false]);
 	const saves = prop("deathSaves");
-	optionsOf(saves).row("Mostrar como").dropdown?.change("counter");
+	optionsOf(saves).row("Forma de los usos").dropdown?.change("counter");
 	optionsOf(saves).row("Distribución").dropdown?.change("true");
 	t("12a: salvaciones contra la muerte: contador y en columnas", [saves.usesDisplay, saves.saveColumns], ["counter", true]);
-	t("12a: dados de golpe: «Mostrar como», sin «Distribución»; la CA, ninguna", [prop("hitDice"), prop("ac")].map((p) => ["Mostrar como", "Distribución"].map((n) => optionsOf(p).names().includes(n))), [[true, false], [false, false]]);
+	t("12a: dados de golpe: «Forma de los usos», sin «Distribución»; la CA, ninguna", [prop("hitDice"), prop("ac")].map((p) => ["Forma de los usos", "Distribución"].map((n) => optionsOf(p).names().includes(n))), [[true, false], [false, false]]);
 	const hp = prop("hp");
 	t("12a: PG: «Actuales y temporales», sin «Distribución» hasta encenderlo", [optionsOf(hp).names().includes("Distribución"), prop("ac")].map((x) => (typeof x === "boolean" ? x : optionsOf(x).names().includes("Actuales y temporales"))), [false, false]);
 	optionsOf(hp).row("Actuales y temporales").toggle?.change(true);
@@ -277,9 +274,9 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	optionsOf(hp).row("Distribución").dropdown?.change("columns");
 	t("12a: PG en columnas", hp, { type: "property", field: "hp", currentHp: true, hpColumns: true });
 	const g = { type: "group", blocks: [] } as Extract<Block, { type: "group" }>;
-	const vertical = (parents: Block["type"][]) => optionsOf(g, { parents }).names().includes("Contenido en vertical");
-	t("12a: «Contenido en vertical», solo directamente en una rejilla", [vertical([]), vertical(["grid"]), vertical(["group", "grid"]), vertical(["grid", "group"])], [false, true, true, false]);
-	optionsOf(g, { parents: ["grid"] }).row("Contenido en vertical").dropdown?.change("spread");
+	const vertical = (parents: Block["type"][]) => optionsOf(g, { parents }).names().includes("Alineación vertical");
+	t("12a: «Alineación vertical», solo directamente en una rejilla", [vertical([]), vertical(["grid"]), vertical(["group", "grid"]), vertical(["grid", "group"])], [false, true, true, false]);
+	optionsOf(g, { parents: ["grid"] }).row("Alineación vertical").dropdown?.change("spread");
 	t("12a: repartido", g.vertical, "spread");
 }
 
