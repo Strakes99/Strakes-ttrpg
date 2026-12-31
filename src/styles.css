@@ -5523,6 +5523,12 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 .strakes-f-group.is-grow {
 	flex: 1 1 100%;
 }
+/* Las filas de un grupo con título de una sección, a la distancia de las de la sección. */
+.strakes-f-group-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-4);
+}
 .strakes-f-group-title {
 	font-weight: var(--font-semibold);
 	font-size: var(--font-ui-small);
@@ -5862,6 +5868,14 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	.strakes-f-bonus .strakes-f-fit > .is-short {
 		display: inline;
 	}
+}
+/* Los datos de un bloque de conjuros (1.12, paso 5): «Bonificador de ataque» se abrevia si la fila no cabe en una línea
+   (`tightenRow`, en `formKit.ts`). */
+.strakes-f-row.is-tight .strakes-f-fit > .is-long {
+	display: none;
+}
+.strakes-f-row.is-tight .strakes-f-fit > .is-short {
+	display: inline;
 }
 /* Herramientas. */
 .strakes-f-tools {

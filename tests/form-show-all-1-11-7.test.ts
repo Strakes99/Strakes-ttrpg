@@ -1,5 +1,5 @@
 // 1.11: con «Mostrar todos los campos en el formulario», también los controles que dependen de una tabla de la plantilla:
-// «En la tabla de armas», las propiedades del ataque y «Mostrar» de la concentración.
+// «Tabla de armas», las propiedades del ataque y «Mostrar» de la concentración.
 import { dom } from "./jsdom-dom";
 import { DEFAULT_SETTINGS } from "../src/types";
 import { buildForm } from "../src/statblock/form";
@@ -21,7 +21,7 @@ Object.assign(dom.window, { createEl: () => null, createSpan: span });
 for (const k of ["HTMLDetailsElement", "Event"]) (globalThis as AnyObj)[k] = (dom.window as AnyObj)[k];
 
 
-const NAMES = ["En la tabla de armas", "Añadir propiedades", "Mostrar"];
+const NAMES = ["Tabla de armas", "Añadir propiedades", "Mostrar"];
 /** Cuáles de los tres salen en el formulario, con los bloques de su plantilla. */
 function shown(showAll: boolean, blocks: AnyObj[], weaponTable = true): string[] {
 	const settings = { ...structuredClone(DEFAULT_SETTINGS), statblockFormShowAll: showAll };
@@ -38,4 +38,4 @@ const saves = { type: "property", field: "saves", all: true, concentration: true
 t("Sin tablas en la plantilla, ninguno", shown(false, []), []);
 t("Con ellas, los tres", shown(false, [{ type: "weaponTable" }, saves]), NAMES);
 t("Con «Mostrar todos los campos», los tres aunque no las haya", shown(true, []), NAMES);
-t("Las propiedades siguen a la casilla", shown(true, [], false), ["En la tabla de armas", "Mostrar"]);
+t("Las propiedades siguen a la casilla", shown(true, [], false), ["Tabla de armas", "Mostrar"]);

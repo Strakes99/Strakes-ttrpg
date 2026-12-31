@@ -1,4 +1,4 @@
-// 1.11, paso 1a: daño y curación. Varios tipos de daño a elegir (5.11), «Sube» con números y repeticiones (5.9), curación
+// 1.11, paso 1a: daño y curación. Varios tipos de daño a elegir (5.11), «Aumento» con números y repeticiones (5.9), curación
 // con texto (5.22), el tipo sin «de» fuera de las frases (5.21) y la tabla de daño en una sola rejilla (5.13).
 import { dom } from "./jsdom-dom";
 import { setTranslateContent } from "../src/i18n";
@@ -77,7 +77,7 @@ const join = (p: { text: string }[] | undefined) => p?.map((x) => x.text).join("
 	t("Frase: uno solo conserva el «de»", phrase("fire").includes("de daño de fuego"), true);
 }
 
-// ---------- 5.9: «Sube» ----------
+// ---------- 5.9: «Aumento» ----------
 {
 	const per = (x: unknown) => sp(one({ dice: "1d6", type: "fire", per_level: x })).damage[0].parts[0].per_level;
 	t("Sube: dados, número y repeticiones en todas sus formas; «3x2d6» no", [per("1d4+1"), per(5), per("x1"), per("X1"), per("1x"), per("×2"), per("3x2d6"), per("x0")], ["1d4+1", "5", "x1", "x1", "x1", "x2", undefined, undefined]);
@@ -160,8 +160,8 @@ const join = (p: { text: string }[] | undefined) => p?.map((x) => x.text).join("
 		return bad;
 	};
 	const p = (draft.damage as { parts: Obj[] }[])[0].parts[0];
-	t("«Sube»: se ve «×1»; «2X» queda «×2» y se guarda «x2»; «3x2d6», marcado", [seen, type(up, "2X"), up.value, p.per_level, type(up, "3x2d6")], ["×1", false, "×2", "x2", true]);
-	t("Lo que admiten, al pasar el ratón", [tip(dmg, "Sube") ?? null, tip(dmg, "Dados") ?? null, !!tip(heal, "Dados")], ["Dados (1d6), un número (5) o repeticiones (x1).", null, true]);
+	t("«Aumento»: se ve «×1»; «2X» queda «×2» y se guarda «x2»; «3x2d6», marcado", [seen, type(up, "2X"), up.value, p.per_level, type(up, "3x2d6")], ["×1", false, "×2", "x2", true]);
+	t("Lo que admiten, al pasar el ratón", [tip(dmg, "Aumento") ?? null, tip(dmg, "Dados") ?? null, !!tip(heal, "Dados")], ["Dados (1d6), un número (5) o repeticiones (x1).", null, true]);
 	const [dice, ...rest] = inputs(heal);
 	const h = (draft.healing as { parts: Obj[] }[])[0].parts[0];
 	const first = [dice.value, rest.every((x) => x.disabled), h.bonus];

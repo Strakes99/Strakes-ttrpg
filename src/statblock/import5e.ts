@@ -1,5 +1,4 @@
 import { arr, isObj, Raw as Obj, rawStr as str } from "./readers";
-import { partAverage } from "./attacks";
 import { abilityMod, averageHp, pbForCr, xpForCr } from "./compute";
 import { ABILITIES, DEFENSE_PHRASES, defensePhrase, SKILLS } from "./data";
 import { findNameRef, insertNameTags } from "./nameTags";
@@ -765,7 +764,6 @@ function sentenceEnd(s: string, from = 0): number {
 }
 
 interface RawPart {
-	avg: number;
 	dice: string;
 	/** Lo que se suma a los dados («1d8 + 3» → 3). */
 	plus: number;
@@ -797,7 +795,7 @@ function readDamageRaw(s: string, lang: PhraseLang): { options: RawPart[][]; end
 		if (!dice || types.some((x) => !x)) return null;
 		const type = types.length > 1 ? types : types[0];
 		const current = options[options.length - 1];
-		current.push({ avg: Number(m[1]), ...dice, type });
+		current.push({ ...dice, type });
 		pos += m[0].length;
 		const join = re.join.exec(s.slice(pos));
 		if (!join || pos + join.index > sentenceEnd(s, pos)) return { options, end: pos };
@@ -823,8 +821,6 @@ function damageFields(options: RawPart[][], attackMod?: number, magic = 0): Obj[
 				if (magic) out.bonus = magic;
 			} else if (rolled && p.plus) out.bonus = p.plus;
 			out.type = p.type;
-			const calc = partAverage({ dice: p.dice, mod: out.mod === true, bonus: out.bonus as number | undefined }, attackMod ?? 0);
-			if (calc !== p.avg) out.average = p.avg;
 			if (p.text) out.text = convertText(p.text);
 			return out;
 		}),

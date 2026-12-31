@@ -78,9 +78,9 @@ t(
 	{ kind: "melee", ability: "str", to_hit: 9, range: "5", damage: [{ parts: [{ dice: "1d6", mod: true, type: "bludgeoning" }] }] },
 );
 t(
-	"2024: daño fijo y promedio que no cuadra con los dados (a mano)",
+	"2024: daño fijo y promedio que no cuadra con los dados (no se guarda, 1.12)",
 	(action(["{@atkr m} {@hit 4}, reach 5 ft. {@h}1 Piercing damage plus 10 ({@damage 2d8}) Fire damage."]).attack as Obj).damage,
-	[{ parts: [{ dice: "1", type: "piercing" }, { dice: "2d8", type: "fire", average: 10 }] }],
+	[{ parts: [{ dice: "1", type: "piercing" }, { dice: "2d8", type: "fire" }] }],
 );
 {
 	const e = action([

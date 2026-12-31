@@ -34,7 +34,7 @@ const sv = (v: Record<string, unknown>) => readSaveRoll(v)!;
 	t("bono: + mágico + ajuste; sin competencia", [attackBonus(atk({ ability: "str", magic: 2, adjust: 1 }), c), attackBonus(atk({ ability: "dex", proficient: false }), c)], [4, 2]);
 	t("bono: el escrito a mano manda", attackBonus(atk({ ability: "dex", to_hit: 7 }), c), 7);
 	t("CD: la escrita; si no, 8 + competencia + característica; sin nada, ninguna", [saveDc(sv({ ability: "dex", dc: 15 }), c), saveDc(sv({ ability: "dex", dc_ability: "con" }), c), saveDc(sv({ ability: "dex" }), c)], [15, 10, undefined]);
-	t("promedio: dados + lo que se suma; a mano; fijo; al menos 1", [partAverage({ dice: "1d6", mod: true }, 2), partAverage({ dice: "2d6", average: 9 }), partAverage({ dice: "1" }), partAverage({ dice: "1d4", mod: true }, -4)], [5, 9, 1, 1]);
+	t("promedio: dados + lo que se suma; fijo; al menos 1", [partAverage({ dice: "1d6", mod: true }, 2), partAverage({ dice: "1" }), partAverage({ dice: "1d4", mod: true }, -4)], [5, 1, 1]);
 }
 
 // ---------- Frases en inglés ----------

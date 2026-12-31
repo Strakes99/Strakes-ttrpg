@@ -77,9 +77,8 @@ function partExtra(p: DamagePart, attackMod: number): number {
 	return (p.mod ? attackMod : 0) + (p.bonus ?? 0);
 }
 
-/** El promedio de una parte: el escrito a mano o el de los dados más lo que se suma (al menos 1). */
+/** El promedio de una parte: el de los dados más lo que se suma (al menos 1). */
 export function partAverage(p: DamagePart, attackMod = 0): number {
-	if (p.average !== undefined) return p.average;
 	const m = /^(\d+)d(\d+)$/.exec(p.dice);
 	const dice = m ? (Number(m[1]) * (Number(m[2]) + 1)) / 2 : Number(p.dice);
 	return Math.max(1, Math.floor(dice + partExtra(p, attackMod)));

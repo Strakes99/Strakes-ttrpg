@@ -99,7 +99,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 	 */
 	const amountColumns = (dice: FormColumn, type: FormColumn, bonus: boolean): FormColumn[] => [
 		dice,
-		plusAbility(),
+		plusAbility(T("spellForm.modifierTip")),
 		{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
 		type,
 		{ label: T("spellForm.count"), width: "auto", center: true, build: (c, p) => void input(c, p, "count", { kind: "int", cls: "is-num" }) },
@@ -181,7 +181,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 			const grid = mark(el.createDiv("strakes-f-table strakes-f-times"), "castingTime");
 			grid.setCssProps({ "--strakes-f-columns": [...(joined ? ["2.2em"] : []), "4.5em", "minmax(8em, 12em)", ...(special ? ["minmax(8em, 1fr)"] : []), "auto"].join(" ") });
 			if (joined) grid.createDiv();
-			grid.createDiv({ cls: "strakes-f-label", text: T("spellForm.time") });
+			grid.createDiv({ cls: "strakes-f-label", text: T("spellForm.amount") });
 			grid.createDiv({ cls: "strakes-f-label", text: T("spellForm.unit") });
 			if (special) grid.createDiv({ cls: "strakes-f-label", text: T("spellForm.text") });
 			grid.createDiv();
@@ -371,17 +371,22 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 				: []),
 			// Con Permanente, cómo termina, en la misma fila, detrás de Concentración (pedido del desarrollador al probar el 11c.3f).
 			...(permanent
-				? DURATION_ENDS.map((end) => ({
-						vis: "duration" as const,
-						target: "duration:ends",
-						build: (el: HTMLElement) =>
-							void check(
-								row(el),
-								T(`spellForm.durationEnd.${end}` as TranslationKey),
-								() => ends().includes(end),
-								(on) => (d.ends = DURATION_ENDS.filter((x) => (x === end ? on : ends().includes(x)))),
-							),
-					}))
+				? [
+						{
+							vis: "duration" as const,
+							target: "duration:ends",
+							build: (el: HTMLElement) => {
+								const r = row(group(el, T("spellForm.durationEnds")));
+								for (const end of DURATION_ENDS)
+									check(
+										r,
+										T(`spellForm.durationEnd.${end}` as TranslationKey),
+										() => ends().includes(end),
+										(on) => (d.ends = DURATION_ENDS.filter((x) => (x === end ? on : ends().includes(x)))),
+									);
+							},
+						},
+					]
 				: []),
 			// Con Especial, lo que se dice en su lugar; vacío, «Especial» (en gris).
 			...(d.type === "special"
@@ -408,15 +413,21 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 				onlyFirst: (p) => !!healingText(p.dice),
 			});
 		});
+		// Por grupos (1.12, paso 5): lo que sube, junto al daño y la curación, y lo demás, aparte.
+		h.titled(T("spellForm.scalingGroup"), () => {
+			scalingLine(h);
+			one(h, "higherLevel", "higherLevel", (el) => void textarea(field(el, T("spellForm.higherLevel"), "is-grow"), draft, "higher_level", (sp) => autoHigherLevel(sp)));
+		});
+		h.titled(T("spellForm.otherEffects"), () => otherEffects(h));
+	};
+	const otherEffects = (h: Host<SpellFormVis>) => {
 		one(h, "conditions", "conditions", (el) => {
 			const all = allConditions(settings).map((c) => ({ value: c.custom ? c.name : c.id, label: c.name }));
 			const names = new Map(all.map((o) => [o.value.toLowerCase(), o.label]));
 			tags(field(el, T("spellForm.conditions"), "is-grow"), draft, "conditions", { suggest: () => all, label: (x) => names.get(x.toLowerCase()) ?? x });
 		});
 		one(h, "shortEffect", "shortEffect", (el) => void growText(field(el, T("spellForm.shortEffect"), "is-grow"), draft, "short_effect", "", "buttons"));
-		scalingLine(h);
 		// Vacío, en gris, el que se escribe solo con lo que sube (paso 11c.3i4).
-		one(h, "higherLevel", "higherLevel", (el) => void textarea(field(el, T("spellForm.higherLevel"), "is-grow"), draft, "higher_level", (sp) => autoHigherLevel(sp)));
 	};
 
 	/**
@@ -473,7 +484,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 					]
 				: []),
 			...(when === "other"
-				? [{ vis: "scaling" as const, target: "damage", cls: "is-grow", build: (el: HTMLElement) => void growText(field(el, T("spellForm.scalingText"), "is-grow"), sc, "text") }]
+				? [{ vis: "scaling" as const, target: "damage", cls: "is-grow", build: (el: HTMLElement) => void growText(field(el, T("spellForm.text"), "is-grow"), sc, "text") }]
 				: []),
 		]);
 	};

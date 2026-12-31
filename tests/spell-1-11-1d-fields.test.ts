@@ -1,5 +1,5 @@
 // 1.11, paso 1d (campos): la curación en una tabla como la del daño, con su tipo (curación, PG temporales o PG máximos), y
-// «Si la supera» en la salvación de los conjuros.
+// «Efecto al superarla» en la salvación de los conjuros.
 import { dom } from "./jsdom-dom";
 import { setTranslateContent } from "../src/i18n";
 import { normalizeSpellDraft, readSpell, Spell, SPELL_KEYS } from "../src/spells/data";
@@ -61,7 +61,7 @@ t("Lectura: el tipo; uno que no vale o solo el tipo, nada", sp(parts({ dice: 5, 
 	normalizeSpellDraft(empty);
 	t("Formulario: la de antes pasa a lista, una sola vez; vacía, fuera", [d.healing, JSON.stringify(d) === once, "healing" in empty], [[{ parts: [{ dice: "2d8", mod: true, type: "temp" }] }], true, false]);
 }
-t("Orden en la nota: «Si la supera», detrás de la salvación", SPELL_KEYS.slice(SPELL_KEYS.indexOf("save"), SPELL_KEYS.indexOf("damage")), ["save", "save_success", "save_success_text"]);
+t("Orden en la nota: «Efecto al superarla», detrás de la salvación", SPELL_KEYS.slice(SPELL_KEYS.indexOf("save"), SPELL_KEYS.indexOf("damage")), ["save", "save_success", "save_success_text"]);
 
 // ---------- La ficha ----------
 t("Ficha: solo curación, sin decirlo; varias partes y opciones", [card(parts({ dice: "2d8", mod: true }))?.value, card({ healing: [{ parts: [{ dice: "2d8" }, { dice: "1d4" }] }, { parts: [{ dice: 10 }] }] })?.value], ["2d8 + mod.", "2d8 más 1d4 o 10"]);
@@ -132,7 +132,7 @@ setLocale("es");
 		el.value = v;
 		el.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
 	};
-	t("Curación: las columnas del daño, con el tipo tras «Extra»", labels(grid()), ["Dados", "+ Característica", "Extra", "Tipo", "Repeticiones", "Sube"]);
+	t("Curación: las columnas del daño, con el tipo tras «Extra»", labels(grid()), ["Dados", "Modificador", "Extra", "Tipo", "Repeticiones", "Aumento"]);
 	t("Tipo: «Curación» por defecto, sin escribirla", [selects()[0].selectedOptions[0].textContent, Array.from(selects()[0].options).map((o) => o.textContent), JSON.stringify(draft.healing)], ["Curación", ["Curación", "PG temporales", "PG máximos"], '[{"parts":[{"dice":"2d8"}]}]']);
 	change(selects()[0], "max");
 	button("Añadir curación");
@@ -155,7 +155,7 @@ setLocale("es");
 	const row = Array.from(grid().querySelectorAll(".strakes-f-cell")).slice(1, 6);
 	t("Con texto en «Dados»: lo demás desactivado, menos el tipo; las otras filas, no", [row.flatMap((c) => Array.from(c.querySelectorAll("input"))).every((x) => x.disabled), selects()[0].disabled, Array.from(grid().querySelectorAll(".strakes-f-cell")).slice(6, 12).some((c) => c.querySelector("input")?.disabled)], [true, false, false]);
 
-	const success = () => Array.from(container.querySelectorAll(".strakes-sb-slot")).filter((x) => ["Si la supera", "Texto"].includes(x.querySelector(".strakes-f-label")?.textContent ?? "") && (x as HTMLElement).dataset.sbTarget !== "description" && x.querySelector("select, .strakes-f-growtext")) as HTMLElement[];
+	const success = () => Array.from(container.querySelectorAll(".strakes-sb-slot")).filter((x) => ["Efecto al superarla", "Texto"].includes(x.querySelector(".strakes-f-label")?.textContent ?? "") && (x as HTMLElement).dataset.sbTarget !== "description" && x.querySelector("select, .strakes-f-growtext")) as HTMLElement[];
 	const visible = () => success().map((x) => !x.classList.contains("is-hidden"));
 	const before = visible();
 	const saveSlot = Array.from(container.querySelectorAll(".strakes-sb-slot")).find((x) => x.querySelector(".strakes-f-label")?.textContent === "Salvación o prueba") as HTMLElement;
@@ -165,7 +165,7 @@ setLocale("es");
 	const after = visible();
 	const same = container.contains(field);
 	change(success()[0].querySelector("select") as HTMLSelectElement, "text");
-	t("«Si la supera»: solo con salvación, sin redibujar; «Texto», con su campo", [before, after, same, draft.save, draft.save_success, visible()], [[false], [true], true, ["dex"], "text", [true, true]]);
+	t("«Efecto al superarla»: solo con salvación, sin redibujar; «Texto», con su campo", [before, after, same, draft.save, draft.save_success, visible()], [[false], [true], true, ["dex"], "text", [true, true]]);
 }
 
 // ---------- Opciones de la plantilla (tras el paso 1d) ----------
@@ -173,7 +173,7 @@ setLocale("es");
 	const own = (b: Record<string, unknown>) => ({ ...T2024, blocks: [{ type: "property", ...b }] }) as unknown as StatblockTemplate;
 	const value = (fm: Record<string, unknown>, b: { field: "save" | "book" | "targets" } & Record<string, unknown>) => spellValues(sp(fm), { template: own(b), catalog })[b.field]?.value;
 	const save = { save: ["dex"], save_success: "half" };
-	t("Salvación: «Si la supera», encendida salvo que se apague", [value(save, { field: "save" }), value(save, { field: "save", withSuccess: false })], ["Destreza (mitad del daño si la supera)", "Destreza"]);
+	t("Salvación: «Efecto al superarla», encendida salvo que se apague", [value(save, { field: "save" }), value(save, { field: "save", withSuccess: false })], ["Destreza (mitad del daño si la supera)", "Destreza"]);
 	const targets = { targets: { count: 3, per_level: 1 } };
 	t("Objetivos: lo que sube, encendido salvo que se apague", [value(targets, { field: "targets" })?.includes("(+1 por nivel)"), value(targets, { field: "targets", withPerLevel: false })?.includes("(")], [true, false]);
 	const book = { source: "PHB", page: 241 };

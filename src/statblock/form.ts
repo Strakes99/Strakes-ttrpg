@@ -233,7 +233,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	});
 	// Las normas de la maqueta de formularios V2 (1.10, paso 11c.3g), como el de conjuros.
 	container.addClass("is-v2");
-	const { refreshers, peers, changed, rerender, mark, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconRemove, field, group, row, distanceField, growText, damageTable, damageTypeColumn } = kit;
+	const { refreshers, peers, changed, rerender, mark, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconRemove, field, group, row, distanceField, growText, damageTable, damageTypeColumn, tightenRow } = kit;
 
 	/** Personaje jugador (1.10, paso 2). */
 	const pc = draft.pc === true;
@@ -422,8 +422,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	const FOLDS: [string, string][] = [
 		["", T("sbForm.foldSection")],
 		["never", T("sbForm.foldNo")],
-		["closed", T("sbForm.foldClosed")],
 		["open", T("sbForm.foldOpen")],
+		["closed", T("sbForm.foldClosed")],
 	];
 	/** En los bloques de conjuros, cuya sección no los pliega (sí una de origen o un bloque «Entrada»; punto 5.5). */
 	const SPELL_FOLDS: [string, string][] = [["", T("sbForm.usesDisplayTemplate")], ...FOLDS.slice(1)];
@@ -774,7 +774,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				},
 			},
 			// Marca de PJ (1.10, paso 2): cambia las secciones del formulario; lo escrito en las otras se conserva en la nota.
-			{ vis: "always", target: "pc", cls: "is-end", build: (el) => void boolCheck(el, T("sbForm.pc"), draft, "pc", rerender) },
 		]);
 	};
 
@@ -1467,22 +1466,13 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	 * (la calculada, en gris; se puede escribir), Tipo (los del libro o uno propio) y Texto detrás. `attack`, para las medias.
 	 */
 	const damageGroup = (parent: HTMLElement, obj: Obj, key: string, title: string, attack?: Obj) => {
-		const average = (c: HTMLElement, p: Obj) => {
-			const manual = intField(c, p, "average");
-			refreshers.push((sb) => {
-				const at = attack ? readAttackRoll(attack) : undefined;
-				const score = at?.ability ? sb.scores[at.ability] : undefined;
-				const part = readDamagePart({ ...p, average: undefined });
-				manual.placeholder = part ? String(partAverage(part, score === undefined ? 0 : abilityMod(score))) : "";
-			});
-		};
 		damageTable(group(parent, title), obj, key, [
 			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceInput(c, p, "dice", (text) => !!readDamagePart({ dice: text })) },
-			...(attack ? [plusAbility()] : []),
+			...(attack ? [plusAbility(T("sbForm.modifierTip"))] : []),
 			{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
-			{ label: T("sbForm.average"), width: "minmax(2.5em, 3.5em)", build: average },
-			damageTypeColumn(),
-			{ label: T("sbForm.partTextPlaceholder"), width: "minmax(4em, 1fr)", build: (c, p) => void input(c, p, "text", { cls: "is-grow" }) },
+			// Más corta que en los conjuros: lo que sobra, para «Detalle».
+			damageTypeColumn("minmax(7em, 13em)"),
+			{ label: T("sbForm.partTextPlaceholder"), width: "minmax(8em, 1fr)", build: (c, p) => void growText(c, p, "text") },
 		]);
 	};
 
@@ -1529,7 +1519,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		const a = objAt(e, "attack");
 		if (!a.kind) a.kind = "melee";
 		growText(field(parent, T("sbForm.before"), "is-grow"), a, "before", "", "buttons");
-		const r1 = row(parent);
+		const kindGroup = parent.createDiv("strakes-f-group");
+		const r1 = row(kindGroup);
 		// Al cambiar el tipo, la distancia se rehace con lo que valga del tipo anterior (el alcance o el rango): si no,
 		// quedaría la del otro tipo, y el formulario y el statblock la leerían distinto (revisión de la 1.5.2).
 		const setKind = (to: string) => {
@@ -1546,7 +1537,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			a.kind = to;
 		};
 		select(field(r1, T("sbForm.attackKind")), ATTACK_KINDS.map((k): [string, string] => [k, T(`sbForm.kind.${k}` as TranslationKey)]), () => display(a.kind), setKind).addEventListener("change", rerender);
-		boolCheck(r1, T("sbForm.spellAttack"), a, "spell");
+		// Debajo y no en su fila (1.12, paso 5): las distancias saltaban de línea. Solo cambia las frases de 2014.
+		if (showAll || formTemplate.attackPhrases === "weapon") boolCheck(kindGroup, T("sbForm.spellAttack"), a, "spell");
 		// La distancia: alcance y/o rango normal/largo, guardados juntos en `range` («5», «80/320», «5, 20/60»), al final de la fila.
 		const both = a.kind === "both";
 		const ranged = a.kind === "ranged";
@@ -1829,10 +1821,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			// En un PJ, su origen (paso 11c.7e; maqueta del 11c.7, §8): el mismo campo que en las entradas, en el mismo sitio.
 			if (pc) originFields(card, b);
 			textarea(field(card, T("sbForm.description"), "is-grow"), b, "text");
-			const st = mark(row(card), `spell:${i}:stats`);
+			const st = mark(row(card, "strakes-f-spell-stats"), `spell:${i}:stats`);
 			keySelect(field(st, T("sbForm.ability")), b, "ability", [["", "—"], ...ABILITIES.map((a): [string, string] => [a, tk(`sbAttack.ability.${a}`)])]);
 			input(field(st, T("sbForm.dc")), b, "dc", { kind: "int", cls: "is-tiny", computed: (_sb, d) => display(dcOf(d)) });
-			input(field(st, T("sbForm.spellAttackBonus")), b, "attack", {
+			input(fitField(st, T("sbForm.spellAttackBonus"), T("sbForm.spellAttackBonusShort")), b, "attack", {
 				kind: "int",
 				cls: "is-tiny",
 				computed: (_sb, d) => {
@@ -1844,6 +1836,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				spellMax(st, b, i, true);
 				spellMax(st, b, i, false);
 			}
+			tightenRow(st);
 
 			// Las listas, con su fila de usos («A voluntad» es una condición más) y sus conjuros.
 			const lists = group(card, T("sbForm.lists"));
@@ -2253,8 +2246,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 
 	// ------------------------------------------------------------ las secciones
 
+	// En Configuración (1.12, paso 5; antes, en la fila de Enjambre): cambia las secciones del formulario, como la plantilla.
+	const pcSlot: Slot<"always"> = { vis: "always", target: "pc", build: (el) => void boolCheck(el, T("sbForm.pc"), draft, "pc", rerender) };
 	const config = (h: Host<FormVis>) =>
-		h.line(configSlots(kit, { plugin, draft, file: ctx.file, kind: "statblock", templates: allTemplates(settings), byDefault: { key: "sbForm.templateDefault", template: defaultTemplate(settings) } }));
+		h.line(configSlots(kit, { plugin, draft, file: ctx.file, kind: "statblock", templates: allTemplates(settings), byDefault: { key: "sbForm.templateDefault", template: defaultTemplate(settings) }, extra: [pcSlot] }));
 
 	const hasValue = (...keys: string[]) => keys.some((k) => display(draft[k]).trim() !== "");
 	const listed = (k: string) => Array.isArray(draft[k]) && (draft[k] as unknown[]).length > 0;

@@ -368,6 +368,8 @@ export interface Host<V extends string = string> {
 	line(slots: Slot<V>[], cls?: string): void;
 	/** Filas agrupadas y marcadas (la línea de tipo, la velocidad, los sentidos), para los clics de la vista previa. */
 	group(target: string, fn: () => void, nofocus?: boolean): void;
+	/** Filas bajo un título («Aumento», en los conjuros). Sin ninguna de esta parte del formulario, no sale. */
+	titled(title: string, fn: () => void): void;
 	/** Un trozo con forma propia (la tabla de características): `real(v)`, si lo de `v` es de esta parte del formulario. */
 	area(vises: V[], build: (el: HTMLElement, real: (v: V) => boolean) => void): void;
 }
@@ -567,7 +569,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	const boolCheck = (parent: HTMLElement, label: string, obj: Obj, key: string, after?: () => void) =>
 		check(parent, label, () => obj[key] === true, (v) => (v ? (obj[key] = true) : delete obj[key]), after);
 	/** La casilla «+ Característica» de la tabla de daño o de curación (`mod`), con su nombre para los lectores de pantalla (G10, paso 11c.8d). */
-	const plusAbility = () => ({ label: T("spellForm.plusAbility"), width: "auto", center: true, build: (c: HTMLElement, p: Obj) => void boolCheck(c, "", p, "mod").setAttr("aria-label", T("spellForm.plusAbility")) });
+	const plusAbility = (tip: string): FormColumn => ({ label: T("spellForm.plusAbility"), tip, width: "auto", center: true, build: (c: HTMLElement, p: Obj) => void boolCheck(c, "", p, "mod").setAttr("aria-label", T("spellForm.plusAbility")) });
 	/** Un campo de dados («2d8»): lo que no vale (`valid`) se marca. */
 	const diceInput = (parent: HTMLElement, obj: Obj, key: string, valid: (text: string) => boolean) => {
 		const el = input(parent, obj, key, { cls: "is-tiny" });
@@ -874,6 +876,24 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	const row = (parent: HTMLElement, cls = ""): HTMLElement => parent.createDiv(`strakes-f-row ${cls}`.trim());
 
 	/**
+	 * Los nombres con abreviatura de una fila (`.strakes-f-fit`), abreviados solo si enteros la harían saltar de línea. Se
+	 * mira la fila y no un ancho fijo: depende de la letra, del idioma y de los campos que lleve.
+	 */
+	const tightenRow = (r: HTMLElement) => {
+		const fit = () => {
+			if (r.clientWidth === 0) return;
+			r.removeClass("is-tight");
+			// Alineados por abajo: con más de un borde inferior, hay más de una línea.
+			const bottoms = Array.from(r.children, (x) => Math.round(x.getBoundingClientRect().bottom));
+			if (Math.max(...bottoms) - Math.min(...bottoms) > 2) r.addClass("is-tight");
+		};
+		const observer = resizeObserverFor(r, fit);
+		observer.observe(r);
+		// También si cambia lo de dentro (la cuenta de preparados, una característica más larga).
+		for (const x of Array.from(r.children)) observer.observe(x);
+	};
+
+	/**
 	 * Un texto libre de una línea que crece hacia abajo si no cabe (regla 10): un cuadro de una línea, sin saltos (Intro
 	 * no hace nada) y que se alarga con lo escrito. `links`: las marcas de enlace al escribir `{@` y el clic derecho;
 	 * `"buttons"`, también los botones de resaltar y enlazar de los cuadros de texto (Q1 del 11d, regla P11: los que suelen
@@ -1035,12 +1055,12 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	};
 
 	/** La columna «Tipo» de la tabla de daño: los del libro o propios; varios, a elegir (1.11, punto 5.11). */
-	const damageTypeColumn = (): FormColumn => {
+	const damageTypeColumn = (width = "minmax(7em, 18em)"): FormColumn => {
 		const types = DAMAGE_TYPES.map((t) => ({ value: t, label: tk(`statblock.damage.${t}`) }));
 		const names = new Map<string, string>(types.map((o) => [o.value, o.label]));
 		return {
 			label: T("spellForm.damageType"),
-			width: "minmax(7em, 18em)",
+			width,
 			build: (c, p) => void tags(c, p, "type", { single: true, suggest: () => types, label: (x) => names.get(x.toLowerCase()) ?? x }),
 		};
 	};
@@ -1135,6 +1155,13 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 					fn();
 					parents.pop();
 				},
+				titled(title, fn) {
+					const outer = parents[parents.length - 1];
+					let body: HTMLElement | undefined;
+					parents.push(() => (body ??= group(outer(), title).createDiv("strakes-f-group-body")));
+					fn();
+					parents.pop();
+				},
 				area(vises, build) {
 					if (vises.some(real)) build(parent().createDiv("strakes-sb-area"), real);
 				},
@@ -1178,6 +1205,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		check,
 		boolCheck,
 		plusAbility,
+		tightenRow,
 		diceInput,
 		select,
 		keySelect,

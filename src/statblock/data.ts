@@ -331,8 +331,8 @@ export function readDamageType(v: unknown): DamageType | undefined {
 /**
  * Una parte del daño («2d6 + 3 slashing»): `dice`, «NdM» o un número fijo («1» para «1 piercing damage»); `mod`,
  * suma la característica del ataque; `bonus`, un extra; `type`, su tipo o los que se pueden elegir;
- * `average`, el promedio escrito a mano (si no, se calcula de los dados); `text`, lo que va detrás de esa
- * parte («if the target is Bloodied», «if wielded with two hands»). Opción B del desarrollador (2026-12-02): el texto
+ * `text`, lo que va detrás de esa parte («if the target is Bloodied», «if wielded with two hands»). El promedio se calcula siempre (hasta la
+ * 1.12 se podía escribir en `average`, que ya no se lee). Opción B del desarrollador (2026-12-02): el texto
  * va en cada parte, no en la opción, porque el de una opción siempre iba pegado a su última parte.
  */
 export interface DamagePart {
@@ -340,7 +340,6 @@ export interface DamagePart {
 	mod?: boolean;
 	bonus?: number;
 	type?: DamageType;
-	average?: number;
 	text?: string;
 }
 /** Una opción del daño: sus partes (unidas por «plus»). Las opciones, unidas por «o». */
@@ -864,7 +863,7 @@ export function readDamagePart(v: unknown): DamagePart | undefined {
 	const m = parseDice(v.dice);
 	if (!m) return undefined;
 	const bonus = (int(v.bonus) ?? 0) + m.bonus;
-	return clean({ dice: m.dice, mod: bool(v.mod) || undefined, bonus: bonus || undefined, type: readDamageType(v.type), average: int(v.average), text: opt(v.text) });
+	return clean({ dice: m.dice, mod: bool(v.mod) || undefined, bonus: bonus || undefined, type: readDamageType(v.type), text: opt(v.text) });
 }
 
 function readDamage(v: unknown): DamageOption[] {

@@ -51,7 +51,7 @@ const css = src("styles.css");
 	const withData = readStatblock({ statblock: "dnd5e-2024", name: "X", pc: true, classes: [{ class: "Mago", level: 3 }], species: "Elfo" }, "X");
 	t("G8: con el dato, el dato", [originText({ type: "class" }, withData), originText({ type: "species" }, withData)], ["Mago", "Elfo"]);
 	t("G9: el gris de «Niveles», del valor por defecto", src("spells/form.ts").includes("placeholder: CANTRIP_LEVELS.join"), true);
-	t("G10: «+ Característica» con su nombre", [src("statblock/formKit.ts").includes('.setAttr("aria-label", T("spellForm.plusAbility"))'), form.includes("plusAbility()"), src("spells/form.ts").includes("plusAbility()")], [true, true, true]);
+	t("G10: «Modificador» (hasta la 1.12, «+ Característica») con su nombre", [src("statblock/formKit.ts").includes('.setAttr("aria-label", T("spellForm.plusAbility"))'), form.includes("plusAbility(T("), src("spells/form.ts").includes("plusAbility(T(")], [true, true, true]);
 	t("G11: el triángulo de Obsidian, que gira plegada", [form.includes('setIcon(toggle, "right-triangle");'), form.includes("setIcon(toggle, open ? \"chevron"), css.includes(".strakes-f-card.is-folded > .strakes-f-card-head > .strakes-f-fold svg.svg-icon")], [true, false, true]);
 	t("G12: un solo texto en las casillas de competencia (sin `title`)", [form.includes("cb.title = title;"), form.includes('return l.createEl("input", { type: "checkbox", attr: { "aria-label": title } });')], [false, true]);
 }

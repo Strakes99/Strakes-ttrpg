@@ -56,7 +56,7 @@ export function linkedOptions(options: SuggestOption[]): SuggestOption[] {
  */
 export function configSlots(
 	kit: Pick<FormKit<unknown[]>, "select" | "field" | "iconButton" | "rerender">,
-	o: { plugin: StrakesTTRPG; draft: Draft; file: TFile | null; kind: TemplateKind; templates: readonly StatblockTemplate[]; byDefault: { key: TranslationKey; template: StatblockTemplate } },
+	o: { plugin: StrakesTTRPG; draft: Draft; file: TFile | null; kind: TemplateKind; templates: readonly StatblockTemplate[]; byDefault: { key: TranslationKey; template: StatblockTemplate }; extra?: Slot<"always">[] },
 ): Slot<"always">[] {
 	const { select, field, iconButton, rerender } = kit;
 	const { draft } = o;
@@ -88,6 +88,7 @@ export function configSlots(
 					(v) => (v ? (draft.columns = Number(v)) : delete draft.columns),
 				),
 		},
+		...(o.extra ?? []),
 		{
 			vis: "always",
 			cls: "is-end",
