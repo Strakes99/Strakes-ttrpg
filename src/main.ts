@@ -540,6 +540,15 @@ export default class StrakesTTRPG extends Plugin {
 							.onClick(() => void newStatblock(this, file.path)),
 					);
 				if (!(file instanceof TFile)) return;
+				// Menú de una nota de statblock o de personaje (1.12, 4.9): abre su formulario.
+				if (statblockFrontmatter(this, file) && !(leaf?.view instanceof NoteFormView))
+					menu.addItem((i) =>
+						i
+							.setTitle(T("sbForm.edit"))
+							.setIcon("pencil")
+							.setSection("action")
+							.onClick(() => void openStatblockEditor(this, file)),
+					);
 				// Menú de una nota de conjuro (maqueta final de conjuros, 6): abre su formulario.
 				if (spellFrontmatter(this, file) && !(leaf?.view instanceof NoteFormView))
 					menu.addItem((i) =>

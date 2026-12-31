@@ -58,7 +58,17 @@ export class PlayerScreenView extends ItemView {
 				{ capture: true },
 			);
 
+		// Tampoco se alcanzan con Tab (1.12, 4.8). Los statblocks se dibujan, y se vuelven a dibujar, después que la nota.
+		const links = new MutationObserver(() => {
+			for (const el of Array.from(this.contentHost.querySelectorAll(".strakes-link[tabindex]"))) el.removeAttribute("tabindex");
+		});
+		links.observe(this.contentHost, { childList: true, subtree: true });
+		this.register(() => links.disconnect());
+
 		const toolbar = root.createDiv("strakes-player-toolbar");
+		// Con Tab también se ve; con `:focus-visible`, para que un clic no la deje a la vista (1.12, 4.8).
+		toolbar.addEventListener("focusin", (e) => toolbar.toggleClass("has-key-focus", (e.target as Element).matches(":focus-visible")));
+		toolbar.addEventListener("focusout", () => toolbar.removeClass("has-key-focus"));
 		const fs = toolbar.createEl("button", { cls: "clickable-icon" });
 		const showFullscreen = () => {
 			const on = !!root.doc.fullscreenElement;
@@ -394,7 +404,7 @@ export class PlayerScreenView extends ItemView {
 		if (!list || !area.clientWidth || !area.clientHeight) return;
 		const availW = area.clientWidth * (expanded ? 0.92 : 0.45);
 		const availH = area.clientHeight * (expanded ? 0.92 : 0.8);
-		box.setCssStyles({ fontSize: `${this.textSize()}px` });
+		this.initHost.setCssProps({ "--init-text": `${this.textSize()}px` });
 		box.removeClass("can-scroll");
 		list.setCssStyles({ gridTemplateRows: "" });
 		const first = list.firstElementChild as HTMLElement | null;

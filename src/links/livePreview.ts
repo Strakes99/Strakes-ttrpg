@@ -23,7 +23,10 @@ class LinkWidget extends WidgetType {
 	}
 
 	toDOM(view: EditorView): HTMLElement {
-		return createLinkEl(this.plugin, this.tag, view.dom.doc);
+		const el = createLinkEl(this.plugin, this.tag, view.dom.doc);
+		// Aquí Tab es del editor: sin esto, un clic en el enlace le quitaría el foco.
+		el.removeAttribute("tabindex");
+		return el;
 	}
 
 	/** El enlace atiende sus propios clics (no mueven el cursor). */

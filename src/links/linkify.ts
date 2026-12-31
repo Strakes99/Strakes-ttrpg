@@ -19,6 +19,7 @@ import { fileMenu, inPlayerScreen, onAnyClick, openWhere } from "./noteLinks";
  *  - Clic, como un `[[enlace]]` de Obsidian (1.11): un conjuro o una criatura abre su nota (Ctrl/Cmd+clic o el botón central,
  *    en otra pestaña; clic derecho, su menú). Lo que no tiene nota (condición, arma, armadura, y maestría y propiedad, solo
  *    desde la ficha de un arma), su ficha ya fijada.
+ *  - Se alcanza con Tab, e Intro hace lo mismo que el clic (1.12, 4.8).
  *  - Si no se encuentra, se ve atenuado y el clic lo crea (`createLinked.ts`).
  *  - En la pantalla de jugadores no hacen nada.
  */
@@ -117,12 +118,14 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 	const inert = () => inPlayerScreen(el) || (broken() && el.closest(".strakes-tpl-preview") !== null);
 	// Lo que hará el clic: al crearlo aún no se sabe dónde va a estar. En `pointerover`, que llega antes que el `mouseover` con el
 	// que Obsidian lee y enseña el aviso.
-	el.addEventListener("pointerover", () => {
+	const say = () => {
 		if (!broken()) return;
 		const off = inert();
 		el.classList.toggle("is-creatable", !off);
 		el.setAttr("aria-label", T(off ? "links.notFound" : CREATE_LABELS[tag.kind], { name: tag.name }));
-	});
+	};
+	el.addEventListener("pointerover", say);
+	el.addEventListener("focus", say);
 	// Ctrl/Cmd con el ratón encima (o al pulsarlo con el ratón ya encima): la ficha flotante.
 	const card = () => {
 		if (!broken() && !inert()) showLinkPopover(plugin, el, tag, false);
@@ -152,7 +155,7 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 		if (!inert()) e.stopPropagation();
 	});
 	// Como un `[[enlace]]` (1.11): abre su nota o, roto, crea lo que falta. Lo que no tiene nota, su ficha ya fijada.
-	onAnyClick(el, (e) => {
+	const follow = (e: MouseEvent | KeyboardEvent) => {
 		if (inert()) return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -174,6 +177,13 @@ export function createLinkEl(plugin: StrakesTTRPG, tag: LinkTag, doc: Document =
 		if (!file) return showLinkPopover(plugin, el, tag, true);
 		closePopoverOf(el);
 		void plugin.app.workspace.getLeaf(where).openFile(file);
+	};
+	onAnyClick(el, follow);
+	// Con el teclado (1.12, 4.8): en la pantalla de jugadores no se alcanza (la vista le quita el `tabindex`).
+	el.setAttr("tabindex", "0");
+	el.setAttr("role", "link");
+	el.addEventListener("keydown", (e) => {
+		if (e.key === "Enter" && !e.repeat) follow(e);
 	});
 	el.addEventListener("contextmenu", (e) => {
 		const file = broken() || inert() ? null : noteOf(plugin, tag);

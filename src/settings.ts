@@ -1,5 +1,5 @@
 import { resetArrow } from "./ui/settingRows";
-import { App, ColorComponent, debounce, PluginSettingTab, RGB, Setting, SettingDefinitionItem, SettingDefinitionPage, SettingGroupItem, setIcon, setTooltip } from "obsidian";
+import { App, ButtonComponent, ColorComponent, debounce, PluginSettingTab, RGB, Setting, SettingDefinitionItem, SettingDefinitionPage, SettingGroupItem, setIcon, setTooltip } from "obsidian";
 import { notify } from "./ui/notify";
 import { setTranslateContent, T, TC, TranslationKey } from "./i18n";
 import type StrakesTTRPG from "./main";
@@ -61,6 +61,20 @@ function firstLine(markdown: string): string {
 export function folderValue(key: string, value: string): string {
 	const folder = value.trim().replace(/\/+$/, "");
 	return key === "mapFolder" && !folder && value.trim() ? "/" : folder;
+}
+
+let rowNames = 0;
+
+/**
+ * Un botón que se llama igual en varias filas («Crear base», «Importar…», «Abrir»): los lectores de pantalla leen también el
+ * nombre de su fila (1.12, 4.10). Con `aria-labelledby` y no `aria-label`, que en Obsidian saca un aviso al pasar el ratón.
+ */
+function withRowName(setting: Setting, b: ButtonComponent): ButtonComponent {
+	const id = `strakes-row-${++rowNames}`;
+	setting.nameEl.id = `${id}-name`;
+	b.buttonEl.id = `${id}-button`;
+	b.buttonEl.setAttr("aria-labelledby", `${id}-button ${id}-name`);
+	return b;
 }
 
 /**
@@ -219,7 +233,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 						name: T("settings.encounters"),
 						desc: T("settings.encountersDesc"),
 						render: (setting: Setting) => {
-							setting.addButton((b) => b.setButtonText(T("settings.encountersButton")).onClick(() => void this.plugin.openEncounters()));
+							setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.encountersButton")).onClick(() => void this.plugin.openEncounters()));
 						},
 					},
 					{
@@ -385,7 +399,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 					{
 						name: T("settings.folderForNewMaps"),
 						desc: T("settings.emptyTheSameFolderAs"),
-						control: { type: "text", key: "mapFolder", placeholder: T("settings.maps") },
+						control: { type: "text", key: "mapFolder", placeholder: T("settings.mapFolderEmpty") },
 					},
 				] }],
 			},
@@ -398,18 +412,18 @@ export class StrakesSettingTab extends PluginSettingTab {
 						name: T("settings.importStatblocks"),
 						desc: T("settings.importStatblocksDesc"),
 						render: (setting: Setting) => {
-							setting.addButton((b) => b.setButtonText(T("settings.importStatblocksButton")).onClick(() => importStatblocks(this.plugin)));
+							setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.importStatblocksButton")).onClick(() => importStatblocks(this.plugin)));
 						},
 					},
 					{
 						name: T("settings.statblockFolder"),
 						desc: T("settings.statblockFolderDesc"),
-						control: { type: "text", key: "statblockFolder", placeholder: "Statblocks" },
+						control: { type: "text", key: "statblockFolder", placeholder: "/" },
 					},
 					{
 						name: T("settings.statblockPrefix"),
 						desc: T("settings.statblockPrefixDesc"),
-						control: { type: "text", key: "statblockPrefix", placeholder: "ST-" },
+						control: { type: "text", key: "statblockPrefix" },
 					},
 					{
 						name: T("settings.statblockSuffix"),
@@ -420,12 +434,12 @@ export class StrakesSettingTab extends PluginSettingTab {
 					{
 						name: T("settings.pcFolder"),
 						desc: T("settings.pcFolderDesc"),
-						control: { type: "text", key: "pcFolder", placeholder: "Statblocks/PC" },
+						control: { type: "text", key: "pcFolder", placeholder: "/" },
 					},
 					{
 						name: T("settings.pcPrefix"),
 						desc: T("settings.pcPrefixDesc"),
-						control: { type: "text", key: "pcPrefix", placeholder: T("settings.pcPrefixDefault") },
+						control: { type: "text", key: "pcPrefix" },
 					},
 					{
 						name: T("settings.attunementLimit"),
@@ -441,14 +455,14 @@ export class StrakesSettingTab extends PluginSettingTab {
 						name: T("settings.bestiaryBase"),
 						desc: T("settings.bestiaryBaseDesc"),
 						render: (setting: Setting) => {
-							setting.addButton((b) => b.setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createBestiaryBase(this.plugin)));
+							setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createBestiaryBase(this.plugin)));
 						},
 					},
 					{
 						name: T("settings.pcBase"),
 						desc: T("settings.pcBaseDesc"),
 						render: (setting: Setting) => {
-							setting.addButton((b) => b.setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createPcBase(this.plugin)));
+							setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createPcBase(this.plugin)));
 						},
 					},
 				] }],
@@ -496,16 +510,16 @@ export class StrakesSettingTab extends PluginSettingTab {
 							name: T("settings.importSpells"),
 							desc: T("settings.importSpellsDesc"),
 							render: (setting: Setting) => {
-								setting.addButton((b) => b.setButtonText(T("settings.importStatblocksButton")).onClick(() => importSpells(this.plugin)));
+								setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.importStatblocksButton")).onClick(() => importSpells(this.plugin)));
 							},
 						},
-						{ name: T("settings.spellFolder"), desc: T("settings.spellFolderDesc"), control: { type: "text", key: "spellFolder", placeholder: "Spells" } },
-						{ name: T("settings.spellPrefix"), desc: T("settings.spellPrefixDesc"), control: { type: "text", key: "spellPrefix", placeholder: "SP-" } },
+						{ name: T("settings.spellFolder"), desc: T("settings.spellFolderDesc"), control: { type: "text", key: "spellFolder", placeholder: "/" } },
+						{ name: T("settings.spellPrefix"), desc: T("settings.spellPrefixDesc"), control: { type: "text", key: "spellPrefix" } },
 						{ name: T("settings.spellSuffix"), desc: T("settings.spellSuffixDesc"), control: { type: "text", key: "spellSuffix" } },
 						{
 							name: T("settings.spellBase"),
 							desc: T("settings.spellBaseDesc"),
-							render: (setting: Setting) => void setting.addButton((b) => b.setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createSpellBase(this.plugin))),
+							render: (setting: Setting) => void setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createSpellBase(this.plugin))),
 						},
 					],
 				},
@@ -680,7 +694,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 						{
 							name: T("main.openTemplateEditor"),
 							desc: T("settings.templateEditorDesc"),
-							render: (setting: Setting) => void setting.addButton((b) => b.setButtonText(T("settings.templateEditorButton")).onClick(() => void openTemplateEditor(this.plugin))),
+							render: (setting: Setting) => void setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.templateEditorButton")).onClick(() => void openTemplateEditor(this.plugin))),
 						},
 					],
 				},
