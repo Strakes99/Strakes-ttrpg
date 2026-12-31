@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dom } from "./jsdom-dom";
-import { AbstractInputSuggest, Component, MarkdownRenderer, Modal, TFile } from "obsidian";
+import { AbstractInputSuggest, Component, MarkdownRenderer, Modal, Setting, TFile } from "obsidian";
 import { buildAddForm, renderCombatantRow } from "../src/initiative/combatantRows";
 import { renderEntryDetails } from "../src/initiative/conditionDetails";
 import { allConditions, combatantConditions, isDefeatedEnemy } from "../src/initiative/conditions";
@@ -26,6 +26,13 @@ Object.assign(globalThis, { NodeFilter: dom.window.NodeFilter });
 const doc = dom.window.document;
 if (!("doc" in dom.window.Node.prototype)) Object.defineProperty(dom.window.Node.prototype, "doc", { get: () => doc });
 if (!("win" in dom.window.Node.prototype)) Object.defineProperty(dom.window.Node.prototype, "win", { get: () => dom.window });
+
+// Los títulos de grupo, como los de Obsidian (O12).
+Object.assign(Setting.prototype, {
+	setName(this: { containerEl: HTMLElement; el: HTMLElement }, name: string) { this.el = this.containerEl.createDiv({ cls: "setting-item", text: name }); return this; },
+	setHeading(this: { el: HTMLElement }) { this.el.classList.add("setting-item-heading"); return this; },
+	addButton() { return this; },
+});
 
 const ORC = { statblock: "dnd5e-2024", name: "Orco", dex: 14, hp: 15, ac: 13 };
 const file = Object.assign(new TFile(), { path: "S/Orco.md", basename: "Orco" });
@@ -170,7 +177,7 @@ void test("ventana de encuentros: el pie y la cabecera de la lista y del editor"
 	assert.deepEqual(headIcons(panel.el), [false, true, true, true, true]);
 	assert.deepEqual(footer(panel.el), [["Guardar", true, false]]);
 	// Sin el título «Encuentro» ni la frase de ayuda: el nombre y, después, los combatientes.
-	assert.deepEqual([...panel.el.querySelectorAll("h4")].map((h) => h.textContent), ["Combatientes", "Del combate"]);
+	assert.deepEqual([...panel.el.querySelectorAll(".setting-item-heading")].map((h) => h.textContent), ["Combatientes", "Del combate", "Notas y mapas"]);
 	assert.deepEqual(fields(panel.el), [["Nombre", ""]]);
 	const add = () => [...panel.el.querySelectorAll<HTMLInputElement>("tfoot input")].map((i) => [i.dataset.focusKey, i.placeholder]);
 	assert.deepEqual(Object.fromEntries(add()), { "add:name": "", "add:init": "1d20", "add:count": "1", "add:hp": "", "add:maxHp": "", "add:tempHp": "0", "add:ac": "" });
@@ -217,7 +224,7 @@ void test("cargar: la opción de cada modo, entre los botones y la tabla", async
 	try { m.onOpen(); } catch { /* el pie, con el Setting del sustituto: se prueba en dialogs-1-12-1a */ }
 	const what = () => [...el.querySelectorAll<HTMLElement>(":scope > .strakes-enc-what:not(.is-hidden)")].map((w) => w.querySelector("label span span")?.textContent);
 	const kinds = [...el.children].map((c) => c.className.split(" ").find((x) => /^strakes-(enc-mode|enc-what|enc-hint)$/.test(x)) ?? c.tagName);
-	assert.deepEqual(kinds, ["strakes-enc-hint", "strakes-enc-mode", "strakes-enc-what", "strakes-enc-what", "H4", "DIV", "strakes-enc-hint"]);
+	assert.deepEqual(kinds, ["strakes-enc-hint", "strakes-enc-mode", "strakes-enc-what", "strakes-enc-what", "DIV", "DIV", "strakes-enc-hint"]);
 	const before = what();
 	assert.equal(before.length, 1);
 	assert.match(before[0]!, /Omitir/);

@@ -4,7 +4,7 @@ import { contentLanguage, currentLanguage, T, TranslationKey, translationsOf } f
 import { allConditions } from "../initiative/conditions";
 import type StrakesTTRPG from "../main";
 import { brokenSpellOptions } from "../links/linkSuggestions";
-import { abilityMod, Adv, averageHp, Derived, derive, signed, signedValue } from "./compute";
+import { Adv, averageHp, Derived, derive, signed, signedValue } from "./compute";
 import {
 	ABILITIES,
 	Ability,

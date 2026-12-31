@@ -119,7 +119,12 @@ export async function deleteEncounter(plugin: StrakesTTRPG, path: string): Promi
  * retratos no se guardan en los encuentros desde la 1.5.1, paso 3b). `renames`: pares [antes, después]. Cambia el encuentro en el sitio; devuelve si cambió algo.
  */
 export function applyRenames(encounter: Encounter, renames: [string, string][]): boolean {
-	const map = new Map(renames);
+	// Los seguidos, encadenados: A → B y B → C llevan de A a C (1.12, T5).
+	const map = new Map<string, string>();
+	for (const [from, now] of renames) {
+		for (const [k, v] of map) if (v === from) map.set(k, now);
+		map.set(from, now);
+	}
 	let changed = false;
 	const to = (p: string | undefined) => (p !== undefined ? map.get(p) : undefined);
 	for (const c of encounter.combatants) {

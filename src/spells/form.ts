@@ -68,10 +68,11 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 	const one = oneSlot<SpellFormVis>;
 	/**
 	 * Lo que sube (1.11, punto 5.9): dados, un número o repeticiones, que al salir del campo quedan «×1» (en la nota, «x1»).
-	 * `bonus`, también «1d4+1». O desde qué nivel del personaje vale la opción (1.12): «N5» (en la nota, «level 5»). Lo demás se marca.
+	 * `bonus`, también «1d4+1». O desde qué nivel del personaje vale la opción (1.12): «N5» (en la nota, «level 5»), lo
+	 * único que admite una curación con texto. Lo demás se marca.
 	 */
 	const perLevelField = (parent: HTMLElement, obj: Obj, bonus: boolean) => {
-		const el = diceInput(parent, obj, "per_level", (text) => !!readPerLevel(text, bonus) || !!parseFromLevel(text));
+		const el = diceInput(parent, obj, "per_level", (text) => !!parseFromLevel(text) || (!healingText(obj.dice) && !!readPerLevel(text, bonus)));
 		tidyOnBlur(el, obj, "per_level", (text) => {
 			const from = parseFromLevel(text);
 			if (from) return { value: `level ${from}`, shown: T("spellForm.fromLevel", { level: from }) };
@@ -105,7 +106,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		{ label: T("sbForm.extra"), width: "minmax(2.5em, 3.5em)", build: (c, p) => void intField(c, p, "bonus") },
 		type,
 		{ label: T("spellForm.count"), width: "auto", center: true, build: (c, p) => void input(c, p, "count", { kind: "int", cls: "is-num" }) },
-		{ label: T("spellForm.perLevel"), tip: T("spellForm.perLevelTip"), width: "minmax(3.5em, 4.5em)", build: (c, p) => perLevelField(c, p, bonus) },
+		{ label: T("spellForm.perLevel"), tip: T("spellForm.perLevelTip"), always: true, width: "minmax(3.5em, 4.5em)", build: (c, p) => perLevelField(c, p, bonus) },
 	];
 	const damageDice: FormColumn = { label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceInput(c, p, "dice", (text) => !!parseDice(text)) };
 	/** Los «Dados» de la curación (1.11, punto 5.22): dados, un número o texto; «Mitad del daño» y «Todos los PG» se guardan por su id. */

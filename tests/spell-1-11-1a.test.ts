@@ -161,12 +161,14 @@ const join = (p: { text: string }[] | undefined) => p?.map((x) => x.text).join("
 	};
 	const p = (draft.damage as { parts: Obj[] }[])[0].parts[0];
 	t("«Aumento»: se ve «×1»; «2X» queda «×2» y se guarda «x2»; «3x2d6», marcado", [seen, type(up, "2X"), up.value, p.per_level, type(up, "3x2d6")], ["×1", false, "×2", "x2", true]);
-	t("Lo que admiten, al pasar el ratón", [tip(dmg, "Aumento") ?? null, tip(dmg, "Dados") ?? null, !!tip(heal, "Dados")], ["Dados (1d6), un número (5), repeticiones (x1) o el nivel desde el que vale (N5).", null, true]);
+	t("Lo que admiten, al pasar el ratón", [tip(dmg, "Aumento") ?? null, tip(dmg, "Dados") ?? null, !!tip(heal, "Dados")], ["Dados (1d6), un número (5), repeticiones (x1) o el nivel desde el que vale (N1, N5…). Vacío, vale siempre.", null, true]);
 	const [dice, ...rest] = inputs(heal);
 	const h = (draft.healing as { parts: Obj[] }[])[0].parts[0];
-	const first = [dice.value, rest.every((x) => x.disabled), h.bonus];
+	// Desde la 1.12, todo menos «Aumento», que admite el nivel desde el que vale (y nada más).
+	const level = rest.pop() as HTMLInputElement;
+	const first = [dice.value, rest.every((x) => x.disabled), h.bonus, level.disabled, type(level, "1d6"), type(level, "N5"), type(level, "")];
 	const num = [type(dice, "2d8"), rest.some((x) => x.disabled)];
 	const bad = type(dice, "2d");
-	t("Curación: con texto, lo demás desactivado (y se conserva); con dados, no; «2d», marcado", [first, num, bad], [["Mitad del daño", true, 3], [false, false], true]);
+	t("Curación: con texto, lo demás desactivado (y se conserva); con dados, no; «2d», marcado", [first, num, bad], [["Mitad del daño", true, 3, false, true, false, false], [false, false], true]);
 	t("Curación: «todos los pg» se guarda por su id", [type(dice, "todos los pg"), dice.value, h.dice], [false, "Todos los PG", "all_hp"]);
 }

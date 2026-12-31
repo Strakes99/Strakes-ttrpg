@@ -131,7 +131,8 @@ for (const [how, act] of [["Esc", "escape"], ["Intro", "finishZone"]] as const) 
 	const before = JSON.stringify(route);
 	// Lo que hace «Extender desde el final».
 	call("startRouteMode");
-	Object.assign(v, { activeRouteId: route.id, activeRouteIsNew: false, extendAtStart: false, routeBefore: structuredClone(route) });
+	Object.assign(v, { activeRouteId: route.id, activeRouteIsNew: false, extendAtStart: false });
+	call("rememberRoute", route);
 	call("addRoutePoint", P[2]);
 	call("discardRoute");
 	t("Al extender, quita solo lo añadido", [JSON.stringify(v.mapData.routes[0]) === before, v.mapData.nodes.length, v.mapData.routes.length], [true, 2, 1]);

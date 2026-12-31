@@ -153,7 +153,7 @@ setLocale("es");
 	dice.value = "Mitad del daño";
 	dice.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
 	const row = Array.from(grid().querySelectorAll(".strakes-f-cell")).slice(1, 6);
-	t("Con texto en «Dados»: lo demás desactivado, menos el tipo; las otras filas, no", [row.flatMap((c) => Array.from(c.querySelectorAll("input"))).every((x) => x.disabled), selects()[0].disabled, Array.from(grid().querySelectorAll(".strakes-f-cell")).slice(6, 12).some((c) => c.querySelector("input")?.disabled)], [true, false, false]);
+	t("Con texto en «Dados»: lo demás desactivado, menos el tipo y «Aumento» (el nivel, 1.12); las otras filas, no", [row.flatMap((c) => Array.from(c.querySelectorAll("input"))).map((x) => x.disabled).join(), selects()[0].disabled, Array.from(grid().querySelectorAll(".strakes-f-cell")).slice(6, 12).some((c) => c.querySelector("input")?.disabled)], ["true,true,true,false", false, false]);
 
 	const success = () => Array.from(container.querySelectorAll(".strakes-sb-slot")).filter((x) => ["Efecto al superarla", "Texto"].includes(x.querySelector(".strakes-f-label")?.textContent ?? "") && (x as HTMLElement).dataset.sbTarget !== "description" && x.querySelector("select, .strakes-f-growtext")) as HTMLElement[];
 	const visible = () => success().map((x) => !x.classList.contains("is-hidden"));

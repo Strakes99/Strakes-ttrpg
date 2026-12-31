@@ -55,16 +55,26 @@ const items = (data: MapData): [ItemType, MapItem][] => [
 	...data.zones.map((x): [ItemType, MapItem] => ["zones", x]),
 ];
 
-/** Cuántos elementos más verían los jugadores al mostrarles este, por encender su capa o su tipo. */
-export function alsoRevealed(data: MapData, type: ItemType, item: MapItem): number {
+/** Los elementos que además verían los jugadores al mostrarles este, por encender su capa o su tipo. */
+export function alsoRevealed(data: MapData, type: ItemType, item: MapItem): [ItemType, MapItem][] {
 	const after: MapData = { ...data, layers: data.layers.map((l) => ({ ...l })) };
 	showAround(after, type, item.layerId, "players");
-	return items(data).filter(([t, x]) => x.id !== item.id && !isPlayerVisible(data, t, x) && isPlayerVisible(after, t, x)).length;
+	return items(data).filter(([t, x]) => x.id !== item.id && !isPlayerVisible(data, t, x) && isPlayerVisible(after, t, x));
 }
+
+/** Los elementos que verían los jugadores, y ahora no ven, con el cambio `change` (1.12, M2). */
+export function revealedBy(data: MapData, change: (data: MapData) => void): [ItemType, MapItem][] {
+	const after = structuredClone(data);
+	change(after);
+	const seen = new Set(items(after).filter(([t, x]) => isPlayerVisible(after, t, x)).map(([, x]) => x.id));
+	return items(data).filter(([t, x]) => seen.has(x.id) && !isPlayerVisible(data, t, x));
+}
+
+const byName = (a: MapItem, b: MapItem) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
 /** Los elementos de un tipo, por nombre. */
 export function sortedItems(data: MapData, type: ItemType): MapItem[] {
-	return [...data[type]].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+	return [...data[type]].sort(byName);
 }
 
 /** Pone una capa delante o detrás de otra en la lista. Devuelve si ha cambiado algo. */

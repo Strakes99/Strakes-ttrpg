@@ -248,7 +248,8 @@ const readFrom = (parts: readonly unknown[]): { from?: number } => {
 
 /** Las opciones que valen a un nivel del personaje (sin él, una criatura: el 1): las que no dicen nivel y las del último alcanzado. */
 export function activeOptions<O extends { from?: number }>(options: readonly O[], level = 1): O[] {
-	const last = Math.max(0, ...options.map((o) => (o.from !== undefined && o.from <= level ? o.from : 0)));
+	const now = Math.max(1, level);
+	const last = Math.max(0, ...options.map((o) => (o.from !== undefined && o.from <= now ? o.from : 0)));
 	return options.filter((o) => o.from === undefined || o.from === last);
 }
 

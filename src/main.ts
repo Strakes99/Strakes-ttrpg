@@ -251,8 +251,12 @@ export default class StrakesTTRPG extends Plugin {
 		this.addSettingTab(this.settingTab);
 	}
 
+	/** Al desactivar o recargar el plugin también se cierran sus vistas: no es que se cierre la pantalla de jugadores. */
+	private unloaded = false;
+
 	onunload(): void {
 		// Obsidian cierra las vistas registradas automáticamente.
+		this.unloaded = true;
 	}
 
 	/**
@@ -623,7 +627,13 @@ export default class StrakesTTRPG extends Plugin {
 	 */
 	playerScreenClosed(): void {
 		window.setTimeout(() => {
-			// El botón del tracker: con la ventana cerrada, nadie ve la iniciativa.
+			if (this.unloaded) return;
+			// Con la ventana cerrada nadie ve la iniciativa: queda oculta, para que no salga sola al enviar algo (1.12, T1).
+			if (this.settings.initiativeDisplay !== "off" && !this.app.workspace.getLeavesOfType(VIEW_TYPE_PLAYER).length) {
+				this.settings.initiativeDisplay = "off";
+				void this.saveSettings();
+				this.events.trigger("settings");
+			}
 			this.events.trigger("player-screen");
 			if (this.playerContent === null || this.app.workspace.getLeavesOfType(VIEW_TYPE_PLAYER).length) return;
 			this.playerContent = null;

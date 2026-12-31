@@ -109,6 +109,8 @@ export class InitiativeTracker {
 		const state = JSON.parse(JSON.stringify(this.state)) as CombatState;
 		const copy = new InitiativeTracker(this.plugin, { state: () => state, save: onChange, editing: true });
 		copy.statblockOf = this.statblockOf;
+		// Los PG en gris cuentan igual que en el combate (*Maltrecho* sale de ellos; 1.12, T2).
+		copy.withHp = (c) => this.withHp(c);
 		copy.heldNotices = [];
 		return copy;
 	}
@@ -828,6 +830,9 @@ export class InitiativeTracker {
 
 	/** Quita a los enemigos derrotados (nunca a PJ ni aliados). Si uno tenía el turno, pasa al siguiente que quede. */
 	removeDefeated(): void {
+		// Como «Siguiente turno»: si se da la vuelta, sube la ronda (1.12, T4).
+		const { current } = this;
+		if (current && this.skipsTurn(current) && this.combatants.some((c) => !this.skipsTurn(c))) this.advance();
 		this.dropDefeated();
 		this.changed();
 	}

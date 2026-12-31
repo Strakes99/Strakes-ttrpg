@@ -34,10 +34,10 @@ const by = (d: MapData, id: string) => d.pins.find((p) => p.id === id)!;
 	t("Jugadores, por separado", [why("p10", "players"), why("p2", "players"), why("q", "players")], [null, [true, null, false], [false, "b", false]]);
 	d.showPins = false;
 	t("Lo oculta su tipo, también sin capa", why("s", "dm"), [false, null, true]);
-	t("Mostrar uno revelaría otro de su capa", alsoRevealed(d, "pins", by(d, "q")), 1);
+	t("Mostrar uno revelaría otro de su capa", alsoRevealed(d, "pins", by(d, "q")).map(([, x]) => x.name), ["Cofre"]);
 	t("…y no cambia el mapa al contarlo", d.layers[1].players, undefined);
 	d.playerPins = false;
-	t("Encender el tipo revela también los de las otras capas", alsoRevealed(d, "pins", by(d, "q")), 2);
+	t("Encender el tipo revela también los de las otras capas", alsoRevealed(d, "pins", by(d, "q")).length, 2);
 	const opened = showAround(d, "pins", "b", "players");
 	setItemShown(by(d, "q"), "players", true);
 	t("Mostrar enciende todo lo que faltaba", [opened.layer?.id, opened.type, isPlayerVisible(d, "pins", by(d, "q"))], ["b", true, true]);
@@ -199,7 +199,9 @@ void (async () => {
 		let modal: { onClose(): void } | null = null;
 		const M = Modal.prototype as unknown as Record<string, unknown>;
 		M.titleEl = { setText: (x: string) => (said = x) };
-		M.contentEl = { createEl: (_: string, o: { text: string }) => (said += ` | ${o.text}`) };
+		const el = { createEl: (_: string, o?: { text?: string }) => (o?.text && (said += ` | ${o.text}`), el), createSpan: (o?: { text?: string }) => el.createEl("", o) } as { createEl(t: string, o?: { text?: string }): unknown; createSpan(o?: { text?: string }): unknown };
+		M.contentEl = el;
+		M.modalEl = { addClass: () => {} };
 		M.open = function (this: { onClose(): void }) {
 			modal = this;
 		};
@@ -216,7 +218,7 @@ void (async () => {
 		clearNotices();
 		at("pins:q:players").click();
 		await tick();
-		t("Jugadores: si se revela algo más, pregunta antes", [said, buttons.map((b) => b.text), shown()], ["Mostrar a los jugadores | También se mostrará: capa «Segundo Piso». Los jugadores verán 1 elemento más.", ["Mostrar", "Cancelar"], ["p10"]]);
+		t("Jugadores: si se revela algo más, pregunta antes", [said, buttons.map((b) => b.text), shown()], ["Mostrar a los jugadores | También se mostrará: capa «Segundo Piso». Los jugadores verán 1 elemento más: | Cofre", ["Mostrar", "Cancelar"], ["p10"]]);
 		buttons[1].run();
 		await tick();
 		t("Cancelar no enseña nada", [shown(), v.undoStack.length], [["p10"], 0]);

@@ -21,6 +21,7 @@ export interface PanelHost {
 	changed(): void;
 	goTo(type: ItemType, item: MapItem): void;
 	toggleItem(type: ItemType, id: string, who: Who): void;
+	moveToLayer(type: ItemType, id: string, layerId: string | null): void;
 	itemMenu(type: ItemType, item: MapItem, evt: MouseEvent): void;
 	layerMenu(id: string, evt: MouseEvent): void;
 	addLayer(): void;
@@ -46,6 +47,16 @@ export function containerText(around: Container, type: ItemType): string {
 	if (around.layer) parts.push(T("mapView.layerQuoted", { name: around.layer.name }));
 	if (around.type) parts.push(typeName(type));
 	return parts.join(", ");
+}
+
+/** Los elementos que se revelan, para el aviso: uno por línea, por tipo (con su icono) y por nombre. */
+export function revealedLines(revealed: [ItemType, MapItem][]): { icon: string; text: string }[] {
+	return BY_TYPE.flatMap((type) =>
+		revealed
+			.filter(([t]) => t === type)
+			.map(([, x]) => ({ icon: TYPE_ICON[type], text: itemName(x) }))
+			.sort((a, b) => a.text.localeCompare(b.text, undefined, { numeric: true })),
+	);
 }
 
 /** Lo que el panel no enseña: sitio y forma de los elementos (las distancias y las áreas de «Por tipo» van aparte) y la niebla. */
@@ -420,11 +431,10 @@ export class MapPanel {
 			if (!z || !d || !data) return;
 			evt.preventDefault();
 			if ("item" in d) {
-				// El del mapa de ahora: Deshacer mientras se arrastra lo habría cambiado por otro objeto.
-				const item = data[d.type].find((x) => x.id === d.item.id);
-				if (!item) return;
-				item.layerId = layer?.id ?? null;
-			} else if (!layer || !moveLayer(data, d.layer, layer.id, z === "is-drop-after")) return;
+				this.host.moveToLayer(d.type, d.item.id, layer?.id ?? null);
+				return;
+			}
+			if (!layer || !moveLayer(data, d.layer, layer.id, z === "is-drop-after")) return;
 			this.host.changed();
 		});
 	}

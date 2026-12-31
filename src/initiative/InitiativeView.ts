@@ -4,6 +4,7 @@ import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { showMenu } from "../ui/menu";
 import { holdField, watchTyping } from "../ui/typing";
+import { afterPress } from "../ui/pressed";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { watchStatusBarGap } from "../ui/statusBarGap";
 import { VIEW_TYPE_INITIATIVE } from "../types";
@@ -47,6 +48,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		const root = this.contentEl;
 		root.empty();
 		root.addClass("strakes-init");
+		this.whenFree = afterPress(root);
 		// Statblock del turno (1.5, paso 5): panel a la izquierda en una ventana aparte; el tracker, en su columna.
 		this.sbPanel = root.createDiv("strakes-init-sbpanel");
 		this.buildDivider(root.createDiv("strakes-init-divider"));
@@ -138,6 +140,8 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 	}
 
 	private renderTimer: number | null = null;
+	/** Espera a soltar el ratón para redibujar (`afterPress`). */
+	private whenFree: (run: () => void) => void = (run) => run();
 
 	/**
 	 * Re-renderiza en el siguiente tick: así, si el cambio vino de salir de un campo
@@ -147,7 +151,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		if (this.renderTimer !== null) return;
 		this.renderTimer = window.setTimeout(() => {
 			this.renderTimer = null;
-			this.render();
+			this.whenFree(() => this.render());
 		}, 0);
 	}
 
@@ -209,12 +213,14 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		// por si es ella la que se desplaza.
 		const listScroll = this.listEl.scrollTop;
 		const viewScroll = this.contentEl.scrollTop;
+		const linksScroll = this.linksEl.scrollTop;
 		this.renderHeader();
 		this.renderList();
 		this.renderLinks();
 		// Antes de rehacer la ficha de la condición, que se coloca junto a su icono.
 		this.listEl.scrollTop = listScroll;
 		this.contentEl.scrollTop = viewScroll;
+		this.linksEl.scrollTop = linksScroll;
 		// La ficha de una condición abierta pasa a su icono nuevo y se rehace (sus datos se editan dentro, 1.5).
 		refreshConditionCard(this.listEl, this.tracker);
 		this.renderTurnStatblock();

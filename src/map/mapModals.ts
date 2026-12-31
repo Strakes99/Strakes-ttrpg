@@ -624,11 +624,10 @@ export class RouteModal extends Modal {
 			.setName(T("mapModals.smoothCurves"))
 			.addToggle((t) => t.setValue(r.smooth !== false).onChange((v) => (r.smooth = v)));
 
-		el.createEl("h4", { text: T("mapModals.segments") });
-		el.createDiv({
-			cls: "setting-item-description",
-			text: (this.data.scale ? "" : `${T("mapModals.theMapHasNoScale")} `) + T("mapModals.timeHoursAtNormalPace"),
-		});
+		new Setting(el)
+			.setName(T("mapModals.segments"))
+			.setDesc((this.data.scale ? "" : `${T("mapModals.theMapHasNoScale")} `) + T("mapModals.timeHoursAtNormalPace"))
+			.setHeading();
 		const nodes = nodeMap(this.data);
 		const box = el.createDiv("strakes-seg-list");
 		r.times ??= [];

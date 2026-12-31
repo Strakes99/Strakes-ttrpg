@@ -33,6 +33,8 @@ export interface FormColumn {
 	tip?: string;
 	width: string;
 	center?: boolean;
+	/** No se desactiva con `onlyFirst`. */
+	always?: boolean;
 	build: (cell: HTMLElement, part: Obj) => void;
 }
 
@@ -1038,7 +1040,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				if (own?.onlyFirst) {
 					const { onlyFirst } = own;
 					const sync = () => {
-						for (const cell of cells.slice(1)) for (const x of Array.from(cell.querySelectorAll("input"))) setCheckDisabled(x, onlyFirst(p));
+						for (const [ci, cell] of cells.entries()) if (ci && !columns[ci].always) for (const x of Array.from(cell.querySelectorAll("input"))) setCheckDisabled(x, onlyFirst(p));
 					};
 					cells[0].addEventListener("input", sync);
 					sync();

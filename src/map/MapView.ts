@@ -13,7 +13,7 @@ import { constrainAngle, curvePoint, distToSegment, Pt } from "./geometry";
 // Mayús pulsada antes de hacer clic también arrastra (para alinear): ver leafletPatch.ts.
 import "./leafletPatch";
 import { ensureZonePane, nodeMarker, portalArrowLayers, pinIcon, pinTooltipOptions, pinTooltipText, segmentLabel, zoneNameLabel, zoneStyle } from "./render";
-import { displayArea, pointInPolygon, zoneArea } from "./zones";
+import { pointInPolygon } from "./zones";
 import { onMiddleClick, PinHoverParent } from "./hover";
 import { applyAutoNames } from "./autoName";
 import { linktextOf, parseWikilink, resolveWikilink } from "./links";
@@ -66,8 +66,8 @@ import {
 	splitSegment,
 } from "./mapData";
 import { applyEdits, applyRouteEdits, checkLayer } from "./dialogEdits";
-import { containerText, layerKey, MapPanel } from "./MapPanel";
-import { alsoRevealed, hiddenBy, MapItem, setItemShown, showAround, Who } from "./panelData";
+import { containerText, layerKey, MapPanel, revealedLines } from "./MapPanel";
+import { alsoRevealed, hiddenBy, MapItem, revealedBy, setItemShown, showAround, Who } from "./panelData";
 import { editSegmentDialog, MapPropsModal, PinModal, RouteModal, ZoneModal } from "./mapModals";
 import { regionBounds } from "../player/PlayerMap";
 import { FogLayer } from "./fogLayer";
@@ -147,7 +147,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private seeOpen: "dm" | "players" | null = null;
 	private seeRelease: (() => void) | null = null;
 	/** La ruta que se extiende, como estaba antes: «Descartar» la deja así. En una nueva, null. */
-	private routeBefore: MapRoute | null = null;
+	private routeBefore: { route: MapRoute; nodes: RouteNode[]; snapshot: string | null } | null = null;
 
 	private mode: Mode = "navigate";
 	/**
@@ -208,7 +208,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private drawFrame = 0;
 	private drawDirty = { laser: false, pen: false };
 	/** true tras mover el mapa con el botón derecho: se anula el menú contextual de ese clic. */
-	private suppressContext = false;
 	/** true mientras se adapta tu vista a un cambio de tamaño: esos movimientos no se envían. */
 	private adapting = false;
 
@@ -251,6 +250,9 @@ export class MapView extends TextFileView implements HistoryOwner {
 			return false;
 		});
 		this.scope.register([], "Enter", () => {
+			// Con el teclado en un botón o un campo del recuadro o del panel, Intro es suyo («Descartar»; 1.12, M3).
+			const focused = this.contentEl.doc.activeElement;
+			if (focused && (this.optionsEl.contains(focused) || this.panelEl.contains(focused)) && focused.matches(":focus-visible")) return true;
 			if (this.mode === "zone") {
 				this.finishZone();
 				return false;
@@ -427,17 +429,23 @@ export class MapView extends TextFileView implements HistoryOwner {
 			this.needsFit = true;
 			this.mode = "navigate";
 			this.draftZone = [];
-			this.pickTargetPin = null;
 			this.syncMapHandlers();
 			this.activeRouteId = null;
-			this.measureMessage = "";
-			this.measurePoints = [];
+			this.clearMeasure();
+			this.fogHidden = false;
+		}
+		// Los objetos de antes ya no son los del mapa: se deja de elegir el destino de un portal (1.12, M6).
+		this.pickTargetPin = null;
+		if (this.mode === "pick-target") {
+			this.mode = "navigate";
+			this.syncMapHandlers();
 		}
 		// Archivo cargado (al abrirlo o porque cambió fuera del editor): historial nuevo.
 		this.undoStack = [];
 		this.redoStack = [];
 		this.sealHistory();
 		this.lastSnapshot = JSON.stringify(this.mapData);
+		this.keepRouteBefore();
 		this.updateHistoryButtons();
 		// Si la capa activa ya no existe, lo nuevo se crea sin capa.
 		if (this.currentLayerId && !this.mapData.layers.some((l) => l.id === this.currentLayerId)) this.currentLayerId = null;
@@ -581,6 +589,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			this.pendingBends = [];
 			if (this.mode === "route") this.mode = "navigate";
 		}
+		this.keepRouteBefore();
 		// Eligiendo el destino de un portal: el marcador era del mapa de antes, así que se deja de elegir (1.11, 3.3).
 		this.pickTargetPin = null;
 		if (this.mode === "pick-target") this.mode = "navigate";
@@ -1809,6 +1818,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					.onClick(() => {
 						// Con Navegar y seleccionada: aparecen sus vértices.
 						this.setMode("navigate");
+						this.showForEditing("zones", zone);
 						this.selectedZoneId = zone.id;
 						this.renderAll();
 					}),
@@ -1816,7 +1826,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		}
 		this.addPlayersItem(m, "zones", zone);
 		if (this.editing) {
-			this.addMoveToLayerItem(m, evt, zone);
+			this.addMoveToLayerItem(m, evt, "zones", zone);
 			m.addSeparator();
 			m.addItem((i) =>
 				i
@@ -2042,17 +2052,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 			);
 		this.registerDomEvent(
 			el,
-			"contextmenu",
-			(e) => {
-				if (!this.suppressContext) return;
-				this.suppressContext = false;
-				e.preventDefault();
-				e.stopPropagation();
-			},
-			{ capture: true },
-		);
-		this.registerDomEvent(
-			el,
 			"pointerdown",
 			(e) => {
 				if (!onControl(e)) this.onDrawDown(e);
@@ -2254,7 +2253,14 @@ export class MapView extends TextFileView implements HistoryOwner {
 		const up = () => {
 			win.removeEventListener("pointermove", move);
 			win.removeEventListener("pointerup", up);
-			if (moved) this.suppressContext = true;
+			if (!moved) return;
+			// El menú que saldría al soltar, también si es encima del panel (1.12, M5); el de otro clic, no.
+			const stop = (ev: Event) => {
+				ev.preventDefault();
+				ev.stopPropagation();
+			};
+			win.addEventListener("contextmenu", stop, true);
+			win.setTimeout(() => win.removeEventListener("contextmenu", stop, true), 50);
 		};
 		win.addEventListener("pointermove", move);
 		win.addEventListener("pointerup", up);
@@ -2443,6 +2449,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			},
 			goTo: (type, item) => this.goToItem(type, item),
 			toggleItem: (type, id, who) => void this.toggleItem(type, id, who),
+			moveToLayer: (type, id, layerId) => this.moveToLayer(type, id, layerId),
 			itemMenu: (type, item, evt) => {
 				if (type === "pins") this.pinMenu(item as MapPin, evt);
 				else if (type === "routes") this.routeMenu(item as MapRoute, evt);
@@ -2510,10 +2517,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 		const why = hiddenBy(this.mapData, type, item, who);
 		let asked = false;
 		if (why && who === "players") {
-			const count = alsoRevealed(this.mapData, type, item);
-			if (count) {
-				const message = T("mapView.playersWillAlsoSee", { what: containerText(why, type), count });
-				asked = (await choiceDialog(this.app, T("mapView.showToPlayers"), message, [{ text: T("mapView.show"), value: true, cta: true }])) === true;
+			const more = alsoRevealed(this.mapData, type, item);
+			if (more.length) {
+				const message = T("mapView.playersWillAlsoSee", { what: containerText(why, type), count: more.length });
+				asked = (await choiceDialog(this.app, T("mapView.showToPlayers"), message, [{ text: T("mapView.show"), value: true, cta: true }], revealedLines(more))) === true;
 				if (!asked) return;
 				// Con el diálogo abierto, el archivo pudo cambiar: el elemento de ahora.
 				item = find();
@@ -2527,6 +2534,35 @@ export class MapView extends TextFileView implements HistoryOwner {
 		setItemShown(item, who, why !== null);
 		this.persist();
 		this.renderAll();
+	}
+
+	/** Muestra en tu vista lo que se va a dibujar o a cambiar de forma, si estaba oculto (desde el panel; 1.12, M7). */
+	private showForEditing(type: ItemType, item: MapItem): void {
+		const data = this.mapData;
+		if (!data || !hiddenBy(data, type, item, "dm")) return;
+		showAround(data, type, item.layerId, "dm");
+		setItemShown(item, "dm", true);
+		this.persist();
+	}
+
+	/** Un cambio de capas: si los jugadores fueran a ver algo que ahora no ven, pregunta antes (1.12, M2). */
+	private async changeLayers(title: string, button: string, change: (data: MapData) => void): Promise<void> {
+		if (!this.mapData) return;
+		const seen = revealedBy(this.mapData, change);
+		const ask = () => choiceDialog(this.app, title, T("mapView.playersWillSee", { count: seen.length }), [{ text: button, value: true, cta: true }], revealedLines(seen));
+		if (seen.length && !(await ask())) return;
+		// Con el diálogo abierto, el archivo pudo cambiar: el mapa de ahora.
+		if (!this.mapData) return;
+		change(this.mapData);
+		this.persist();
+		this.renderAll();
+	}
+
+	private moveToLayer(type: ItemType, id: string, layerId: string | null): void {
+		void this.changeLayers(T("mapView.moveToLayer"), T("mapView.move"), (data) => {
+			const item = (data[type] as MapItem[]).find((x) => x.id === id);
+			if (item) item.layerId = layerId;
+		});
 	}
 
 	/** «Mostrar a los jugadores» u «Ocultar a los jugadores», como la pantalla de su fila del panel. */
@@ -2951,7 +2987,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		if (this.editing) m.addItem((i) => i.setTitle(T("mapView.edit")).setIcon("pencil").onClick(() => this.openPinModal(pin, false)));
 		this.addPlayersItem(m, "pins", pin);
 		if (this.editing) {
-			this.addMoveToLayerItem(m, evt, pin);
+			this.addMoveToLayerItem(m, evt, "pins", pin);
 			if (this.anchorNode(pin))
 				m.addItem((i) =>
 					i
@@ -3128,6 +3164,20 @@ export class MapView extends TextFileView implements HistoryOwner {
 		}
 	}
 
+	/** Apunta cómo está la ruta que se extiende, con sus nodos, para «Descartar». */
+	private rememberRoute(route: MapRoute): void {
+		const ids = new Set(route.nodeIds);
+		this.routeBefore = structuredClone({ route, nodes: this.mapData!.nodes.filter((n) => ids.has(n.id)), snapshot: this.lastSnapshot });
+	}
+
+	/** Al deshacer hasta antes de empezar a extenderla (o si el archivo cambió), «Descartar» vuelve a lo que hay ahora (1.12, M1). */
+	private keepRouteBefore(): void {
+		const { snapshot } = this.routeBefore ?? {};
+		if (snapshot === undefined || snapshot === null || snapshot === this.lastSnapshot || this.undoStack.includes(snapshot)) return;
+		const route = this.activeRoute();
+		if (route) this.rememberRoute(route);
+	}
+
 	/** «Descartar» de la ruta a medias: la nueva se quita y la que se extendía vuelve a como estaba. Se puede deshacer. */
 	private discardRoute(): void {
 		const data = this.mapData;
@@ -3139,7 +3189,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 		}
 		const before = this.routeBefore;
 		this.leaveRoute();
-		data.routes = data.routes.flatMap((r) => (r.id !== route.id ? [r] : before ? [before] : []));
+		data.routes = data.routes.flatMap((r) => (r.id !== route.id ? [r] : before ? [before.route] : []));
+		// Los nodos que se eliminaron mientras tanto (1.12, M1).
+		const have = new Set(data.nodes.map((n) => n.id));
+		if (before) data.nodes.push(...before.nodes.filter((n) => !have.has(n.id)));
 		pruneNodes(data);
 		this.persist();
 		this.renderAll();
@@ -3222,7 +3275,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	/** «Mover a capa»: submenú con «Sin capa» y las capas del usuario. */
-	private addMoveToLayerItem(m: Menu, evt: MouseEvent, item: { layerId: string | null }): void {
+	private addMoveToLayerItem(m: Menu, evt: MouseEvent, type: ItemType, item: MapItem): void {
 		const place = menuPlace(evt);
 		m.addItem((i) =>
 			i
@@ -3230,11 +3283,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 				.setIcon("layers")
 				.onClick(() => {
 					const sub = new Menu();
-					const choose = (id: string | null) => {
-						item.layerId = id;
-						this.persist();
-						this.renderAll();
-					};
+					const choose = (id: string | null) => this.moveToLayer(type, item.id, id);
 					sub.addItem((si) => si.setTitle(T("mapView.noLayer")).setIcon("ban").setChecked(!item.layerId).onClick(() => choose(null)));
 					if (this.mapData!.layers.length) sub.addSeparator();
 					for (const l of this.mapData!.layers)
@@ -3262,7 +3311,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 				this.startRouteMode();
 				this.activeRouteId = route.id;
 				this.activeRouteIsNew = false;
-				this.routeBefore = structuredClone(route);
+				this.showForEditing("routes", route);
+				this.rememberRoute(route);
 				this.extendAtStart = atStart;
 				this.renderAll();
 			};
@@ -3272,6 +3322,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					.setIcon("spline")
 					.onClick(() => {
 						this.setMode("navigate");
+						this.showForEditing("routes", route);
 						this.selectedRouteId = route.id;
 						this.renderAll();
 					}),
@@ -3325,7 +3376,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 						this.renderAll();
 					}),
 			);
-			this.addMoveToLayerItem(m, evt, route);
+			this.addMoveToLayerItem(m, evt, "routes", route);
 			m.addSeparator();
 			m.addItem((i) =>
 				i
@@ -3656,15 +3707,15 @@ export class MapView extends TextFileView implements HistoryOwner {
 					.setWarning(true)
 					.setIcon("trash-2")
 					.onClick(() => {
-						// Lo que contiene se queda en el mapa, sin capa; se deshace, así que no pregunta (P9).
-						for (const p of data.pins) if (p.layerId === layerId) p.layerId = null;
-						for (const r of data.routes) if (r.layerId === layerId) r.layerId = null;
-						for (const z of data.zones) if (z.layerId === layerId) z.layerId = null;
-						data.layers = data.layers.filter((l) => l.id !== layerId);
-						this.forgetFold(layerKey(layerId));
-						if (this.currentLayerId === layerId) this.currentLayerId = null;
-						this.persist();
-						this.renderAll();
+						// Lo que contiene se queda en el mapa, sin capa; se deshace, así que solo pregunta si los jugadores fueran a
+						// ver algo (P9; 1.12, M2).
+						void this.changeLayers(T("mapView.deleteLayer"), T("mapView.delete"), (d) => {
+							for (const x of [...d.pins, ...d.routes, ...d.zones]) if (x.layerId === layerId) x.layerId = null;
+							d.layers = d.layers.filter((l) => l.id !== layerId);
+							if (d !== this.mapData) return;
+							this.forgetFold(layerKey(layerId));
+							if (this.currentLayerId === layerId) this.currentLayerId = null;
+						});
 					}),
 			);
 		}

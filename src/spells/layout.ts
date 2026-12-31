@@ -274,12 +274,18 @@ const levelTail = (p: SpellDamagePart | Healing, withLevel: boolean, sc: Scaling
  * el 11 y 2d6 en el 17.», sin el modificador. El tipo, solo si cambia o si no hay nada antes del primer nivel.
  */
 function replacedText(what: string, options: readonly { parts: SpellDamagePart[]; from?: number }[], plural = false): string {
-	const groups = optionsByLevel(options.filter((o) => o.parts.length));
+	// Lo que aún no tiene dados (solo el tipo) no se dice.
+	const written = options.map((o) => ({ ...o, parts: o.parts.filter((p) => rollText(p)) })).filter((o) => o.parts.length);
+	const groups = optionsByLevel(written);
 	const later = groups.filter((g) => g.level > 1);
 	if (!later.length) return "";
 	const typed = groups.length === later.length || new Set(groups.flatMap((g) => g.options.map((o) => o.parts.map((p) => String(p.type)).join()))).size > 1;
 	const one = (o: { parts: SpellDamagePart[] }) => o.parts.map((p) => [rollText({ ...p, mod: p.dice ? undefined : p.mod }), typed ? damageType(p.type) : ""].filter(Boolean).join(" ")).join(tk("sbAttack.plus"));
-	const steps = later.map((g, i) => tk(i ? "spell.higher.atNextLevel" : "spell.higher.atLevel", { what: listOr(g.options.map(one)), level: g.level }));
+	const said = groups.map((g) => ({ level: g.level, what: listOr(g.options.map(one)) }));
+	// Un nivel que deja lo mismo que el anterior no se dice.
+	const changes = said.filter((g, i) => g.level > 1 && g.what !== said[i - 1]?.what);
+	if (!changes.length) return "";
+	const steps = changes.map((g, i) => tk(i ? "spell.higher.atNextLevel" : "spell.higher.atLevel", g));
 	return `${tk(what)} ${tk(plural ? "spell.higher.becomesPlural" : "spell.higher.becomes", { list: listAnd(steps) })}.`;
 }
 
@@ -294,7 +300,10 @@ export function autoHigherLevel(sp: Spell): string {
 	const sc = scalingOf(sp.level, sp.scaling);
 	// Lo que cambia de dados con el nivel del personaje (1.12), sea cual sea el del conjuro.
 	const byType = (type?: Healing["type"]) => sp.healing.map((o) => ({ ...o, parts: o.parts.filter((p) => p.type === type && !p.text).map(({ type: _type, ...p }): SpellDamagePart => p) }));
-	const replaced = [replacedText("spell.higher.damage", sp.damage), replacedText("spell.higher.healing", byType()), ...HEALING_TYPES.map((type) => replacedText(`spell.higher.${type}`, byType(type), true))].filter(Boolean);
+	// Si de un nivel a otro cambia lo que da la curación (curar, PG temporales, un texto), una frase por tipo no lo contaría: ninguna.
+	const kinds = optionsByLevel(sp.healing).map((g) => [...new Set(g.options.flatMap((o) => o.parts.filter((p) => p.text || rollText(p)).map((p) => p.text ?? healingColor(p))))].sort().join());
+	const heals = new Set(kinds).size > 1 ? [] : [replacedText("spell.higher.healing", byType()), ...HEALING_TYPES.map((type) => replacedText(`spell.higher.${type}`, byType(type), true))];
+	const replaced = [replacedText("spell.higher.damage", sp.damage), ...heals].filter(Boolean);
 	if ((sc.when === "slot" || sc.when === "every") && (sp.level === undefined || sp.level < 1 || sp.level >= 9)) return replaced.join(" ");
 	/** «{{change}} por cada nivel…»; `total`, lo que queda la vez `n` que sube, si se sabe. */
 	const close = (change: string, total: (n: number) => string = () => "") => {
@@ -331,8 +340,8 @@ export function autoHigherLevel(sp: Spell): string {
 	};
 	const targets = sp.targets?.per_level ? close(tk("spell.higher.targets", { count: sp.targets.per_level })) : "";
 	// La curación, los PG temporales y los PG máximos, cada uno en su frase (1.11).
-	const heals = (type?: Healing["type"]) => sp.healing.flatMap((o) => o.parts).filter((p) => p.type === type && !p.text).map(({ type: _type, ...p }): SpellDamagePart => p);
-	const healing = [sentence("spell.higher.healing", heals()), ...HEALING_TYPES.map((type) => sentence(`spell.higher.${type}`, heals(type), true))];
+	const healed = (type?: Healing["type"]) => sp.healing.flatMap((o) => o.parts).filter((p) => p.type === type && !p.text).map(({ type: _type, ...p }): SpellDamagePart => p);
+	const healing = [sentence("spell.higher.healing", healed()), ...HEALING_TYPES.map((type) => sentence(`spell.higher.${type}`, healed(type), true))];
 	return [...replaced, sentence("spell.higher.damage", sp.damage.flatMap((o) => o.parts)), ...healing, targets].filter(Boolean).join(" ");
 }
 
@@ -485,7 +494,12 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 	const sc = scalingOf(sp.level, sp.scaling);
 	const tier = sc.when === "character" ? characterTier(level, sc.levels) : 0;
 	// Y, de lo que cambia de dados con el nivel, solo lo que vale (1.12); una criatura, como a nivel 1.
-	const parts = activeOptions(sp.damage, level).map((o) => o.parts.map((p) => scaledPart(p, tier)));
+	// Lo que suma dentro de una de ellas cuenta desde su nivel.
+	const raised = <P extends SpellDamagePart | Healing>(o: { parts: P[]; from?: number }) => {
+		const times = sc.when === "character" ? characterTier(level, sc.levels.filter((l) => l > (o.from ?? 0))) : 0;
+		return o.parts.map((p) => scaledPart(p, times));
+	};
+	const parts = activeOptions(sp.damage, level).map(raised);
 	const first = sp.casting_time[0];
 	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
 	// Los objetivos, también con lo que sube con el nivel del personaje.
@@ -495,7 +509,7 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 	const damage = damagePieces(parts, (p) => damageWithType(rollText(p), p.type, "", true), TABLE_PLUS);
 	// La curación con su palabra detrás, también en su color (1.10, paso 11c.3d, H3): «2d8 + mod. curación»; con texto (1.11,
 	// punto 5.22), delante: «cura la mitad del daño». Los PG temporales y los máximos, con los suyos (1.11).
-	const healing = damagePieces(activeOptions(sp.healing, level).map((o) => o.parts.map((p) => scaledPart(p, tier))), (p) => [{ text: healingCell(p), damage: healingColor(p) }], TABLE_PLUS);
+	const healing = damagePieces(activeOptions(sp.healing, level).map(raised), (p) => [{ text: healingCell(p), damage: healingColor(p) }], TABLE_PLUS);
 	return {
 		...(required ? { required } : {}),
 		ritual: sp.ritual,

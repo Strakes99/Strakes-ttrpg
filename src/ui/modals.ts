@@ -1,4 +1,4 @@
-import { AbstractInputSuggest, App, ButtonComponent, FuzzySuggestModal, Modal, Setting, TFile } from "obsidian";
+import { AbstractInputSuggest, App, ButtonComponent, FuzzySuggestModal, Modal, setIcon, Setting, setTooltip, TFile } from "obsidian";
 import { labelAbove } from "./controls";
 import { T } from "../i18n";
 import { IMAGE_EXTENSIONS } from "../types";
@@ -208,13 +208,23 @@ export interface DialogChoice<V> {
 	cta?: boolean;
 }
 
-/** Pregunta con varias opciones y «Cancelar» (null si se cancela o se cierra). */
-export function choiceDialog<V>(app: App, title: string, message: string, choices: DialogChoice<V>[]): Promise<V | null> {
+/** Pregunta con varias opciones y «Cancelar» (null si se cancela o se cierra). `list`, debajo del mensaje, en las columnas que hagan falta. */
+export function choiceDialog<V>(app: App, title: string, message: string, choices: DialogChoice<V>[], list: { icon: string; text: string }[] = []): Promise<V | null> {
 	return new Promise((resolve) => {
 		const m = new Modal(app);
 		let result: V | null = null;
 		m.titleEl.setText(title);
 		m.contentEl.createEl("p", { text: message });
+		if (list.length) {
+			m.modalEl.addClass("strakes-list-modal");
+			const ul = m.contentEl.createEl("ul", { cls: "strakes-dialog-list" });
+			for (const { icon, text } of list) {
+				const li = ul.createEl("li");
+				setIcon(li.createSpan(), icon);
+				li.createSpan({ cls: "strakes-dialog-list-name", text });
+				setTooltip(li, text);
+			}
+		}
 		const row = new Setting(m.contentEl);
 		for (const c of choices)
 			row.addButton((b) => {

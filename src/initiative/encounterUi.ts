@@ -1,4 +1,4 @@
-import { AbstractInputSuggest, App, FuzzySuggestModal, Modal, setTooltip } from "obsidian";
+import { AbstractInputSuggest, App, FuzzySuggestModal, Modal, Setting, setTooltip } from "obsidian";
 import { segmented } from "../ui/controls";
 import { notify } from "../ui/notify";
 import { T } from "../i18n";
@@ -240,7 +240,7 @@ class LoadEncounterModal extends Modal {
 		sync();
 
 		// Combatientes: la tabla, con lo que se va a cargar.
-		contentEl.createEl("h4", { text: T("encounters.combatantsHeading") });
+		new Setting(contentEl).setName(T("encounters.combatantsHeading")).setHeading();
 		// Un tracker sobre el encuentro, solo para los tooltips de las condiciones (nombres de los lanzadores).
 		const view = new InitiativeTracker(this.plugin, { state: () => enc, save: () => {}, editing: true });
 		// La tabla se rehace entera al cambiar algo (la flecha del orden va en su encabezado), sin perder el desplazamiento.

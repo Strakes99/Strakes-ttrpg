@@ -1,8 +1,9 @@
-import { Component, setIcon, setTooltip, TFile } from "obsidian";
+import { Component, setIcon, Setting, setTooltip, TFile } from "obsidian";
 import { HistoryOwner, historyKey, isTextField } from "../ui/history";
 import { notify } from "../ui/notify";
 import { labelAbove } from "../ui/controls";
 import { holdField, watchTyping } from "../ui/typing";
+import { afterPress } from "../ui/pressed";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { CombatState, Combatant, Encounter, Portrait } from "../types";
@@ -124,6 +125,8 @@ export class EncountersPanel extends Component implements HistoryOwner {
 	/** El botón Guardar del editor (se activa con cambios sin guardar). */
 	private saveBtn: HTMLButtonElement | null = null;
 	private renderTimer: number | null = null;
+	/** Espera a soltar el ratón para redibujar (`afterPress`). */
+	private whenFree: (run: () => void) => void;
 	/** Los guardados, para las sugerencias del nombre de uno nuevo (y avisar si se va a sobrescribir). */
 	private files: EncounterFile[] = [];
 
@@ -133,6 +136,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 	) {
 		super();
 		this.el = doc.body.createDiv("strakes-enc-panel");
+		this.whenFree = afterPress(this.el);
 		const head = this.el.createDiv("strakes-enc-panel-head");
 		this.iconEl = head.createSpan("strakes-enc-panel-icon");
 		setIcon(this.iconEl, "library");
@@ -630,7 +634,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		if (this.renderTimer !== null) return;
 		this.renderTimer = window.setTimeout(() => {
 			this.renderTimer = null;
-			void this.guard(() => (this.open ? this.renderEditor() : this.showList()));
+			this.whenFree(() => void this.guard(() => (this.open ? this.renderEditor() : this.showList())));
 		}, 0);
 	}
 
@@ -642,10 +646,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 	/** «Notas y mapas» (1.12, paso 5): etiquetas como las de los formularios, con sugerencias al escribir. */
 	private linksField(parent: HTMLElement, o: OpenEncounter): void {
 		const { app } = this.plugin;
-		// No es un `label`: pulsar su nombre pulsaría la primera ×.
-		const field = parent.createDiv("strakes-f-field is-compact");
-		field.createSpan({ cls: "strakes-f-label", text: T("encounters.links") });
-		const box = field.createDiv("strakes-sb-tags");
+		const box = parent.createDiv("strakes-sb-tags");
 		const chips = box.createDiv("strakes-sb-tag-list");
 		const { tracker } = o;
 		renderEncounterLinks(app, chips, tracker.links, { wrap: () => chips.createSpan("strakes-sb-tag") });
@@ -719,22 +720,19 @@ export class EncountersPanel extends Component implements HistoryOwner {
 				this.refreshDirty();
 			});
 
-		this.linksField(fields, o);
-
 		// Combatientes: agrupar los iguales y la tabla (ordenar, con los encabezados; el botón de ordenar
 		// por iniciativa se quitó el 2026-11-28).
-		const tools = root.createDiv("strakes-enc-tools");
-		tools.createEl("h4", { cls: "strakes-enc-heading", text: T("encounters.combatantsHeading") });
-		tools.createDiv("strakes-enc-spacer");
-		const group = tools.createEl("button", { text: T("encounters.optGroup") });
-		setTooltip(group, T("encounters.optGroupDesc"));
-		group.onclick = () => {
+		const group = () => {
 			const n = groupAlike(enc, this.plugin.settings.encounterGroupIgnore);
 			notify(n ? T("encounters.grouped", { count: n }) : T("encounters.nothingToGroup"));
 			if (!n) return;
 			this.touched();
 			this.renderEditor();
 		};
+		new Setting(root)
+			.setName(T("encounters.combatantsHeading"))
+			.setHeading()
+			.addButton((b) => b.setButtonText(T("encounters.optGroup")).setTooltip(T("encounters.optGroupDesc")).onClick(group));
 		// Desde un combate con PJ o aliados: incluirlos o no (2026-11-29; se recuerda al guardar, para el próximo).
 		const combat = draft ? o.origin?.combat : undefined;
 		if (combat?.combatants.some((c) => c.isPlayer))
@@ -791,7 +789,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		root.createDiv({ cls: "strakes-enc-hint", text: T("encounters.editHint") });
 
 		// Del combate: la ronda y el turno (marcados o no; se guardan si un combatiente tiene el turno).
-		root.createEl("h4", { cls: "strakes-enc-heading", text: T("encounters.ofCombat") });
+		new Setting(root).setName(T("encounters.ofCombat")).setHeading();
 		const turnRow = root.createDiv("strakes-enc-field");
 		const mark = checkbox(turnRow, T("encounters.roundAndTurn"), enc.marks.turn, (v) => {
 			enc.marks.turn = v;
@@ -813,9 +811,14 @@ export class EncountersPanel extends Component implements HistoryOwner {
 			iconButton(turnRow, "x", T("encounters.clearTurn"), () => o.tracker.setCurrent(null));
 		} else turnRow.createSpan({ cls: "strakes-enc-faint", text: T("encounters.noTurnHint") });
 
+		// Notas y mapas, al final: es lo que menos se usa (pedido del desarrollador el 2026-12-31).
+		new Setting(root).setName(T("encounters.links")).setHeading();
+		this.linksField(root, o);
+
 		refreshConditionCard(table.table, o.tracker);
 		this.updateTitle();
-		if (this.focusAdd) {
+		const added = this.focusAdd;
+		if (added) {
 			this.focusAdd = false;
 			root.querySelector<HTMLInputElement>('[data-focus-key="add:name"]')?.focus();
 		}
@@ -825,7 +828,8 @@ export class EncountersPanel extends Component implements HistoryOwner {
 			wrap.scrollLeft = scroll.left;
 			wrap.scrollTop = scroll.tableTop;
 		}
-		back();
+		// Tras añadir, al nombre y no al campo en el que se pulsó Intro (1.12, T7).
+		if (!added) back();
 	}
 
 	/** Una fila del editor: todo editable. Los cambios pasan por el tracker del encuentro (quedan sin guardar hasta Guardar). */

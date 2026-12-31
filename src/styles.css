@@ -25,6 +25,42 @@ input[type="text"].strakes-slider-number {
 	width: 100%;
 }
 .strakes-f-field.strakes-prompt-field { width: 100%; }
+/* La lista de un diálogo (`choiceDialog`, 1.12): hacia abajo y, al llegar a la mitad de la ventana, en otra columna; el
+   diálogo se ensancha con ellas. */
+.modal.strakes-list-modal {
+	width: fit-content;
+	min-width: min(var(--dialog-width), var(--dialog-max-width));
+	max-width: var(--dialog-max-width);
+}
+.strakes-dialog-list {
+	display: grid;
+	grid-auto-flow: column;
+	grid-template-rows: repeat(auto-fit, 1.6em);
+	grid-auto-columns: fit-content(16em);
+	column-gap: var(--size-4-6);
+	max-height: 50vh;
+	margin: 0 0 var(--size-4-4);
+	padding: 0;
+	list-style: none;
+	overflow-x: auto;
+}
+.strakes-dialog-list > li {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-width: 0;
+	margin: 0;
+	--icon-size: var(--icon-s);
+}
+.strakes-dialog-list > li > :first-child {
+	display: flex;
+	color: var(--text-muted);
+}
+.strakes-dialog-list-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 /* La casilla a la izquierda de los botones de un diálogo (1.10: «Personaje jugador» al crear un statblock). */
 .strakes-prompt-check {
 	display: inline-flex;
@@ -4656,7 +4692,7 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 /* Los títulos de General, Entradas y los grupos de opciones de un bloque («Contenido», «Aspecto» y «Más opciones»; 1.10, paso
    11c.3i3a), todos iguales: sin marco, fondo ni relleno, lo que ocupan es su texto, pegado arriba, abajo y a los lados (pedido
    al probarlo); la separación, con el margen de encima, fuera. */
-.strakes-tpl-side .setting-item-heading {
+:is(.strakes-tpl-side, .strakes-encounters, .strakes-enc-modal) .setting-item-heading {
 	border: none;
 	border-radius: 0;
 	background-color: transparent;
@@ -4665,7 +4701,7 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 }
 /* Los títulos de las pestañas y de los grupos de opciones no se oscurecen al pasar el ratón: no se pulsan (al probar el 11c.3i3a,
    con ITS Theme, que oscurece toda fila de ajustes con `.setting-item.setting-item:hover`, parecían un marco). */
-.strakes-tpl-side .setting-item-heading.setting-item-heading:hover {
+:is(.strakes-tpl-side, .strakes-encounters, .strakes-enc-modal) .setting-item-heading.setting-item-heading:hover {
 	background-color: transparent;
 }
 /* Lo que depende de otra opción (S24, paso 11c.3i3d): con sangría y una línea a la izquierda, un escalón por nivel
@@ -6091,9 +6127,6 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	overflow-y: auto;
 	padding: var(--size-4-2) var(--size-4-3);
 }
-.strakes-enc-spacer {
-	flex: 1;
-}
 .strakes-enc-hint {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
@@ -6157,16 +6190,9 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	text-align: center;
 }
 /* Editor de la ventana Encuentros: títulos, la barra de la tabla (ordenar, agrupar) y la ronda y el turno. */
-.strakes-enc-heading {
-	margin: 0.4em 0 0;
-}
-.strakes-enc-tools {
-	display: flex;
-	align-items: center;
-	gap: var(--size-2-3);
-}
-.strakes-enc-tools .strakes-enc-heading {
-	margin: 0;
+/* «Notas y mapas»: en columna, el ancho base de las etiquetas sería su alto. */
+.strakes-encounters > .strakes-sb-tags {
+	flex: none;
 }
 .strakes-enc-field.is-off > :not(label) {
 	opacity: var(--strakes-dimmed-opacity);
@@ -6176,9 +6202,6 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	max-height: none;
 }
 /* Ventanas de guardar y cargar. */
-.strakes-enc-modal h4 {
-	margin: 0.8em 0 0.3em;
-}
 .strakes-enc-what {
 	display: flex;
 	flex-direction: column;
