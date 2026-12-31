@@ -116,6 +116,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 	getControlValue(key: string): unknown {
 		const g = /^groupIgnore:(.+)$/.exec(key);
 		if (g) return this.plugin.settings.encounterGroupIgnore[g[1] as keyof EncounterGroupIgnore];
+		if (key === "initiativeFormat") return this.plugin.settings.lastInitiativeDisplay;
 		return super.getControlValue(key);
 	}
 
@@ -124,6 +125,15 @@ export class StrakesSettingTab extends PluginSettingTab {
 		if (g) {
 			this.plugin.settings.encounterGroupIgnore[g[1] as keyof EncounterGroupIgnore] = value === true;
 			await this.save();
+			return;
+		}
+		// Lista o Tarjetas (1.12, paso 5): el tracker solo las muestra o las oculta. Cambia qué ajustes se pueden tocar.
+		if (key === "initiativeFormat") {
+			const s = this.plugin.settings;
+			s.lastInitiativeDisplay = value === "cards" ? "cards" : "overlay";
+			if (s.initiativeDisplay !== "off") s.initiativeDisplay = s.lastInitiativeDisplay;
+			await this.save();
+			this.update();
 			return;
 		}
 		if ((key === "mapFolder" || key === "statblockFolder" || key === "pcFolder" || key === "spellFolder") && typeof value === "string") value = folderValue(key, value);
@@ -156,116 +166,104 @@ export class StrakesSettingTab extends PluginSettingTab {
 		});
 		// Cada sección es una página de los ajustes (1.4): la API de Obsidian no tiene secciones plegables, y
 		// así la lista no queda tan agrupada. La atribución del SRD va al final de todo, fuera de las páginas.
+		/** Lo que solo sirve para el otro formato de la iniciativa, desactivado. */
+		const cards = () => this.plugin.settings.lastInitiativeDisplay === "cards";
+		// El reparto (1.12, paso 5): cada ajuste, donde se nota su efecto; lo que afecta a varias partes, arriba. Primero, lo que
+		// se usa durante la partida; después, lo que se usa para prepararla.
 		return [
+			// Generales, arriba y sin título (O2).
 			{
-				type: "page",
-				name: T("settings.playerScreen"),
-				desc: T("settings.playerScreenPageDesc"),
-				items: [{ type: "group", items: [
-					{ name: T("settings.backgroundColor"), control: { type: "color", key: "playerBackground" } },
+				type: "group",
+				items: [
+					{ name: T("settings.translateContent"), desc: T("settings.translateContentDesc"), control: { type: "toggle", key: "translateContent" } },
+					{ name: T("settings.noticeDuration"), desc: T("settings.noticeDurationDesc"), control: px("noticeDuration", 0, 600) },
+					{ name: T("settings.noticeHistory"), desc: T("settings.noticeHistoryDesc"), control: { type: "toggle", key: "noticeHistory" } },
 					{
-						name: T("settings.fontSize"),
-						desc: T("settings.baseTextSizeOfThe"),
-						control: { type: "slider", key: "playerFontSize", min: 12, max: 48, step: 1 },
+						name: T("settings.svgIconsForMarkersAnd"),
+						desc: this.iconsDescription(),
+						render: (setting) => {
+							const icons = this.plugin.icons;
+							setting
+								.addButton((b) => b.setButtonText(T("settings.importSvg")).onClick(() => this.plugin.importIcons(() => this.update())))
+								.addButton((b) => b.setButtonText(T("settings.openFolder")).onClick(() => icons.openFolder()))
+								.addButton((b) =>
+									b.setButtonText(T("settings.reload")).onClick(async () => {
+										await this.plugin.reloadIcons();
+										this.update();
+									}),
+								);
+						},
 					},
-				] }],
+				],
 			},
 			{
 				type: "page",
 				name: T("settings.initiative"),
 				desc: T("settings.initiativePageDesc"),
-				items: [{ type: "group", items: [
+				items: [
 					{
-						name: T("settings.cardSize"),
-						desc: T("settings.cardsModeWidthAndHeight"),
-						control: px("cardSize", 60, 800),
-					},
-					{
-						name: T("settings.cardSpacing"),
-						desc: T("settings.cardsModeSpaceBetweenCards"),
-						control: px("cardGap", 0, 200),
-					},
-					{
-						name: T("settings.textSize"),
-						desc: T("settings.initiativeTextOnThePlayer"),
-						control: px("initiativeTextSize", 8, 96),
-					},
-					{
-						name: T("settings.listPosition"),
-						control: {
-							type: "dropdown",
-							key: "overlayPosition",
-							options: {
-								"top-left": T("settings.topLeft"),
-								"top-right": T("settings.topRight"),
-								"bottom-left": T("settings.bottomLeft"),
-								"bottom-right": T("settings.bottomRight"),
+						type: "group",
+						items: [
+							{
+								name: T("settings.hpButtons"),
+								desc: T("settings.hpButtonsDesc"),
+								control: { type: "toggle", key: "hpButtons" },
 							},
-						},
+							{
+								name: T("settings.removeDefeated"),
+								desc: T("settings.removeDefeatedDesc"),
+								control: { type: "toggle", key: "removeDefeated" },
+							},
+							{
+								name: T("settings.pcInitiative"),
+								desc: T("settings.pcInitiativeDesc"),
+								control: { type: "dropdown", key: "pcInitiative", options: { empty: T("settings.pcInitiativeEmpty"), roll: T("settings.pcInitiativeRoll") } },
+							},
+						],
 					},
 					{
-						name: T("settings.showHpOfPcsAnd"),
-						desc: T("settings.playersSeeTheHitPoints"),
-						control: { type: "toggle", key: "showPlayerHp" },
+						type: "group",
+						heading: T("settings.encountersHeading"),
+						items: [
+							{
+								name: T("settings.encounters"),
+								desc: T("settings.encountersDesc"),
+								render: (setting: Setting) => {
+									setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.encountersButton")).onClick(() => void this.plugin.openEncounters()));
+								},
+							},
+							{
+								// Los anchos que se arrastran en las tablas de encuentros, otra vez los de por defecto (2026-11-28).
+								name: T("settings.encounterWidths"),
+								desc: T("settings.encounterWidthsDesc"),
+								render: (setting: Setting) => {
+									setting.addButton((b) =>
+										b.setButtonText(T("settings.encounterWidthsButton")).onClick(async () => {
+											// Varios valores a la vez: se confirma si hay alguno cambiado (Z14).
+											if (Object.keys(this.plugin.settings.encounterColumnWidths).length && !(await confirmDialog(this.app, T("settings.encounterWidths"), T("settings.encounterWidthsConfirm"), T("settings.encounterWidthsButton")))) return;
+											this.plugin.settings.encounterColumnWidths = {};
+											await this.save();
+											notify(T("settings.encounterWidthsDone"));
+										}),
+									);
+								},
+							},
+						],
 					},
+					// Reglas de «Agrupar los iguales» (2026-11-28): todo en positivo, marcado = se ignora.
 					{
-						name: T("settings.showHpOfEnemies"),
-						desc: T("settings.playersSeeTheHitPoints2"),
-						control: { type: "toggle", key: "showNpcHp" },
+						type: "group",
+						heading: T("settings.groupIgnore"),
+						items: [
+							{ name: T("settings.groupIgnoreHow"), desc: T("settings.groupIgnoreHowDesc") },
+							...GROUP_IGNORE.map((k) => ({
+								name: T(`settings.groupIgnore_${k}` as TranslationKey),
+								...(k === "initiative" || k === "unmarked" ? { desc: T(`settings.groupIgnore_${k}Desc` as TranslationKey) } : {}),
+								control: { type: "toggle" as const, key: `groupIgnore:${k}` },
+							})),
+						],
 					},
-					{
-						name: T("settings.hpButtons"),
-						desc: T("settings.hpButtonsDesc"),
-						control: { type: "toggle", key: "hpButtons" },
-					},
-					{
-						name: T("settings.removeDefeated"),
-						desc: T("settings.removeDefeatedDesc"),
-						control: { type: "toggle", key: "removeDefeated" },
-					},
-					// Un PJ con hoja, al entrar en el combate (1.10, paso 13).
-					{
-						name: T("settings.pcInitiative"),
-						desc: T("settings.pcInitiativeDesc"),
-						control: { type: "dropdown", key: "pcInitiative", options: { empty: T("settings.pcInitiativeEmpty"), roll: T("settings.pcInitiativeRoll") } },
-					},
-					{
-						name: T("settings.encounters"),
-						desc: T("settings.encountersDesc"),
-						render: (setting: Setting) => {
-							setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.encountersButton")).onClick(() => void this.plugin.openEncounters()));
-						},
-					},
-					{
-						// Los anchos que se arrastran en las tablas de encuentros, otra vez los de por defecto (2026-11-28).
-						name: T("settings.encounterWidths"),
-						desc: T("settings.encounterWidthsDesc"),
-						render: (setting: Setting) => {
-							setting.addButton((b) =>
-								b.setButtonText(T("settings.encounterWidthsButton")).onClick(async () => {
-									// Varios valores a la vez: se confirma si hay alguno cambiado (Z14).
-									if (Object.keys(this.plugin.settings.encounterColumnWidths).length && !(await confirmDialog(this.app, T("settings.encounterWidths"), T("settings.encounterWidthsConfirm"), T("settings.encounterWidthsButton")))) return;
-									this.plugin.settings.encounterColumnWidths = {};
-									await this.save();
-									notify(T("settings.encounterWidthsDone"));
-								}),
-							);
-						},
-					},
-				] },
-				// Reglas de «Agrupar los iguales» (2026-11-28): todo en positivo, marcado = se ignora.
-				{
-					type: "group",
-					heading: T("settings.groupIgnore"),
-					items: [
-						{ name: T("settings.groupIgnoreHow"), desc: T("settings.groupIgnoreHowDesc") },
-						...GROUP_IGNORE.map((k) => ({
-							name: T(`settings.groupIgnore_${k}` as TranslationKey),
-							...(k === "initiative" || k === "unmarked" ? { desc: T(`settings.groupIgnore_${k}Desc` as TranslationKey) } : {}),
-							control: { type: "toggle" as const, key: `groupIgnore:${k}` },
-						})),
-					],
-				}],
+				],
 			},
 			{
 				type: "page",
@@ -315,179 +313,252 @@ export class StrakesSettingTab extends PluginSettingTab {
 					})),
 				}],
 			},
-			this.equipmentPage(),
+			{
+				type: "page",
+				name: T("settings.playerScreen"),
+				desc: T("settings.playerScreenPageDesc"),
+				items: [
+					{
+						type: "group",
+						items: [
+							{ name: T("settings.backgroundColor"), control: { type: "color", key: "playerBackground" } },
+							{
+								name: T("settings.fontSize"),
+								desc: T("settings.baseTextSizeOfThe"),
+								control: { type: "slider", key: "playerFontSize", min: 12, max: 48, step: 1 },
+							},
+						],
+					},
+					{
+						type: "group",
+						heading: T("settings.initiative"),
+						items: [
+							{
+								name: T("settings.initiativeFormat"),
+								control: { type: "dropdown", key: "initiativeFormat", options: { overlay: T("initiativeView.list"), cards: T("initiativeView.cards") } },
+							},
+							{
+								name: T("settings.listPosition"),
+								control: {
+									type: "dropdown",
+									key: "overlayPosition",
+									disabled: cards,
+									options: {
+										"top-left": T("settings.topLeft"),
+										"top-right": T("settings.topRight"),
+										"bottom-left": T("settings.bottomLeft"),
+										"bottom-right": T("settings.bottomRight"),
+									},
+								},
+							},
+							{
+								name: T("settings.textSize"),
+								desc: T("settings.initiativeTextOnThePlayer"),
+								control: px("initiativeTextSize", 8, 96),
+							},
+							{
+								name: T("settings.cardSize"),
+								desc: T("settings.cardsModeWidthAndHeight"),
+								control: { ...px("cardSize", 60, 800), disabled: () => !cards() },
+							},
+							{
+								name: T("settings.cardSpacing"),
+								desc: T("settings.cardsModeSpaceBetweenCards"),
+								control: { ...px("cardGap", 0, 200), disabled: () => !cards() },
+							},
+							{
+								name: T("settings.showHpOfPcsAnd"),
+								desc: T("settings.playersSeeTheHitPoints"),
+								control: { type: "toggle", key: "showPlayerHp" },
+							},
+							{
+								name: T("settings.showHpOfEnemies"),
+								desc: T("settings.playersSeeTheHitPoints2"),
+								control: { type: "toggle", key: "showNpcHp" },
+							},
+						],
+					},
+					{
+						type: "group",
+						heading: T("settings.maps"),
+						items: [
+							{
+								name: T("settings.showWhatsUnderTheFog"),
+								desc: T("settings.thePlayerScreenShowsThe"),
+								control: { type: "toggle", key: "fogShowUnder" },
+							},
+						],
+					},
+				],
+			},
 			{
 				type: "page",
 				name: T("settings.maps"),
 				desc: T("settings.mapsPageDesc"),
-				items: [{ type: "group", items: [
+				items: [
 					{
-						name: T("settings.unitForNewMaps"),
-						desc: T("settings.newMapsAreCreatedWith"),
-						control: {
-							type: "dropdown",
-							key: "displayUnit",
-							options: Object.fromEntries(unitOptions().map((o) => [o.value, o.label])),
-						},
+						type: "group",
+						items: [
+							{
+								name: T("settings.zoomStep"),
+								desc: T("settings.howMuchEachMouseWheel"),
+								render: (setting) => this.sliderSetting(setting, "mapZoomStep", 0.1, 2, 0.05),
+							},
+							{
+								name: T("settings.lockEmbeddedMaps"),
+								desc: T("settings.locksZoomAndDraggingOn"),
+								control: { type: "toggle", key: "lockAllEmbeds" },
+							},
+							{
+								name: T("settings.titleInMarkerPreviews"),
+								desc: T("settings.showsTheNoteNameAbove"),
+								control: { type: "toggle", key: "pinPreviewTitle" },
+							},
+							{
+								name: T("settings.zoneFillTransparency"),
+								desc: T("settings.transparencyOfEveryZonesFill"),
+								render: (setting) => this.sliderSetting(setting, "zoneFillTransparency", 0, 100, 5),
+							},
+						],
 					},
 					{
-						name: T("settings.titleInMarkerPreviews"),
-						desc: T("settings.showsTheNoteNameAbove"),
-						control: { type: "toggle", key: "pinPreviewTitle" },
+						type: "group",
+						heading: T("settings.newMaps"),
+						items: [
+							{
+								name: T("settings.unitForNewMaps"),
+								desc: T("settings.newMapsAreCreatedWith"),
+								control: {
+									type: "dropdown",
+									key: "displayUnit",
+									options: Object.fromEntries(unitOptions().map((o) => [o.value, o.label])),
+								},
+							},
+							{
+								name: T("settings.folderForNewMaps"),
+								desc: T("settings.emptyTheSameFolderAs"),
+								control: { type: "text", key: "mapFolder", placeholder: T("settings.mapFolderEmpty") },
+							},
+						],
 					},
 					{
-						name: T("settings.lockEmbeddedMaps"),
-						desc: T("settings.locksZoomAndDraggingOn"),
-						control: { type: "toggle", key: "lockAllEmbeds" },
+						type: "group",
+						heading: T("settings.playerScreen"),
+						items: [
+							{
+								name: T("settings.playerViewFrame"),
+								desc: T("settings.withAMapOnThe"),
+								control: { type: "toggle", key: "showPlayerFrame" },
+							},
+							{
+								name: T("settings.transparencyOfWhatPlayersCant"),
+								desc: T("settings.withAMapOnThe2"),
+								render: (setting) => this.sliderSetting(setting, "notPlayerTransparency", 0, 95, 1),
+							},
+						],
 					},
 					{
-						name: T("settings.zoomStep"),
-						desc: T("settings.howMuchEachMouseWheel"),
-						render: (setting) => this.sliderSetting(setting, "mapZoomStep", 0.1, 2, 0.05),
+						type: "group",
+						heading: T("settings.laserAndPen"),
+						items: [
+							{
+								name: T("settings.laserColor"),
+								desc: T("settings.colorOfTheLaserDot"),
+								control: { type: "color", key: "laserColor" },
+							},
+							{
+								name: T("settings.laserFadeTime"),
+								desc: T("settings.secondsItTakesForLaser"),
+								render: (setting) => this.sliderSetting(setting, "laserFadeSeconds", 0.5, 10, 0.5),
+							},
+							{
+								name: T("settings.laserAndPenThickness"),
+								desc: T("settings.thicknessOfTheStrokesYou"),
+								render: (setting) => this.sliderSetting(setting, "drawWidth", 1, 20, 1),
+							},
+						],
 					},
-					{
-						name: T("settings.playerViewFrame"),
-						desc: T("settings.withAMapOnThe"),
-						control: { type: "toggle", key: "showPlayerFrame" },
-					},
-					{
-						name: T("settings.transparencyOfWhatPlayersCant"),
-						desc: T("settings.withAMapOnThe2"),
-						render: (setting) => this.sliderSetting(setting, "notPlayerTransparency", 0, 95, 1),
-					},
-					{
-						name: T("settings.zoneFillTransparency"),
-						desc: T("settings.transparencyOfEveryZonesFill"),
-						render: (setting) => this.sliderSetting(setting, "zoneFillTransparency", 0, 100, 5),
-					},
-					{
-						name: T("settings.showWhatsUnderTheFog"),
-						desc: T("settings.thePlayerScreenShowsThe"),
-						control: { type: "toggle", key: "fogShowUnder" },
-					},
-					{
-						name: T("settings.laserColor"),
-						desc: T("settings.colorOfTheLaserDot"),
-						control: { type: "color", key: "laserColor" },
-					},
-					{
-						name: T("settings.laserFadeTime"),
-						desc: T("settings.secondsItTakesForLaser"),
-						render: (setting) => this.sliderSetting(setting, "laserFadeSeconds", 0.5, 10, 0.5),
-					},
-					{
-						name: T("settings.laserAndPenThickness"),
-						desc: T("settings.thicknessOfTheStrokesYou"),
-						render: (setting) => this.sliderSetting(setting, "drawWidth", 1, 20, 1),
-					},
-					{
-						name: T("settings.svgIconsForMarkersAnd"),
-						desc: this.iconsDescription(),
-						render: (setting) => {
-							const icons = this.plugin.icons;
-							setting
-								.addButton((b) => b.setButtonText(T("settings.importSvg")).onClick(() => this.plugin.importIcons(() => this.update())))
-								.addButton((b) => b.setButtonText(T("settings.openFolder")).onClick(() => icons.openFolder()))
-								.addButton((b) =>
-									b.setButtonText(T("settings.reload")).onClick(async () => {
-										await this.plugin.reloadIcons();
-										this.update();
-									}),
-								);
-						},
-					},
-					{
-						name: T("settings.folderForNewMaps"),
-						desc: T("settings.emptyTheSameFolderAs"),
-						control: { type: "text", key: "mapFolder", placeholder: T("settings.mapFolderEmpty") },
-					},
-				] }],
+				],
 			},
 			{
 				type: "page",
 				name: T("settings.statblocks"),
 				desc: T("settings.statblocksPageDesc"),
-				items: [{ type: "group", items: [
-					{
-						name: T("settings.importStatblocks"),
-						desc: T("settings.importStatblocksDesc"),
-						render: (setting: Setting) => {
-							setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.importStatblocksButton")).onClick(() => importStatblocks(this.plugin)));
-						},
-					},
-					{
-						name: T("settings.statblockFolder"),
-						desc: T("settings.statblockFolderDesc"),
-						control: { type: "text", key: "statblockFolder", placeholder: "/" },
-					},
-					{
-						name: T("settings.statblockPrefix"),
-						desc: T("settings.statblockPrefixDesc"),
-						control: { type: "text", key: "statblockPrefix" },
-					},
-					{
-						name: T("settings.statblockSuffix"),
-						desc: T("settings.statblockSuffixDesc"),
-						control: { type: "text", key: "statblockSuffix" },
-					},
-					// Personajes jugadores (1.10, paso 2).
-					{
-						name: T("settings.pcFolder"),
-						desc: T("settings.pcFolderDesc"),
-						control: { type: "text", key: "pcFolder", placeholder: "/" },
-					},
-					{
-						name: T("settings.pcPrefix"),
-						desc: T("settings.pcPrefixDesc"),
-						control: { type: "text", key: "pcPrefix" },
-					},
-					{
-						name: T("settings.attunementLimit"),
-						desc: T("settings.attunementLimitDesc"),
-						control: px("attunementLimit", 0, 99),
-					},
-					{
-						name: T("settings.statblockFormShowAll"),
-						desc: T("settings.statblockFormShowAllDesc"),
-						control: { type: "toggle", key: "statblockFormShowAll" },
-					},
-					{
-						name: T("settings.bestiaryBase"),
-						desc: T("settings.bestiaryBaseDesc"),
-						render: (setting: Setting) => {
-							setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createBestiaryBase(this.plugin)));
-						},
-					},
-					{
-						name: T("settings.pcBase"),
-						desc: T("settings.pcBaseDesc"),
-						render: (setting: Setting) => {
-							setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createPcBase(this.plugin)));
-						},
-					},
-				] }],
-			},
-			this.spellsPage(),
-			// «Plantillas» (1.10, paso 11c.3j3; aprobado el 2026-12-17): al nivel de Statblocks y Conjuros (antes, dentro de
-			// Statblocks), con las plantillas por defecto de los dos.
-			this.templatesPage(),
-			this.linksPage(),
-			// Generales (afectan a varias páginas), debajo de las páginas (pedido del desarrollador, 2026-11-28).
-			{
-				type: "group",
 				items: [
-					{ name: T("settings.translateContent"), desc: T("settings.translateContentDesc"), control: { type: "toggle", key: "translateContent" } },
-					// Distancias en los formularios: valen para los de statblocks y de conjuros (G14, paso 11c.8d; antes, en Statblocks).
 					{
-						name: T("settings.formDistanceUnit"),
-						desc: T("settings.formDistanceUnitDesc"),
-						control: { type: "dropdown", key: "formDistanceUnit", options: { feet: T("settings.formDistanceFeet"), meters: T("settings.formDistanceMeters"), squares: T("settings.formDistanceSquares") } },
+						type: "group",
+						items: [
+							{
+								name: T("settings.importStatblocks"),
+								desc: T("settings.importStatblocksDesc"),
+								render: (setting: Setting) => {
+									setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.importStatblocksButton")).onClick(() => importStatblocks(this.plugin)));
+								},
+							},
+							{
+								name: T("settings.bestiaryBase"),
+								desc: T("settings.bestiaryBaseDesc"),
+								render: (setting: Setting) => {
+									setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createBestiaryBase(this.plugin)));
+								},
+							},
+						],
 					},
-					// Avisos (2026-11-28): Obsidian no deja elegir cuánto duran; el plugin, los suyos.
-					{ name: T("settings.noticeDuration"), desc: T("settings.noticeDurationDesc"), control: px("noticeDuration", 0, 600) },
-					{ name: T("settings.noticeHistory"), desc: T("settings.noticeHistoryDesc"), control: { type: "toggle", key: "noticeHistory" } },
+					{
+						type: "group",
+						heading: T("settings.newNotes"),
+						items: [
+							{
+								name: T("settings.statblockFolder"),
+								desc: T("settings.statblockFolderDesc"),
+								control: { type: "text", key: "statblockFolder", placeholder: "/" },
+							},
+							{
+								name: T("settings.statblockPrefix"),
+								desc: T("settings.statblockPrefixDesc"),
+								control: { type: "text", key: "statblockPrefix" },
+							},
+							{
+								name: T("settings.statblockSuffix"),
+								desc: T("settings.statblockSuffixDesc"),
+								control: { type: "text", key: "statblockSuffix" },
+							},
+						],
+					},
+					{
+						type: "group",
+						heading: T("settings.characters"),
+						items: [
+							{
+								name: T("settings.pcFolder"),
+								desc: T("settings.pcFolderDesc"),
+								control: { type: "text", key: "pcFolder", placeholder: "/" },
+							},
+							{
+								name: T("settings.pcPrefix"),
+								desc: T("settings.pcPrefixDesc"),
+								control: { type: "text", key: "pcPrefix" },
+							},
+							{
+								name: T("settings.attunementLimit"),
+								desc: T("settings.attunementLimitDesc"),
+								control: px("attunementLimit", 0, 99),
+							},
+							{
+								name: T("settings.pcBase"),
+								desc: T("settings.pcBaseDesc"),
+								render: (setting: Setting) => {
+									setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createPcBase(this.plugin)));
+								},
+							},
+						],
+					},
 				],
 			},
+			this.spellsPage(),
+			this.equipmentPage(),
+			this.templatesPage(),
+			this.linksPage(),
 			// Atribución del SRD 5.2 (exigida por su licencia), al final de todo: habrá más datos del SRD.
 			{ type: "group", heading: T("settings.srdAttribution"), items: [{ name: "SRD 5.2", desc: srdAttribution() }] },
 		];
@@ -513,14 +584,20 @@ export class StrakesSettingTab extends PluginSettingTab {
 								setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.importStatblocksButton")).onClick(() => importSpells(this.plugin)));
 							},
 						},
-						{ name: T("settings.spellFolder"), desc: T("settings.spellFolderDesc"), control: { type: "text", key: "spellFolder", placeholder: "/" } },
-						{ name: T("settings.spellPrefix"), desc: T("settings.spellPrefixDesc"), control: { type: "text", key: "spellPrefix" } },
-						{ name: T("settings.spellSuffix"), desc: T("settings.spellSuffixDesc"), control: { type: "text", key: "spellSuffix" } },
 						{
 							name: T("settings.spellBase"),
 							desc: T("settings.spellBaseDesc"),
 							render: (setting: Setting) => void setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.bestiaryBaseButton")).onClick(() => void createSpellBase(this.plugin))),
 						},
+					],
+				},
+				{
+					type: "group",
+					heading: T("settings.newNotes"),
+					items: [
+						{ name: T("settings.spellFolder"), desc: T("settings.spellFolderDesc"), control: { type: "text", key: "spellFolder", placeholder: "/" } },
+						{ name: T("settings.spellPrefix"), desc: T("settings.spellPrefixDesc"), control: { type: "text", key: "spellPrefix" } },
+						{ name: T("settings.spellSuffix"), desc: T("settings.spellSuffixDesc"), control: { type: "text", key: "spellSuffix" } },
 					],
 				},
 			],
@@ -675,11 +752,12 @@ export class StrakesSettingTab extends PluginSettingTab {
 		});
 		return {
 			type: "page",
-			name: T("settings.templates"),
-			desc: T("settings.templatesDesc"),
+			name: T("settings.formsAndTemplates"),
+			desc: T("settings.formsAndTemplatesDesc"),
 			items: [
 				{
 					type: "group",
+					heading: T("settings.templates"),
 					items: [
 						{
 							name: T("settings.defaultTemplate"),
@@ -695,6 +773,23 @@ export class StrakesSettingTab extends PluginSettingTab {
 							name: T("main.openTemplateEditor"),
 							desc: T("settings.templateEditorDesc"),
 							render: (setting: Setting) => void setting.addButton((b) => withRowName(setting, b).setButtonText(T("settings.templateEditorButton")).onClick(() => void openTemplateEditor(this.plugin))),
+						},
+					],
+				},
+				// Valen para los formularios de statblocks y de conjuros (1.12, paso 5).
+				{
+					type: "group",
+					heading: T("settings.forms"),
+					items: [
+						{
+							name: T("settings.formDistanceUnit"),
+							desc: T("settings.formDistanceUnitDesc"),
+							control: { type: "dropdown", key: "formDistanceUnit", options: { feet: T("settings.formDistanceFeet"), meters: T("settings.formDistanceMeters"), squares: T("settings.formDistanceSquares") } },
+						},
+						{
+							name: T("settings.statblockFormShowAll"),
+							desc: T("settings.statblockFormShowAllDesc"),
+							control: { type: "toggle", key: "statblockFormShowAll" },
 						},
 					],
 				},

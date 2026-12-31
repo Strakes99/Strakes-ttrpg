@@ -143,7 +143,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private overlay: L.LayerGroup | null = null; // medición y efectos
 	private draftLayer: L.LayerGroup | null = null; // vista previa al dibujar rutas
 	private pendingBends: Pt[] = [];
-	/** Cuadro abierto de la barra («Lo que ves tú» o «Lo que ven los jugadores») y cómo dejar de esperar el clic fuera. */
+	/** Cuadro abierto de la barra («Tu vista» o «Jugadores») y cómo dejar de esperar el clic fuera. */
 	private seeOpen: "dm" | "players" | null = null;
 	private seeRelease: (() => void) | null = null;
 	/** La ruta que se extiende, como estaba antes: «Descartar» la deja así. En una nueva, null. */
@@ -1118,7 +1118,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	}
 
 	/**
-	 * «Lo que ves tú» y «Lo que ven los jugadores»: un botón con su cuadro, con una casilla por tipo y otra para sus nombres. Los
+	 * «Tu vista» y «Jugadores»: un botón con su cuadro, con una casilla por tipo y otra para sus nombres. Los
 	 * tipos se guardan en el mapa; los nombres, no (son circunstanciales). Sigue abierto mientras se marcan casillas.
 	 */
 	private renderSee(tb: HTMLElement, who: "dm" | "players"): void {

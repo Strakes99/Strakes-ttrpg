@@ -1,12 +1,12 @@
 import { ItemView, Menu, MenuItem, setTooltip, WorkspaceLeaf, WorkspaceWindow } from "obsidian";
+import { initiativeShown, toggleInitiative } from "../player/initiativeDisplay";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
-import { segmented } from "../ui/controls";
 import { showMenu } from "../ui/menu";
 import { holdField, watchTyping } from "../ui/typing";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { watchStatusBarGap } from "../ui/statusBarGap";
-import { InitiativeDisplay, VIEW_TYPE_INITIATIVE } from "../types";
+import { VIEW_TYPE_INITIATIVE } from "../types";
 import { closeConditionCard, refreshConditionCard } from "./conditionUi";
 import { closeMassConditions, showMassConditionMenu } from "./massConditions";
 import { TurnStatblock } from "./turnStatblock";
@@ -59,6 +59,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		this.turnStatblock = new TurnStatblock(this.plugin, this);
 		this.registerEvent(this.plugin.events.on("combat", () => this.scheduleRender()));
 		this.registerEvent(this.plugin.events.on("settings", () => this.scheduleRender()));
+		this.registerEvent(this.plugin.events.on("player-screen", () => this.scheduleRender()));
 		// Los SVG se cargan tras el arranque: redibujar los iconos de las condiciones.
 		this.registerEvent(this.plugin.events.on("icons", () => this.scheduleRender()));
 		this.updateGap = watchStatusBarGap(this, root);
@@ -219,50 +220,19 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 	private renderHeader(): void {
 		const h = this.headerEl;
 		h.empty();
-		// «Jugadores» arriba y la ronda con los turnos debajo (2026-11-28): los avisos de Obsidian salen arriba a la
-		// derecha y tapaban «Siguiente turno».
-		const show = h.createDiv("strakes-init-show");
-		show.createSpan({ text: T("initiativeView.players") });
-		segmented<InitiativeDisplay>(
-			show,
-			[
-				{ value: "off", label: T("initiativeView.hidden") },
-				{ value: "overlay", label: T("initiativeView.list") },
-				{ value: "cards", label: T("initiativeView.cards") },
-			],
-			this.plugin.settings.initiativeDisplay,
-			(mode) => {
-				void (async () => {
-					this.plugin.settings.initiativeDisplay = mode;
-					if (mode !== "off") this.plugin.settings.lastInitiativeDisplay = mode;
-					await this.plugin.saveSettings();
-					this.plugin.events.trigger("settings");
-					if (mode !== "off") await this.plugin.openPlayerScreen(false);
-				})();
-			},
-		);
-		iconButton(show, "monitor", T("initiativeView.openPlayerScreen"), () => this.plugin.openPlayerScreen(true));
-
-		// La ronda (ocupa las dos líneas) y los botones (2026-11-28): arriba, el combate (turnos, añadir, deshacer y
-		// rehacer); abajo, las herramientas (encuentros, statblock del turno, historial de avisos y ⋮ con lo
-		// destructivo), pegadas a la derecha.
+		// La ronda (ocupa las dos líneas) y los botones, pegados a la derecha: arriba, las herramientas (pantalla de jugadores,
+		// encuentros, statblock del turno, historial de avisos, candado y ⋯ con lo destructivo); abajo, el combate (turnos,
+		// añadir, condiciones, deshacer y rehacer). En ese orden porque los avisos de Obsidian salen arriba a la derecha y
+		// tapaban «Siguiente turno» (2026-11-28; las filas, así desde la 1.12, paso 5).
 		const top = h.createDiv("strakes-init-top");
 		top.createDiv({ cls: "strakes-init-round", text: T("initiativeView.round", { round: this.tracker.state.round }) });
 		const grid = top.createDiv("strakes-init-buttons");
-		const row1 = grid.createDiv("strakes-init-btnrow");
-		iconButton(row1, "chevron-left", T("initiativeView.previousTurn"), () => this.tracker.prev());
-		iconButton(row1, "chevron-right", T("initiativeView.nextTurn"), () => this.tracker.next(), "mod-cta");
-		const add = iconButton(row1, "plus", this.formOpen ? T("initiativeView.hideAddForm") : T("initiativeView.showAddForm"), () => this.toggleForm());
-		add.toggleClass("is-active", this.formOpen);
-		// Condiciones en masa (1.5.1, paso 8): junto a «+»; también con el candado cerrado (las condiciones se pueden).
-		const mass = iconButton(row1, "test-tubes", T("initiativeView.massConditions"), (evt) => showMassConditionMenu(evt, this.plugin, this.tracker, mass));
-		const undo = iconButton(row1, "undo-2", T("initiativeView.undo"), () => this.tracker.undo());
-		(undo as HTMLButtonElement).disabled = !this.tracker.canUndo;
-		const redo = iconButton(row1, "redo-2", T("initiativeView.redo"), () => this.tracker.redo());
-		(redo as HTMLButtonElement).disabled = !this.tracker.canRedo;
-		const row2 = grid.createDiv("strakes-init-btnrow");
+		const tools = grid.createDiv("strakes-init-btnrow");
+		// Los jugadores ven la iniciativa, o no (con su ventana cerrada, tampoco). Lista o Tarjetas, en los ajustes (1.12, paso 5).
+		const shown = initiativeShown(this.plugin);
+		iconButton(tools, shown ? "monitor" : "monitor-off", T(shown ? "initiativeView.hideInitiative" : "initiativeView.showInitiative"), () => void toggleInitiative(this.plugin));
 		// Encuentros: clic, la ventana; clic derecho, guardar o cargar uno.
-		const lib = iconButton(row2, "library", T("initiativeView.encountersButton"), () => void this.plugin.openEncounters());
+		const lib = iconButton(tools, "library", T("initiativeView.encountersButton"), () => void this.plugin.openEncounters());
 		lib.addEventListener("contextmenu", (evt) => {
 			evt.preventDefault();
 			const m = new Menu();
@@ -273,15 +243,26 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		// Statblock del turno en una ficha flotante (en una ventana aparte va siempre en el panel: sin este botón).
 		if (!this.inPopout()) {
 			const on = this.plugin.settings.turnStatblockFloat;
-			const sbBtn = iconButton(row2, "scroll-text", on ? T("initiativeView.turnStatblockHide") : T("initiativeView.turnStatblockShow"), () => void this.turnStatblock?.setFloat(!on));
+			const sbBtn = iconButton(tools, "scroll-text", on ? T("initiativeView.turnStatblockHide") : T("initiativeView.turnStatblockShow"), () => void this.turnStatblock?.setFloat(!on));
 			sbBtn.toggleClass("is-active", on);
 		}
 		if (this.plugin.settings.noticeHistory) {
-			const bell = iconButton(row2, "bell", T("initiativeView.noticeHistory"), () => showNoticeHistory(this.plugin, bell));
+			const bell = iconButton(tools, "bell", T("initiativeView.noticeHistory"), () => showNoticeHistory(this.plugin, bell));
 		}
-		const lock = iconButton(row2, this.locked ? "lock" : "lock-open", this.locked ? T("initiativeView.unlockCombat") : T("initiativeView.lockCombat"), () => this.toggleLock());
+		const lock = iconButton(tools, this.locked ? "lock" : "lock-open", this.locked ? T("initiativeView.unlockCombat") : T("initiativeView.lockCombat"), () => this.toggleLock());
 		lock.addClass("strakes-init-lock");
-		iconButton(row2, "more-horizontal", T("initiativeView.moreOptions"), (evt) => this.moreMenu(evt));
+		iconButton(tools, "more-horizontal", T("initiativeView.moreOptions"), (evt) => this.moreMenu(evt));
+		const combat = grid.createDiv("strakes-init-btnrow");
+		iconButton(combat, "chevron-left", T("initiativeView.previousTurn"), () => this.tracker.prev());
+		iconButton(combat, "chevron-right", T("initiativeView.nextTurn"), () => this.tracker.next(), "mod-cta");
+		const add = iconButton(combat, "plus", this.formOpen ? T("initiativeView.hideAddForm") : T("initiativeView.showAddForm"), () => this.toggleForm());
+		add.toggleClass("is-active", this.formOpen);
+		// Condiciones en masa (1.5.1, paso 8): junto a «+»; también con el candado cerrado (las condiciones se pueden).
+		const mass = iconButton(combat, "test-tubes", T("initiativeView.massConditions"), (evt) => showMassConditionMenu(evt, this.plugin, this.tracker, mass));
+		const undo = iconButton(combat, "undo-2", T("initiativeView.undo"), () => this.tracker.undo());
+		(undo as HTMLButtonElement).disabled = !this.tracker.canUndo;
+		const redo = iconButton(combat, "redo-2", T("initiativeView.redo"), () => this.tracker.redo());
+		(redo as HTMLButtonElement).disabled = !this.tracker.canRedo;
 	}
 
 	/** ⋯: lo destructivo (2026-11-28; se puede deshacer con ↶). Con el candado cerrado, lo que borra, desactivado (Z2). */

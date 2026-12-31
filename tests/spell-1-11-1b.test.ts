@@ -102,10 +102,10 @@ const targets = (tg: Obj, fm: Obj = {}) => value({ ...fm, targets: tg }, "target
 	const text = container.textContent ?? "";
 	const order = (...xs: string[]) => xs.map((x) => text.indexOf(x)).every((x, i, a) => x >= 0 && (!i || x > a[i - 1]));
 	t("Secciones: sin «Efectos»", [order("Alcance y objetivos", "Objetivos", "Tipo de ataque", "Componentes", "Duración", "Descripción", "Fuente"), text.includes("Efectos")], [true, false]);
-	t("Descripción: daño, curación, condiciones, efecto breve, cuándo sube y nivel superior", order("Descripción", "Daño", "Curación", "Condiciones", "Efecto breve", "Cuándo sube", "Nivel superior"), true);
+	t("Descripción: daño, curación, condiciones, efecto breve, cuándo sube y nivel superior", order("Descripción", "Daño", "Curación", "Condiciones", "Efecto breve", "Tipo de aumento", "Nivel superior"), true);
 	const control = (name: string) => Array.from(container.querySelectorAll(".strakes-f-field")).find((f) => f.querySelector(".strakes-f-label")?.textContent === name)?.querySelector("input") as HTMLInputElement;
 	t("Cilindro: Radio y Alto, sin paréntesis en la lista", [control("Radio").value, control("Alto").value, text.includes("(radio)")], ["10", "40", false]);
-	const who = control("Quién");
+	const who = Array.from(container.querySelectorAll(".strakes-f-field")).filter((f) => f.querySelector(".strakes-f-label")?.textContent === "Tipo").map((f) => f.querySelector("input")).find((i) => i?.value === "criaturas") as HTMLInputElement;
 	const seen = who.value;
 	const tg = draft.targets as Obj;
 	const write = (x: string) => {

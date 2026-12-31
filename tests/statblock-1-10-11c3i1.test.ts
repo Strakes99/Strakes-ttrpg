@@ -134,7 +134,7 @@ const prop = (field: string, extra: Record<string, unknown> = {}) => ({ type: "p
 	t("texto de detrás, con el nombre de su dato", [optionsOf(prop("ac")).names().includes("Nota"), optionsOf(prop("hp")).names().includes("Fórmula"), optionsOf(prop("initiative")).names().includes("Iniciativa pasiva")], [true, true, true]);
 	// C3: el Desafío, sin texto de detrás; sin PX, ni los de la guarida ni cómo se escriben.
 	const ch = optionsOf(prop("challenge")).names();
-	t("C3: Desafío", ch.filter((n) => /VD|PX/.test(n)), ["Valor de desafío (VD) o nivel", "Puntos de experiencia (PX)", "PX en la guarida", "Cómo se escriben los PX"]);
+	t("C3: Desafío", ch.filter((n) => /VD|PX/.test(n)), ["Valor de desafío (VD) o nivel", "Puntos de experiencia (PX)", "PX en la guarida", "Formato de los PX"]);
 	t("C3: sin los PX", optionsOf(prop("challenge", { xp: false })).names().filter((n) => /PX/.test(n)), ["Puntos de experiencia (PX)"]);
 	t("C26: Desafío dice lo que es en un PJ", optionsOf(prop("challenge")).row("Campo").desc, "En un PJ, el nivel y la experiencia.");
 	const b = prop("challenge", { detail: false });

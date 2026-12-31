@@ -17,6 +17,7 @@ import { EmbedContext, MapEmbed } from "./map/MapEmbed";
 import { MapView } from "./map/MapView";
 import { addSectionItem, connectHeadingMenus, sectionOfLine } from "./player/sectionMenu";
 import { PlayerScreenView } from "./player/PlayerScreenView";
+import { toggleInitiative } from "./player/initiativeDisplay";
 import { StrakesSettingTab } from "./settings";
 import {
 	Combatant,
@@ -428,14 +429,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.addCommand({
 			id: "initiative-cycle-display",
 			name: T("main.initiativeShowHideOnThe"),
-			callback: async () => {
-				const show = this.settings.initiativeDisplay === "off";
-				this.settings.initiativeDisplay = show ? this.settings.lastInitiativeDisplay : "off";
-				await this.saveSettings();
-				this.events.trigger("settings");
-				if (show) await this.openPlayerScreen(false);
-				notify(show ? T("main.initiativeShownOnThePlayer") : T("main.initiativeHiddenOnThePlayer"));
-			},
+			callback: async () => notify(T((await toggleInitiative(this)) ? "main.initiativeShownOnThePlayer" : "main.initiativeHiddenOnThePlayer")),
 		});
 		this.addCommand({ id: "create-map", name: T("main.createNewMapFromAn"), callback: () => this.pickImageForMap() });
 		this.addCommand({
@@ -614,6 +608,7 @@ export default class StrakesTTRPG extends Plugin {
 		} else {
 			leaf = this.app.workspace.openPopoutLeaf({ size: { width: 1280, height: 720 } });
 			await leaf.setViewState({ type: VIEW_TYPE_PLAYER, active: true });
+			this.events.trigger("player-screen");
 		}
 		await leaf.loadIfDeferred();
 		if (focus) await this.app.workspace.revealLeaf(leaf);
@@ -627,6 +622,8 @@ export default class StrakesTTRPG extends Plugin {
 	 */
 	playerScreenClosed(): void {
 		window.setTimeout(() => {
+			// El botón del tracker: con la ventana cerrada, nadie ve la iniciativa.
+			this.events.trigger("player-screen");
 			if (this.playerContent === null || this.app.workspace.getLeavesOfType(VIEW_TYPE_PLAYER).length) return;
 			this.playerContent = null;
 			this.events.trigger("player-content");

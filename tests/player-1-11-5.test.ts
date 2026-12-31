@@ -94,7 +94,7 @@ t("Un título con «#» no corta el enlace", ["Sala #3", "C# y D#", "^Nota"].map
 	};
 	walk(tab.getSettingDefinitions());
 	const s = DEFAULT_SETTINGS;
-	t("Los números de los ajustes vuelven a su valor por defecto al vaciarlos", numbers, { cardSize: s.cardSize, cardGap: s.cardGap, initiativeTextSize: s.initiativeTextSize, attunementLimit: s.attunementLimit, noticeDuration: 5 });
+	t("Los números de los ajustes vuelven a su valor por defecto al vaciarlos", numbers, { noticeDuration: 5, initiativeTextSize: s.initiativeTextSize, cardSize: s.cardSize, cardGap: s.cardGap, attunementLimit: s.attunementLimit });
 }
 
 // ---------- 4.3 a 4.5 ----------

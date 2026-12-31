@@ -580,7 +580,6 @@ button.strakes-init-thumb svg {
 	display: flex;
 	align-items: center;
 	gap: var(--size-4-2);
-	margin-top: var(--size-2-3);
 }
 .strakes-init-top .strakes-init-round {
 	flex: 1;
@@ -613,13 +612,6 @@ button.strakes-init-thumb svg {
 .strakes-init-btnrow .mod-cta {
 	background: var(--interactive-accent);
 	color: var(--text-on-accent);
-}
-.strakes-init-show {
-	display: flex;
-	align-items: center;
-	gap: var(--size-2-3);
-	font-size: var(--font-ui-small);
-	color: var(--text-muted);
 }
 .strakes-segmented {
 	display: flex;

@@ -88,7 +88,7 @@ void test("ficha de condición: «opcional» en el nombre, y el orden de una con
 	// El lanzador y las rondas, en la misma fila.
 	assert.deepEqual(fields(el.querySelector(".strakes-cond-editor-row")!).map((f) => f[0]), ["Lanzador", "Rondas máx. (opcional)"]);
 	button("Salvación").click();
-	assert.deepEqual(fields(el).map((f) => f[0]), ["Característica", "CD (opcional)", "Cuándo"]);
+	assert.deepEqual(fields(el).map((f) => f[0]), ["Característica", "CD (opcional)", "Momento"]);
 });
 
 void test("PG vacíos con statblock: en gris, y valen de verdad", () => {

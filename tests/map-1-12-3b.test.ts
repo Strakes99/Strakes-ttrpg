@@ -200,7 +200,7 @@ for (const [how, act] of [["Esc", "escape"], ["Intro", "finishZone"]] as const) 
 	const open = () => v.toolbarEl.querySelectorAll(".strakes-see-menu").length;
 	const press = (el: Element) => el.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
 	button(0).click();
-	t("Tu cuadro: cada tipo con su nombre", [text(v.toolbarEl, ".strakes-see-title"), text(v.toolbarEl, ".strakes-see-check")], [["Lo que ves tú"], ["Marcadores", "con nombre", "Rutas", "con nombre", "Zonas", "con nombre"]]);
+	t("Tu cuadro: cada tipo con su nombre", [text(v.toolbarEl, ".strakes-see-title"), text(v.toolbarEl, ".strakes-see-check")], [["Tu vista"], ["Marcadores", "con nombre", "Rutas", "con nombre", "Zonas", "con nombre"]]);
 	boxes()[1].click();
 	t("El nombre: no se guarda en el mapa, y el cuadro sigue abierto con el foco en su casilla", [v.labels, v.undoStack.length, open(), dom.window.document.activeElement === boxes()[1]], [{ pins: true, routes: false, zones: false }, 0, 1, true]);
 	boxes()[0].click();
@@ -216,7 +216,7 @@ for (const [how, act] of [["Esc", "escape"], ["Intro", "finishZone"]] as const) 
 	boxes()[2].click();
 	t("Cambia solo lo de los jugadores", [players.pins, v.mapData.playerRoutes, v.mapData.showRoutes], [true, true, true]);
 	button(0).click();
-	t("Solo uno abierto a la vez", text(v.toolbarEl, ".strakes-see-title"), ["Lo que ves tú"]);
+	t("Solo uno abierto a la vez", text(v.toolbarEl, ".strakes-see-title"), ["Tu vista"]);
 	call("setMode", "measure");
 	t("Elegir una herramienta lo cierra", [open(), v.mode], [0, "measure"]);
 	button(0).click();

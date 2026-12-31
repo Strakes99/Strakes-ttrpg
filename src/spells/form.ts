@@ -143,7 +143,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 				target: "level",
 				build: (el) => {
 					const levels: [string, string][] = [["", "—"], ["0", T("spellForm.cantrip")], ...Array.from({ length: 9 }, (_, i): [string, string] => [String(i + 1), String(i + 1)])];
-					// Con el nivel cambia lo de por defecto de «Cuándo» (paso 11c.3i4): se vuelve a dibujar.
+					// Con el nivel cambia lo de por defecto de «Tipo de aumento» (paso 11c.3i4): se vuelve a dibujar.
 					select(field(el, T("spellForm.level")), levels, () => display(draft.level), (v) => (v === "" ? delete draft.level : (draft.level = Number(v)))).addEventListener("change", rerender);
 				},
 			},
@@ -420,7 +420,7 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 	};
 
 	/**
-	 * Cuándo sube lo que sube del daño, de la curación y de los objetivos (1.10, paso 11c.3i4): una vez por conjuro. Lo de
+	 * «Tipo de aumento»: cuándo sube lo que sube del daño, de la curación y de los objetivos (1.10, paso 11c.3i4): una vez por conjuro. Lo de
 	 * por defecto (por nivel de espacio; en un truco, en los niveles del personaje) no se escribe en la nota; al cambiar,
 	 * se quita lo de la opción anterior. Detrás, lo que pide cada una: cada cuántos niveles, en qué niveles o la condición.
 	 */
