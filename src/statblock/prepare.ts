@@ -1,4 +1,4 @@
-import { isObj } from "./readers";
+import { bool, isObj } from "./readers";
 import type { App, TFile } from "obsidian";
 
 /**
@@ -27,7 +27,7 @@ export function setMark(fm: Obj, ref: MarkRef, on: boolean): boolean {
 	if (ref.kind === "mastery") {
 		const entry = at(fm[ref.list], ref.entry);
 		const attack = isObj(entry) ? entry.attack : undefined;
-		if (!isObj(attack) || (attack.mastery_ready === true) === on) return false;
+		if (!isObj(attack) || bool(attack.mastery_ready) === on) return false;
 		if (on) attack.mastery_ready = true;
 		else delete attack.mastery_ready;
 		return true;
@@ -36,7 +36,7 @@ export function setMark(fm: Obj, ref: MarkRef, on: boolean): boolean {
 		const options = at(fm[ref.list], ref.entry);
 		const items = isObj(options) && isObj(options.options) ? options.options.items : undefined;
 		const x = at(items, ref.option);
-		if (!isObj(x) || (x.chosen === true) === on) return false;
+		if (!isObj(x) || bool(x.chosen) === on) return false;
 		if (on) x.chosen = true;
 		else delete x.chosen;
 		return true;
@@ -52,7 +52,7 @@ export function setMark(fm: Obj, ref: MarkRef, on: boolean): boolean {
 		spells[ref.spell] = { spell: x, prepared: true };
 		return true;
 	}
-	if (!isObj(x) || x.always === true || (x.prepared === true) === on) return false;
+	if (!isObj(x) || bool(x.always) || bool(x.prepared) === on) return false;
 	if (on) x.prepared = true;
 	else {
 		delete x.prepared;

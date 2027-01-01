@@ -14,6 +14,7 @@ import { resizeObserverFor } from "../ui/dom";
 import { addFoldIcon } from "../ui/fold";
 import { keepScroll } from "../ui/keepScroll";
 import { showMenu } from "../ui/menu";
+import { isQuietFocus } from "../ui/typing";
 
 /**
  * Las piezas de los formularios de notas (1.8, paso 5): las del formulario de statblocks (1.4; rehecho en el paso 7 de la
@@ -84,8 +85,31 @@ const COMMIT_TAG = "strakes-commit-tag";
  * esperar los 200 ms de al salir del campo (revisión de la 1.11, R3: se perdía, o se guardaba sin verse).
  */
 export function commitTags(form: HTMLElement | undefined): void {
-	for (const field of Array.from(form?.querySelectorAll<HTMLInputElement>(".strakes-sb-tag-input") ?? [])) if (field.value.trim()) field.dispatchEvent(new Event(COMMIT_TAG));
+	// Las filas vacías de `blankRowName`, al final: pasan a la nota y vuelven a dibujar.
+	for (const cls of [".strakes-sb-tag-input", ".strakes-f-blank-name"])
+		for (const field of Array.from(form?.querySelectorAll<HTMLInputElement>(cls) ?? [])) if (field.value.trim()) field.dispatchEvent(new Event(COMMIT_TAG));
 }
+
+/**
+ * El nombre de la fila vacía con la que termina una tabla (clases, herramientas): al salir de él con algo escrito, `commit` la pasa
+ * a la nota. `follow`, si el cursor sigue en su fila: no, si se fue a otro campo del formulario con un clic (1.12, punto 23).
+ */
+export function blankRowName(name: HTMLInputElement, commit: (follow: boolean) => void): void {
+	name.addClass("strakes-f-blank-name");
+	let tabbed = false;
+	name.addEventListener("keydown", (e) => (tabbed = e.key === "Tab" && !e.shiftKey));
+	// Después de elegir una sugerencia con el ratón, que ya la pasó a la nota.
+	name.addEventListener("blur", () =>
+		window.setTimeout(() => {
+			const active = name.doc.activeElement;
+			commit(tabbed || active === name || !name.closest(".strakes-sb-form")?.contains(active));
+		}, 200),
+	);
+	name.addEventListener(COMMIT_TAG, () => commit(false));
+}
+
+/** Lo que se acaba de mover con el teclado en una lista, y con qué flecha: su botón recupera el foco al dibujarse. */
+const movedByKey = new WeakMap<Obj[], { i: number; icon: string }>();
 
 export const display = (v: unknown): string => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 
@@ -152,6 +176,7 @@ export class OptionSuggest extends AbstractInputSuggest<SuggestOption> {
 	private shown: SuggestOption[] = [];
 
 	getSuggestions(query: string): SuggestOption[] {
+		if (isQuietFocus()) return [];
 		const q = (this.queryOf ? this.queryOf(query) : query).trim().toLowerCase();
 		this.shown = this.options().filter((o) => !q || o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q) || !!o.group?.toLowerCase().includes(q) || o.tag?.text.toLowerCase() === q);
 		return this.shown;
@@ -1029,23 +1054,30 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		};
 	};
 
-	/** Mover y quitar. `path` es la lista en las claves de lo gastado (`entries`, `spellcasting.0.levels`…), si lo tiene. */
+	/** Mover y quitar (con el teclado, el foco sigue a lo que se mueve; 1.12, punto 45). `path` es la lista en las claves de lo gastado (`entries`, `spellcasting.0.levels`…), si lo tiene. */
 	const cardButtons = (card: HTMLElement, list: Obj[], i: number, path?: string) => {
 		const bar = card.createDiv("strakes-sb-card-buttons");
-		const btn = (icon: string, label: string, disabled: boolean, move: IndexMove, run: () => void) => {
+		const follow = (b: HTMLElement) => window.setTimeout(() => b.focus({ preventScroll: true }));
+		const moved = movedByKey.get(list);
+		const btn = (icon: string, label: string, disabled: boolean, move: IndexMove, run: () => void, to?: number) => {
 			const b = bar.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
 			setIcon(b, icon);
 			if (disabled) b.disabled = true;
 			b.addEventListener("click", (e) => {
 				e.preventDefault();
+				if (to !== undefined && b.matches(":focus-visible")) movedByKey.set(list, { i: to, icon });
 				run();
 				if (path !== undefined) ctx.remapUsed?.(path, move);
 				changed();
 				rerender();
 			});
+			if (moved?.i === i && to !== undefined && !disabled && (moved.icon === icon || (i === 0 || i === list.length - 1))) {
+				movedByKey.delete(list);
+				follow(b);
+			}
 		};
-		btn("arrow-up", T("sbForm.moveUp"), i === 0, swapMove(i, i - 1), () => list.splice(i - 1, 0, ...list.splice(i, 1)));
-		btn("arrow-down", T("sbForm.moveDown"), i === list.length - 1, swapMove(i, i + 1), () => list.splice(i + 1, 0, ...list.splice(i, 1)));
+		btn("arrow-up", T("sbForm.moveUp"), i === 0, swapMove(i, i - 1), () => list.splice(i - 1, 0, ...list.splice(i, 1)), i - 1);
+		btn("arrow-down", T("sbForm.moveDown"), i === list.length - 1, swapMove(i, i + 1), () => list.splice(i + 1, 0, ...list.splice(i, 1)), i + 1);
 		// La papelera es «Eliminar»; la ×, «Quitar» (F14).
 		btn("trash-2", T("sbForm.delete"), false, removeMove(i), () => list.splice(i, 1));
 		return bar;

@@ -1,12 +1,14 @@
 import { extraButton, moveArrows, resetArrow, stepRow } from "../ui/settingRows";
 import { ColumnBar, columnBar, ColumnBarOptions, Share, toShares, toWeights, withAuto } from "../ui/columnBar";
 import { AbstractInputSuggest, App, Setting } from "obsidian";
+import { isQuietFocus } from "../ui/typing";
+import { drawnSpellLabel } from "../spells/layout";
 import { attachWrap } from "../links/wrapSelection";
 import { contentLanguage, T, TC, TranslationKey } from "../i18n";
 import { AnyFieldId, BIG_DATA_SHAPE, BigData, bigDataShape, Block, CellShape, CompoundPart, DEFAULT_MAX_TYPES, EntryBlock, SpellListLook, GridWidth, gridCells, hasCheckStyle, hasRowStyle, showsSub, isCheck, isOriginSection, isPcField, SectionField, CELL_SHOWS, CellColumn, CellItem, cellItems, CellShow, RangeLook, SPELL_FIELD_IDS, SPELL_TABLE_COLUMNS, WEAPON_TABLE_COLUMNS, TABLE_CELLS, TABLE_RANGE, TemplateKind, WEAPON_NOTE_ITEMS, weaponNoteItems, PropertyBlock, gridTrack, SPELL_COLUMN_ORDER, SPELL_WIDTH_COLUMNS, SYMBOL_WIDTH, SpellTableBlock, WeaponTableBlock, drawnWidths, setTableWidths, tableColumns, tableColumnWeights, widthOwners } from "./template";
 import { TEXT_PARTS, TextPart } from "./appearance";
 import { ORIGIN_TYPES } from "./data";
-import { assignEntries, NamedEntry } from "./layout";
+import { assignEntries, drawnFieldLabel, NamedEntry } from "./layout";
 import { FIELD_GROUPS, fieldsOfKind, SECTION_IDS } from "./templateEdit";
 import { OptionSuggest, SuggestOption } from "./formKit";
 
@@ -35,6 +37,8 @@ export interface OptionsContext {
 	entryNames: () => readonly NamedEntry[];
 	/** El tipo de la plantilla (1.8, paso 4): los campos de «Propiedad» y de los textos compuestos son los suyos. */
 	kind: TemplateKind;
+	/** La plantilla lleva «Etiquetas largas». */
+	longLabels?: boolean;
 	/**
 	 * Si el bloque puede ir a «Ancho completo» (1.10, paso 6b; maqueta 16.2): suelto o dentro de grupos (no de un plegable,
 	 * una fila ni una cuadrícula).
@@ -133,7 +137,14 @@ export const FIELD_LABELS: Record<AnyFieldId, TranslationKey> = {
 };
 
 /** Las etiquetas cortas del plugin (las de un bloque sin etiqueta propia), para el texto de ejemplo del campo. */
-const SHORT_LABELS: Partial<Record<AnyFieldId, TranslationKey>> = { typeBase: "statblock.typeField", name: "statblock.nameField", ac: "statblock.ac", hp: "statblock.hp", pb: "statblock.pb", saves: "statblock.saves", challenge: "statblock.cr" };
+const SHORT_LABELS: Partial<Record<AnyFieldId, TranslationKey>> = { typeBase: "statblock.typeField", name: "statblock.nameField", ac: "statblock.ac", hp: "statblock.hp", pb: "statblock.pb", saves: "statblock.saves", challenge: "statblock.cr", vulnerabilities: "statblock.vulnerabilities", resistances: "statblock.resistances" };
+
+/** La etiqueta con la que sale una propiedad sin la suya propia, como en la hoja: en el idioma del contenido y, con `long`, la larga (1.12, punto 28). */
+export function drawnLabel(b: PropertyBlock, long?: boolean): string {
+	const f = b.field;
+	if ((SPELL_FIELD_IDS as readonly string[]).includes(f)) return drawnSpellLabel(f as (typeof SPELL_FIELD_IDS)[number], long);
+	return drawnFieldLabel(splitLabel(b) ?? SHORT_LABELS[f] ?? FIELD_LABELS[f], long);
+}
 
 /** Las clases en campos sin «Clase»: su etiqueta es la del primer campo encendido (1.10, paso 12a). */
 const splitLabel = (b: PropertyBlock): TranslationKey | undefined =>
@@ -869,7 +880,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						resetArrow(s, !now, readOnly, () => set(""));
 					});
 			}
-			if (b.field === "initiative") toggle(opt("detailInitiative"), "detail", true);
+			// «Fila, con su marca» no la dibuja (1.12, punto 30).
+			if (b.field === "initiative" && b.style !== "row") toggle(opt("detailInitiative"), "detail", true);
 			if (b.field === "senses")
 				pick(
 					row(opt("passive"), opt("passiveDesc")),
@@ -1042,7 +1054,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				resetArrow(label, !at, readOnly, () => set(""));
 				if (at)
 					under(() => {
-						text(opt("labelText"), "label", T(SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]));
+						text(opt("labelText"), "label", drawnLabel(b, ctx.longLabels));
 						dropdown(opt("align"), "align", [
 							["", opt("alignStart")],
 							["center", opt("alignCenter")],
@@ -1052,7 +1064,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 				lines();
 				return;
 			}
-			const labelText = () => void text(opt("labelText"), "label", T(splitLabel(b) ?? SHORT_LABELS[b.field] ?? FIELD_LABELS[b.field]));
+			const labelText = () => void text(opt("labelText"), "label", drawnLabel(b, ctx.longLabels));
 			if (b.style) under(labelText);
 			else
 				shapeRows(
@@ -1425,6 +1437,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		case "entry": {
 			explain("entryHint");
 			// Solo el nombre (1.11, Z18): al escribirlo, la primera de la nota que se llame así; al elegirlo, esa, con su sección.
+			const hadSpells = picksSpells(b);
 			row(opt("entryName"), opt("entryNameDesc")).addText((c) => {
 				c.setValue(b.name).setDisabled(readOnly);
 				c.onChange((v) =>
@@ -1433,7 +1446,11 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 						delete b.section;
 					}),
 				);
-				c.inputEl.addEventListener("change", () => ctx.done());
+				// Si con el nombre escrito pasa a ser de conjuros, o deja de serlo, sus opciones son otras (1.12, punto 48).
+				c.inputEl.addEventListener("change", () => {
+					ctx.done();
+					if (picksSpells(b) !== hadSpells) window.setTimeout(() => ctx.commit(() => {}));
+				});
 				if (!readOnly)
 					new EntrySuggest(ctx.app, c.inputEl, ctx.entryNames, (e) =>
 						ctx.commit(() => {
@@ -1469,9 +1486,12 @@ const FIELD_VALUE_MAX = 40;
  * `check` delante si ya está en la plantilla (se puede elegir igual), «PJ» si es de PJ y, a la derecha y en gris, su valor
  * en la vista previa (o «Vacío en …»). Al salir sin elegir, vuelve a enseñar el elegido.
  */
-function fieldPicker(input: HTMLInputElement, now: AnyFieldId, ctx: OptionsContext, pick: (f: AnyFieldId) => void): void {
-	pickerInput(input, T(FIELD_LABELS[now]), ctx, () => fieldOptions(ctx), (v) => pick(v as AnyFieldId));
+function fieldPicker(input: HTMLInputElement, now: AnyFieldId, ctx: OptionsContext, pick: (f: AnyFieldId) => void, except: readonly AnyFieldId[] = []): void {
+	pickerInput(input, T(FIELD_LABELS[now]), ctx, () => fieldOptions(ctx).filter((o) => !except.includes(o.value as AnyFieldId)), (v) => pick(v as AnyFieldId));
 }
+
+/** Los campos que se dibujan con casillas: en un texto compuesto no salen, así que no se ofrecen (1.12, punto 30). */
+const BOX_FIELDS: readonly AnyFieldId[] = ["hitDice", "inspiration", "deathSaves"];
 
 /**
  * «Sección» de un bloque sección (1.10, paso 12a; decidido el 2026-12-24): el buscador de «Campo», con «Entradas Sueltas»
@@ -1507,6 +1527,8 @@ function pickerInput(input: HTMLInputElement, label: string, ctx: OptionsContext
 	input.disabled = ctx.readOnly;
 	if (ctx.readOnly) return;
 	input.addEventListener("focus", () => {
+		// Al redibujar el panel con el cursor en él: se ve lo elegido, y escribiendo se cambia.
+		if (isQuietFocus()) return void window.setTimeout(() => input.select());
 		input.value = "";
 		input.placeholder = label;
 		input.dispatchEvent(new Event("input"));
@@ -1559,7 +1581,7 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 		} else {
 			s.setName(opt("partField"))
 				// Con el buscador de «Campo» de las propiedades (11c.3j2, propuesto al probarlo).
-				.addText((c) => fieldPicker(c.inputEl, p.field, ctx, (f) => ctx.commit(() => (p.field = f))))
+				.addText((c) => fieldPicker(c.inputEl, p.field, ctx, (f) => ctx.commit(() => (p.field = f)), BOX_FIELDS))
 				.addToggle((t) => {
 					// Sin texto al pasar el ratón (U3, paso 11c.8c; P13): lleva su nombre delante, y para los lectores de pantalla.
 					t.setValue(!!p.label)
@@ -1594,6 +1616,7 @@ class EntrySuggest extends AbstractInputSuggest<NamedEntry> {
 	}
 
 	getSuggestions(query: string): NamedEntry[] {
+		if (isQuietFocus()) return [];
 		const q = query.trim().toLowerCase();
 		const seen = new Set<string>();
 		return this.entries().filter((e) => {
@@ -1628,6 +1651,7 @@ export class NameSuggest extends AbstractInputSuggest<string> {
 	}
 
 	async getSuggestions(query: string): Promise<string[]> {
+		if (isQuietFocus()) return [];
 		const q = query.trim().toLowerCase();
 		return (await this.names()).filter((n) => n.toLowerCase().includes(q));
 	}

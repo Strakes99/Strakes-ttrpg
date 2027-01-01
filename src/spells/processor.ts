@@ -8,7 +8,7 @@ import { spellTemplateFor } from "../statblock/template";
 import { isSpell, readSpell, SPELL_BLOCK } from "./data";
 import { spellLayout } from "./layout";
 import { BlockRender } from "../statblock/blockRender";
-import { actionButton, noteLeaf } from "../statblock/processor";
+import { actionButton, conditionsKey, noteLeaf } from "../statblock/processor";
 import { openSpellEditor } from "./SpellEditorView";
 
 /**
@@ -25,6 +25,9 @@ export function registerSpellBlock(plugin: StrakesTTRPG): void {
 
 /** Un conjuro dibujado. Se vuelve a dibujar cuando cambian las propiedades de su nota o los ajustes. */
 class SpellRender extends BlockRender {
+	/** Las condiciones con las que se dibujó (`conditionsKey`). */
+	private conditions = "";
+
 	constructor(
 		private plugin: StrakesTTRPG,
 		el: HTMLElement,
@@ -41,11 +44,18 @@ class SpellRender extends BlockRender {
 			}),
 		);
 		this.registerEvent(this.plugin.events.on("settings", () => void this.render()));
+		// Cambiar una condición solo avisa con «combat» (1.12, punto 48).
+		this.registerEvent(
+			this.plugin.events.on("combat", () => {
+				if (conditionsKey(this.plugin.settings) !== this.conditions) void this.render();
+			}),
+		);
 		void this.render();
 	}
 
 	private async render(): Promise<void> {
 		const { app, settings } = this.plugin;
+		this.conditions = conditionsKey(settings);
 		const file = app.vault.getAbstractFileByPath(this.ctx.sourcePath);
 		const fm: unknown = file instanceof TFile ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
 		const sp = file instanceof TFile && fm && isSpell(fm) ? readSpell(fm as Record<string, unknown>, nameFromNote(file.basename, settings.spellPrefix, settings.spellSuffix)) : null;

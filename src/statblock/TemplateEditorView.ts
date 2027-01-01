@@ -69,6 +69,7 @@ import { LookContext, renderAppearance, renderEntries, renderGeneral } from "./t
 import { keepScroll } from "../ui/keepScroll";
 import { revealAndFlash } from "../ui/reveal";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
+import { holdFocus } from "../ui/typing";
 import { addSplitHandle } from "../ui/splitHandle";
 import { SplitWindow } from "../ui/splitWindow";
 import { showMenu } from "../ui/menu";
@@ -499,6 +500,8 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 			this.selected = BUILTIN_TEMPLATE.id;
 			this.block = null;
 		}
+		// Con los ajustes cambiados desde fuera (1.12, punto 46), el bloque elegido puede no estar ya.
+		if (this.block && !findPath(this.template().blocks, this.block)) this.block = null;
 		this.renderAll();
 	}
 
@@ -566,7 +569,7 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 	private async rename(): Promise<void> {
 		const t = this.ownTemplate();
 		if (!t) return;
-		const value = await promptText(this.app, T("templateEditor.renameTitle"), { value: t.name, description: T("templateEditor.renameDesc") });
+		const value = await promptText(this.app, T("templateEditor.renameTitle"), { value: t.name, description: T(templateKind(t) === "spell" ? "templateEditor.renameDescSpell" : "templateEditor.renameDesc") });
 		const wanted = value?.trim();
 		if (!wanted || wanted === t.name) return;
 		const old = t.name;
@@ -894,6 +897,8 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 		// Lo que se desplaza puede ser el panel o, con poco ancho, el cuerpo entero (pedido al probar el 11c.3i2: al cambiar
 		// una opción, la vista subía); como en los formularios.
 		const restoreScroll = keepScroll(side);
+		// Se sigue en la opción en uso (1.12, punto 45).
+		const back = holdFocus(side);
 		side.empty();
 		const t = this.template();
 		const readOnly = isBuiltinTemplate(t.id);
@@ -941,10 +946,14 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 			else if (this.tab === "entries") renderEntries(panel, own ?? t, look);
 			else renderAppearance(panel, own ?? t, look);
 		}
+		back();
 		restoreScroll();
 	}
 
-	/** Un nivel del árbol de bloques: cada uno con su asa, su nombre y su menú; el elegido, con sus opciones debajo. */
+	/**
+	 * Un nivel del árbol de bloques: cada uno con su asa, su nombre y su menú; el elegido, con sus opciones debajo. Con el
+	 * teclado, se elige desde su nombre (1.12, punto 45).
+	 */
 	private renderTree(parent: HTMLElement, blocks: readonly Block[], path: Path, readOnly: boolean): void {
 		// Divs y no una lista: los temas adornan las listas (viñetas en rombo de ITS, visto el 2026-12-05).
 		const list = parent.createDiv("strakes-tpl-tree");
@@ -960,7 +969,7 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 				grip.addEventListener("mouseup", () => (row.draggable = false));
 				this.dragEvents(row, b, p);
 			}
-			const label = row.createDiv({ cls: "strakes-tpl-block-label", text: blockLabel(b) });
+			const label = row.createEl("button", { cls: "strakes-tpl-block-label", text: blockLabel(b), attr: { "aria-expanded": String(b === this.block) } });
 			// Una propiedad con un campo de PJ, con la etiqueta «PJ» (paso 11c.3i3a, D6).
 			if (b.type === "property" && isPcField(b.field)) {
 				label.addClass("has-pc");
@@ -1028,6 +1037,7 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 			done: () => void this.commit(() => {}, { redraw: false }),
 			entryNames: () => this.previewLayout?.named ?? [],
 			kind: this.kind(),
+			longLabels: this.template().longLabels,
 			canSpan: this.canSpan(b),
 			...this.ancestors(b),
 			used: usedFields(this.template().blocks),

@@ -38,7 +38,7 @@ const slotOf = (el: Element, target: string) => el.querySelector(`[data-sb-targe
 		entries: [{ kind: "actions", name: "Garra", uses: 1, attack: { kind: "both", ability: "str", weapon_table: true, damage: [{ parts: [{ dice: "1d6" }] }], save: { ability: "con" } }, options: { items: [{ name: "Uno" }] } }],
 	});
 	const has = labels(el);
-	const now = ["Nota", "Defensa sin armadura", "Incompatible con escudo", "Usos en guarida", "Forma de los usos", "Tabla de armas", "Rango largo", "Requisito", "Detalle", "Efecto adicional", "Efecto al fallarla", "Efecto al superarla", "Número de opciones"];
+	const now = ["Nota", "Defensa sin armadura", "Incompatible con escudo", "Usos en guarida", "Forma de los usos", "Tabla de armas", "Alcance largo", "Requisito", "Detalle", "Efecto adicional", "Efecto al fallarla", "Efecto al superarla", "Número de opciones"];
 	t("Statblock: los nombres nuevos", now.filter((x) => !has.includes(x)), []);
 	const old = ["Armadura", "Sin armadura, sumar", "Sin escudo", "En guarida", "Mostrar como", "En la tabla de armas", "Largo", "Con conjuro", "Condición", "Qué", "Y además", "Si falla", "Si la supera", "En la fila de datos"];
 	t("Statblock: ninguno de los viejos", old.filter((x) => has.includes(x)), []);

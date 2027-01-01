@@ -69,7 +69,7 @@ import { IndexMove, removeMove, swapMove } from "./uses";
 import { segmented } from "../ui/controls";
 import { notify } from "../ui/notify";
 import { showMenu } from "../ui/menu";
-import { createFormKit, display, distanceFactor, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, setCheckDisabled, Slot, stringsAt, tagRemove, tk } from "./formKit";
+import { blankRowName, createFormKit, display, distanceFactor, FormSection, Host, isObj, listAt, Obj, objAt, OptionSuggest, parseIntOrUndefined, setCheckDisabled, Slot, stringsAt, tagRemove, tk } from "./formKit";
 import { areaParts } from "./formArea";
 import { checkTags, configSlots, oneSlot, usedInNotes } from "./formShared";
 import { allTemplates, Block, defaultTemplate, innerBlocks, templateFor } from "./template";
@@ -792,11 +792,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			const sub = suggestField(grid, c, "subclass", subclasses, "");
 			const die = select(grid, [["", "—"], ...HIT_DICE.map((d): [string, string] => [String(d), `d${d}`])], () => display(c.hit_die), (v) => (v ? (c.hit_die = Number(v)) : delete c.hit_die));
 			let committed = false;
-			const commit = () => {
+			const commit = (follow = true) => {
 				if (committed || !display(c.class).trim()) return;
 				committed = true;
 				list.push(c);
-				st.focusClassLevel = i;
+				if (follow) st.focusClassLevel = i;
 				changed();
 				rerender();
 			};
@@ -827,8 +827,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			}
 			for (const x of [level, sub, die]) x.disabled = true;
 			grid.createDiv();
-			// Después de elegir una sugerencia con el ratón, que ya la pasó a la nota.
-			name.addEventListener("blur", () => window.setTimeout(commit, 200));
+			blankRowName(name, commit);
 		};
 		list.forEach(classRow);
 		classRow({}, list.length);
@@ -1194,11 +1193,11 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 				},
 			});
 			let committed = false;
-			const commit = () => {
+			const commit = (follow = true) => {
 				if (committed || !display(t.name).trim()) return;
 				committed = true;
 				list.push(t);
-				st.focusTool = i;
+				if (follow) st.focusTool = i;
 				changed();
 				rerender();
 			};
@@ -1235,7 +1234,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			ability.disabled = value.disabled = true;
 			for (const x of checks) setCheckDisabled(x, true);
 			grid.createDiv();
-			name.addEventListener("blur", () => window.setTimeout(commit, 200));
+			blankRowName(name, commit);
 		};
 		list.forEach(toolRow);
 		toolRow({}, list.length);
@@ -1554,7 +1553,8 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		// casilla (G6, paso 11c.8d; como los valores de `distanceField`).
 		if (reachEl && both) reachEl.placeholder = (5 * distanceFactor(system)).toLocaleString(currentLanguage());
 		if (ranged || both) {
-			distanceAt(T("sbForm.range"), "normal");
+			// Con «Cuerpo a cuerpo o a distancia», «Alcance» es el del cuerpo a cuerpo (1.12, punto 38).
+			distanceAt(T(both ? "sbForm.rangeBoth" : "sbForm.range"), "normal");
 			distanceAt(T("sbForm.rangeLong"), "long");
 		}
 

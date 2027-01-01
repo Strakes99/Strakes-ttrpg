@@ -16,9 +16,9 @@ import { areaField, damageField, halfOnSuccess, healingField, spellText, targets
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
-/** ¿Es un conjuro? Nombre, nivel y escuela. */
+/** ¿Es un conjuro? Nombre, nivel y escuela (y no una copia de otro: `isCopy`). */
 export function isSpellJson(v: unknown): v is Obj {
-	return isObj(v) && typeof v.name === "string" && typeof v.level === "number" && typeof v.school === "string";
+	return isObj(v) && v._copy === undefined && typeof v.name === "string" && typeof v.level === "number" && typeof v.school === "string";
 }
 
 const SCHOOL: Record<string, (typeof SCHOOLS)[number]> = { A: "abjuration", C: "conjuration", D: "divination", E: "enchantment", V: "evocation", I: "illusion", N: "necromancy", T: "transmutation" };

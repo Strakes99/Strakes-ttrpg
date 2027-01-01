@@ -20,6 +20,12 @@ interface SpellItem extends ImportItem {
 	spell: Obj;
 }
 
+/** Los conjuros de un archivo, sin filtrar. */
+function listOf(data: unknown): unknown[] {
+	const o = data && typeof data === "object" && !Array.isArray(data) ? (data as Obj) : null;
+	return Array.isArray(data) ? data : Array.isArray(o?.spell) ? (o.spell as unknown[]) : [data];
+}
+
 export function importSpells(plugin: StrakesTTRPG): void {
 	const s = plugin.settings;
 	openImport<SpellItem>(plugin, {
@@ -36,14 +42,14 @@ export function importSpells(plugin: StrakesTTRPG): void {
 			progress: (done, total) => T("spellImport.progress", { done, total }),
 			done: (count) => T("spellImport.done", { count }),
 			doneWithErrors: (count, failed) => T("spellImport.doneWithErrors", { count, failed }),
+			copies: (count) => T("spellImport.copies", { count }),
 			duplicatesTitle: T("spellImport.duplicatesTitle"),
 			duplicatesDesc: (count) => T("spellImport.duplicatesDesc", { count }),
 		}),
 		// Conjuros (`spell`, o una lista o un conjuro sueltos).
+		all: listOf,
 		read: (data) => {
-			const o = data && typeof data === "object" && !Array.isArray(data) ? (data as Obj) : null;
-			const list = Array.isArray(data) ? data : Array.isArray(o?.spell) ? (o.spell as unknown[]) : [data];
-			return list.filter(isSpellJson).map((sp) => {
+			return listOf(data).filter(isSpellJson).map((sp) => {
 				const name = String(sp.name).trim();
 				const source = typeof sp.source === "string" ? sp.source : "";
 				const { level, school, ritual } = spellSummary(sp);

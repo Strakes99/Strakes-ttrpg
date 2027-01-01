@@ -1,5 +1,6 @@
 import { Component, MarkdownRenderChild } from "obsidian";
 import { keepScroll } from "../ui/keepScroll";
+import { holdButton } from "../ui/typing";
 
 /**
  * Lo común de los bloques dibujados en una nota (el del statblock y el del conjuro) y, con `LiveBlock`, en una ficha flotante: no redibujar si lo que sale es igual
@@ -37,7 +38,10 @@ export abstract class BlockRender extends MarkdownRenderChild {
 			return;
 		}
 		const restore = keepScroll(this.containerEl);
+		// Con el teclado, se sigue en el mismo control (1.12, punto 45).
+		const back = holdButton(this.containerEl);
 		this.containerEl.replaceChildren(...Array.from(host.childNodes));
+		back();
 		restore();
 		if (this.content) this.removeChild(this.content);
 		this.content = content;

@@ -108,7 +108,7 @@ function numberSetting(
 
 /** Una opción de sí o no que se escribe solo encendida. */
 function flagRow(el: HTMLElement, t: StatblockTemplate, key: "longLabels" | "shortRecharge" | "showOrigin", ctx: LookContext): Setting {
-	return new Setting(el).setName(L(key)).setDesc(L(`${key}Desc`)).addToggle((c) =>
+	return new Setting(el).setName(L(key)).setDesc(L(key === "longLabels" && templateKind(t) === "spell" ? "longLabelsDescSpell" : `${key}Desc`)).addToggle((c) =>
 		c
 			.setValue(!!t[key])
 			.setDisabled(ctx.readOnly)
@@ -129,7 +129,7 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	heading("sectionLayout");
 	const columns = new Setting(el)
 		.setName(L("columns"))
-		.setDesc(L("columnsDesc"))
+		.setDesc(L(spell ? "columnsDescSpell" : "columnsDesc"))
 		.addDropdown((d) =>
 			d
 				.addOption("1", L("columnsOne"))
@@ -401,6 +401,9 @@ const TEXT_SECTIONS = [
 /** La plantilla tiene algo con «Títulos de sección»: un Plegable o una tabla con título (1.10, paso 11c.3d, E8). */
 const usesHeading = (blocks: readonly Block[]): boolean =>
 	blocks.some((b) => b.type === "collapsible" || ((b.type === "spellTable" || b.type === "weaponTable") && b.showTitle !== false) || usesHeading(innerBlocks(b)));
+/** Un texto de la plantilla usa el estilo de «Nombres de entrada»: en las de conjuro, lo único que lo hace (1.12, punto 30). */
+const usesEntryName = (blocks: readonly Block[]): boolean =>
+	blocks.some((b) => ((b.type === "text" || b.type === "compound") && b.style === "entryName") || usesEntryName(innerBlocks(b)));
 const THEME_COLORS = ["accent", "text", "muted", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 /** Las claves de la apariencia del grupo «Marco y líneas». */
@@ -422,11 +425,14 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 			const v = get([k]);
 			return v !== undefined && (typeof v !== "object" || v === null || Object.keys(v).length > 0);
 		});
+	const syncResets = () => {
+		for (const g of groups) g.reset?.setDisabled(readOnly || !changed(g.keys));
+	};
 	const refresh = () => {
+		syncResets();
 		// Al rehacer los grupos, lo que se ve no se mueve (pedido al probar el 11c.3i2).
 		const restoreScroll = keepScroll(el);
 		for (const g of groups) {
-			g.reset?.setDisabled(readOnly || !changed(g.keys));
 			g.body.empty();
 			g.built = g.details.open;
 			if (g.built) g.build();
@@ -442,6 +448,8 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 		done: (redraw) => {
 			outer.done(false);
 			if (redraw) refresh();
+			// Sin redibujar, al menos los «Restablecer todo» (1.12, punto 48).
+			else syncResets();
 		},
 	};
 
@@ -623,9 +631,9 @@ export function renderAppearance(el: HTMLElement, t: StatblockTemplate, outer: L
 		heading(section);
 		for (const part of parts) {
 			// En los conjuros, ni entradas con usos ni opciones de clase.
-			if (spell && ((part === "heading" && !usesHeading(t.blocks)) || part === "recovery" || part === "counter" || part === "optionName")) continue;
+			if (spell && ((part === "heading" && !usesHeading(t.blocks)) || (part === "entryName" && !usesEntryName(t.blocks)) || part === "recovery" || part === "counter" || part === "optionName")) continue;
 			const level = spell && part === "subtitle";
-			group(part, L(level ? "part.levelLine" : `part.${part}`), L(level ? "part.levelLineDesc" : `part.${part}Desc`), (body) => {
+			group(part, L(level ? "part.levelLine" : `part.${part}`), L(level ? "part.levelLineDesc" : spell && part === "title" ? "part.titleDescSpell" : `part.${part}Desc`), (body) => {
 				// «Igual a Texto» (1.10, paso 5; maqueta 12): las opciones, bloqueadas y con las del Texto.
 				const same = part !== "text" && get([part, "sameAsText"]) === true;
 				if (part !== "text")

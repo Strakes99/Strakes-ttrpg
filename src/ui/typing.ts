@@ -95,7 +95,7 @@ export function holdField(container: HTMLElement): () => void {
 	};
 }
 
-const FOCUSABLE = "button, input, select, textarea, a";
+const FOCUSABLE = "button, input, select, textarea, a, summary, [tabindex='0']";
 
 /**
  * Antes de redibujar una barra de botones: con el teclado en uno de ellos, devuelve cómo volver al que ocupa su sitio (1.12, regla
@@ -109,5 +109,46 @@ export function holdButton(container: HTMLElement): () => void {
 	return () => {
 		const el = all()[i];
 		if (el?.tagName === active.tagName) el.focus({ preventScroll: true });
+	};
+}
+
+let quiet = false;
+/** Si el foco lo está poniendo `holdFocus`: las listas de sugerencias no se abren (Obsidian las abre al entrar en su campo). */
+export const isQuietFocus = (): boolean => quiet;
+
+/** Cómo es un control, para reconocerlo en el dibujo siguiente. */
+const signature = (el: HTMLElement): string =>
+	[el.tagName, el.getAttribute("type") ?? "", el.getAttribute("aria-label") ?? "", el.closest("[data-sb-target]")?.getAttribute("data-sb-target") ?? ""].join("|");
+
+/**
+ * Antes de redibujar un formulario en el que se pueden quitar o añadir controles: devuelve cómo volver al que se usaba (1.12, punto
+ * 45). El mismo es el que ocupa su sitio, contando desde el principio si lo de delante sigue igual o, si no, desde el final. Un
+ * campo de texto conserva la selección; con el ratón en un botón no hace nada, como `holdButton`.
+ */
+export function holdFocus(container: HTMLElement): () => void {
+	const all = () => Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE));
+	const active = container.doc.activeElement as HTMLInputElement | null;
+	if (!active || !container.contains(active) || !active.matches(":focus-visible")) return () => {};
+	const old = all();
+	const i = old.indexOf(active);
+	const was = old.map(signature);
+	const { selectionStart: start = null, selectionEnd: end = null } = active;
+	return () => {
+		// Ya está en otro sitio (lo puso el propio dibujo).
+		if (i < 0 || container.contains(container.doc.activeElement)) return;
+		const now = all();
+		const is = now.map(signature);
+		let head = 0;
+		while (head < was.length && was[head] === is[head]) head++;
+		let tail = 0;
+		while (tail < was.length && tail < is.length && was[was.length - 1 - tail] === is[is.length - 1 - tail]) tail++;
+		const fromEnd = was.length - i;
+		const at = i < head || fromEnd > tail ? i : is.length - fromEnd;
+		const el = now[at] as HTMLInputElement | undefined;
+		if (!el || is[at] !== was[i] || el.disabled) return;
+		quiet = true;
+		el.focus({ preventScroll: true });
+		quiet = false;
+		if (start !== null && end !== null && el.selectionStart !== null) el.setSelectionRange(start, end);
 	};
 }

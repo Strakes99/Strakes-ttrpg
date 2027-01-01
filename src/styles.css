@@ -1516,9 +1516,8 @@ button.strakes-init-thumb svg {
 	margin: 0 auto;
 	color: var(--text-normal);
 }
-.strakes-map-error h3 {
+.strakes-map-error .setting-item-heading .setting-item-name {
 	color: var(--text-error);
-	margin-top: 0;
 }
 .strakes-map-error-detail {
 	font-family: var(--font-monospace);
@@ -2102,12 +2101,12 @@ input[type="range"].strakes-fog-size {
 	border-color: #fff;
 	box-shadow: none;
 }
-/* Icono elegido: borde blanco y un anillo exterior, para distinguirlo del cursor. */
+/* Icono elegido: borde blanco y un anillo exterior con el color de acento, para distinguirlo del cursor (también en el tema claro). */
 .strakes-icon-grid button.strakes-icon-tile.is-selected {
 	border-color: #fff;
 	box-shadow:
 		0 0 0 2px var(--background-primary),
-		0 0 0 4px #fff;
+		0 0 0 4px var(--interactive-accent);
 }
 .strakes-icon-tile svg.strakes-custom-icon {
 	width: 100%;
@@ -2969,7 +2968,6 @@ details.strakes-stat-spell-level > summary {
 	border: var(--table-border-width) solid var(--table-border-color);
 	vertical-align: var(--table-cell-vertical-alignment);
 	text-align: start;
-	font-size: inherit;
 }
 /* La cabecera, con el estilo de «Etiquetas» (`appearance.label`, paso 11c.3d, D7; como `.strakes-stat-key`, más abajo). */
 .strakes-statblock .strakes-stat-data-table th {
@@ -4411,6 +4409,10 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	.strakes-sb-editor {
 		flex-direction: column;
 	}
+	.strakes-sb-editor > .strakes-sb-preview {
+		border-left: none;
+		border-top: var(--border-width) solid var(--background-modifier-border);
+	}
 }
 .workspace-leaf-content[data-type="strakes-statblock-editor"],
 .workspace-leaf-content[data-type="strakes-spell-editor"],
@@ -4659,6 +4661,24 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+/* Un botón sin aspecto de botón: la fila entera responde al clic, y con el teclado se elige desde aquí (1.12, punto 45). */
+.strakes-tpl-block button.strakes-tpl-block-label,
+.strakes-tpl-block button.strakes-tpl-block-label:hover {
+	display: block;
+	height: auto;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+	font: inherit;
+	color: inherit;
+	text-align: start;
+	cursor: inherit;
+}
+.strakes-tpl-block button.strakes-tpl-block-label:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
+	border-radius: var(--radius-s);
 }
 .strakes-tpl-grip {
 	display: flex;
@@ -5171,7 +5191,8 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	font-size: var(--font-ui-small);
 	margin-bottom: var(--size-4-2);
 }
-.strakes-import-warning.is-hidden {
+.strakes-import-warning.is-hidden,
+.strakes-import-empty-files.is-hidden {
 	display: none;
 }
 .strakes-import-count {

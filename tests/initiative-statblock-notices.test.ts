@@ -29,7 +29,7 @@ tr.addCondition(G.id, "charmed");
 tr.addCondition(G.id, "poisoned");
 tr.addCondition(G.id, "prone");
 t("inmune: avisa y se aplica igualmente (por id o por nombre en otro idioma)", [notices(), tr.combatants.find((c) => c.id === G.id)?.conditions.map((e) => e.id)], [
-	["ATENCIÓN: Gólem es inmune a Hechizado", "ATENCIÓN: Gólem es inmune a Envenenado"],
+	["Gólem es inmune a Hechizado.", "Gólem es inmune a Envenenado."],
 	["charmed", "poisoned", "prone"],
 ]);
 clearNotices();

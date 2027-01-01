@@ -321,11 +321,11 @@ export class StrakesSettingTab extends PluginSettingTab {
 					{
 						type: "group",
 						items: [
-							{ name: T("settings.backgroundColor"), control: { type: "color", key: "playerBackground" } },
+							{ name: T("settings.backgroundColor"), control: { type: "color", key: "playerBackground", defaultValue: DEFAULT_SETTINGS.playerBackground } },
 							{
 								name: T("settings.fontSize"),
 								desc: T("settings.baseTextSizeOfThe"),
-								control: { type: "slider", key: "playerFontSize", min: 12, max: 48, step: 1 },
+								control: { type: "slider", key: "playerFontSize", defaultValue: DEFAULT_SETTINGS.playerFontSize, min: 12, max: 48, step: 1 },
 							},
 						],
 					},
@@ -464,7 +464,7 @@ export class StrakesSettingTab extends PluginSettingTab {
 							{
 								name: T("settings.laserColor"),
 								desc: T("settings.colorOfTheLaserDot"),
-								control: { type: "color", key: "laserColor" },
+								control: { type: "color", key: "laserColor", defaultValue: DEFAULT_SETTINGS.laserColor },
 							},
 							{
 								name: T("settings.laserFadeTime"),
@@ -886,18 +886,30 @@ export class StrakesSettingTab extends PluginSettingTab {
 		const el = setting.controlEl;
 		el.empty();
 		const s = this.plugin.settings;
-		sliderWithNumber(el, {
+		// La flecha de restablecer (P10; 1.12, punto 37).
+		let arrow = (_: boolean) => {};
+		const sync = () => arrow(s[key] === DEFAULT_SETTINGS[key]);
+		const slider = sliderWithNumber(el, {
 			min,
 			max,
 			step,
 			value: () => s[key],
 			drag: (v) => {
 				s[key] = v;
+				sync();
 				this.plugin.events.trigger("settings");
 			},
 			release: () => void this.setControlValue(key, s[key]),
-			typed: (v) => void this.setControlValue(key, v),
+			typed: (v) => {
+				void this.setControlValue(key, v);
+				sync();
+			},
 			whileTyping: true,
+		});
+		arrow = resetArrow(setting, s[key] === DEFAULT_SETTINGS[key], false, () => {
+			void this.setControlValue(key, DEFAULT_SETTINGS[key]);
+			slider.refresh();
+			sync();
 		});
 	}
 

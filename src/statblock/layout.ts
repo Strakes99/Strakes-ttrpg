@@ -318,14 +318,17 @@ export function composeAlignment(law: AlignmentLaw | undefined, moral: Alignment
 /** Lo contrario de `composeAlignment`: los dos selectores de un alineamiento guardado, o null si no es uno de esos. */
 export function parseAlignment(alignment: string): { law: AlignmentLaw; moral?: AlignmentMoral } | null {
 	if (!alignment.trim()) return null;
+	// Por su id, para que valgan sus variantes («True Neutral», «Lawful-Good», «Any Non-Good»; 1.12, punto 48).
+	const ids = (text: string) => text.trim().split(/\s+or\s+/i).map((x) => alignmentId(x) ?? x.toLowerCase()).join("|");
+	const wanted = ids(alignment);
 	for (const law of ALIGNMENT_LAW) {
 		if (law === "unaligned") {
-			if (alignmentId(alignment) === "unaligned") return { law };
+			if (wanted === "unaligned") return { law };
 			continue;
 		}
-		for (const moral of ALIGNMENT_MORAL) if (composeAlignment(law, moral).toLowerCase() === alignment.trim().toLowerCase()) return { law, moral };
+		for (const moral of ALIGNMENT_MORAL) if (ids(composeAlignment(law, moral)) === wanted) return { law, moral };
 	}
-	return alignmentId(alignment) === "true_neutral" ? { law: "neutral", moral: "neutral" } : null;
+	return null;
 }
 
 /**
@@ -1299,6 +1302,9 @@ function pcFieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, label:
 /** Las etiquetas que tienen forma larga (`statblock.long.*`, paso 4c). */
 const LONG_LABELS = new Set(["statblock.ac", "statblock.hp", "statblock.pb", "statblock.saves", "statblock.vulnerabilities", "statblock.resistances", "statblock.cr"]);
 
+/** La etiqueta de un campo en la hoja, por su clave: la larga, con `long`, si la tiene («Clase de Armadura»). */
+export const drawnFieldLabel = (key: string, long?: boolean): string => tk(long && LONG_LABELS.has(key) ? key.replace("statblock.", "statblock.long.") : key);
+
 /**
  * El catálogo de campos (1.6, paso 1): el valor de cada uno, con su etiqueta y el campo del formulario al que lleva
  * un clic en la vista previa. Las opciones salen del primer bloque del campo en la plantilla (`template.ts`) o, con `own`, de
@@ -1312,7 +1318,7 @@ function fieldValues(sb: Statblock, d: Derived, opts: StatblockOptions, own?: Pr
 	const u = unitsOf(opts.template);
 	const option = (field: FieldId, key: "passive" | "cr" | "xp" | "xpLair") => blockOf(field)?.[key] !== false;
 	// Paso 4c: con `longLabels`, la etiqueta larga del campo si la tiene («Clase de Armadura»).
-	const label = (key: string) => (opts.template.longLabels && LONG_LABELS.has(key) ? tk(key.replace("statblock.", "statblock.long.")) : tk(key));
+	const label = (key: string) => drawnFieldLabel(key, opts.template.longLabels);
 	const lv = (key: string, value: string | undefined): LabelValue | undefined => (value ? { label: label(key), value, field: key.replace("statblock.", "") } : undefined);
 	/** Un campo con valor principal y, detrás, entre paréntesis, `sub`: «17 (armadura natural)». */
 	const lvParts = (key: string, main: string | undefined, sub: string | undefined): LabelValue | undefined => {
@@ -2213,7 +2219,7 @@ function slotRecoveryLines(levels: SpellcastingBlock["levels"], short: boolean):
 /** ¿Tiene el statblock alguna casilla? (para el botón «Restablecer usos»). */
 export function hasBoxes(layout: StatblockLayout): boolean {
 	const entryBoxes = (e: LayoutEntry) => e.boxes || e.counters?.some((c) => c.boxes) || e.options?.items.some((o) => o.boxes) || e.spell?.lines.some((l) => l.boxes || l.spells.some((x) => x.boxes));
-	const fieldBoxes = Object.values(layout.values).some((v) => v?.pieces?.some((p) => "boxes" in p));
+	const fieldBoxes = Object.values(layout.values).some((v) => v?.pieces?.some((p) => "boxes" in p || "columns" in p));
 	return fieldBoxes || layout.sections.some((s) => s.boxes || s.entries.some(entryBoxes)) || layout.placed.some((p) => entryBoxes(p.entry));
 }
 
@@ -2239,7 +2245,7 @@ function fillAll<V>(v: V, fill: (t: string) => string): V {
 	return v;
 }
 
-/** El statblock con las marcas `{@name}`/`{@Name}` de sus textos (también los de las opciones y los del ataque, que la tabla de armas
+/** El statblock con las marcas `{@name}`/`{@Name}` de sus textos (también los nombres, los datos destacados, los contadores, los de las opciones y los del ataque, que la tabla de armas
  * escribe sueltos; F8 del 14b) cambiadas por `creatureRef` (`nameTags.ts`). */
 function withNames(sb: Statblock): Statblock {
 	const ref = creatureRef(sb);
@@ -2248,7 +2254,10 @@ function withNames(sb: Statblock): Statblock {
 		...sb,
 		entries: sb.entries.map((e) => ({
 			...e,
+			name: fill(e.name),
 			text: fill(e.text),
+			...(e.highlights ? { highlights: fillAll(e.highlights, fill) } : {}),
+			...(e.counters ? { counters: fillAll(e.counters, fill) } : {}),
 			...(e.options ? { options: fillAll(e.options, fill) } : {}),
 			...(e.attack ? { attack: fillAll(e.attack, fill) } : {}),
 		})),

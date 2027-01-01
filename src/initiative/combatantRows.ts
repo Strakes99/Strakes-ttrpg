@@ -318,7 +318,8 @@ export function rowMenu(evt: MouseEvent, ctx: RowsContext, c: Combatant): void {
 	m.addItem((i) => i.setTitle(T("initiativeView.moveUp")).setIcon("arrow-up").onClick(() => tracker.move(c.id, -1)));
 	m.addItem((i) => i.setTitle(T("initiativeView.moveDown")).setIcon("arrow-down").onClick(() => tracker.move(c.id, 1)));
 	m.addSeparator();
-	m.addItem((i) => i.setTitle(T("initiativeView.remove")).setWarning(true).setIcon("trash-2").onClick(() => tracker.remove(c.id)));
+	// En un encuentro, como la × de su fila (P14; 1.12, punto 49).
+	m.addItem((i) => i.setTitle(T(tracker.isEncounter ? "encounters.removeCombatant" : "initiativeView.remove")).setWarning(true).setIcon(tracker.isEncounter ? "x" : "trash-2").onClick(() => tracker.remove(c.id)));
 	showMenu(m, evt);
 }
 

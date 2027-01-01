@@ -48,6 +48,7 @@ import { linkifyElement, refreshBrokenLinks } from "./links/linkify";
 import { forgetNoteLooks } from "./links/popoverColumns";
 import { CreatureIndex, SpellIndex } from "./links/linkResolve";
 import { linkLivePreview } from "./links/livePreview";
+import { closeAllPopovers } from "./links/linkPopover";
 import { applyLinkColors, applyLinkColorsTo } from "./links/linkColors";
 import { LinkEditorSuggest, linkAutocomplete, linkCloseSkip } from "./links/linkEditorSuggest";
 import { TagIndex } from "./links/tagIndex";
@@ -194,6 +195,8 @@ export default class StrakesTTRPG extends Plugin {
 			this.app.workspace.on("window-open", (_win, win) => applyLinkColorsTo(win.document, this.settings.linkColors, this.settings.linkBrokenColors, this.settings.conditionLinkColors, this.settings.damageColors)),
 		);
 		this.register(() => applyLinkColors(this.app.workspace, {}, {}, "", {}, true));
+		this.registerEvent(this.app.workspace.on("window-close", (_win, win) => closeAllPopovers(win.document)));
+		this.register(() => closeAllPopovers());
 		// Los índices solo se rehacen si cambia algo suyo (revisión del 14b de la 1.10, V3; antes, con cualquier nota).
 		const indexes = [this.creatures, this.spells];
 		const noteProps = new NoteProps(this.app);
@@ -278,6 +281,11 @@ export default class StrakesTTRPG extends Plugin {
 	async loadSettings(): Promise<void> {
 		const raw: unknown = await this.loadData();
 		if (raw === undefined) await this.keepDamagedData();
+		this.readSettings(raw);
+	}
+
+	/** Los ajustes de lo leído, `raw`: con lo de por defecto donde falte y sin lo que no valga. */
+	private readSettings(raw: unknown): void {
 		const loaded: Partial<StrakesSettings> = raw && typeof raw === "object" ? raw : {};
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
 		// Los ajustes que se quitaron en versiones anteriores.
@@ -365,6 +373,25 @@ export default class StrakesTTRPG extends Plugin {
 		} catch (e) {
 			console.error("Strakes TTRPG: could not copy the damaged data.json", e);
 		}
+	}
+
+	/**
+	 * `data.json` cambió desde fuera (Sync u otro programa): se vuelve a leer, para no guardar encima lo de antes (1.12, punto 46).
+	 * Los ajustes siguen siendo el mismo objeto, que tienen guardado muchas partes, y lo que no cambió, también el mismo valor
+	 * (el bloque elegido en el editor de plantillas). Si el archivo no se puede leer (a medio copiar), no se hace nada.
+	 */
+	async onExternalSettingsChange(): Promise<void> {
+		const raw: unknown = await this.loadData();
+		if (!raw || typeof raw !== "object") return;
+		const live = this.settings as unknown as Record<string, unknown>;
+		this.readSettings(raw);
+		const now = this.settings as unknown as Record<string, unknown>;
+		for (const key of Object.keys(now)) if (JSON.stringify(now[key]) !== JSON.stringify(live[key])) live[key] = now[key];
+		this.settings = live as unknown as StrakesSettings;
+		this.tracker.reloaded();
+		this.applyLinkColors();
+		this.events.trigger("settings");
+		this.events.trigger("combat");
 	}
 
 	async saveSettings(): Promise<void> {

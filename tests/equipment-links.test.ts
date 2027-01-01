@@ -69,10 +69,10 @@ t("los textos del statblock la conservan; los nombres, solo su texto", [keepLink
 {
 	const feet = (r: string) => rangeText(r, { main: "feet", also: [], feet: "word" });
 	const metric = (r: string) => rangeText(r, { main: "feet", also: ["meters"], feet: "word" });
-	t("munición: rango y tipo", weaponPropertyDetail(WEAPONS.light_crossbow, "ammunition", feet), "rango 80/320 pies; virote");
-	t("con metros", weaponPropertyDetail(WEAPONS.light_crossbow, "ammunition", metric), "rango 80/320 pies (24/96 m); virote");
+	t("munición: rango y tipo", weaponPropertyDetail(WEAPONS.light_crossbow, "ammunition", feet), "alcance 80/320 pies; virote");
+	t("con metros", weaponPropertyDetail(WEAPONS.light_crossbow, "ammunition", metric), "alcance 80/320 pies (24/96 m); virote");
 	t("arrojadiza, versátil y la lanza de caballería", [weaponPropertyDetail(WEAPONS.javelin, "thrown", feet), weaponPropertyDetail(WEAPONS.longsword, "versatile", feet), weaponPropertyDetail(WEAPONS.lance, "two_handed", feet)], [
-		"rango 30/120 pies",
+		"alcance 30/120 pies",
 		"1d10",
 		"salvo a caballo",
 	]);

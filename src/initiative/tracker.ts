@@ -300,6 +300,16 @@ export class InitiativeTracker {
 		return this.snapshot() !== before;
 	}
 
+	/** El combate se leyó otra vez del archivo de ajustes (1.12, punto 46): lo de deshacer era del de antes. */
+	reloaded(): void {
+		const h = this.history;
+		const now = this.snapshot();
+		if (!h || h.last === now) return;
+		for (const n of this.saveNotices) n.hide();
+		this.saveNotices.clear();
+		this.history = { undo: [], redo: [], last: now };
+	}
+
 	get canUndo(): boolean {
 		this.flushHistory();
 		return !!this.history?.undo.length;

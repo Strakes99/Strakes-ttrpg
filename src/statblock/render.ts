@@ -755,7 +755,8 @@ export async function renderStatblock(
 		// Pegar al pie (paso 4): el statblock pasa a columna flexible y la sección baja hasta el pie.
 		if (b?.atBottom) {
 			sec.addClass("is-bottom");
-			sb.addClass("has-bottom");
+			// Dentro de un contenedor no baja nada: el statblock se queda como está (1.12, punto 48).
+			if (parentEl === sb) sb.addClass("has-bottom");
 		}
 		// Sin título (paso 4c, `showTitle: false`): ni sus casillas ni su icono.
 		if (b?.showTitle !== false) {
@@ -895,6 +896,8 @@ export async function renderStatblock(
 								}
 							: {}),
 						...inline,
+						// El ○/● de la maestría de un PJ (1.12, punto 18: en las tarjetas no salía).
+						...(e.masteryMark ? { masteryMark: e.masteryMark } : {}),
 						...(countersLeft.length ? { counters: countersLeft } : {}),
 						...(countersLeft.length && e.countersRecovery ? { countersRecovery: e.countersRecovery } : {}),
 						// Con las opciones en la fila, su título va sin la cuenta («Maniobras», no «Maniobras (2/3)»).
@@ -2324,6 +2327,8 @@ function hpValue(host: HTMLElement, key: "hp" | "tempHp", label: string, text: s
 			if (ev.key !== "Enter" && ev.key !== "Escape") return;
 			ev.preventDefault();
 			finish(ev.key === "Enter");
+			// Con el teclado, se sigue en el valor (1.12, punto 45).
+			value.focus({ preventScroll: true });
 		});
 		value.replaceWith(input);
 		input.focus();

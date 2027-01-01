@@ -1265,9 +1265,12 @@ interface ImportContext {
 	headings: { regionalEffects: string };
 }
 
-/** ¿Es una criatura importable? (tiene nombre). */
+/** ¿Es una copia de otra, con solo sus cambios (`_copy`)? No se importa: saldría vacía (1.12, punto 26). */
+export const isCopy = (v: unknown): boolean => isObj(v) && v._copy !== undefined;
+
+/** ¿Es una criatura importable? (tiene nombre y no es una copia). */
 export function isMonster(v: unknown): v is Obj {
-	return isObj(v) && typeof v.name === "string" && v.name.trim() !== "";
+	return isObj(v) && !isCopy(v) && typeof v.name === "string" && v.name.trim() !== "";
 }
 
 /** Convierte una criatura de 5etools. */
@@ -1408,7 +1411,7 @@ function nameTags(data: Obj, named: boolean): void {
 }
 
 /** Los textos libres de un ataque o una salvación con campos (no los ids: tipo de daño, forma del área…). */
-const FIELD_TEXT_KEYS = new Set(["before", "text", "what", "success_text"]);
+const FIELD_TEXT_KEYS = new Set(["before", "text", "and", "what", "success_text"]);
 function fieldTexts(v: unknown, out: { o: Obj; k: string }[]): void {
 	if (Array.isArray(v)) for (const x of v) fieldTexts(x, out);
 	else if (isObj(v))

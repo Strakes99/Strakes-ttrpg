@@ -66,6 +66,10 @@ const HIDE_DELAY_MS = 300;
 let hovering: LinkPopover | null = null;
 /** Las abiertas (para cerrar las de un encuentro al dejarlo: `closePopoversFor`). */
 const openPopovers = new Set<LinkPopover>();
+/** Cierra todas: al desactivar el plugin o, con `doc`, las de una ventana que se cierra (1.12, punto 48). */
+export function closeAllPopovers(doc?: Document): void {
+	for (const p of [...openPopovers]) if (!doc || p.doc === doc) p.close();
+}
 /** La ficha flotante de cada elemento (para saber si un enlace está dentro de una: fichas hijas, 1.7). */
 const popoverOf = new WeakMap<HTMLElement, LinkPopover>();
 /** Las sin fijar, en el orden en que se abrieron: Escape cierra la última (la hija más honda). */
@@ -757,6 +761,10 @@ class LinkPopover {
 		this.el.remove();
 		if (hovering === this) hovering = null;
 		if (this.statblockFile) forgetClosedFolds(this.plugin);
+	}
+
+	get doc(): Document {
+		return this.el.doc;
 	}
 
 	/** Ficha flotante de statblock: más ancha y con su altura (que se cambia desde el borde inferior). */

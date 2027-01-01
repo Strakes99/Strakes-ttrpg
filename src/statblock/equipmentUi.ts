@@ -218,7 +218,7 @@ export class WeaponModal extends EquipmentModal {
 		const damage = new Setting(el).setName(T("equipment.damage"));
 		damage.addText((t) => {
 			t.inputEl.addClass("strakes-equipment-short");
-			t.setPlaceholder("1d8").setValue(d.dice).onChange((v) => (d.dice = v.trim()));
+			t.setValue(d.dice).onChange((v) => (d.dice = v.trim()));
 		});
 		damage.addDropdown((dd) => {
 			for (const type of DAMAGE_TYPES) dd.addOption(type, tk(`statblock.damage.${type}`));
@@ -241,7 +241,7 @@ export class WeaponModal extends EquipmentModal {
 			const pair: HTMLInputElement[] = [];
 			for (const which of ["normal", "long"] as const) {
 				if (which === "long") row.controlEl.createSpan({ text: "/" });
-				const input = row.controlEl.createEl("input", { type: "number", cls: "strakes-equipment-short", attr: { min: "0", placeholder: which === "normal" ? "80" : "320" } });
+				const input = row.controlEl.createEl("input", { type: "number", cls: "strakes-equipment-short", attr: { min: "0", "aria-label": T(which === "normal" ? "equipment.rangeNormal" : "equipment.rangeLong") } });
 				input.addEventListener("input", () => {
 					const [n, l] = pair.map((x) => x.value.trim());
 					if (n || l) d.range = l ? `${n}/${l}` : n;
@@ -295,7 +295,7 @@ export class WeaponModal extends EquipmentModal {
 				}),
 			);
 			row.controlEl.createSpan({ cls: "strakes-equipment-label", text: T("equipment.twoHandedDamage") });
-			const dice = row.controlEl.createEl("input", { type: "text", cls: "strakes-equipment-short", attr: { placeholder: "1d10" } });
+			const dice = row.controlEl.createEl("input", { type: "text", cls: "strakes-equipment-short", attr: { "aria-label": T("equipment.twoHandedDamage") } });
 			dice.value = d.versatile ?? "";
 			dice.addEventListener("input", () => (dice.value.trim() ? (d.versatile = dice.value.trim()) : delete d.versatile));
 			refresh.push(() => (dice.disabled = !has("versatile")));
@@ -316,6 +316,8 @@ export class WeaponModal extends EquipmentModal {
 
 	protected check(): string | null {
 		if (!DICE.test(this.d.dice)) return T("equipment.badDice");
+		// Solo el largo no es un alcance (1.12, punto 48).
+		if ((this.d.properties.includes("ammunition") || this.d.properties.includes("thrown")) && this.d.range?.startsWith("/")) return T("equipment.badRange");
 		if (this.d.properties.includes("versatile") && !DICE.test(this.d.versatile ?? "")) return T("equipment.badVersatile");
 		return null;
 	}
@@ -433,7 +435,8 @@ export class ArmorModal extends EquipmentModal {
 		max.disabled = typeof d.dex !== "number";
 		max.addEventListener("input", () => {
 			const n = parseInt(max.value, 10);
-			if (!isNaN(n) && n >= 0) d.dex = n;
+			// Sin número, sin tope (1.12, punto 48: se quedaba el de antes).
+			d.dex = !isNaN(n) && n >= 0 ? n : true;
 		});
 		new Setting(el).setName(T("equipment.adds")).addToggle((t) => t.setValue(!!d.adds).onChange((on) => (on ? (d.adds = true) : delete d.adds)));
 		new Setting(el).setName(T("equipment.strength")).addText((t) => {

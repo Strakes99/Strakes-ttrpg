@@ -42,7 +42,7 @@ export function registerStatblockBlock(plugin: StrakesTTRPG): void {
 const drawnBlocks = new Map<string, HTMLElement>();
 
 /** Lo que el statblock toma del combate: las condiciones propias y los cambios a las del SRD (R3). */
-const conditionsKey = (s: ConditionCatalog): string => JSON.stringify([s.customConditions, s.conditionOverrides]);
+export const conditionsKey = (s: ConditionCatalog): string => JSON.stringify([s.customConditions, s.conditionOverrides]);
 
 /** Una copia del dibujo de `from` en `to`, con las casillas y los contadores como estaban (no son atributos). */
 function copyDrawing(from: HTMLElement, to: HTMLElement): void {

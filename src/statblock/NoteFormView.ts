@@ -2,6 +2,8 @@ import { Component, FileView, Keymap, PaneType, Scope, TFile, ViewState, ViewSta
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { keepScroll } from "../ui/keepScroll";
+import { notify } from "../ui/notify";
+import { holdFocus } from "../ui/typing";
 import { revealAndFlash } from "../ui/reveal";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { commitTags, fitGrowTexts } from "./formKit";
@@ -19,6 +21,17 @@ import { cleanDraft, Draft, draftFromFrontmatter, frontmatterFromDisk, frontmatt
 const SAVE_DELAY_MS = 600;
 /** Tras guardar, los cambios de la nota son casi siempre el propio guardado: se miran al pasar este tiempo. */
 const ECHO_MS = 1500;
+
+/** Un borrador en JSON sin las propiedades vacías (`{}`, `[]`, "") y con sus claves en orden, para compararlo con otro. */
+function sameDraft(json: string): string {
+	const plain = (v: unknown): unknown => {
+		if (Array.isArray(v)) return v.map(plain);
+		if (!v || typeof v !== "object") return v;
+		const entries = Object.entries(v).map(([k, x]): [string, unknown] => [k, plain(x)]);
+		return Object.fromEntries(entries.filter(([, x]) => x !== null && x !== "" && (typeof x !== "object" || Object.keys(x).length > 0)).sort(([a], [b]) => (a < b ? -1 : 1)));
+	};
+	return JSON.stringify(plain(JSON.parse(json)));
+}
 
 /**
  * Pestaña del formulario de una nota (1.4, §10.2; común a statblocks y conjuros desde la 1.8, paso 5): el formulario a la
@@ -66,6 +79,8 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 	protected stale = false;
 	/** Lo último guardado (o leído) de la nota, limpio: para distinguir los cambios de fuera. */
 	private lastSaved = "";
+	/** El último guardado falló, y ya se avisó. */
+	private saveFailed = false;
 	/** Cuándo se escribió la nota por última vez desde el formulario. */
 	private lastWrite = 0;
 	protected formEl!: HTMLElement;
@@ -235,7 +250,7 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 		// La nota sustituye al formulario en esta misma pestaña (con Ctrl+clic, como en Obsidian, en otra).
 		this.addAction("file-text", T("sbForm.openNote"), (evt) => void this.openNote(evt)).addClass("strakes-action-apart");
 		onResize(this, side, () => {
-			if (this.stale && side.clientWidth > 0) this.renderAll();
+			if (this.stale && side.clientWidth > 0) this.redraw();
 			else this.fitPreview();
 		});
 		// Al salir del formulario, lo que cambió en la nota mientras se escribía.
@@ -260,18 +275,26 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 		// En una pestaña que no se ve, al mostrarla (revisión del 14b, V5).
 		this.registerEvent(
 			this.plugin.events.on("settings", () => {
-				if (side.clientWidth > 0 || this.split?.isOut) this.renderAll();
+				if (side.clientWidth > 0 || this.split?.isOut) this.redraw();
 				else this.stale = true;
 			}),
 		);
 		this.registerEvent(
 			this.app.vault.on("rename", (file) => {
-				if (file === this.file) this.split?.syncTitle();
+				if (file !== this.file) return;
+				this.split?.syncTitle();
+				// El nombre en gris, si la nota no tiene uno propio (1.12, punto 48).
+				this.redraw();
 			}),
 		);
 		this.registerEvent(
 			this.app.vault.on("delete", (file) => {
-				if (file === this.file) this.leaf.detach();
+				if (file !== this.file) return;
+				// Lo que quedara por guardar se va con la nota.
+				if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+				this.saveTimer = null;
+				this.draft = {};
+				this.leaf.detach();
 			}),
 		);
 		this.renderAll();
@@ -404,6 +427,8 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 			return;
 		}
 		const note = this.noteDraft();
+		// Sin su propiedad (borrada, o las propiedades a medio escribir en el código): se queda lo que había (1.12, punto 22).
+		if (note[this.kindKey] === undefined) return;
 		this.prepare(note, false);
 		const now = JSON.stringify(cleanDraft(note, this.keys));
 		if (now === this.lastSaved) return; // es lo que acabamos de guardar
@@ -412,10 +437,13 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 
 	private pushHistory(): void {
 		const json = JSON.stringify(this.draft);
+		const same = sameDraft(json);
 		const used = this.pendingUsed;
 		// También sin paso: lo que se movió y volvió a su sitio no es del paso siguiente.
 		this.pendingUsed = [];
-		if (json === this.history[this.historyIndex]?.draft) return;
+		const last = this.history[this.historyIndex]?.draft;
+		// Al dibujar el formulario se añaden listas y objetos vacíos: solos no son un paso (1.12, punto 48).
+		if (last !== undefined && (json === last || same === sameDraft(last))) return;
 		this.history = this.history.slice(0, this.historyIndex + 1);
 		this.history.push({ draft: json, ...(used.length ? { used } : {}) });
 		this.historyIndex = this.history.length - 1;
@@ -481,16 +509,20 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 		if (!this.file || this.draft[this.kindKey] === undefined) return;
 		const clean = JSON.stringify(cleanDraft(this.draft, this.keys));
 		if (clean === this.lastSaved) return;
-		this.lastWrite = Date.now();
-		await this.beforeWrite();
-		this.lastSaved = clean;
+		const { file } = this;
 		this.lastWrite = Date.now();
 		try {
-			await writeDraft(this.plugin, this.file, this.draft, this.keys);
+			await this.beforeWrite();
+			this.lastSaved = clean;
+			this.lastWrite = Date.now();
+			await writeDraft(this.plugin, file, this.draft, this.keys);
+			this.saveFailed = false;
 		} catch (e) {
-			// No se guardó: el próximo guardado lo vuelve a intentar aunque no cambie nada más.
+			// No se guardó: el próximo guardado lo vuelve a intentar aunque no cambie nada más. El aviso, una vez (1.12, punto 5).
 			this.forgetSaved();
-			throw e;
+			console.error("Strakes TTRPG: could not save the form", file.path, e);
+			if (!this.saveFailed) notify(T("sbForm.saveFailed", { name: file.basename }));
+			this.saveFailed = true;
 		}
 	}
 
@@ -544,7 +576,10 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 			this.previewEl.empty();
 			return;
 		}
+		// Se sigue en el campo o el botón en uso (1.12, punto 45).
+		const back = holdFocus(this.formEl);
 		this.buildForm();
+		back();
 		// Los campos que crecen, a su alto antes de devolver el desplazamiento: si no, crecían después y el formulario saltaba (11c.6).
 		fitGrowTexts(this.formEl);
 		restoreScroll();

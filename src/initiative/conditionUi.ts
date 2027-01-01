@@ -688,9 +688,9 @@ export class ConditionModal extends Modal {
 		const save = new Setting(box)
 			.setName(T("conditionUi.savingThrowWhenTakingDamage"))
 			.setDesc(T("conditionUi.showsTheRollWithThe"));
+		save.controlEl.createSpan({ cls: "strakes-equipment-label", text: T("conditionUi.ability") });
 		save.addText((tx) =>
 			tx
-				.setPlaceholder(T("conditionUi.abilityEGConstitution"))
 				.setValue(r.damageSave?.ability ?? "")
 				.setDisabled(!r.damageSave)
 				.onChange((v) => {

@@ -51,7 +51,7 @@ t("Bola de Fuego con D&D 2024", ["castingTime", "range", "components", "duration
 	"Componentes: V, S, M (una bola de guano de murciélago y azufre)",
 	"Duración: Instantánea",
 ]);
-t("con D&D 2014: «1 Acción»; en la Compacta, el libro", [val(fireball, "castingTime", T2014), val(fireball, "book", COMPACT)], ["Tiempo de lanzamiento: 1 Acción", "Libro: XPHB, p. 274"]);
+t("con D&D 2014: «1 Acción»; en la Compacta, el libro", [val(fireball, "castingTime", T2014), val(fireball, "book", COMPACT)], ["Tiempo de lanzamiento: 1 Acción", "Fuente: XPHB, p. 274"]);
 t("tiempo: ritual en 2024 y no en 2014; dos tiempos con «u»; minutos siempre con número", [
 	val({ casting_time: { unit: "action" }, ritual: true }, "castingTime"),
 	val({ casting_time: { unit: "action" }, ritual: true }, "castingTime", T2014),
@@ -126,7 +126,7 @@ t("ataque, salvación, daño y curación", [
 t("condiciones como enlaces, origen y libro sin página", [val({ conditions: ["blinded"] }, "conditions"), val({ origin: ["Magia Arcana", "Magia Primal"] }, "origin"), val({ source: "PHB" }, "book")], [
 	"Condiciones: {@condition blinded|Cegado}",
 	"Origen mágico: Magia Arcana, Magia Primal",
-	"Libro: PHB",
+	"Fuente: PHB",
 ]);
 const layout = spellLayout(sp(fireball), { template: T2024, catalog });
 t("la maqueta: nombre, descripción, nivel superior y sin partes de statblock", [layout.name, layout.spell?.description, layout.spell?.higherLevel, layout.spell?.cantrip, layout.sections.length, layout.abilities], [

@@ -191,7 +191,7 @@ const each = (make: () => Block, name: string) => {
 	};
 	const heads = ["Cabecera y secciones", "Propiedades", "Entradas y textos", "Marco y fondos"];
 	t("statblocks: cuatro títulos y todos los grupos", parts(tpl()), [heads, ["title", "subtitle", "heading", "label", "boxLabel", "value", "large", "text", "entryName", "optionName", "counter", "highlight", "recovery", "damage", "frame", "lines", "boxes"]]);
-	t("conjuros: los mismos títulos, con los suyos", parts(tpl({ kind: "spell" })), [heads, ["title", "subtitle", "label", "boxLabel", "value", "large", "text", "entryName", "highlight", "damage", "frame", "lines", "boxes"]]);
+	t("conjuros: los mismos títulos, con los suyos", parts(tpl({ kind: "spell" })), [heads, ["title", "subtitle", "label", "boxLabel", "value", "large", "text", "highlight", "damage", "frame", "lines", "boxes"]]);
 	look(renderAppearance, tpl(), ["boxes"]);
 	t("«Cuadros y casillas»", rows.filter((r) => !r.heading).map((r) => r.name), ["Fondo de los cuadros", "Forma de las casillas"]);
 }

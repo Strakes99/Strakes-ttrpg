@@ -179,6 +179,10 @@ export function sectionToEntries(root: Block[], path: Path, names: readonly stri
 	const lists = section === "spellcasting" ? Object.fromEntries(SPELL_LIST_KEYS.filter((k) => b[k] !== undefined).map((k) => [k, b[k]])) : {};
 	const fold = section !== "spellcasting" && b.fold ? { fold: b.fold } : {};
 	const entries: Block[] = names.map((name) => ({ type: "entry", section, name, ...cards, ...fold, ...(section === "loose" && b.showKind ? { showKind: true } : {}), ...lists }));
+	// El ancho de la sección, en todas; sus líneas, antes de la primera y después de la última (1.12, punto 48).
+	entries.forEach((e, i) =>
+		Object.assign(e, b.fullWidth ? { fullWidth: true } : {}, b.lineBefore && i === 0 ? { lineBefore: true } : {}, b.lineAfter && i === entries.length - 1 ? { lineAfter: true } : {}),
+	);
 	list.splice(path[path.length - 1], 1, ...entries);
 	return entries;
 }

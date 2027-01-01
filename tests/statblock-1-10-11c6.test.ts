@@ -48,7 +48,7 @@ const kitFor = (links = false) => {
 	fitGrowTexts(container);
 	t("los campos que crecen, a su alto de una vez, al dibujar el formulario", [a.style.height, b.style.height], ["60px", "30px"]);
 	const view = readFileSync("src/statblock/NoteFormView.ts", "utf8");
-	t("y antes de devolver el desplazamiento", /this\.buildForm\(\);\s*\/\/[^\n]*\n\s*fitGrowTexts\(this\.formEl\);\s*restoreScroll\(\);/.test(view), true);
+	t("y antes de devolver el desplazamiento", /this\.buildForm\(\);\s*back\(\);\s*\/\/[^\n]*\n\s*fitGrowTexts\(this\.formEl\);\s*restoreScroll\(\);/.test(view), true);
 }
 {
 	// Un cuadro de texto al que se le cambió el alto a mano lo conserva al volver a dibujar el formulario.

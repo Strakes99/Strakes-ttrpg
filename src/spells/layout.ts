@@ -312,14 +312,14 @@ export function autoHigherLevel(sp: Spell): string {
 	const replaced = [replacedText("spell.higher.damage", sp.damage), ...heals].filter(Boolean);
 	if ((sc.when === "slot" || sc.when === "every") && (sp.level === undefined || sp.level < 1 || sp.level >= 9)) return replaced.join(" ");
 	/** «{{change}} por cada nivel…»; `total`, lo que queda la vez `n` que sube, si se sabe. */
-	const close = (change: string, total: (n: number) => string = () => "") => {
+	const close = (change: string, total: (n: number) => string = () => "", from = 0) => {
 		switch (sc.when) {
 			case "slot":
 				return tk("spell.higher.slot", { change, level: sp.level ?? 0 });
 			case "every":
 				return tk("spell.higher.every", { change, n: sc.every, level: sp.level ?? 0 });
 			case "character": {
-				const levels = sc.levels.map((l, i) => {
+				const levels = sc.levels.filter((l) => l > from).map((l, i) => {
 					const t = total(i + 1);
 					return t && t !== total(0) ? `${l} (${t})` : String(l);
 				});
@@ -330,9 +330,12 @@ export function autoHigherLevel(sp: Spell): string {
 		}
 	};
 	/** `plural`, con el verbo en plural («Los PG temporales aumentan…»). */
-	const sentence = (what: string, parts: SpellDamagePart[], plural = false) => {
+	const sentence = (what: string, parts: (SpellDamagePart & { from?: number })[], plural = false) => {
 		const ups = parts.filter((p) => p.per_level);
 		if (!ups.length) return "";
+		// Lo que empieza en un nivel del personaje sube a partir de él, como en la hoja de un PJ (`raised`; 1.12, punto 27).
+		const from = Math.min(...ups.map((p) => p.from ?? 0));
+		if (sc.when === "character" && !sc.levels.some((l) => l > from)) return "";
 		// Los dados y los números, «aumenta en 1d6»; las repeticiones, «se repite 1 vez más» (1.11, punto 5.9).
 		const dice = ups.filter((p) => !parseRepeats(p.per_level));
 		const repeats = new Set(ups.map((p) => parseRepeats(p.per_level)).filter((n) => n !== undefined));
@@ -342,13 +345,15 @@ export function autoHigherLevel(sp: Spell): string {
 		const gain = listAnd([...(amounts ? [tk(plural ? "spell.higher.increasesPlural" : "spell.higher.increases", { dice: amounts })] : []), ...[...repeats].map((count) => tk(plural ? "spell.higher.repeatsPlural" : "spell.higher.repeats", { count }))]);
 		// Con una sola parte que sube, lo que queda en cada nivel, sin el modificador: «5 (2d10)», «5 (2 × 1d10)».
 		const one = ups.length === 1 && ups[0].dice ? { ...ups[0], mod: undefined } : undefined;
-		return close(`${tk(what)} ${gain}`, (n) => (one ? rollText(scaledPart(one, n)) : ""));
+		return close(`${tk(what)} ${gain}`, (n) => (one ? rollText(scaledPart(one, n)) : ""), from);
 	};
+	/** Las partes de todas las opciones, cada una con el nivel en el que empieza la suya. */
+	const withFrom = <P>(options: readonly { parts: P[]; from?: number }[]) => options.flatMap((o) => o.parts.map((p) => ({ ...p, from: o.from })));
 	const targets = sp.targets?.per_level ? close(tk("spell.higher.targets", { count: sp.targets.per_level })) : "";
 	// La curación, los PG temporales y los PG máximos, cada uno en su frase (1.11).
-	const healed = (type?: Healing["type"]) => ofType(sp.healing.flatMap((o) => o.parts), type);
+	const healed = (type?: Healing["type"]) => ofType(withFrom(sp.healing), type);
 	const healing = [sentence("spell.higher.healing", healed()), ...HEALING_TYPES.map((type) => sentence(`spell.higher.${type}`, healed(type), true))];
-	return [...replaced, sentence("spell.higher.damage", sp.damage.flatMap((o) => o.parts)), ...healing, targets].filter(Boolean).join(" ");
+	return [...replaced, sentence("spell.higher.damage", withFrom(sp.damage)), ...healing, targets].filter(Boolean).join(" ");
 }
 
 /**
@@ -382,6 +387,9 @@ function levelPieces<P extends { type?: unknown }>(options: readonly { parts: P[
 /** Un valor con sus trozos (`pieces`; los del daño, con su color); sin valor, nada. */
 const withPieces = (v: LabelValue | undefined, pieces: (v: LabelValue) => NonNullable<LabelValue["pieces"]>): LabelValue | undefined => (v ? { ...v, pieces: pieces(v) } : v);
 
+/** La etiqueta de un campo en la ficha: con `long`, «Tiempo de lanzamiento» en lugar de «Lanzamiento»; los demás no tienen forma larga. */
+export const drawnSpellLabel = (field: SpellFieldId, long?: boolean): string => tk(long && field === "castingTime" ? "spell.labelLong.castingTime" : `spell.label.${field}`);
+
 /**
  * El valor de cada campo de conjuro con su etiqueta. Los vacíos no están, salvo con `ifMissing` o `hideEmpty: false`. Las
  * opciones salen del primer bloque del campo o, con `own`, de ese bloque para su campo (1.10, paso 11c.3i2, C1).
@@ -390,8 +398,7 @@ export function spellValues(sp: Spell, opts: SpellOptions, own?: PropertyBlock):
 	const { blocks, longLabels } = opts.template;
 	const u = unitsOf(opts.template);
 	const block = (field: SpellFieldId) => (own?.field === field ? own : propertyBlock(blocks, field));
-	// Con etiquetas largas, «Tiempo de lanzamiento» en lugar de «Lanzamiento»; los demás campos no tienen forma larga.
-	const label = (field: SpellFieldId) => tk(longLabels && field === "castingTime" ? "spell.labelLong.castingTime" : `spell.label.${field}`);
+	const label = (field: SpellFieldId) => drawnSpellLabel(field, longLabels);
 	const lv = (field: SpellFieldId, value: string): LabelValue | undefined => (value ? { label: label(field), value, field } : undefined);
 	/** Un valor cuyo final, `markdown`, lleva formato. */
 	const formatted = (field: SpellFieldId, value: string, markdown = value): LabelValue | undefined => {

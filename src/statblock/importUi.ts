@@ -4,7 +4,8 @@ import { T, TC } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { modalFooter } from "../ui/modals";
 import { STATBLOCK_BLOCK } from "./data";
-import { bookLabel, convertMonster, crLabel, isMonster, LegendaryGroup, legendaryGroupIndex, missingGroup } from "./import5e";
+import { bookLabel, convertMonster, crLabel, isCopy, isMonster, LegendaryGroup, legendaryGroupIndex, missingGroup } from "./import5e";
+import { isObj } from "./readers";
 import { cleanDraft, collapseProperties, ensureFolder, freeNotePath } from "./notes";
 
 /**
@@ -42,6 +43,8 @@ interface ImportTexts {
 	progress: (done: number, total: number) => string;
 	done: (count: number) => string;
 	doneWithErrors: (count: number, failed: string) => string;
+	/** Las que se dejan fuera por ser copias de otras. */
+	copies: (count: number) => string;
 	duplicatesTitle: string;
 	duplicatesDesc: (count: number) => string;
 }
@@ -51,6 +54,8 @@ interface ImportKind<C extends ImportItem> {
 	texts: () => ImportTexts;
 	/** Los elementos de un archivo leído. */
 	read: (data: unknown) => C[];
+	/** La lista del archivo, sin filtrar: para contar las copias (`isCopy`). */
+	all: (data: unknown) => unknown[];
 	/** Tras leer más archivos (los statblocks rehacen el índice de grupos legendarios). */
 	afterRead?: () => void;
 	/** Un aviso sobre los elementos marcados (vacío: ninguno). */
@@ -83,6 +88,7 @@ class ImportModal<C extends ImportItem> extends Modal {
 	private selected = new Set<C>();
 	private query = "";
 	private texts: ImportTexts;
+	private emptyEl!: HTMLElement;
 	private listEl!: HTMLElement;
 	private countEl!: HTMLElement;
 	private warnEl!: HTMLElement;
@@ -101,11 +107,14 @@ class ImportModal<C extends ImportItem> extends Modal {
 	/** Añade los elementos de más archivos (sin repetir: mismo nombre y libro). */
 	async addFiles(files: File[]): Promise<this> {
 		const failed: string[] = [];
+		let copies = 0;
 		const seen = new Set(this.candidates.map((c) => `${c.name}|${c.source}`));
 		for (const f of files) {
 			let items: C[];
 			try {
-				items = this.kind.read(JSON.parse(await f.text()));
+				const data: unknown = JSON.parse(await f.text());
+				items = this.kind.read(data);
+				copies += this.kind.all(data).filter(isCopy).length;
 			} catch {
 				failed.push(f.name);
 				continue;
@@ -117,6 +126,7 @@ class ImportModal<C extends ImportItem> extends Modal {
 			}
 		}
 		if (failed.length) notify(T("sbImport.unreadable", { files: failed.join(", ") }));
+		if (copies) notify(this.texts.copies(copies));
 		this.candidates.sort((a, b) => a.name.localeCompare(b.name) || a.source.localeCompare(b.source));
 		this.kind.afterRead?.();
 		if (this.listEl) this.renderList();
@@ -128,9 +138,7 @@ class ImportModal<C extends ImportItem> extends Modal {
 		const tx = this.texts;
 		this.titleEl.setText(tx.title);
 		contentEl.addClass("strakes-import");
-		if (!this.candidates.length) {
-			contentEl.createEl("p", { text: tx.empty });
-		}
+		this.emptyEl = contentEl.createEl("p", { cls: "strakes-import-empty-files", text: tx.empty });
 		const bar = contentEl.createDiv("strakes-import-bar");
 		const search = bar.createEl("input", { type: "search", cls: "strakes-import-search", attr: { placeholder: tx.search } });
 		search.addEventListener("input", () => {
@@ -171,6 +179,7 @@ class ImportModal<C extends ImportItem> extends Modal {
 
 	private renderList(): void {
 		this.listEl.empty();
+		this.emptyEl.toggleClass("is-hidden", this.candidates.length > 0);
 		const visible = this.visible();
 		for (const c of visible) {
 			const row = this.listEl.createEl("label", { cls: "strakes-import-row" });
@@ -213,7 +222,18 @@ class ImportModal<C extends ImportItem> extends Modal {
 		this.busy = true;
 		this.updateCount();
 		const progress = notify(this.texts.progress(0, list.length), 0, false);
-		const folder = await ensureFolder(this.plugin, this.kind.folder());
+		let folder: string;
+		try {
+			folder = await ensureFolder(this.plugin, this.kind.folder());
+		} catch (e) {
+			// Sin carpeta no se importa nada: se dice, y se puede volver a intentar (1.12, punto 24).
+			console.error("Strakes TTRPG: could not create the import folder", e);
+			progress.hide();
+			notify(T("sbImport.folderFailed", { folder: this.kind.folder() }));
+			this.busy = false;
+			this.updateCount();
+			return;
+		}
 		let done = 0;
 		const failed: string[] = [];
 		for (const c of list) {
@@ -337,6 +357,7 @@ export function importStatblocks(plugin: StrakesTTRPG): void {
 			progress: (done, total) => T("sbImport.progress", { done, total }),
 			done: (count) => T("sbImport.done", { count }),
 			doneWithErrors: (count, failed) => T("sbImport.doneWithErrors", { count, failed }),
+			copies: (count) => T("sbImport.copies", { count }),
 			duplicatesTitle: T("sbImport.duplicatesTitle"),
 			duplicatesDesc: (count) => T("sbImport.duplicatesDesc", { count }),
 		}),
@@ -359,6 +380,7 @@ export function importStatblocks(plugin: StrakesTTRPG): void {
 				return { monster: m, name, source, book: bookLabel(source), meta: [bookLabel(source), cr ? `${TC("statblock.cr")} ${cr}` : "", type].filter(Boolean).join(" · "), search: `${name}\n${source}\n${type}`.toLowerCase() };
 			});
 		},
+		all: (data) => (Array.isArray(data) ? (data as unknown[]) : isObj(data) && Array.isArray(data.monster) ? (data.monster as unknown[]) : [data]),
 		afterRead: () => (groups = legendaryGroupIndex(rawGroups)),
 		// Criaturas con acciones de guarida o efectos regionales en un archivo que no se ha cargado.
 		warning: (selected) => {

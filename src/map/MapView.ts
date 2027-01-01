@@ -2,7 +2,7 @@ import * as L from "leaflet";
 import { segmented, setIconDisabled, sliderWithNumber } from "../ui/controls";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { notify } from "../ui/notify";
-import { Keymap, Menu, PaneType, Scope, setIcon, setTooltip, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
+import { Keymap, Menu, PaneType, Scope, setIcon, Setting, setTooltip, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
 import { numberLocale, T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { LabelState, MapRegion, uid, VIEW_TYPE_MAP } from "../types";
@@ -517,7 +517,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.stageEl.hide();
 		this.statusEl.hide();
 		this.errorEl.empty();
-		this.errorEl.createEl("h3", { text: T("mapView.thisMapCantBeOpened") });
+		new Setting(this.errorEl).setName(T("mapView.thisMapCantBeOpened")).setHeading();
 		this.errorEl.createEl("p", {
 			text: T("mapView.theFileIsntValidJson"),
 		});

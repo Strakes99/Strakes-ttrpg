@@ -553,7 +553,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		]);
 		root.createDiv({ cls: "strakes-enc-hint", text: T("encounters.listHint") });
 		const list = root.createDiv("strakes-enc-list");
-		if (!files.length) list.createDiv({ cls: "strakes-init-empty", text: T("encounters.noneSaved") });
+		if (!files.length) list.createDiv({ cls: "strakes-init-empty", text: T("encounters.noneSavedHint") });
 		for (const f of files) this.renderListRow(list, f);
 	}
 

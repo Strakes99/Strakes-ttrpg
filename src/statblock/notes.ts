@@ -140,8 +140,8 @@ export const STATBLOCK_KEYS = [
 
 export type Draft = Record<string, unknown>;
 
-/** Las listas cuyo lo gastado va por posición (`entries.2`, `spellcasting.0.per_day.1`, `entries.3.counters.0`, `entries.3.options.items.2`…; ver `uses.ts`). */
-const POSITIONAL = new Set(["entries", "spellcasting", "per_day", "levels", "counters", "items"]);
+/** Las listas cuyo lo gastado va por posición (`entries.2`, `spellcasting.0.per_day.1`, `entries.3.counters.0`, `entries.3.options.items.2`, `hit_dice.1`, la de su clase…; ver `uses.ts`). */
+const POSITIONAL = new Set(["classes", "entries", "spellcasting", "per_day", "levels", "counters", "items"]);
 const isEmptyObject = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x) && !Object.keys(x).length;
 
 /**
@@ -287,6 +287,15 @@ export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<stri
 		draft[key] = Object.fromEntries(Object.entries(rec).map(([k, v]) => [k.toLowerCase(), key === "skills" ? v : lowerKnown(v, ["proficient", "expertise", "none"])]));
 	}
 	if (Array.isArray(draft.entries)) for (const e of draft.entries) if (isObj(e) && e.kind !== undefined) e.kind = lowerKnown(e.kind, ENTRY_SECTIONS);
+	for (const key of ["speed", "senses", "saves"]) {
+		const rec = draft[key];
+		if (isObj(rec)) draft[key] = Object.fromEntries(Object.entries(rec).map(([k, v]) => [k.toLowerCase(), v]));
+	}
+	// Un texto suelto en una lista de objetos pasa a ser uno con ese texto: el formulario solo admite objetos, y se perdía (1.12, punto 48).
+	for (const [key, field] of [["entries", "text"], ["spellcasting", "text"], ["classes", "class"]] as const) {
+		const list = draft[key];
+		if (Array.isArray(list)) draft[key] = (list as unknown[]).map((x): unknown => (typeof x === "string" && x.trim() ? { [field]: x.trim() } : x));
+	}
 	// Una herramienta escrita como texto pasa a ser una con ese nombre.
 	if (Array.isArray(draft.tools)) draft.tools = (draft.tools as unknown[]).map((x): unknown => (typeof x === "string" && x.trim() ? { name: x.trim() } : x));
 	if (catalog && Array.isArray(draft.gear)) draft.gear = (draft.gear as unknown[]).map((x): unknown => (typeof x === "string" ? gearMark(x, catalog) : x));
