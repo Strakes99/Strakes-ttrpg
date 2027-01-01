@@ -36,6 +36,8 @@ const PANE = "strakes-drawing";
  */
 export class DrawingLayer {
 	private pen = L.layerGroup();
+	/** La línea de cada trazo del lápiz y cuántos puntos tenía al dibujarla. */
+	private penLines = new Map<Stroke, { line: L.Polyline; points: number }>();
 	private laser = L.layerGroup();
 	private laserState: LaserState | null = null;
 	private frame = 0;
@@ -52,9 +54,25 @@ export class DrawingLayer {
 		this.laser.addTo(map);
 	}
 
+	/** Al dibujar llega en cada fotograma: solo cambia el trazo que ha crecido (1.12, punto 51). */
 	setPen(strokes: Stroke[]): void {
-		this.pen.clearLayers();
-		for (const s of strokes) this.pen.addLayer(strokeLine(s, 1));
+		const now = new Set(strokes);
+		for (const [s, { line }] of this.penLines) {
+			if (now.has(s)) continue;
+			this.pen.removeLayer(line);
+			this.penLines.delete(s);
+		}
+		for (const s of strokes) {
+			const drawn = this.penLines.get(s);
+			if (!drawn) {
+				const line = strokeLine(s, 1);
+				this.pen.addLayer(line);
+				this.penLines.set(s, { line, points: s.points.length });
+			} else if (drawn.points !== s.points.length) {
+				drawn.line.setLatLngs(s.points.map((p) => toLatLng(p)));
+				drawn.points = s.points.length;
+			}
+		}
 	}
 
 	setLaser(state: LaserState | null): void {

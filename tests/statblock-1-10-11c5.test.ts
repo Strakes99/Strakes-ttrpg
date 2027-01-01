@@ -176,8 +176,8 @@ void test("sin características, no se dibuja", async () => {
 		const u = templateUsage({ blocks: [{ type: "abilitySkills", ...b } as Block] });
 		return [u.abilities, u.fields.has("skills")];
 	};
-	t("el formulario muestra las puntuaciones, las salvaciones y las habilidades", use({}), [{ scores: true, saves: true, style: "2024" }, true]);
-	t("sin lo que no dibuja", use({ scores: false, saves: false, skills: "none" }), [{ scores: false, saves: false, style: "2024" }, false]);
+	t("el formulario muestra las puntuaciones, las salvaciones y las habilidades", use({}), [{ scores: true, saves: true }, true]);
+	t("sin lo que no dibuja", use({ scores: false, saves: false, skills: "none" }), [{ scores: false, saves: false }, false]);
 }
 
 // ---------- Estilos, código y textos ----------

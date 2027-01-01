@@ -50,7 +50,7 @@ export class PlayerScreenView extends ItemView {
 				type,
 				(e) => {
 					const node = e.target as Node | null;
-					if (!node?.instanceOf(HTMLElement) || !node.closest("a, .strakes-stat-option-card") || node.closest(".leaflet-control-zoom")) return;
+					if (!node?.instanceOf(HTMLElement) || !node.closest("a, .strakes-stat-option-card")) return;
 					if (e.type === "keydown" && (e as KeyboardEvent).key === "Tab") return;
 					e.preventDefault();
 					e.stopPropagation();
@@ -124,6 +124,7 @@ export class PlayerScreenView extends ItemView {
 	}
 
 	async onClose(): Promise<void> {
+		this.renderToken++; // Una nota que aún se esté dibujando se descarta.
 		if (this.containerEl.win !== window) this.containerEl.doc.body.removeClass("strakes-player-window");
 		this.renderComp?.unload();
 		this.plugin.playerScreenClosed();

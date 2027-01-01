@@ -101,6 +101,8 @@ const ADD_GROUPS: Record<TemplateKind, [TranslationKey, BlockType[]][]> = {
 		["templateEditor.addData", ["title", "levelLine", "property", "description", "higherLevel"]],
 	],
 };
+/** Cuántos pasos de deshacer se guardan (como en los mapas y los encuentros): cada uno lleva todas las plantillas. */
+const HISTORY_LIMIT = 100;
 /** «Meter en…» del menú de un bloque. */
 const WRAPS: ContainerType[] = ["group", "inline", "grid", "collapsible"];
 
@@ -139,7 +141,7 @@ const lastPreview: Record<TemplateKind, string | null> = { statblock: null, spel
  *   no es un paso: pasa a formar parte del paso actual.
  * - **Renombrar** cambia `layout` en las notas que usaban el nombre anterior; **eliminar** no las toca: pasan a la
  *   general (decidido el 2026-12-02).
- * - **Importar y exportar** con el portapapeles: el JSON de la plantilla, sin su id.
+ * - **Importar y exportar** con un cuadro de texto: el JSON de la plantilla, sin su id.
  * - **Bloques** (paso 5b): el árbol, con un asa para arrastrar cada bloque (delante o detrás de otro, o dentro de un
  *   contenedor) y su menú (duplicar, subir, bajar, meter en un contenedor, sacar y eliminar); al pulsar uno, sus
  *   opciones debajo (`templateOptions.ts`). «Añadir bloque» lo pone dentro del contenedor elegido, detrás del bloque
@@ -447,6 +449,7 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 			const general = !!before && (before.general !== this.plugin.settings.statblockTemplate || before.spellGeneral !== this.plugin.settings.spellTemplate);
 			this.history = this.history.slice(0, this.historyIndex + 1);
 			this.history.push({ data, selected: this.selected, ...(general ? { general } : {}) });
+			if (this.history.length > HISTORY_LIMIT) this.history.shift();
 			this.historyIndex = this.history.length - 1;
 		}
 		await this.saveSettings();
@@ -1221,7 +1224,7 @@ export class TemplateEditorView extends ItemView implements HistoryOwner {
 }
 
 /** El nombre de un bloque en el árbol: su tipo y lo que lo distingue («Propiedad · Clase de Armadura»). */
-export function blockLabel(b: Block): string {
+function blockLabel(b: Block): string {
 	const kind = T(`templateEditor.block.${b.type}` as TranslationKey);
 	const detail = (text: string) => (text.trim() ? `${kind} · ${text.trim()}` : kind);
 	switch (b.type) {

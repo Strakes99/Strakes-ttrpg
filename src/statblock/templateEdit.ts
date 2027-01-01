@@ -43,7 +43,6 @@ export const BLOCK_ICONS: Record<BlockType, string> = {
 /** Los bloques que llevan otros dentro. */
 export type Container = Extract<Block, { blocks: Block[] }>;
 export type ContainerType = Container["type"];
-export const CONTAINER_TYPES: readonly ContainerType[] = ["group", "inline", "grid", "collapsible"];
 export const SECTION_IDS: readonly SectionId[] = [...ENTRY_SECTIONS.slice(0, 1), "spellcasting", ...ENTRY_SECTIONS.slice(1), "loose"];
 
 export const isContainer = (b: Block): b is Container => "blocks" in b;
@@ -206,7 +205,7 @@ export function usedSections(blocks: readonly Block[], out = new Set<SectionFiel
 export const fieldsOfKind = (kind: TemplateKind): readonly AnyFieldId[] => (kind === "spell" ? SPELL_FIELD_IDS : FIELD_IDS);
 
 /** Un grupo de campos de «Campo»: el nombre de su sección del formulario y sus campos, en orden. */
-export interface FieldGroup {
+interface FieldGroup {
 	title: TranslationKey;
 	fields: readonly AnyFieldId[];
 }

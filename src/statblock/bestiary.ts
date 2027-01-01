@@ -11,7 +11,7 @@ import { ensureFolder, freeNotePath } from "./notes";
  * - Sintaxis comprobada con la ayuda de Obsidian (Bases, «Syntax» y «Functions») y con las Bases que el propio
  *   Obsidian guarda (`sort` con `property` y `direction`).
  */
-export interface BaseSpec {
+interface BaseSpec {
 	property: string;
 	/** Más filtros, además de tener la propiedad (1.10, paso 3: con o sin `pc`). */
 	filters?: string[];

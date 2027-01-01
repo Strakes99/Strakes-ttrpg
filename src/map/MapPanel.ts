@@ -2,16 +2,16 @@ import { setIcon, setTooltip } from "obsidian";
 import { T } from "../i18n";
 import { isLightColor } from "../links/conditionColors";
 import { segmented, Segmented } from "../ui/controls";
-import type { ItemType, MapData, MapLayer, MapPin, MapRoute } from "./mapData";
+import type { ItemType, MapData, MapLayer, MapPin, MapRoute, MapZone } from "./mapData";
 import { DEFAULT_PIN_COLOR, formatTotal, nodeMap, routeTotal } from "./mapData";
 import { Container, hiddenBy, MapItem, moveLayer, sortedItems, Who } from "./panelData";
 import { defaultPinIcon, renderPinIconInto } from "./render";
 import { displayArea, zoneArea } from "./zones";
 
-export type PanelView = "layers" | "types";
+type PanelView = "layers" | "types";
 
 /** Lo que el panel pide al editor de mapas. */
-export interface PanelHost {
+interface PanelHost {
 	data(): MapData | null;
 	isEditing(): boolean;
 	currentLayer(): string | null;
@@ -75,7 +75,7 @@ export class MapPanel {
 	private drag: { type: ItemType; item: MapItem } | { layer: string } | null = null;
 
 	constructor(
-		private readonly el: HTMLElement,
+		el: HTMLElement,
 		private readonly host: PanelHost,
 	) {
 		// El buscador y los botones quedan fuera de lo que se redibuja, para no perder el foco.
@@ -214,16 +214,15 @@ export class MapPanel {
 						? (data.layers.find((l) => l.id === item.layerId)?.name ?? "")
 						: type === "routes"
 							? formatTotal(routeTotal(data, item as MapRoute, nodes), data.unit)
-							: this.areaText(data, item);
+							: this.areaText(data, item as MapZone);
 				this.row(group.body, data, type, item, meta);
 			}
 		}
 		if (!shown) this.note(this.body, T("mapView.noResults"));
 	}
 
-	private areaText(data: MapData, item: MapItem): string {
-		const zone = data.zones.find((z) => z.id === item.id);
-		const area = zone && zoneArea(data, zone);
+	private areaText(data: MapData, zone: MapZone): string {
+		const area = zoneArea(data, zone);
 		return area ? displayArea(area.value, data.unit) : "";
 	}
 

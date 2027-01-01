@@ -15,7 +15,7 @@ import { ABILITIES, DAMAGE_TYPES } from "./data";
  * - Los nombres se buscan en todos los idiomas («fuego», «fire») y como palabras enteras: «envenenado» no es «veneno».
  */
 
-export const DAMAGE_COLOR_KEYS = ["acid", "poison", "fire", "radiant", "cold", "lightning", "thunder", "necrotic", "force", "psychic", "physical", "healing", "temp", "max"] as const;
+const DAMAGE_COLOR_KEYS = ["acid", "poison", "fire", "radiant", "cold", "lightning", "thunder", "necrotic", "force", "psychic", "physical", "healing", "temp", "max"] as const;
 export type DamageColorKey = (typeof DAMAGE_COLOR_KEYS)[number];
 
 /** Las claves de los ajustes: `red`, el rojo de «Rojo y verde», delante; después, cada tipo, la curación y los PG temporales. */
@@ -92,7 +92,7 @@ function words(): WordTable {
  * Los tipos de daño nombrados en un texto, con su posición. `prose`: en un texto libre (lo resaltado a mano, un tipo
  * propio), sin el nombre de una característica escrito como ella («CD 15 de Fuerza»).
  */
-export function damageMatches(text: string, prose = false): { start: number; end: number; key: DamageColorKey }[] {
+function damageMatches(text: string, prose = false): { start: number; end: number; key: DamageColorKey }[] {
 	const { re, keys, abilities } = words();
 	const out: { start: number; end: number; key: DamageColorKey }[] = [];
 	re.lastIndex = 0;

@@ -12,8 +12,8 @@ import type { Combatant } from "../types";
  */
 
 type Uses = ReadonlyMap<string, number>;
-export type HpChoice = "keep" | "new" | "saved";
-export type UsesChoice = "keep" | "full";
+type HpChoice = "keep" | "new" | "saved";
+type UsesChoice = "keep" | "full";
 
 export interface FormChoices {
 	hp: HpChoice;

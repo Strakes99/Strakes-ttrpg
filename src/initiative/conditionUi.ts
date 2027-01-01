@@ -26,7 +26,7 @@ export function renderConditionIcon(el: HTMLElement, info: ConditionInfo): void 
 	if (!el.firstChild) el.setText(info.name.charAt(0).toUpperCase());
 }
 
-export interface ConditionChipsOptions {
+interface ConditionChipsOptions {
 	/** Con interacción (panel del DM): clic = descripción, clic derecho = quitar. */
 	interactive: boolean;
 	/** Mostrar solo estas condiciones (p. ej. un enemigo derrotado solo muestra las que derrotan). */
@@ -308,9 +308,8 @@ export function showConditionMenu(evt: MouseEvent, c: Combatant, plugin: Strakes
 
 // ---------- Diálogo de condición (personalizada o integrada) ----------
 
-/** Qué se edita: una condición personalizada (nueva o existente) o una de las reglas básicas. */
-/** `name`: el de una nueva, ya puesto (la de un enlace roto). */
-export type ConditionTarget = { kind: "custom"; cond: CustomCondition | null; name?: string } | { kind: "builtin"; id: string };
+/** Qué se edita: una condición personalizada (nueva, con `name` ya puesto si viene de un enlace roto, o existente) o una de las reglas básicas. */
+type ConditionTarget = { kind: "custom"; cond: CustomCondition | null; name?: string } | { kind: "builtin"; id: string };
 
 interface ConditionDraft {
 	name: string;

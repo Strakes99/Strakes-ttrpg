@@ -17,11 +17,11 @@ export type { Columns };
  * 2026-11-29: se rehacen a mano).
  */
 
-/** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
 /** Los campos que solo sirven en un personaje jugador (1.10, paso 4): en el editor, con la etiqueta «PJ» (paso 11c.3i3a, D6). */
 export const PC_FIELD_IDS = ["classes", "level", "experience", "species", "background", "attunement", "hitDice", "inspiration", "deathSaves"] as const;
 export const isPcField = (f: string): boolean => (PC_FIELD_IDS as readonly string[]).includes(f);
 
+/** Los campos que muestra un bloque «propiedad» (etiqueta y valor). */
 export const FIELD_IDS = ["ac", "initiative", "hp", "pb", "speed", "size", "type", "typeBase", "alignment", "name", "saves", "skills", "vulnerabilities", "resistances", "immunities", "damageImmunities", "conditionImmunities", "gear", "senses", "languages", "challenge", "source", "page", "habitat", "treasure", "tools", "armorProficiencies", "weaponProficiencies", "classes", "level", "experience", "species", "background", "attunement", "hitDice", "inspiration", "deathSaves"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 
@@ -374,7 +374,7 @@ export const TABLE_CELLS: Record<CellColumn, readonly CellItem[]> = {
  * Una lista de datos con su «Siempre / Si no hay nada antes / No» leída de la plantilla: los válidos, una vez cada uno, y
  * los que falten, detrás, como por defecto. Sin lista o igual a la de por defecto, nada.
  */
-export function readCellItems(raw: unknown, known: readonly CellItem[]): CellItem[] | undefined {
+function readCellItems(raw: unknown, known: readonly CellItem[]): CellItem[] | undefined {
 	if (!Array.isArray(raw)) return undefined;
 	const list: CellItem[] = [];
 	for (const x of raw as unknown[]) {
@@ -391,14 +391,14 @@ export const cellItems = (b: Pick<SpellTableBlock, "cells">, c: CellColumn): rea
 
 /** Las columnas de la tabla de conjuros (1.10, paso 11a; maqueta 6.4), en su orden. El nombre del conjuro siempre se ve. */
 export const SPELL_TABLE_COLUMNS = ["prepared", "ritual", "time", "concentration", "range", "save", "effect"] as const;
-export type SpellTableColumn = (typeof SPELL_TABLE_COLUMNS)[number];
+type SpellTableColumn = (typeof SPELL_TABLE_COLUMNS)[number];
 
 /**
  * «Tipos de daño a elegir» de las tablas de armas y de conjuros (1.11): cuántos se escriben; con más, «a elegir» y la lista
  * al pasar el ratón. `all`, siempre escritos; 1, siempre «a elegir». Sin la clave, `DEFAULT_MAX_TYPES`.
  */
 export const DEFAULT_MAX_TYPES = 3;
-export const MAX_TYPES = ["all", 1, 2, 3, 4, 5] as const;
+const MAX_TYPES = ["all", 1, 2, 3, 4, 5] as const;
 export type MaxTypes = (typeof MAX_TYPES)[number];
 const readMaxTypes = (v: unknown): { maxTypes?: MaxTypes } => {
 	const n = MAX_TYPES.find((x) => x === v);
@@ -447,14 +447,14 @@ export interface SpellTableBlock {
 
 /** Las columnas de la tabla de conjuros con ancho propio, en el orden en que salen (las de un símbolo tienen el suyo, fijo). */
 export const SPELL_WIDTH_COLUMNS = ["name", "origin", "time", "range", "save", "effect"] as const;
-export type SpellWidthColumn = (typeof SPELL_WIDTH_COLUMNS)[number];
+type SpellWidthColumn = (typeof SPELL_WIDTH_COLUMNS)[number];
 /** Todas las de la tabla de conjuros, en el orden en que se dibujan. */
 export const SPELL_COLUMN_ORDER = ["prepared", "name", "origin", ...SPELL_TABLE_COLUMNS.filter((c) => c !== "prepared")] as const;
 /** El ancho de una columna de rejilla, en `grid-template-columns`. */
 export const gridTrack = (w: GridWidth): string => (w === "auto" ? "auto" : `minmax(0, ${w}fr)`);
 /** Las de la tabla de armas. */
-export const WEAPON_WIDTH_COLUMNS = ["name", "bonus", "damage", "notes", "mastery"] as const;
-export type WeaponWidthColumn = (typeof WEAPON_WIDTH_COLUMNS)[number];
+const WEAPON_WIDTH_COLUMNS = ["name", "bonus", "damage", "notes", "mastery"] as const;
+type WeaponWidthColumn = (typeof WEAPON_WIDTH_COLUMNS)[number];
 
 /**
  * El peso de cada columna de una tabla que se ve (1.11, paso 4c): los de la plantilla (`widths`; uno que falte, el suyo de
@@ -567,14 +567,14 @@ export interface WeaponTableBlock {
 }
 /** Las columnas de la tabla de armas que se pueden quitar, en su orden. El nombre siempre se ve. */
 export const WEAPON_TABLE_COLUMNS = ["bonus", "damage", "notes", "mastery"] as const;
-export type WeaponTableColumn = (typeof WEAPON_TABLE_COLUMNS)[number];
+type WeaponTableColumn = (typeof WEAPON_TABLE_COLUMNS)[number];
 
 /**
  * Lo que va en la columna «Notas» de la tabla de armas (1.10, paso 11c.3h2; aprobado el 2026-12-17), en su orden: el texto
  * de antes, el bonificador alternativo, el alcance o el rango, los objetivos, la salvación o prueba tras el impacto, «Y
  * además», las propiedades y el texto de la entrada. En un truco, su alcance es `distance`.
  */
-export const WEAPON_NOTES = ["before", "altBonus", "distance", "targets", "save", "and", "properties", "text"] as const;
+const WEAPON_NOTES = ["before", "altBonus", "distance", "targets", "save", "and", "properties", "text"] as const;
 export type WeaponNote = (typeof WEAPON_NOTES)[number];
 /** Las notas por defecto: todas siempre, en su orden. */
 export const WEAPON_NOTE_ITEMS: readonly CellItem[] = WEAPON_NOTES.map((key) => ({ key, show: "always" }));
@@ -784,7 +784,6 @@ export const hasCheckStyle = (field: AnyFieldId): boolean => field === "ritual" 
 /** «Fila, con su marca» (1.10, paso 11c.7c; maqueta del 11c.7, §5): solo la Iniciativa. */
 export const hasRowStyle = (field: AnyFieldId): boolean => field === "initiative";
 
-/** Una propiedad dibujada como «Casilla»; con otro campo, ese estilo no vale y va «En línea» (1.10, paso 11c.3a, C5). */
 /** Los campos con texto secundario (los que tienen `LabelValue.parts`). */
 const SUB_FIELDS: ReadonlySet<AnyFieldId> = new Set<AnyFieldId>(["ac", "hp", "initiative", "challenge", "components"]);
 /** ¿Enseña este bloque un texto secundario, si la nota lo tiene? (Para ofrecer sus opciones.) */
@@ -793,13 +792,14 @@ export function showsSub(b: PropertyBlock): boolean {
 	if (b.field === "components") return b.withCircles === true && b.withMaterials !== false;
 	return SUB_FIELDS.has(b.field) && b.detail !== false;
 }
+/** Una propiedad dibujada como «Casilla»; con otro campo, ese estilo no vale y va «En línea» (1.10, paso 11c.3a, C5). */
 export const isCheck = (b: Block): boolean => b.type === "property" && b.style === "check" && hasCheckStyle(b.field);
 
 export type FeetStyle = "word" | "ft" | "symbol";
 /** Cómo se escriben los metros (paso 11c.3i3e): con el símbolo («9 m», por defecto) o con la palabra («9 metros»). */
-export type MetersStyle = "symbol" | "word";
+type MetersStyle = "symbol" | "word";
 /** Cómo se escriben las casillas (paso 11c.3i3e): con la palabra («6 casillas», por defecto) o con «□» pegado («6□»). */
-export type SquaresStyle = "word" | "symbol";
+type SquaresStyle = "word" | "symbol";
 
 /** Las unidades de las distancias (1.10, paso 11c.3i3e), en el orden en que van entre paréntesis. */
 export const DISTANCE_UNITS = ["feet", "meters", "squares"] as const;
@@ -1359,7 +1359,7 @@ export interface TemplateSettings {
 }
 
 /** Con la plantilla de conjuro por defecto (1.8, paso 2; página «Conjuros» de los ajustes). */
-export interface SpellTemplateSettings extends TemplateSettings {
+interface SpellTemplateSettings extends TemplateSettings {
 	spellTemplate: string;
 }
 
@@ -1406,7 +1406,7 @@ export function defaultTemplate(s: TemplateSettings): StatblockTemplate {
 }
 
 /** ¿El mismo nombre? Sin distinguir mayúsculas ni los espacios de los lados. */
-export const sameTemplateName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameTemplateName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** La plantilla de un statblock: la de su propiedad `layout` (por nombre) o, si no hay o ya no existe, la general. */
 export function templateFor(s: TemplateSettings, name: string | undefined): StatblockTemplate {

@@ -212,8 +212,6 @@ export function renderGeneral(el: HTMLElement, t: StatblockTemplate, ctx: LookCo
 	// Solo en las de statblock: los conjuros no tienen alcance de ataque ni recarga.
 	heading("sectionTexts");
 	flagRow(el, t, "longLabels", ctx);
-	// En las de conjuro no hay pestaña «Entradas»: la forma de las casillas (Ritual, Concentración y los círculos de los
-	// componentes) va aquí (decidido el 2026-12-19).
 	if (spell) return;
 	// Las frases de los ataques y las salvaciones (1.10, paso 1): las de 2024 o las de 2014.
 	const phrases = new Setting(el)

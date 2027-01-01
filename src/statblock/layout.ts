@@ -1,7 +1,7 @@
 import { contentLanguage, TC, TranslationKey, translationsOf } from "../i18n";
 import en from "../i18n/locales/en.json";
 import { allConditions, ConditionCatalog, conditionById } from "../initiative/conditions";
-import { Adv, derive, Derived, signed, signedValue } from "./compute";
+import { Adv, derive, Derived, ownBonus, signed, signedValue } from "./compute";
 import { altBonus, attackBonus, attackDistance, attackMarkdown, mod as abilityModOf, orList, partDice, PhraseContext, saveDc, saveMarkdown, singleTarget, targetsText } from "./attacks";
 import { damageClass, damageOfType, DamagePiece, typePieces } from "./damageColors";
 import { joinList } from "./joinList";
@@ -43,7 +43,6 @@ import {
 	SpellLevel,
 	SpellsPerDay,
 	StatEntry,
-	Bonus,
 	concentrationShown,
 	EntryOptions,
 	OptionsDataRow,
@@ -62,7 +61,7 @@ import {
  * (nunca «Dragón (), Legal bueno»). La única excepción son los idiomas: «Idiomas —».
  */
 
-export interface StatblockOptions {
+interface StatblockOptions {
 	/** Qué se muestra, dónde y con qué opciones, y los metros (`template.ts`). */
 	template: StatblockTemplate;
 	/**
@@ -197,7 +196,7 @@ const SENSE_TEXT: Record<string, string> = {
  * Traduce cada parte de un texto separado por comas que sea una frase conocida («plate armor, shield»
  * → «armadura de placas, escudo»); lo demás, tal cual. Sin distinguir mayúsculas.
  */
-export function knownPhrases(text: string, dict: Record<string, string>, prefix: string): string {
+function knownPhrases(text: string, dict: Record<string, string>, prefix: string): string {
 	return keepLinks(text)
 		.split(",")
 		.map((part) => {
@@ -206,7 +205,6 @@ export function knownPhrases(text: string, dict: Record<string, string>, prefix:
 		})
 		.join(",");
 }
-
 
 // ---------------------------------------------------------------- cabecera
 
@@ -226,7 +224,7 @@ function typeName(type: string, plural = false): string {
 	return known(CREATURE_TYPES, type) ? tk(`statblock.type.${type.toLowerCase()}${plural ? ".pl" : ""}`) : type;
 }
 
-export const ALIGNMENTS = [
+const ALIGNMENTS = [
 	"lawful_good",
 	"neutral_good",
 	"chaotic_good",
@@ -338,7 +336,7 @@ export function alignmentFromInput(text: string): string {
 	const t = text.trim();
 	const low = t.toLowerCase();
 	for (const id of ALIGNMENTS) {
-		const english = (en as Record<string, string>)[`statblock.alignment.${id}`];
+		const english = englishAlignment(id);
 		const forms = [tk(`statblock.alignment.${id}`), tk(`statblock.alignment.${id}.f`), english];
 		if (forms.some((f) => f.toLowerCase() === low)) return english;
 	}
@@ -441,7 +439,7 @@ export function distancesIn(text: string, u: Units): string {
  * Los pies con la unidad de la plantilla (1.6, paso 4; las abreviaturas, pedidas el 2026-11-29): `word`, la palabra
  * del idioma («30 pies», «30 ft.»); `ft`, «30 ft»; `symbol`, «30'».
  */
-export function feetText(n: string, style: FeetStyle): string {
+function feetText(n: string, style: FeetStyle): string {
 	return style === "ft" ? `${n} ft` : style === "symbol" ? `${n}'` : tk("statblock.feet", { n });
 }
 
@@ -450,7 +448,7 @@ export function feetText(n: string, style: FeetStyle): string {
  * separadas por comas. Los metros, con la conversión de los libros (1,5 m por cada 5 pies); las casillas, de 5 pies (lo
  * que no es múltiplo de 5, con decimales). `write` escribe el número ya convertido en cada unidad.
  */
-export function inUnits(u: Units, write: (unit: DistanceUnit, convert: (feet: number) => number) => string): string {
+function inUnits(u: Units, write: (unit: DistanceUnit, convert: (feet: number) => number) => string): string {
 	const list = [u.main, ...DISTANCE_UNITS.filter((x) => x !== u.main && u.also.includes(x))];
 	const convert = (unit: DistanceUnit) => (feet: number) => (unit === "meters" ? Math.round(feet * 3) / 10 : unit === "squares" ? Math.round((feet / 5) * 100) / 100 : feet);
 	const [main, ...rest] = list.map((unit) => write(unit, convert(unit)));
@@ -577,7 +575,7 @@ export interface LabelValue {
 }
 
 /** Una característica: abreviatura, puntuación, modificador y salvación («—» si falta). */
-export interface AbilityCell {
+interface AbilityCell {
 	ability: Ability;
 	label: string;
 	/** El nombre completo («Fuerza»), para la opción «Nombres completos» de la tabla. */
@@ -616,7 +614,6 @@ export interface TableRow {
 	adv?: Adv;
 }
 
-/** Una sección (Rasgos, Acciones…): título, introducción opcional (Markdown) y entradas (Markdown). */
 /**
  * Casillas de usos (paso 4): `total` casillas, las `used` primeras marcadas. Desde `lairFrom`, solo en
  * la guarida («3/día, o 4/día en su guarida»: 4 casillas, la cuarta de guarida). `recharge`: la única
@@ -641,9 +638,9 @@ export interface SpellLine {
 	/** Campo del formulario: «spell:0:perDay:1», «spell:0:level:2». */
 	target: string;
 	label: string;
-	/** Cada conjuro: su nombre (en cursiva), la nota de detrás (texto normal, con espacios) y sus casillas. */
-	/** `link`: la marca de conjuro con la que empieza («{@spell Fly}»), para dibujarlo como enlace (1.8, paso 6). */
 	/**
+	 * Cada conjuro: su nombre (en cursiva), la nota de detrás (texto normal, con espacios) y sus casillas.
+	 * `link`: la marca de conjuro con la que empieza («{@spell Fly}»), para dibujarlo como enlace (1.8, paso 6).
 	 * `state` (1.10, paso 9; maqueta 6.3), solo en los niveles de un PJ: preparado (en los trucos, conocido), siempre preparado
 	 * (★) o sin preparar (en gris o fuera, según «Listas de conjuros» de la sección).
 	 */
@@ -757,7 +754,7 @@ export interface WeaponTableRow {
 }
 
 /** Una fila de la «Tabla de conjuros»: el conjuro de la lista (con lo preparado, en un PJ) y, si tiene nota, sus datos. */
-export interface SpellTableRow {
+interface SpellTableRow {
 	name: string;
 	link?: string;
 	note?: string;
@@ -769,7 +766,7 @@ export interface SpellTableRow {
 }
 
 /** Un nivel de la «Tabla de conjuros»: «Trucos», «Conjuros de nivel 1», con los conjuros de ese nivel de todos los bloques. */
-export interface SpellTableLevel {
+interface SpellTableLevel {
 	level: number;
 	label: string;
 	/** Campo del formulario: el primer nivel de ese número («spell:0:level:1»). */
@@ -778,10 +775,10 @@ export interface SpellTableLevel {
 }
 
 /** Cómo tiene un PJ un conjuro de un nivel (1.10, paso 9). */
-export type SpellState = "prepared" | "always" | "unprepared";
+type SpellState = "prepared" | "always" | "unprepared";
 
 /** Para prepararlo desde la hoja (1.10, paso 9a, al probarlo): dónde está en la nota y si es un truco («conocido»). */
-export interface SpellPrep {
+interface SpellPrep {
 	ref: MarkRef;
 	cantrip: boolean;
 }
@@ -817,12 +814,10 @@ export interface LayoutEntry {
 	neverFold?: boolean;
 	/** El nombre es el que pone el plugin («Lanzamiento de conjuros»): sobra bajo el título de su sección (1.9.3). */
 	defaultName?: boolean;
-	/** Bloques de conjuros: la CD y el ataque, las listas y el texto final (Markdown). */
 	/**
+	 * Bloques de conjuros: la CD y el ataque, las listas y el texto final (Markdown).
 	 * `countsMarked`: las cuentas como «3 / 4»; `rest`: los no preparados de cada nivel, plegados aparte. Los dos los pone el
 	 * dibujo con las opciones de la sección (1.10, paso 9).
-	 */
-	/**
 	 * Para la tarjeta de lanzamiento de conjuros (1.10, paso 9b; maqueta 6.5): `ability`, el nombre entero de la característica
 	 * («Sabiduría»); `dc` y `attack`, los de `stats` sin etiqueta. Los pone el dibujo: `card`, en una tarjeta con «Datos en
 	 * grande» (`slots`: los espacios aparte, en columnas o en filas; `ability`: con la línea de la característica; `style`: el
@@ -914,7 +909,7 @@ export interface LayoutOptions {
 }
 
 /** Cómo se dibujan las opciones de clase: desplegadas, plegadas (el nombre y, al pulsar, su texto) o solo los nombres. */
-export type OptionsLook = "open" | "folded" | "names";
+type OptionsLook = "open" | "folded" | "names";
 
 export interface LayoutOption {
 	/** El nombre con el paréntesis de sus usos, si los tiene; conserva sus marcas (enlaces y Markdown). */
@@ -930,7 +925,7 @@ export interface LayoutOption {
 	ref: MarkRef;
 }
 
-export interface LayoutCounter {
+interface LayoutCounter {
 	name: string;
 	boxes?: Boxes;
 	recovery?: string[];
@@ -941,11 +936,12 @@ export interface LayoutCounter {
 }
 
 /** Cómo se ven los usos de una entrada, de la plantilla (1.10, paso 7): `display`, si no lo elige ella; `countUsed`. */
-export interface UsesLook {
+interface UsesLook {
 	display?: UsesDisplay;
 	countUsed?: boolean;
 }
 
+/** Una sección (Rasgos, Acciones…): título, introducción opcional (Markdown) y entradas (Markdown). */
 export interface LayoutSection {
 	/** «traits», «spellcasting», «actions»… (para llevar a su sección del formulario). */
 	key: string;
@@ -961,7 +957,7 @@ export interface LayoutSection {
 }
 
 /** Una entrada colocada suelta con un bloque «entrada» (1.6, paso 4b): ya no sale en su sección. */
-export interface PlacedEntry {
+interface PlacedEntry {
 	/** El bloque de la plantilla que la coloca (el mismo objeto). */
 	block: EntryBlock;
 	section: SectionId;
@@ -1057,7 +1053,7 @@ export interface StatblockLayout {
 }
 
 /** Lo que dibujan los bloques de conjuro. */
-export interface SpellExtras {
+interface SpellExtras {
 	/** La línea de nivel con las opciones de su bloque: «Evocación de nivel 3», «Truco de evocación». */
 	levelLine: (opts: { ordinal?: boolean; withRitual?: boolean }) => string;
 	/** Markdown. */
@@ -1119,9 +1115,6 @@ function abilityBoxes(sb: Statblock, cells: AbilityCell[] | null, all: Derived):
 		...(c.ability === "dex" && initiative ? { extra: { key: "initiative" as const, ...initiative } } : {}),
 	}));
 }
-
-/** ¿Un bonificador propio que suma algo? (`0` es «sin bonificador»). */
-const ownBonus = (b: Bonus | undefined): boolean => !!b && (b.n !== 0 || b.abilities.length > 0);
 
 /** La fila de la concentración (paso 11c.7c; maqueta del 11c.7, §6): con la competencia de Constitución. */
 function concentrationRow(sb: Statblock, d: Derived): TableRow | undefined {
@@ -1190,7 +1183,6 @@ function skillNames(d: Derived): { id: string; name: string; value: string; adv?
 		.sort((a, b) => collator.compare(a.name, b.name));
 }
 
-
 /** Tipos de daño en el idioma del contenido (los desconocidos, tal cual). También para los avisos del tracker (1.5). */
 export const damageList = (xs: string[]): string[] =>
 	xs.map((x) => {
@@ -1234,7 +1226,7 @@ function pcChallenge(
 const EMPTY_PC_FIELDS = { classes: undefined, level: undefined, experience: undefined, species: undefined, background: undefined, attunement: undefined, hitDice: undefined, inspiration: undefined, deathSaves: undefined };
 
 /** Una clase con su nivel y su subclase: «Druida 5 (Círculo de las Estrellas)»; con `withWord`, «Druida nivel 5 (…)». */
-export function classText(c: PcClass, withWord = false): string {
+function classText(c: PcClass, withWord = false): string {
 	const name = c.level === undefined ? c.class : withWord ? tk("statblock.classWithLevel", { class: c.class, level: c.level }) : `${c.class} ${c.level}`;
 	return c.subclass ? `${name} (${c.subclass})` : name;
 }
@@ -1866,9 +1858,7 @@ function spellTableLevels(sb: Statblock, d: Derived, template: StatblockTemplate
 			const rows = t.rows;
 			l.spells.forEach((s, k) => {
 				const e = spellEntry(s);
-				// Por el nombre y el libro de su enlace o, sin enlace, por el nombre escrito.
-				const tag = e.link ? /^\{@spell\s+([^{}]*)\}/i.exec(e.link)?.[1].split("|").map((x) => x.trim()) : undefined;
-				const data = row?.(tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined, template, level);
+				const data = row?.(...spellRef(e), template, level);
 				rows.push({ ...e, ...(sb.pc ? spellMark(b, l, k) : {}), ...(data ? { data } : {}), ...(origin ? { origin } : {}) });
 			});
 		}
@@ -1876,11 +1866,17 @@ function spellTableLevels(sb: Statblock, d: Derived, template: StatblockTemplate
 	return [...levels.values()].filter((t) => t.rows.length).sort((a, b) => a.level - b.level);
 }
 
+/** El nombre y el libro de un conjuro de una lista: los de su enlace o, sin enlace, el nombre escrito. */
+function spellRef(e: { name: string; link?: string }): [name: string, source: string | undefined] {
+	const tag = e.link ? /^\{@spell\s+([^{}]*)\}/i.exec(e.link)?.[1].split("|").map((x) => x.trim()) : undefined;
+	return [tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined];
+}
+
 /** Los bloques «Tabla de armas» de la plantilla (1.10, paso 11b). */
 const weaponTables = (blocks: readonly Block[]): WeaponTableBlock[] => blocks.flatMap((b) => (b.type === "weaponTable" ? [b] : weaponTables(innerBlocks(b))));
 
 /** El nombre de un tipo de daño fuera de las frases: «perforante», «fuego» (en las frases, «de fuego»; 1.11, punto 5.21); uno propio, tal cual. */
-export const damageTypeName = (t: string): string => (known(DAMAGE_TYPES, t) ? tk(`sbAttack.dtypeShort.${t.toLowerCase()}`) : t);
+const damageTypeName = (t: string): string => (known(DAMAGE_TYPES, t) ? tk(`sbAttack.dtypeShort.${t.toLowerCase()}`) : t);
 
 /** Los trozos de una tabla con su límite de tipos escritos (`MaxTypes`): con más, «1d8 a elegir», con la lista al pasar el ratón. */
 export const limitTypes = (pieces: readonly DamagePiece[], max: MaxTypes = DEFAULT_MAX_TYPES): DamagePiece[] =>
@@ -2060,8 +2056,7 @@ function weaponTableRows(sb: Statblock, d: Derived, template: StatblockTemplate,
 			l.spells.forEach((s, k) => {
 				if (sb.pc && spellMark(b, l, k).state === "unprepared") return;
 				const e = spellEntry(s);
-				const tag = e.link ? /^\{@spell\s+([^{}]*)\}/i.exec(e.link)?.[1].split("|").map((x) => x.trim()) : undefined;
-				const data = spellRow(tag?.[0] || plainTags(e.name).trim(), tag?.[2] || undefined, template, typeof d.level === "number" ? d.level : undefined);
+				const data = spellRow(...spellRef(e), template, typeof d.level === "number" ? d.level : undefined);
 				if (!data?.attack) return;
 				const damage = rowDamage(
 					data.attack.damage.map((parts) =>

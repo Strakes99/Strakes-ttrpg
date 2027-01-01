@@ -83,7 +83,7 @@ export function withAuto(shares: readonly Share[], i: number, auto: boolean, sha
 
 const percent = (s: number) => new Intl.NumberFormat(numberLocale(), { maximumFractionDigits: 1 }).format(s * 100);
 
-export interface BarColumn {
+interface BarColumn {
 	name: string;
 	/** Lo que pone en su tramo (la cabecera de la tabla); sin él, su nombre. */
 	label?: string;

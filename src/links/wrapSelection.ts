@@ -9,7 +9,7 @@
 const PAIRS = new Map([["*", "*"], ["_", "_"], ["`", "`"], ["(", ")"], ["[", "]"], ["{", "}"], ["'", "'"], ['"', '"'], ["=", "="], ["~", "~"], ["-", "-"]]);
 
 /** Un cambio del texto: poner `insert` en lugar de `from`–`to` y dejar seleccionado `start`–`end`. */
-export interface WrapEdit {
+interface WrapEdit {
 	from: number;
 	to: number;
 	insert: string;

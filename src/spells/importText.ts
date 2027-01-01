@@ -10,7 +10,7 @@ import { DAMAGE_ES } from "../statblock/import5e";
  */
 
 /** El texto de un conjuro sin marcas, con los dados del daño como «⟦8d6⟧» y los demás como «⟨2d8⟩». */
-export interface SpellText {
+interface SpellText {
 	text: string;
 	/** Solo los párrafos sueltos: sin listas, tablas ni apartados con nombre (que son opciones o fases del conjuro). */
 	root: string;

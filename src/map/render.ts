@@ -1,9 +1,8 @@
 import * as L from "leaflet";
 import { getIconIds, setIcon } from "obsidian";
-import { Pt } from "./geometry";
+import { pointAtFraction, Pt } from "./geometry";
 import { DEFAULT_PIN_COLOR, MapData, MapPin, MapRoute, MapZone, PortalLink, portalColor, RouteNode, routePath, segmentPath } from "./mapData";
 import { polygonCentroid } from "./zones";
-import { pointAtFraction } from "./geometry";
 import { customIconName, getIconLibrary } from "./icons";
 
 // Piezas de dibujo compartidas por el editor de mapas (MapView) y el mapa incrustado (MapEmbed).
@@ -61,9 +60,8 @@ export function defaultPinIcon(pin: MapPin): string {
 	return pin.portal ? "orbit" : pin.link ? "scroll-text" : "map-pin";
 }
 
-export function pinTooltipText(pin: MapPin): string {
-	return pin.name;
-}
+/** El texto de un globo, como elemento: Leaflet pone un texto suelto como HTML, y un nombre con «<» se perdería (1.12, punto 3). */
+export const tooltipText = (text: string): HTMLElement => createSpan({ text });
 
 /**
  * Etiqueta del marcador, justo encima de su figura (la gota o el círculo del portal; ver pinIcon).
@@ -121,7 +119,7 @@ export function routeNameLabel(route: MapRoute, nodes: Map<string, RouteNode>): 
 }
 
 /** Panel de Leaflet de las zonas: por debajo de rutas y marcadores (el de las rutas es el 400). */
-export const ZONE_PANE = "strakes-zones";
+const ZONE_PANE = "strakes-zones";
 
 /** Crea en el mapa el panel de las zonas, si no existe. */
 export function ensureZonePane(map: L.Map): void {

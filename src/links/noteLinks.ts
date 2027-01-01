@@ -41,7 +41,7 @@ const linkMenus = new WeakMap<Event, (menu: Menu) => void>();
 export const linkMenuOf = (evt: Event): ((menu: Menu) => void) | undefined => linkMenus.get(evt);
 
 /** El menú de Obsidian de un enlace a una nota: solo o detrás del que ya tenga su elemento. */
-export function noteMenu(app: App, el: Element, evt: MouseEvent, linktext: string, sourcePath: string): void {
+function noteMenu(app: App, el: Element, evt: MouseEvent, linktext: string, sourcePath: string): void {
 	const add = (menu: Menu) => void app.workspace.handleLinkContextMenu(menu, linktext, sourcePath);
 	if (el.closest(".has-mark-menu")) {
 		linkMenus.set(evt, add);

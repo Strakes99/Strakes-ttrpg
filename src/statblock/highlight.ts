@@ -7,7 +7,7 @@
 import { codeRanges } from "../links/linkTags";
 
 /** Un cambio del texto: sustituir `from`–`to` por `insert`. */
-export interface HighlightEdit {
+interface HighlightEdit {
 	from: number;
 	to: number;
 	insert: string;

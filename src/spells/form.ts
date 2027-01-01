@@ -430,7 +430,6 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 			tags(field(el, T("spellForm.conditions"), "is-grow"), draft, "conditions", { suggest: () => all, label: (x) => names.get(x.toLowerCase()) ?? x });
 		});
 		one(h, "shortEffect", "shortEffect", (el) => void growText(field(el, T("spellForm.shortEffect"), "is-grow"), draft, "short_effect", "", "buttons"));
-		// Vacío, en gris, el que se escribe solo con lo que sube (paso 11c.3i4).
 	};
 
 	/**
@@ -514,5 +513,5 @@ export function buildSpellForm(container: HTMLElement, ctx: SpellFormContext): v
 		{ key: "spellForm.section.description", target: "description", build: description },
 		{ key: "spellForm.section.book", target: "book", empty: !hasValue("source", "page"), build: book },
 	];
-	kit.renderSections(sections, (v) => spellShownBy(usage, v), showAll, false);
+	kit.renderSections(sections, (v) => spellShownBy(usage, v), showAll);
 }

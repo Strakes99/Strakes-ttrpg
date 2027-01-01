@@ -39,6 +39,7 @@ function build(plugin: StrakesTTRPG, view: EditorView): DecorationSet {
 	if (!view.state.field(editorLivePreviewField, false)) return Decoration.none;
 	const doc = view.state.doc;
 	const text = doc.toString();
+	if (!text.includes("{@")) return Decoration.none;
 	const code = codeRanges(text);
 	const selections = view.state.selection.ranges;
 	const builder = new RangeSetBuilder<Decoration>();

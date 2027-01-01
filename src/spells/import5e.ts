@@ -1,6 +1,6 @@
 import { arr, isObj, Raw as Obj, rawStr as str } from "../statblock/readers";
 import { ABILITIES, Ability, AREA_SHAPES } from "../statblock/data";
-import { entriesToMarkdown, isSource2024, plainText } from "../statblock/import5e";
+import { ABILITY_BY_NAME, entriesToMarkdown, isSource2024, plainText } from "../statblock/import5e";
 import { CAST_UNITS, DURATION_UNITS, SCHOOLS, SPELL_KEYS } from "./data";
 import { areaField, damageField, halfOnSuccess, healingField, spellText, targetsField } from "./importText";
 
@@ -22,7 +22,6 @@ export function isSpellJson(v: unknown): v is Obj {
 }
 
 const SCHOOL: Record<string, (typeof SCHOOLS)[number]> = { A: "abjuration", C: "conjuration", D: "divination", E: "enchantment", V: "evocation", I: "illusion", N: "necromancy", T: "transmutation" };
-const ABILITY_BY_NAME: Record<string, Ability> = { strength: "str", dexterity: "dex", constitution: "con", intelligence: "int", wisdom: "wis", charisma: "cha" };
 /** Las áreas del alcance «Personal (…)»; radio y semiesfera (de 2014) pasan a emanación. */
 const AREA_RANGE: Record<string, string> = { radius: "emanation", hemisphere: "emanation" };
 
@@ -70,7 +69,7 @@ function castingTime(time: unknown): unknown {
 		if (!(CAST_UNITS as readonly string[]).includes(unit)) return [];
 		return [{ amount: num(t.number) ?? 1, unit }];
 	});
-	return list.length > 1 ? list.slice(0, 2) : list[0];
+	return list.length > 1 ? list : list[0];
 }
 
 /** Alcance y área: las áreas del JSON son el alcance «Personal (…)»; el ancho de una línea sale del texto (el área de los demás, `areaField`). */
@@ -127,7 +126,7 @@ function duration(v: unknown): Obj | undefined {
 	return out;
 }
 
-export interface ImportedSpell {
+interface ImportedSpell {
 	name: string;
 	source: string;
 	/** Las propiedades de la nota, en el orden de `SPELL_KEYS` y sin las vacías. */
@@ -147,7 +146,7 @@ export function convertSpell(s: Obj): ImportedSpell {
 	const body = spellText(entries);
 	const ranged = rangeAndArea(s.range, text);
 	const saves = arr(s.savingThrow)
-		.map((x) => ABILITY_BY_NAME[str(x).toLowerCase()])
+		.map((x) => ABILITY_BY_NAME[str(x).toLowerCase()] as Ability | undefined)
 		.filter((a): a is Ability => !!a)
 		.sort((a, b) => ABILITIES.indexOf(a) - ABILITIES.indexOf(b));
 	const attacks = arr(s.spellAttack).map((a) => str(a).toUpperCase());

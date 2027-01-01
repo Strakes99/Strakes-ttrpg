@@ -4,7 +4,7 @@ import { hasOldRecovery, migrateRow, readRecovery, Recovery, RowKind } from "./r
 
 /** Las columnas de un statblock (1.10, paso 6b: hasta cuatro; maqueta 16.1). */
 export type Columns = 1 | 2 | 3 | 4;
-export const COLUMN_COUNTS: readonly Columns[] = [1, 2, 3, 4];
+const COLUMN_COUNTS: readonly Columns[] = [1, 2, 3, 4];
 /** Las columnas leídas de una nota o una plantilla: de 1 a 4, o undefined. */
 export const readColumns = (v: unknown): Columns | undefined => COLUMN_COUNTS.find((n) => n === v || (typeof v === "string" && v.trim() === String(n)));
 
@@ -24,7 +24,7 @@ export const readColumns = (v: unknown): Columns | undefined => COLUMN_COUNTS.fi
 export const STATBLOCK_BLOCK = "strakes-statblock";
 
 export const SIZES = ["tiny", "small", "medium", "large", "huge", "gargantuan"] as const;
-export type Size = (typeof SIZES)[number];
+type Size = (typeof SIZES)[number];
 
 /** Los 14 tipos de criatura de 2024. */
 export const CREATURE_TYPES = [
@@ -114,7 +114,7 @@ export type UsesDisplay = (typeof USES_DISPLAYS)[number];
  * Un contador con nombre de una entrada (1.10, paso 7; maqueta 5.2): «Paso brumoso (1/descanso largo) ☐». Va debajo del
  * texto de la entrada; lo gastado se guarda en el bloque de la nota (`entries.3.counters.0`).
  */
-export interface EntryCounter {
+interface EntryCounter {
 	name: string;
 	uses?: number;
 	uses_lair?: number;
@@ -132,7 +132,7 @@ export interface EntryCounter {
  * Una opción de clase (1.10, paso 8; maqueta 5.4): una maniobra, una invocación, una forma salvaje. El nombre puede llevar
  * marcas de enlace; el texto es opcional. Con usos, su contador propio (lo gastado: `entries.3.options.items.2`).
  */
-export interface EntryOption {
+interface EntryOption {
 	name: string;
 	text: string;
 	chosen: boolean;
@@ -167,7 +167,7 @@ export const OPTIONS_DATA_ROWS = ["max", "chosen", "both"] as const;
 export type OptionsDataRow = (typeof OPTIONS_DATA_ROWS)[number];
 
 /** Un dato destacado de una entrada (1.10, paso 7c): su etiqueta y su valor, los dos en texto. */
-export interface EntryHighlight {
+interface EntryHighlight {
 	label: string;
 	value: string;
 	/** «Salto de fila» (1.10, paso 11c.7b): lo que sigue va en otra fila. */
@@ -184,7 +184,7 @@ export interface Bonus {
 }
 
 /** Ventaja o desventaja permanente (paso 11c.7c); `none`, ninguna aunque la diera otra cosa (la armadura en Sigilo). */
-export const ADVANTAGES = ["advantage", "disadvantage", "none"] as const;
+const ADVANTAGES = ["advantage", "disadvantage", "none"] as const;
 export type Advantage = (typeof ADVANTAGES)[number];
 
 /**
@@ -381,13 +381,6 @@ export interface SaveRoll {
 	before?: string;
 }
 /**
- * Un ataque de una entrada (1.5.2; formato aprobado por el desarrollador el 2026-12-01): tipo; `spell` (con conjuro:
- * solo lo distingue el formato de 2014); bono (característica, competencia, `magic` —también al daño— y `adjust`, o
- * `to_hit` escrito a mano) y un bono alternativo con su texto; `range`, la distancia en pies («5», «80/320» o, en
- * `both`, «5, 20/60»: alcance y rango); objetivos; las opciones de daño; el texto de antes; y una salvación detrás del
- * impacto. El texto de la entrada va detrás de todo.
- */
-/**
  * El bonificador alternativo de un ataque (1.6, paso 7a; antes solo `{ value, text }`): como el principal —característica
  * (sin ella, la del ataque), competencia y pericia, mágico y ajuste, o `to_hit` escrito— y su condición («con
  * shillelagh»). El `value` de las notas de antes se lee como `to_hit`.
@@ -402,6 +395,13 @@ export interface AltBonus {
 	text: string;
 }
 
+/**
+ * Un ataque de una entrada (1.5.2; formato aprobado por el desarrollador el 2026-12-01): tipo; `spell` (con conjuro:
+ * solo lo distingue el formato de 2014); bono (característica, competencia, `magic` —también al daño— y `adjust`, o
+ * `to_hit` escrito a mano) y un bono alternativo con su texto; `range`, la distancia en pies («5», «80/320» o, en
+ * `both`, «5, 20/60»: alcance y rango); objetivos; las opciones de daño; el texto de antes; y una salvación detrás del
+ * impacto. El texto de la entrada va detrás de todo.
+ */
 export interface AttackRoll {
 	kind: AttackKind;
 	spell?: boolean;
@@ -444,10 +444,10 @@ export interface AttackRoll {
 }
 
 /** Cómo empieza una entrada plegable. */
-export const FOLD_MODES = ["closed", "open"] as const;
+const FOLD_MODES = ["closed", "open"] as const;
 export type FoldMode = (typeof FOLD_MODES)[number];
 /** «Plegable» en la nota (1.10, paso 12a): sin nada, como su sección; `never`, «No», aunque la sección pliegue sus entradas. */
-export const FOLD_CHOICES = [...FOLD_MODES, "never"] as const;
+const FOLD_CHOICES = [...FOLD_MODES, "never"] as const;
 export type FoldChoice = (typeof FOLD_CHOICES)[number];
 
 export interface StatEntry {
@@ -523,7 +523,7 @@ export interface SpellsPerDay {
  * nota, el conjuro pasa a ser `{ spell, prepared: true }` o `{ spell, always: true }`; escrito como texto, está disponible
  * pero no preparado. `index`: su posición en `spells` de la nota (para cambiarlo desde la hoja).
  */
-export interface SpellMark {
+interface SpellMark {
 	prepared: boolean;
 	always: boolean;
 	index: number;
@@ -580,15 +580,14 @@ export interface SpellcastingBlock {
 }
 
 /** Una herramienta (paso 7a): nombre, característica, competencia o pericia, y el valor si se escribe a mano. */
-export interface Tool {
+interface Tool {
 	name: string;
 	ability?: Ability;
 	proficiency: Proficiency;
 	value?: NumOrText;
 }
 
-/** Una clase de un personaje jugador (1.10, paso 2): clase, nivel, subclase y dado de golpe (6, 8, 10 o 12). */
-export interface PcUsed {
+interface PcUsed {
 	hitDice: Record<number, number>;
 	inspiration: number;
 	successes: number;
@@ -622,6 +621,7 @@ export function readOrigin(v: unknown): EntryOrigin | undefined {
 	return { type, ...(cls ? { class: cls } : {}), ...(subclass ? { subclass } : {}), ...(name ? { name } : {}) };
 }
 
+/** Una clase de un personaje jugador (1.10, paso 2): clase, nivel, subclase y dado de golpe (6, 8, 10 o 12). */
 export interface PcClass {
 	/** Su posición en la lista de la nota (1.10, paso 4: la clave de sus casillas de dados de golpe, `hit_dice.N`). */
 	index: number;
@@ -785,8 +785,6 @@ function rowRecovery(x: Raw, kind: RowKind): { recovery: Recovery[]; will: boole
 	return readRecovery(copy.recovery);
 }
 
-
-/** Usos, usos en la guarida, por qué se recuperan y recarga (de una entrada o de un bloque de conjuros). */
 /** Los contadores de una entrada (1.10, paso 7): los que tienen nombre, usos o recarga. */
 function readCounters(v: unknown): EntryCounter[] {
 	if (!Array.isArray(v)) return [];
@@ -828,6 +826,7 @@ function readOptions(v: unknown): EntryOptions | undefined {
 	return { title, items, ...(max !== undefined && max > 0 ? { max } : {}), ...(dataRow ? { data_row: dataRow } : {}), ...(v.break === true ? { break: true } : {}) };
 }
 
+/** Usos, usos en la guarida, por qué se recuperan y recarga (de una entrada o de un bloque de conjuros). */
 function readUses(x: Raw, kind: RowKind = "entry"): Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "uses_display"> {
 	const out: Pick<StatEntry, "uses" | "uses_lair" | "recovery" | "uses_display"> = { recovery: rowRecovery(x, kind).recovery };
 	const uses = num(x.uses);
@@ -1145,12 +1144,6 @@ export function nameFromNote(basename: string, prefix: string | string[], suffix
 	return n.trim() || basename;
 }
 
-/** Las entradas de un tipo, en orden (con las que estén fuera de su sección). */
-export function entriesOf(sb: Pick<Statblock, "entries">, kind: EntrySection): StatEntry[] {
-	return sb.entries.filter((e) => e.kind === kind);
-}
-
-/** Las clases de un PJ (`classes`): las que tienen nombre; el nivel, entero y al menos 1; el dado, uno de las reglas. */
 /**
  * El equipo (1.10, paso 3): cada objeto es un texto o `{ item, attuned }` (sintonizado, como los conjuros `{ spell, prepared }`).
  * Sin texto, se ignora. 1.10, paso 11c.7d (maqueta del 11c.7, §7): un enlace con cantidad se guarda `{ item: "[[Poción]]",
@@ -1172,6 +1165,7 @@ export function gearValue(text: string): string | { item: string; count: number 
 	return m ? { item: m[1], count: Number(m[2]) } : text;
 }
 
+/** Las clases de un PJ (`classes`): las que tienen nombre; el nivel, entero y al menos 1; el dado, uno de las reglas. */
 function readClasses(v: unknown): PcClass[] {
 	if (!Array.isArray(v)) return [];
 	return v.flatMap((x, index): PcClass[] => {

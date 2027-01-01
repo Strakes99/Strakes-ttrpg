@@ -22,9 +22,8 @@ export function placeholderLabel(name: string): string {
 	return initial + number;
 }
 
-/** Clave para recordar el retrato por nombre (sin número ni mayúsculas). */
 /** De quién se recuerda un retrato: un nombre, o un combatiente (o el alta) con su statblock. */
-export type PortraitOwner = string | { name: string; statblock?: string };
+type PortraitOwner = string | { name: string; statblock?: string };
 
 /** Prefijo de las claves de los retratos recordados por statblock (1.5). */
 export const STATBLOCK_PORTRAIT_PREFIX = "statblock:";

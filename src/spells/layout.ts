@@ -18,7 +18,7 @@ import { activeOptions, characterTier, COMPONENTS, CastingTime, Duration, Healin
 
 const tk = (key: string, vars?: Record<string, string | number | null | undefined>) => TC(key as TranslationKey, vars);
 
-export interface SpellOptions {
+interface SpellOptions {
 	template: StatblockTemplate;
 	/** Las condiciones (para sus nombres y enlaces). */
 	catalog: ConditionCatalog;
@@ -65,7 +65,6 @@ function castingTimeValue(sp: Spell, b: PropertyBlock | undefined): { text: stri
 function lengthText(n: number, miles: boolean, u: Units): string {
 	return miles ? milesText(n, u, "spell.miles") : distance(n, u);
 }
-
 
 /** El área sin artículo: «esfera de 20 pies de radio», «20-foot-radius Sphere» (las frases de las áreas de los ataques). */
 function areaText(a: SpellArea, u: Units): string {
@@ -120,7 +119,7 @@ export function targetName(what: string | undefined, plural: boolean): string {
  * Los objetivos (1.11, punto 5.17): «3 criaturas», «1 criatura voluntaria», «2 objetivos voluntarios». «Voluntario», con el
  * género de lo conocido o, en un texto propio, el de su primera palabra (acabada en «-a» o «-as», femenino).
  */
-export function spellTargets(tg: SpellTargets | undefined): string {
+function spellTargets(tg: SpellTargets | undefined): string {
 	if (!tg) return "";
 	const { count, what } = tg;
 	const name = targetName(what, count !== 1);
@@ -163,6 +162,12 @@ function rangeParts(sp: Spell, u: Units, targets?: SpellTargets): RangeParts {
 const materialsText = (sp: Spell) => sp.materials.map((m) => keepLinks(m.text)).join(", ");
 
 /** Los materiales que un canalizador mágico no sustituye («Requerido»; 1.11, punto 5.20), en texto; sin M, ninguno. */
+/** El icono del primer tiempo de lanzamiento, si es una acción, una acción adicional o una reacción (paso 4b). */
+function castIconOf(sp: Spell) {
+	const first = sp.casting_time[0];
+	const key = first ? CAST_ICONS[first.unit] : undefined;
+	return key ? { key, label: tk(`spell.cast.${first.unit}`) } : undefined;
+}
 const requiredText = (sp: Spell) => (sp.components.includes("m") ? sp.materials.filter((m) => m.required).map((m) => plainLinks(plainTags(m.text))).join(", ") : "");
 
 /**
@@ -239,14 +244,14 @@ function healingCell(p: Healing): string {
 	return p.type ? tk("statblock.spellTable.gives", { what, type }) : tk("statblock.spellTable.heals", { what });
 }
 
+/** Lo que sube, con espacios en el bono: «1d4+1» → «1d4 + 1». */
+const spacedDice = (dice: string) => dice.replace(/([+-])(\d+)$/, (_m, sign: string, n: string) => ` ${sign === "-" ? "\u2212" : "+"} ${n}`);
+
 /**
  * Lo que sube, para `withPerLevel` (paso 4b), según cuándo sube (paso 11c.3i4): «+1d6 por nivel», «+1d8 cada 2 niveles»,
  * «+1d10 en los niveles 5, 11 y 17» o, con otra condición, lo escrito detrás («+1d6 por cada objetivo más»). Los dados con
  * bono, con espacios: «+1d4 + 1 por nivel».
  */
-/** Lo que sube, con espacios en el bono: «1d4+1» → «1d4 + 1». */
-const spacedDice = (dice: string) => dice.replace(/([+-])(\d+)$/, (_m, sign: string, n: string) => ` ${sign === "-" ? "\u2212" : "+"} ${n}`);
-
 function perLevelText(dice: string | undefined, sc: Scaling): string {
 	if (!dice) return "";
 	const repeats = parseRepeats(dice);
@@ -299,7 +304,8 @@ function replacedText(what: string, options: readonly { parts: SpellDamagePart[]
 export function autoHigherLevel(sp: Spell): string {
 	const sc = scalingOf(sp.level, sp.scaling);
 	// Lo que cambia de dados con el nivel del personaje (1.12), sea cual sea el del conjuro.
-	const byType = (type?: Healing["type"]) => sp.healing.map((o) => ({ ...o, parts: o.parts.filter((p) => p.type === type && !p.text).map(({ type: _type, ...p }): SpellDamagePart => p) }));
+	const ofType = (parts: Healing[], type?: Healing["type"]) => parts.filter((p) => p.type === type && !p.text).map(({ type: _type, ...p }): SpellDamagePart => p);
+	const byType = (type?: Healing["type"]) => sp.healing.map((o) => ({ ...o, parts: ofType(o.parts, type) }));
 	// Si de un nivel a otro cambia lo que da la curación (curar, PG temporales, un texto), una frase por tipo no lo contaría: ninguna.
 	const kinds = optionsByLevel(sp.healing).map((g) => [...new Set(g.options.flatMap((o) => o.parts.filter((p) => p.text || rollText(p)).map((p) => p.text ?? healingColor(p))))].sort().join());
 	const heals = new Set(kinds).size > 1 ? [] : [replacedText("spell.higher.healing", byType()), ...HEALING_TYPES.map((type) => replacedText(`spell.higher.${type}`, byType(type), true))];
@@ -340,7 +346,7 @@ export function autoHigherLevel(sp: Spell): string {
 	};
 	const targets = sp.targets?.per_level ? close(tk("spell.higher.targets", { count: sp.targets.per_level })) : "";
 	// La curación, los PG temporales y los PG máximos, cada uno en su frase (1.11).
-	const healed = (type?: Healing["type"]) => sp.healing.flatMap((o) => o.parts).filter((p) => p.type === type && !p.text).map(({ type: _type, ...p }): SpellDamagePart => p);
+	const healed = (type?: Healing["type"]) => ofType(sp.healing.flatMap((o) => o.parts), type);
 	const healing = [sentence("spell.higher.healing", healed()), ...HEALING_TYPES.map((type) => sentence(`spell.higher.${type}`, healed(type), true))];
 	return [...replaced, sentence("spell.higher.damage", sp.damage.flatMap((o) => o.parts)), ...healing, targets].filter(Boolean).join(" ");
 }
@@ -500,8 +506,7 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 		return o.parts.map((p) => scaledPart(p, times));
 	};
 	const parts = activeOptions(sp.damage, level).map(raised);
-	const first = sp.casting_time[0];
-	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
+	const icon = castIconOf(sp);
 	// Los objetivos, también con lo que sube con el nivel del personaje.
 	const range = rangeParts(sp, unitsOf(template), sp.targets && { ...sp.targets, count: sp.targets.count + (sp.targets.per_level ?? 0) * tier });
 	const required = requiredText(sp);
@@ -515,7 +520,7 @@ export function spellRowData(sp: Spell, template: StatblockTemplate, catalog?: C
 		ritual: sp.ritual,
 		concentration: sp.duration?.concentration === true,
 		time: sp.casting_time.map(shortCast).join(", "),
-		...(iconKey ? { icon: { key: iconKey, label: tk(`spell.cast.${first.unit}`) } } : {}),
+		...(icon ? { icon } : {}),
 		range: rangeWithArea(range, TABLE_RANGE),
 		rangeParts: range,
 		save: sp.save.map((x) => checkLabel(x)).join("/"),
@@ -545,10 +550,8 @@ export const spellRowFor =
 /** La maqueta completa de un conjuro, para `renderStatblock`. */
 export function spellLayout(sp: Spell, opts: SpellOptions): StatblockLayout {
 	const { template } = opts;
-	// El icono del primer tiempo de lanzamiento, si es una acción, una acción adicional o una reacción (paso 4b).
-	const first = sp.casting_time[0];
-	const iconKey = first ? CAST_ICONS[first.unit] : undefined;
-	const castIcon = iconKey ? { key: iconKey, label: tk(`spell.cast.${first.unit}`) } : undefined;
+	const castIcon = castIconOf(sp);
+	const required = requiredText(sp);
 	const values = spellValues(sp, opts);
 	return {
 		name: sp.name,
@@ -575,7 +578,7 @@ export function spellLayout(sp: Spell, opts: SpellOptions): StatblockLayout {
 			},
 			components: COMPONENTS.map((c) => ({ letter: tk(`spell.component.${c}`), on: sp.components.includes(c) })),
 			...(castIcon ? { castIcon } : {}),
-			...(requiredText(sp) ? { required: requiredText(sp) } : {}),
+			...(required ? { required } : {}),
 		},
 	};
 }

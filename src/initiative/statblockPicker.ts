@@ -18,7 +18,7 @@ export interface StatblockChoice {
 	detail: string;
 }
 
-export function statblockChoices(plugin: StrakesTTRPG): StatblockChoice[] {
+function statblockChoices(plugin: StrakesTTRPG): StatblockChoice[] {
 	return plugin.creatures.notes().map((n) => ({
 		file: n.file,
 		name: n.name.trim() || n.noteNames[0],

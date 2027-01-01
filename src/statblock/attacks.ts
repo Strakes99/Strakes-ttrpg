@@ -145,7 +145,7 @@ function partText(p: DamagePart, attackMod: number, ctx: PhraseContext): string 
 }
 
 /** Las opciones del daño: partes unidas por «plus», con su texto detrás, y las opciones por «, or». Resaltadas. */
-export function damageText(options: DamageOption[], ctx: PhraseContext, attackMod = 0): string {
+function damageText(options: DamageOption[], ctx: PhraseContext, attackMod = 0): string {
 	return options
 		.map((o) =>
 			// Cada parte, resaltada aparte: «más» / «plus» es solo el conector (pedido del desarrollador el 2026-12-01).

@@ -47,7 +47,7 @@ export async function updateTagsAfterRenames(plugin: StrakesTTRPG, renamed: { fi
 }
 
 /** Cambia las marcas de un texto (de las propiedades o del resto de la nota) y dice cuántas cambió. */
-export type TagRewrite = (text: string) => { text: string; count: number };
+type TagRewrite = (text: string) => { text: string; count: number };
 
 /**
  * Aplica un cambio de marcas a unas notas: las propiedades, con `processFrontMatter`; el resto, con `vault.process`.
@@ -57,7 +57,12 @@ export async function rewriteTagsInFiles(app: App, files: TFile[], rewrite: TagR
 	let links = 0;
 	let notes = 0;
 	for (const file of files) {
-		const text = await app.vault.cachedRead(file);
+		let text: string;
+		try {
+			text = await app.vault.cachedRead(file);
+		} catch {
+			continue; // Borrada mientras se revisaban las demás.
+		}
 		if (!text.includes("{@")) continue;
 		const end = frontmatterEnd(text);
 		// Las propiedades se miran ya leídas: un texto YAML puede no estar escrito igual que su valor.

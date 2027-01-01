@@ -6,7 +6,7 @@ import { App, TFile } from "obsidian";
  * absoluto) sigue el ajuste de Obsidian «Formato de los vínculos nuevos».
  */
 
-export interface ParsedWikilink {
+interface ParsedWikilink {
 	/** Nombre o ruta de la nota, sin .md (lo que va antes de # y |). */
 	linkpath: string;
 	/** "#Encabezado" o "#^bloque", o "" si no hay. */

@@ -22,7 +22,7 @@ export interface Armor {
 }
 
 export const ARMOR_CATEGORIES = ["light", "medium", "heavy", "shield", "other"] as const;
-export type ArmorCategory = (typeof ARMOR_CATEGORIES)[number];
+type ArmorCategory = (typeof ARMOR_CATEGORIES)[number];
 
 export const ARMORS: Record<string, Armor> = {
 	// Ligeras.

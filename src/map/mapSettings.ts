@@ -23,10 +23,10 @@ export const MAP_SETTINGS = [
 
 /**
  * El aviso «settings» llega con cualquier ajuste, también con el ancho de una ficha flotante, y redibujar un mapa grande se nota
- * (1.12, 3e). Devuelve una función que dice si ha cambiado alguno de los mapas desde la última vez.
+ * (1.12, 3e). Devuelve una función que dice si ha cambiado alguno de `keys` (los de los mapas) desde la última vez.
  */
-export function mapSettingsChanged(settings: () => StrakesSettings): () => boolean {
-	const now = () => JSON.stringify(MAP_SETTINGS.map((k) => settings()[k]));
+export function mapSettingsChanged(settings: () => StrakesSettings, keys: readonly (keyof StrakesSettings)[] = MAP_SETTINGS): () => boolean {
+	const now = () => JSON.stringify(keys.map((k) => settings()[k]));
 	let last = now();
 	return () => {
 		const before = last;

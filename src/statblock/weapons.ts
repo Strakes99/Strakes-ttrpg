@@ -110,27 +110,11 @@ export function weaponId(text: string): string | undefined {
 
 type Obj = Record<string, unknown>;
 
-/** Competencia con un arma: su categoría, el arma (por id o escrita) o, sin ninguna competencia con armas apuntada, sí. */
-export function weaponProficient(id: string, proficiencies: readonly string[]): boolean {
-	if (!proficiencies.length) return true;
-	const w = WEAPONS[id];
-	return proficiencies.some((p) => p.toLowerCase() === w?.category || weaponId(p) === id);
-}
-
 /**
- * Rellena un ataque (`attack` de una entrada) con un arma: tipo de ataque (cuerpo a cuerpo, a distancia o, si es
+ * Rellena un ataque (`attack` de una entrada) con los datos de un arma del catálogo (1.7, paso 4): tipo de ataque (cuerpo a cuerpo, a distancia o, si es
  * arrojadiza, los dos), característica (Fuerza; Destreza a distancia; la mayor si es sutil), alcance y rango, el daño (y
  * el versátil, a dos manos) y la competencia. Quita el bonificador escrito a mano y «con conjuro»; lo demás (texto de
- * antes, objetivos, mágico, ajuste, bonificador alternativo, salvación tras el impacto) se queda.
- */
-export function fillWeaponAttack(attack: Obj, id: string, scores: Partial<Record<Ability, number>>, proficiencies: readonly string[]): void {
-	const w = WEAPONS[id];
-	if (w) fillAttackFrom(attack, w, scores, weaponProficient(id, proficiencies));
-}
-
-/**
- * Como `fillWeaponAttack`, con los datos del arma (1.7, paso 4: las propias y las integradas cambiadas, del catálogo) y si
- * es competente con ella. Una propiedad oculta sigue teniendo su efecto (decidido el 2026-12-06).
+ * antes, objetivos, mágico, ajuste, bonificador alternativo, salvación tras el impacto) se queda. Una propiedad oculta sigue teniendo su efecto (decidido el 2026-12-06).
  */
 export function fillAttackFrom(attack: Obj, w: Weapon, scores: Partial<Record<Ability, number>>, proficient: boolean): void {
 	const str = scores.str ?? 10;

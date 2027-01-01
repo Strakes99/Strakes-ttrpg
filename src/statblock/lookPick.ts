@@ -3,7 +3,7 @@ import type { TextPart } from "./appearance";
 /**
  * Qué grupo de «Apariencia» afecta a lo pulsado en la vista previa del editor de plantillas (1.8, paso 7b; pedido del
  * desarrollador el 2026-12-06): con esa pestaña abierta, un clic en un texto abre el grupo de su estilo; en los bordes y
- * las líneas, «Marco»; en los cuadros, casillas y círculos, «Otros».
+ * las líneas, «Marco»; en los cuadros, casillas y círculos, «Cuadros y casillas».
  *
  * Los selectores son los de las reglas de `styles.css` que usan las variables de cada texto (`--sb-title-…`); un test
  * (`statblock-look-pick.test.ts`) comprueba que siguen siéndolo. Se sube desde lo pulsado: el primer elemento que
@@ -35,7 +35,7 @@ export const LOOK_SELECTORS: readonly [TextPart, string][] = [
 ];
 
 /**
- * «Otros»: los cuadros (estilo «Cuadro» y tablas en cuadros; su fondo), las casillas de usos y los círculos de Ritual,
+ * «Cuadros y casillas»: los cuadros (estilo «Cuadro» y tablas en cuadros; su fondo), las casillas de usos y los círculos de Ritual,
  * Concentración y componentes (su forma, «Casillas»; tras la primera prueba del paso 7b).
  */
 const BOX = ".strakes-stat-box";
@@ -45,7 +45,7 @@ const LINES = ".strakes-stat-rule, .strakes-stat-vrule";
 /** Cualquier texto con estilo propio, para buscar el más cercano a un clic entre líneas. */
 const ANY_TEXT = [...LOOK_SELECTORS.map(([, sel]) => sel), '[class*="strakes-stat-as-"]'].join(", ");
 
-export type LookGroup = TextPart | "frame" | "lines" | "boxes" | "damage";
+type LookGroup = TextPart | "frame" | "lines" | "boxes" | "damage";
 
 /** Un daño o una curación (1.10, paso 10a): su estilo, «Daño y curación», gana al del texto en el que está. */
 const DAMAGE = ".strakes-dmg";
@@ -233,7 +233,7 @@ export function firstFont(v: string): string | undefined {
 }
 
 /** Mide la vista previa (`root`, el statblock dibujado). */
-export function measureLook(root: HTMLElement): LookMeasured {
+function measureLook(root: HTMLElement): LookMeasured {
 	const win = root.win;
 	const style = (el: Element) => win.getComputedStyle(el);
 	const s = style(root);

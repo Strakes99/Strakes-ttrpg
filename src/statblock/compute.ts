@@ -8,9 +8,7 @@ import { EquipmentCatalog, gearArmors } from "./equipment";
  */
 
 /** Modificador de una puntuación: (puntuación − 10) / 2, hacia abajo. */
-export function abilityMod(score: number): number {
-	return Math.floor((score - 10) / 2);
-}
+export const abilityMod = (score: number): number => Math.floor((score - 10) / 2);
 
 /** «+3», «−1» (con el signo menos tipográfico, como en los libros), «+0». */
 export function signed(n: number): string {
@@ -23,7 +21,7 @@ export function signedValue(v: NumOrText): string {
 }
 
 /** Valor numérico de un VD («1/2» → 0,5; «10» → 10). Texto que no es un VD → undefined. */
-export function crValue(cr: string): number | undefined {
+function crValue(cr: string): number | undefined {
 	const s = cr.trim().replace("½", "1/2").replace("¼", "1/4").replace("⅛", "1/8");
 	const frac = /^(\d+)\s*\/\s*(\d+)$/.exec(s);
 	if (frac) return Number(frac[2]) ? Number(frac[1]) / Number(frac[2]) : undefined;
@@ -121,7 +119,7 @@ export type Adv = Exclude<Advantage, "none">;
 /** La elegida o, sin elegir, la de por defecto; `none`, ninguna. */
 const resolveAdv = (own: Advantage | undefined, def?: Adv): Adv | undefined => (own === "none" ? undefined : (own ?? def));
 /** ¿Es un bonificador propio que suma algo? (`0` es «sin bonificador»). */
-const counts = (b: Bonus | undefined): boolean => !!b && (b.n !== 0 || b.abilities.length > 0);
+export const ownBonus = (b: Bonus | undefined): boolean => !!b && (b.n !== 0 || b.abilities.length > 0);
 
 /**
  * Calcula lo derivado. Con `allSkills` (la opción `all` de Habilidades en la plantilla), también las habilidades sin
@@ -168,7 +166,7 @@ export function derive(sb: Statblock, allSkills = false, equipment?: EquipmentCa
 		const adv = resolveAdv(sb.skill_advantage[skill], skill === "stealth" && stealthArmor ? "disadvantage" : undefined);
 		if (adv) skillAdv[skill] = adv;
 		const manual = sb.skills[skill];
-		const shown = !!profFactor(sb.skill_proficiencies[skill]) || allSkills || counts(sb.skill_bonus[skill]) || !!adv;
+		const shown = !!profFactor(sb.skill_proficiencies[skill]) || allSkills || ownBonus(sb.skill_bonus[skill]) || !!adv;
 		if (manual !== undefined) skills[skill] = manual;
 		else if (shown) {
 			const v = skillValue(skill, ability);

@@ -1,12 +1,12 @@
 /** Lo que se va a abrir en una pestaña (`WorkspaceLeaf.setViewState`). `popstate`: lo pone Obsidian al ir atrás o adelante. */
-export interface OpenRequest {
+interface OpenRequest {
 	type: string;
 	state?: Record<string, unknown>;
 	popstate?: boolean;
 }
 
 /** La pestaña del formulario donde se va a abrir. */
-export interface FormTab {
+interface FormTab {
 	/** La nota del formulario. */
 	path: string | null;
 	/** «Abrir la nota» o Escape: se sale del formulario. */

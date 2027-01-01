@@ -20,8 +20,8 @@ export interface OptionsContext {
 	readOnly: boolean;
 	/** Un cambio de un desplegable o un interruptor: se aplica, es un paso de deshacer y se redibuja el panel. */
 	commit: (apply: () => void) => void;
-	/** Mientras se escribe en un campo de texto: se aplica y se ve en la vista previa, sin paso de deshacer. */
 	/**
+	 * Mientras se escribe en un campo de texto: se aplica y se ve en la vista previa, sin paso de deshacer.
 	 * `patch` (1.11, paso 4c): el mismo cambio, hecho en lo ya dibujado, para verlo al momento al arrastrar; si devuelve
 	 * `false` (no había nada), la vista previa se vuelve a dibujar.
 	 */
@@ -72,11 +72,11 @@ const keep = (b: object, key: string, value: unknown) => kept.set(b, { ...kept.g
  * El nombre de un texto de «Apariencia» en el editor: en una plantilla de conjuro (1.8, paso 4; maqueta final, 5.5),
  * la línea de tipo es la «Línea de nivel».
  */
-export const partName = (p: TextPart, kind: TemplateKind): string =>
+const partName = (p: TextPart, kind: TemplateKind): string =>
 	T(kind === "spell" && p === "subtitle" ? "templateEditor.look.part.levelLine" : (`templateEditor.look.part.${p}` as TranslationKey));
 
 /** Los textos de «Apariencia» de un tipo de plantilla: los conjuros no tienen títulos de sección (maqueta final, 5.5). */
-export const partsOfKind = (kind: TemplateKind): readonly TextPart[] => (kind === "spell" ? TEXT_PARTS.filter((p) => p !== "heading") : TEXT_PARTS);
+const partsOfKind = (kind: TemplateKind): readonly TextPart[] => (kind === "spell" ? TEXT_PARTS.filter((p) => p !== "heading") : TEXT_PARTS);
 
 /** Los datos de las columnas «Salvación» y «Efecto» de la tabla de conjuros (paso 11c.3i3d), con el nombre de su campo. */
 const CELL_LABELS: Record<string, TranslationKey> = {
@@ -329,9 +329,9 @@ export function gridDefaultWidths(g: Extract<Block, { type: "grid" }>): string {
  * cabeceras en grosor 900 y versalitas, ninguna columna parte palabras por encima de unos 600 px (×37,5); con margen para el
  * relleno del marco, ×40.
  */
-export const SPELL_TABLE_MIN_EM = 40;
+const SPELL_TABLE_MIN_EM = 40;
 /** Lo mismo para la «Tabla de armas» (aprobado el 2026-12-17): medido en Danavar, con Maestría, unos 510 px (×32); ×35. */
-export const WEAPON_TABLE_MIN_EM = 35;
+const WEAPON_TABLE_MIN_EM = 35;
 
 /** Los grupos de opciones de un bloque (paso 11c.3i3a): qué muestra, cómo se ve y lo demás. */
 type OptionGroup = "content" | "look" | "more";
@@ -503,13 +503,12 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 		});
 		return resetArrow(s, now === options[0][0], readOnly, () => ctx.commit(() => store(options[0][0]))), s;
 	};
-	/** Una lista; la primera opción es la de por defecto (no se escribe). */
 	/** «Orden» de las tablas y de las listas de conjuros (1.11, punto 5.10). */
 	const orders: [string, string][] = [
 		["", opt("orderNote")],
 		["alpha", opt("orderAlpha")],
 	];
-	/** Un desplegable; `def`, el valor por defecto (sin la clave): el primero, salvo que se diga otro. */
+	/** Un desplegable; `def`, el valor por defecto (sin la clave, no se escribe): el primero, salvo que se diga otro. */
 	const dropdown = (name: string, key: string, options: [string, string][], parse: (v: string) => unknown = (v) => v, def = options[0][0]) => {
 		const now = (b as unknown as Record<string, unknown>)[key] as string | number | undefined;
 		const s = row(name).addDropdown((d) => {
@@ -593,7 +592,6 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 	};
 	/** Una explicación del bloque, arriba, antes de los grupos. */
 	const explain = (key: string) => place.intro.createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
-	/** Una línea en gris dentro del grupo en el que se está. */
 	/** El interruptor de una columna de una tabla (`hide`, las que no se ven), común a la de conjuros y la de armas. */
 	const columnToggle = <C extends string>(s: Setting, table: { hide?: C[] }, columns: readonly C[], c: C) =>
 		s.addToggle((t) =>
@@ -617,6 +615,7 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 			(v) => (v === "all" ? v : Number(v)),
 			String(DEFAULT_MAX_TYPES),
 		).setDesc(opt("maxTypesDesc"));
+	/** Una línea en gris dentro del grupo en el que se está. */
 	const hint = (key: string) => place.at().createDiv({ cls: "strakes-tpl-hint", text: opt(key) });
 	/** El texto de «Apariencia» con el que se ve el bloque (2026-12-05); `def`, el de por defecto, va primero. */
 	const textStyle = (def: TextPart) =>
@@ -847,17 +846,6 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					// «Fila, con su marca» es solo de la Iniciativa (paso 11c.7c).
 					if (b.style === "row" && !hasRowStyle(b.field)) delete b.style;
 				});
-			/** «Distribución: En línea · En columnas» (1.10, paso 12a), de las salvaciones contra la muerte. */
-			const columnsLayout = (key: "saveColumns") =>
-				dropdown(
-					opt("savesLayout"),
-					key,
-					[
-						["", opt("savesInline")],
-						["true", opt("savesColumns")],
-					],
-					() => true,
-				);
 			const field = row(opt("field"), b.field === "challenge" ? opt("challengeDesc") : undefined).addText((c) => fieldPicker(c.inputEl, b.field, ctx, setField));
 			if (isPcField(b.field)) pc(field);
 			// «Con el texto de detrás», con el nombre de su dato (paso 11c.3i1); en el Desafío ya no está: lo hacen los PX.
@@ -1097,7 +1085,8 @@ function renderOwnOptions(place: OptionPlaces, b: Block, ctx: OptionsContext): v
 					["counter", T("sbForm.usesDisplayCounter")],
 				]);
 			if (b.field === "deathSaves")
-				columnsLayout("saveColumns");
+				// «Distribución: En línea · En columnas» (1.10, paso 12a).
+				dropdown(opt("savesLayout"), "saveColumns", [["", opt("savesInline")], ["true", opt("savesColumns")]], () => true);
 			// «Casilla en cada letra», de cómo se ve: en «Aspecto» (paso 11c.3i3a).
 			if (b.field === "components") toggle(opt("withCircles"), "withCircles", false, opt("withCirclesDesc"));
 			lines();
@@ -1593,8 +1582,7 @@ function compoundParts(el: HTMLElement, b: Extract<Block, { type: "compound" }>,
 		.addButton((x) => x.setButtonText(opt("addText")).onClick(() => add({ text: " · " })));
 }
 
-/** Sugerencias para el nombre de una entrada: las de su sección en el statblock de la vista previa. */
-/** Las entradas de la vista previa, cada una con su sección en gris (1.11, Z18). */
+/** Sugerencias para el nombre de una entrada: las de la vista previa, cada una con su sección en gris (1.11, Z18). */
 class EntrySuggest extends AbstractInputSuggest<NamedEntry> {
 	constructor(
 		app: App,

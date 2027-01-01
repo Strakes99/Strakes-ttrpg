@@ -6,15 +6,18 @@ import { readStatblock } from "../src/statblock/data";
 import { statblockLayout } from "../src/statblock/layout";
 import { convertDraft } from "../src/statblock/notes";
 import { BUILTIN_TEMPLATE } from "../src/statblock/template";
-import { fillWeaponAttack, WEAPON_IDS, weaponId, weaponProficient } from "../src/statblock/weapons";
+import { EquipmentCatalog, findWeapon, weaponProficientIn } from "../src/statblock/equipment";
+import { fillAttackFrom, WEAPON_IDS, weaponId } from "../src/statblock/weapons";
 import { setLocale, t } from "./helpers";
 
 setLocale("es");
 setTranslateContent(true);
 
 type Obj = Record<string, unknown>;
+const catalog: EquipmentCatalog = { weaponOverrides: {}, customWeapons: [], armorOverrides: {}, customArmors: [], masteryOverrides: {}, customMasteries: [], propertyOverrides: {}, customProperties: [] };
+const weaponProficient = (id: string, profs: string[]) => weaponProficientIn(findWeapon(id, catalog)!.info, profs, catalog);
 const fill = (id: string, scores: { str?: number; dex?: number } = {}, profs: string[] = [], attack: Obj = {}) => {
-	fillWeaponAttack(attack, id, scores, profs);
+	fillAttackFrom(attack, findWeapon(id, catalog)!.info, scores, weaponProficient(id, profs));
 	return attack;
 };
 

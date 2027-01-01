@@ -57,9 +57,7 @@ const items = (data: MapData): [ItemType, MapItem][] => [
 
 /** Los elementos que además verían los jugadores al mostrarles este, por encender su capa o su tipo. */
 export function alsoRevealed(data: MapData, type: ItemType, item: MapItem): [ItemType, MapItem][] {
-	const after: MapData = { ...data, layers: data.layers.map((l) => ({ ...l })) };
-	showAround(after, type, item.layerId, "players");
-	return items(data).filter(([t, x]) => x.id !== item.id && !isPlayerVisible(data, t, x) && isPlayerVisible(after, t, x));
+	return revealedBy(data, (d) => showAround(d, type, item.layerId, "players")).filter(([, x]) => x.id !== item.id);
 }
 
 /** Los elementos que verían los jugadores, y ahora no ven, con el cambio `change` (1.12, M2). */

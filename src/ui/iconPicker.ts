@@ -25,7 +25,7 @@ function lucideIconNames(): string[] {
 	for (const id of getIconIds()) if (id.startsWith("lucide-")) names.add(id.slice("lucide-".length));
 	return [...names].sort();
 }
-export interface IconPickerOptions {
+interface IconPickerOptions {
 	icon: string;
 	/** Color con el que se previsualizan los SVG (undefined = colores nativos). */
 	iconColor?: string;
@@ -73,7 +73,6 @@ export class IconPicker {
 		if ((icon && custom === null && lucideIconNames().includes(icon)) || (lib && !lib.names().length)) this.folder = LUCIDE_FOLDER;
 		this.buildGrid();
 	}
-
 
 	setIconColor(color: string | undefined): void {
 		this.opts.iconColor = color;

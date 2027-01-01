@@ -87,11 +87,9 @@ import { spellSuggestions } from "../links/linkResolve";
  * Valores calculados: el campo vacío muestra en gris (placeholder) lo que se calcula; si se escribe algo, manda lo
  * escrito. Los placeholders se recalculan con `refresh()` tras cada cambio.
  *
- * Visibilidad por campo (regla 6 de la maqueta): lo que la plantilla del statblock no dibuja (`formVisibility.ts`) deja
- * su hueco, invisible, y va a la sección plegada «No se muestran en esta plantilla», en la misma posición de su fila;
- * una fila sin nada visible desaparece. Con el ajuste «Mostrar todos los campos en el formulario», todo en su sitio.
+ * Visibilidad por campo (regla 6 de la maqueta): lo que la plantilla del statblock no dibuja (`formVisibility.ts`) va
+ * a la sección plegada «No se muestran en esta plantilla», y una fila sin nada visible desaparece. Con el ajuste «Mostrar todos los campos en el formulario», todo en su sitio.
  */
-
 
 /**
  * Lo que el formulario recuerda mientras la nota siga abierta (ver `FormContext.stashed`): en una entrada, el ataque y
@@ -117,7 +115,7 @@ export interface Stash {
 	focusOriginFeat?: boolean;
 }
 
-export interface FormContext {
+interface FormContext {
 	plugin: StrakesTTRPG;
 	draft: Draft;
 	/** La nota del statblock (para las sugerencias de las marcas de sus cuadros de texto, 1.9, paso 5). */
@@ -141,7 +139,6 @@ export interface FormContext {
 	 */
 	stashed: WeakMap<object, Stash>;
 }
-
 
 /**
  * El alcance y el rango de la distancia de un ataque (`range`: «5», «80/320», «5, 20/60») según su tipo. En «ambos», una
@@ -171,7 +168,6 @@ const abilityToken = (t: string): Ability | undefined => {
 	return ABILITIES.find((a) => a === x || [...translationsOf(`statblock.ability.${a}`), ...translationsOf(`sbAttack.ability.${a}`)].some((n) => n.toLowerCase() === x));
 };
 
-
 const CR_OPTIONS = ["0", "1/8", "1/4", "1/2", ...Array.from({ length: 30 }, (_, i) => String(i + 1))];
 
 /** Las clases del SRD y su dado de golpe (1.10, paso 2): al elegir una en el formulario de un PJ, se pone su dado. */
@@ -189,7 +185,6 @@ const SRD_CLASSES: Record<string, (typeof HIT_DICE)[number]> = {
 	warlock: 8,
 	wizard: 6,
 };
-
 
 /** Dibuja el formulario en `container`. */
 export function buildForm(container: HTMLElement, ctx: FormContext): void {
@@ -233,7 +228,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	});
 	// Las normas de la maqueta de formularios V2 (1.10, paso 11c.3g), como el de conjuros.
 	container.addClass("is-v2");
-	const { refreshers, peers, changed, rerender, mark, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconRemove, field, group, row, distanceField, growText, damageTable, damageTypeColumn, tightenRow } = kit;
+	const { refreshers, changed, rerender, mark, input, textarea, check, boolCheck, plusAbility, diceInput, select, keySelect, intField, tags, suggestField, cardButtons, addButton, iconRemove, field, group, row, distanceField, growText, damageTable, damageTypeColumn, tightenRow } = kit;
 
 	/** Personaje jugador (1.10, paso 2). */
 	const pc = draft.pc === true;
@@ -735,8 +730,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 		);
 		// Enjambre: la casilla muestra el tamaño de sus criaturas. Al desmarcarla se quita de la nota (nada más dice si es un
 		// enjambre) y se recuerda mientras el formulario esté abierto (1.10, paso 11c.3a). Es de la línea de tipo, pero va
-		// fuera del grupo para compartir la fila con la marca de PJ (pegada a la derecha; pedido al probar el 11c.3g): un clic
-		// en la línea de tipo la resalta igual (`data-sb-flash-with`), sin resaltar la marca de PJ.
+		// fuera del grupo: un clic en la línea de tipo la resalta igual (`data-sb-flash-with`).
 		const st = stash(draft);
 		const swarmOn = st.swarm ?? stringsAt(draft, "swarm_creature_size").length > 0;
 		h.line([
@@ -773,7 +767,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					});
 				},
 			},
-			// Marca de PJ (1.10, paso 2): cambia las secciones del formulario; lo escrito en las otras se conserva en la nota.
 		]);
 	};
 
@@ -865,7 +858,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					const crInput = input(field(el, tk("statblock.cr")), draft, "cr", { cls: "is-tiny" });
 					new OptionSuggest(app, crInput, () => CR_OPTIONS.map((c) => ({ value: c, label: c })), (v) => {
 						draft.cr = v;
-						for (const other of peers.get(draft)?.get("cr") ?? []) other.value = v;
+						crInput.value = v;
 						changed();
 					});
 				},
@@ -1285,7 +1278,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 					}),
 			},
 		]);
-		// «Maestría con armas» (1.10, paso 11b): del personaje, debajo. Pasa a cada ataque en el 11c.3h (maqueta V2).
 		one(h, "tools", "tools", toolsEditor);
 	};
 
@@ -1462,10 +1454,10 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 	};
 
 	/**
-	 * La tabla de daño de un ataque o de «Si falla» (maqueta V2, «Ataque»): Dados, + Caract. (solo en el ataque), Extra, Media
-	 * (la calculada, en gris; se puede escribir), Tipo (los del libro o uno propio) y Texto detrás. `attack`, para las medias.
+	 * La tabla de daño de un ataque o de «Si falla» (maqueta V2, «Ataque»): Dados, Modificador (solo en un ataque: `attack`),
+	 * Extra, Tipo (los del libro o uno propio) y Texto detrás.
 	 */
-	const damageGroup = (parent: HTMLElement, obj: Obj, key: string, title: string, attack?: Obj) => {
+	const damageGroup = (parent: HTMLElement, obj: Obj, key: string, title: string, attack = false) => {
 		damageTable(group(parent, title), obj, key, [
 			{ label: T("spellForm.dice"), width: "minmax(3.5em, 4.5em)", build: (c, p) => void diceInput(c, p, "dice", (text) => !!readDamagePart({ dice: text })) },
 			...(attack ? [plusAbility(T("sbForm.modifierTip"))] : []),
@@ -1475,8 +1467,6 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			{ label: T("sbForm.partTextPlaceholder"), width: "minmax(8em, 1fr)", build: (c, p) => void growText(c, p, "text") },
 		]);
 	};
-
-	/** Las seis características y, detrás, las habilidades (Salvación o prueba; maqueta V2). */
 
 	/**
 	 * Una salvación (`obj[key]`; maqueta V2, «Salvación»), en el orden de la frase: Texto antes; Salvación o prueba (sin
@@ -1619,7 +1609,7 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			iconRemove(bonus, () => delete a.to_hit_alt);
 		}
 		targetsGroup(parent, a);
-		damageGroup(parent, a, "damage", T("sbForm.damage"), a);
+		damageGroup(parent, a, "damage", T("sbForm.damage"), true);
 		growText(field(parent, T("sbForm.and"), "is-grow"), a, "and", "", "buttons");
 		// La salvación tras el impacto, entre «Y además» y «Texto detrás» (el orden de la hoja), con su ×.
 		if (isObj(a.save)) {
@@ -2278,5 +2268,5 @@ export function buildForm(container: HTMLElement, ctx: FormContext): void {
 			: { key: "sbForm.section.bestiary", target: "bestiary", empty: !hasValue("source", "page") && !listed("habitat") && !listed("treasure"), build: bestiary },
 	];
 
-	kit.renderSections(sections, (v) => shownBy(usage, v), showAll, false);
+	kit.renderSections(sections, (v) => shownBy(usage, v), showAll);
 }

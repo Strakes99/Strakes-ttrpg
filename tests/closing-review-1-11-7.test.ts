@@ -73,6 +73,6 @@ t("«d8» no es un texto de curación; «Mitad del daño» y una frase, sí", ["
 // ---------- R4 y K1 ----------
 {
 	const css = readFileSync("src/styles.css", "utf8");
-	t("El + y el − de un mapa, en la pantalla de jugadores", [css.includes(".strakes-player-content :is(a:not(.leaflet-control-zoom a),"), readFileSync("src/player/PlayerScreenView.ts", "utf8").includes('node.closest(".leaflet-control-zoom")')], [true, true]);
+	t("Los enlaces de la pantalla de jugadores no hacen nada", css.includes(".strakes-player-content :is(a, .strakes-link, .strakes-stat-option-card) {"), true);
 	t("En inglés, sin comillas españolas", /[«»]/.test(readFileSync("src/i18n/locales/en.json", "utf8")), false);
 }

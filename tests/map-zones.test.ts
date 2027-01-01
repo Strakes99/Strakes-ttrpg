@@ -1,6 +1,7 @@
 // Zonas (1.3): geometría, área con escala o manual, normalización y visibilidad.
 import { DEFAULT_ZONE_COLOR, emptyMap, isItemVisible, isPlayerVisible, normalizeMap } from "../src/map/mapData";
-import { displayArea, pointInPolygon, polygonArea, polygonCentroid, zoneArea } from "../src/map/zones";
+import { pointInPolygon } from "../src/map/geometry";
+import { displayArea, polygonArea, polygonCentroid, zoneArea } from "../src/map/zones";
 import { t } from "./helpers";
 
 const square = [

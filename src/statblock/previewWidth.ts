@@ -8,8 +8,7 @@ import type { Columns } from "./data";
  * 6; el ajuste `statblockPreviewWidth`, el mismo para todos): `note`, el que tendría en la nota (`previewFit`); `full`,
  * una sola columna a todo el ancho; `columns`, todas las columnas a todo el ancho, quepan o no.
  */
-export type PreviewWidth = "note" | "full" | "columns";
-export const PREVIEW_WIDTHS: readonly PreviewWidth[] = ["note", "full", "columns"];
+type PreviewWidth = "note" | "full" | "columns";
 
 /**
  * El ancho que tendría en la nota, con tantas columnas como quepan con él (de una en una, hasta las suyas). Como en

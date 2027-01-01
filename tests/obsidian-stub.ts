@@ -78,6 +78,12 @@ export class FileView {
 /** El editor de mapas (1.11, paso 5b: una prueba usa su historial). */
 export class TextFileView {}
 export class TextComponent {}
+/** Lo que importa `main.ts` (1.12: una prueba lee los ajustes). */
+export class Plugin {}
+export class Events {}
+export class EditorSuggest {}
+export const editorLivePreviewField = {};
+export const resolveSubpath = (): null => null;
 /** La pestaña de ajustes (1.11, paso 5c: una prueba lee sus definiciones). */
 export class PluginSettingTab {
 	constructor(public app: unknown, public plugin: unknown) {}

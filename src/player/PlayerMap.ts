@@ -3,7 +3,8 @@ import { Component, TFile } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { DrawingLayer } from "../map/drawing";
 import { isPlayerVisible, MapData, nodeMap, normalizeMap, ROUTE_COLORS, routePath } from "../map/mapData";
-import { ensureZonePane, mapBounds, nodeMarker, pinIcon, pinTooltipOptions, routeNameLabel, toLatLng, zoneNameLabel, zoneStyle } from "../map/render";
+import { ensureZonePane, mapBounds, nodeMarker, pinIcon, pinTooltipOptions, routeNameLabel, toLatLng, tooltipText, zoneNameLabel, zoneStyle } from "../map/render";
+import { mapSettingsChanged } from "../map/mapSettings";
 import { MapRegion } from "../types";
 import { resizeObserverFor } from "../ui/dom";
 import { FogLayer } from "../map/fogLayer";
@@ -36,6 +37,8 @@ export class PlayerMap extends Component {
 	private imageOverlay: L.ImageOverlay | null = null;
 	private imageKey = "";
 	private fitted = false;
+	/** El tamaño de la última imagen dibujada: con otro, se vuelve a encuadrar. */
+	private imageSize = "";
 	private fogLayer: FogLayer | null = null;
 
 	constructor(
@@ -104,7 +107,10 @@ export class PlayerMap extends Component {
 		this.registerEvent(
 			this.plugin.events.on("map-data", (path, data) => {
 				if (path !== this.file.path || !data) return;
-				this.data = normalizeMap(JSON.parse(JSON.stringify(data)));
+				// Otra imagen que el editor aún está midiendo: se sigue viendo la de antes hasta saber su tamaño (1.12, punto 11).
+				const map = normalizeMap(JSON.parse(JSON.stringify(data)));
+				if (map.image && !(map.width && map.height)) return;
+				this.data = map;
 				this.render();
 			}),
 		);
@@ -113,8 +119,9 @@ export class PlayerMap extends Component {
 				if (f === this.file) void this.readMap();
 			}),
 		);
-		// Ajustes (p. ej. la transparencia del relleno de las zonas).
-		this.registerEvent(this.plugin.events.on("settings", () => this.render()));
+		// Solo los ajustes que cambian lo que ven los jugadores: el aviso llega con cualquiera (1.12, punto 39).
+		const changed = mapSettingsChanged(() => this.plugin.settings, ["zoneFillTransparency", "fogShowUnder"]);
+		this.registerEvent(this.plugin.events.on("settings", () => changed() && this.render()));
 		// El DM cambió las etiquetas de los jugadores de este mapa.
 		this.registerEvent(
 			this.plugin.events.on("player-labels", (path) => {
@@ -145,6 +152,12 @@ export class PlayerMap extends Component {
 			this.imageOverlay?.remove();
 			this.imageOverlay = null;
 			this.imageKey = key;
+			const size = `${data.width}x${data.height}`;
+			// Con otro tamaño, el mapa entero se encuadra de nuevo; una región enviada, no: la eligió el DM.
+			if (data.width && data.height && size !== this.imageSize) {
+				if (this.imageSize && !this.region()) this.fitted = false;
+				this.imageSize = size;
+			}
 			const img = this.plugin.app.vault.getAbstractFileByPath(data.image);
 			if (img instanceof TFile && data.width && data.height)
 				// La imagen va en el panel más bajo de Leaflet: por encima quedan zonas, rutas y marcadores.
@@ -192,11 +205,16 @@ export class PlayerMap extends Component {
 		for (const pin of data.pins) {
 			if (!isPlayerVisible(data, "pins", pin) || hidden(pin)) continue;
 			const marker = L.marker(toLatLng(pin), { icon: pinIcon(pin), interactive: false, keyboard: false });
-			if (labels.pins && pin.name.trim()) marker.bindTooltip(pin.name, pinTooltipOptions(pin, true));
+			if (labels.pins && pin.name.trim()) marker.bindTooltip(tooltipText(pin.name), pinTooltipOptions(pin, true));
 			content.addLayer(marker);
 		}
 
 		if (!this.fitted) this.applyRegion(false);
+	}
+
+	private region(): MapRegion | null {
+		const pc = this.plugin.playerContent;
+		return pc && pc.kind === "map" && pc.path === this.file.path ? pc.region : null;
 	}
 
 	/** Encuadra la región que envió el DM (o el mapa entero). */
@@ -204,8 +222,7 @@ export class PlayerMap extends Component {
 		const { map, data } = this;
 		if (!map || !data || !data.width || !data.height || !this.el.clientWidth || !this.el.clientHeight) return;
 		this.fitted = true;
-		const pc = this.plugin.playerContent;
-		const region = pc && pc.kind === "map" && pc.path === this.file.path ? pc.region : null;
+		const region = this.region();
 		const bounds = region ? regionBounds(region) : mapBounds(data);
 		if (animate) map.flyToBounds(bounds, { duration: 0.8 });
 		else map.fitBounds(bounds, { animate: false });

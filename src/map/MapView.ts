@@ -12,8 +12,8 @@ import { DrawingLayer, laserStrokeExpired, Stroke } from "./drawing";
 import { constrainAngle, curvePoint, distToSegment, Pt } from "./geometry";
 // Mayús pulsada antes de hacer clic también arrastra (para alinear): ver leafletPatch.ts.
 import "./leafletPatch";
-import { ensureZonePane, nodeMarker, portalArrowLayers, pinIcon, pinTooltipOptions, pinTooltipText, segmentLabel, zoneNameLabel, zoneStyle } from "./render";
-import { pointInPolygon } from "./zones";
+import { ensureZonePane, nodeMarker, portalArrowLayers, pinIcon, pinTooltipOptions, segmentLabel, tooltipText, zoneNameLabel, zoneStyle } from "./render";
+import { pointInPolygon } from "./geometry";
 import { onMiddleClick, PinHoverParent } from "./hover";
 import { applyAutoNames } from "./autoName";
 import { linktextOf, parseWikilink, resolveWikilink } from "./links";
@@ -112,6 +112,16 @@ function modeHint(mode: Mode): string {
 	}
 }
 
+/** Asidero de una ruta o de una zona (vértice, punto de curva o fantasma), con el color de la suya. */
+const handleIcon = (cls: string) => L.divIcon({ className: cls, html: "", iconSize: [12, 12], iconAnchor: [6, 6] });
+const colorHandle = (m: L.Marker, color: string) => m.on("add", () => m.getElement()?.setCssProps({ "--route-color": color }));
+
+/** Borra un marcador; los portales que llevaban a él se quedan sin destino. */
+function deletePin(data: MapData, id: string): void {
+	data.pins = data.pins.filter((x) => x.id !== id);
+	for (const o of data.pins) if (o.targetPinId === id) o.targetPinId = undefined;
+}
+
 /** Vista de los archivos .smap: mapa de imagen con pines, capas, rutas y portales. */
 export class MapView extends TextFileView implements HistoryOwner {
 	mapData: MapData | null = null;
@@ -157,7 +167,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private editing = false;
 	private modeBtn: HTMLElement | null = null;
 	private propsBtn: HTMLElement | null = null;
-	/** Tus etiquetas (sección de etiquetas de la barra, ojo). No se guardan: al abrir el mapa, apagadas. */
+	/** Tus etiquetas (botón de las etiquetas de la barra). No se guardan: al abrir el mapa, apagadas. */
 	private labels: LabelState = { pins: false, routes: false, zones: false };
 	/** Capa activa: si es una capa del usuario, los pines y rutas nuevos van ahí. */
 	private currentLayerId: string | null = null;
@@ -168,7 +178,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	/** true = los nodos nuevos se añaden al principio de la ruta («Extender desde el inicio»). */
 	private extendAtStart = false;
 	private measureFrom: { pt: Pt; nodeId?: string } | null = null;
-	/** Mensaje de la medición en su panel («Elige el punto de llegada…», «No hay camino…»). */
+	/** Mensaje de la medición en sus opciones («Elige el punto de llegada…», «No hay camino…»). */
 	private measureMessage = "";
 	/** Puntos de salida y llegada de la medición, para dibujarlos. */
 	private measurePoints: Pt[] = [];
@@ -207,7 +217,6 @@ export class MapView extends TextFileView implements HistoryOwner {
 	private fogHidden = false;
 	private drawFrame = 0;
 	private drawDirty = { laser: false, pen: false };
-	/** true tras mover el mapa con el botón derecho: se anula el menú contextual de ese clic. */
 	/** true mientras se adapta tu vista a un cambio de tamaño: esos movimientos no se envían. */
 	private adapting = false;
 
@@ -691,19 +700,26 @@ export class MapView extends TextFileView implements HistoryOwner {
 				this.imageWarning = "";
 				const src = this.app.vault.getResourcePath(file);
 				if (!data.width || !data.height) {
+					// Mientras se leía, otro mapa, otra imagen o deshacer: lo nuevo ya se dibuja aparte (1.12, punto 11).
+					const image = data.image;
+					const replaced = () => this.mapData !== data || data.image !== image;
 					try {
 						const size = await loadImageSize(src);
+						if (replaced()) return;
 						data.width = size.width;
 						data.height = size.height;
 						// Dato técnico, no un cambio del usuario: se guarda sin pasar por el historial.
 						this.lastSnapshot = JSON.stringify(this.mapData);
 						this.requestSave();
+						this.announceData();
 					} catch {
+						if (replaced()) return;
 						notify(T("mapView.couldntReadTheImageSize"));
 						return;
 					}
 				}
 				// La imagen va en el panel más bajo de Leaflet: por encima quedan zonas, rutas y marcadores.
+				(this.imageOverlay as L.ImageOverlay | null)?.remove();
 				this.imageOverlay = L.imageOverlay(src, this.bounds(), { interactive: false, pane: "tilePane" }).addTo(map);
 				this.imageOverlay.bringToBack();
 				map.setMaxBounds(this.bounds().pad(0.5));
@@ -791,7 +807,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			keyboard: false,
 			riseOnHover: true,
 		});
-		marker.bindTooltip(pinTooltipText(pin), pinTooltipOptions(pin, this.labels.pins));
+		marker.bindTooltip(tooltipText(pin.name), pinTooltipOptions(pin, this.labels.pins));
 		// Con el mapa en la pantalla de jugadores, lo que ellos no ven sale semitransparente.
 		if (this.isOnPlayerScreen() && !isPlayerVisible(this.mapData!, "pins", pin)) marker.on("add", () => marker.getElement()?.addClass("strakes-not-player"));
 		marker.on("click", (e: L.LeafletMouseEvent) => this.onPinClick(pin, e.originalEvent));
@@ -839,7 +855,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			time.unknown === route.segments.length
 				? ""
 				: T("mapView.routeTimeAtPace", { time: formatHours(time.hours), pace: paceName, incomplete: time.unknown ? T("mapView.incomplete") : "" });
-		line.bindTooltip(`${route.name} · ${formatTotal(total, data.unit)}${timeTxt}`, {
+		line.bindTooltip(tooltipText(`${route.name} · ${formatTotal(total, data.unit)}${timeTxt}`), {
 			sticky: true,
 			className: "strakes-map-tooltip",
 		});
@@ -962,8 +978,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	 *  - ◦ puntos fantasma a mitad de cada tramo: al arrastrarlos se crea un punto de curva nuevo.
 	 */
 	private renderBendHandles(route: MapRoute, nodes: Map<string, RouteNode>, group: L.LayerGroup): void {
-		const handleIcon = (cls: string) => L.divIcon({ className: cls, html: "", iconSize: [12, 12], iconAnchor: [6, 6] });
-		const setColor = (m: L.Marker) => m.on("add", () => m.getElement()?.setCssProps({ "--route-color": route.color }));
+		const setColor = (m: L.Marker) => colorHandle(m, route.color);
 		const finish = () => {
 			this.persist();
 			this.renderAll();
@@ -1421,7 +1436,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		if (this.labels.zones) {
 			const label = zoneNameLabel(zone);
 			if (label) g.zones.addLayer(label);
-		} else if (zone.name.trim()) poly.bindTooltip(zone.name, { sticky: true, className: "strakes-map-tooltip" });
+		} else if (zone.name.trim()) poly.bindTooltip(tooltipText(zone.name), { sticky: true, className: "strakes-map-tooltip" });
 		poly.on("click", (e: L.LeafletMouseEvent) => this.onZoneClick(e));
 		// Con zonas solapadas, la de arriba no tiene por qué ser la que se quiere: el menú, como con el clic.
 		onMiddleClick(poly, (e) => {
@@ -1704,8 +1719,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	 * un nodo o del vértice de otra zona toma su posición (sin vínculo).
 	 */
 	private renderZoneHandles(zone: MapZone, poly: L.Polygon, group: L.LayerGroup, withGhosts: boolean): void {
-		const handleIcon = (cls: string) => L.divIcon({ className: cls, html: "", iconSize: [12, 12], iconAnchor: [6, 6] });
-		const setColor = (m: L.Marker) => m.on("add", () => m.getElement()?.setCssProps({ "--route-color": zone.borderColor }));
+		const setColor = (m: L.Marker) => colorHandle(m, zone.borderColor);
 		const tip = { direction: "top" as const, offset: [0, -8] as L.PointExpression, className: "strakes-map-tooltip" };
 		const redraw = () => poly.setLatLngs(zone.points.map((p) => this.ll(p)));
 		let snap: Pt | null = null;
@@ -2223,7 +2237,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	private static readonly ERASER_PX = 10;
 
-	/** «Borrar todos los dibujos» (clic derecho en el borrador): el lápiz y lo que quede del láser. */
+	/** «Borrar todos los dibujos» (botón de las opciones del borrador): el lápiz y lo que quede del láser. */
 	private clearDrawings(): void {
 		const path = this.file?.path;
 		if (!path) return;
@@ -2833,8 +2847,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 				if (!data) return;
 				const current = data.pins.find((x) => x.id === edited.id);
 				if (action === "delete") {
-					data.pins = data.pins.filter((x) => x.id !== edited.id);
-					for (const o of data.pins) if (o.targetPinId === edited.id) o.targetPinId = undefined;
+					deletePin(data, edited.id);
 				} else {
 					if (current) applyEdits(current, before, edited);
 					else data.pins.push(edited);
@@ -3026,9 +3039,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					.setWarning(true)
 					.setIcon("trash-2")
 					.onClick(() => {
-						const data = this.mapData!;
-						data.pins = data.pins.filter((x) => x.id !== pin.id);
-						for (const o of data.pins) if (o.targetPinId === pin.id) o.targetPinId = undefined;
+						deletePin(this.mapData!, pin.id);
 						this.persist();
 						this.renderAll();
 					}),
@@ -3466,7 +3477,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	/**
 	 * Clic con la herramienta Medir: el primero fija la salida; el segundo calcula. Entre dos
 	 * nodos, el camino más corto y el más rápido por las rutas visibles (si coinciden, solo uno);
-	 * entre dos puntos con escala, la línea recta. El resultado sale en el panel de Medir.
+	 * entre dos puntos con escala, la línea recta. El resultado sale en las opciones de Medir.
 	 */
 	private measurePick(p: Pt, nodeId?: string): void {
 		const data = this.mapData!;
@@ -3502,7 +3513,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.renderAll();
 	}
 
-	/** Dibuja en el mapa la medición: los puntos y el camino elegido en el panel (o la línea recta). */
+	/** Dibuja en el mapa la medición: los puntos y el camino elegido en las opciones (o la línea recta). */
 	private drawMeasure(): void {
 		const overlay = this.overlay;
 		const data = this.mapData;

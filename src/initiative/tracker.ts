@@ -30,7 +30,7 @@ export function lastNumber(base: string, existing: readonly string[]): number {
 	return max;
 }
 
-export interface RollResult {
+interface RollResult {
 	value: number;
 	detail: string;
 }
@@ -82,7 +82,7 @@ function roll(count: number, sides: number, modifier: number): RollResult {
  * resistencias), sin retrato recordado al añadir (en el encuentro solo se guarda el elegido) y sin copiar los PG
  * a los máximos al añadir (en un encuentro, máximos vacíos = los medios del statblock).
  */
-export interface CombatStore {
+interface CombatStore {
 	state(): CombatState;
 	save(): void;
 	editing?: boolean;
@@ -681,7 +681,6 @@ export class InitiativeTracker {
 		this.changed();
 	}
 
-
 	// ---------- Condiciones ----------
 
 	/**
@@ -1036,13 +1035,13 @@ export class InitiativeTracker {
 		return c.conditions.find((e) => conditionById(e.id, this.plugin.settings)?.rules.concentration) ?? null;
 	}
 
+	/** La plantilla de las condiciones en masa (solo en su copia): sus condiciones no terminan por los enlaces. */
+	templateId: string | null = null;
+
 	/**
 	 * Las condiciones con duración «concentración del lanzador» terminan si el lanzador ya
 	 * no tiene concentración o se concentra en otro conjuro. Se comprueba en cada cambio.
 	 */
-	/** La plantilla de las condiciones en masa (solo en su copia): sus condiciones no terminan por los enlaces. */
-	templateId: string | null = null;
-
 	private checkConcentrationLinks(): void {
 		for (const c of this.combatants) {
 			if (c.id === this.templateId) continue;

@@ -11,10 +11,10 @@ import { isObj } from "./readers";
  */
 
 /** Los usos de acción legendaria que se ponían si no había ninguno escrito (lo de los Manuales). */
-export const DEFAULT_LEGENDARY_USES = 3;
+const DEFAULT_LEGENDARY_USES = 3;
 
 /** Las propiedades de antes. */
-export const LEGACY_INTRO_KEYS = ["legendary_uses", "legendary_uses_lair", "legendary_header", "lair_actions_header"] as const;
+const LEGACY_INTRO_KEYS = ["legendary_uses", "legendary_uses_lair", "legendary_header", "lair_actions_header"] as const;
 
 type Obj = Record<string, unknown>;
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");

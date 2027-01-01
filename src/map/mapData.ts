@@ -346,7 +346,7 @@ export function routePath(route: MapRoute, nodes: Map<string, RouteNode>): Pt[] 
 
 // ---------- Distancias ----------
 
-export interface SegmentInfo {
+interface SegmentInfo {
 	value: number | null;
 	/** true si viene de la escala del mapa y no de un valor manual. */
 	estimated: boolean;
@@ -362,7 +362,7 @@ export function segmentDistance(data: MapData, route: MapRoute, i: number, nodes
 	return { value: null, estimated: false };
 }
 
-export interface RouteTotal {
+interface RouteTotal {
 	total: number;
 	unknown: number;
 	segments: number;
@@ -387,7 +387,6 @@ export function formatDistance(value: number, unit: string): string {
 }
 
 const KM_PER_MILE = 1.609344;
-
 
 /** Unidades de los selectores (ajustes, barra del mapa y Propiedades del mapa). Todas las reconoce `milesPerUnit`. */
 export function unitOptions(): { value: string; label: string }[] {
@@ -473,7 +472,7 @@ export function convertMapUnit(data: MapData, unit: string): void {
 	for (const z of data.zones) if (z.area !== undefined) z.area *= f * f;
 }
 
-export interface SegmentTime {
+interface SegmentTime {
 	hours: number | null;
 	/** true si viene de un tiempo escrito a mano (a paso normal). */
 	manual: boolean;
@@ -498,7 +497,7 @@ export function distanceTime(data: MapData, distance: number, pace: Pace): numbe
 	return mpu === null ? null : (distance * mpu) / PACES[pace].mph;
 }
 
-export interface TimeTotal {
+interface TimeTotal {
 	hours: number;
 	/** Tramos sin tiempo posible (ni manual ni distancia convertible). */
 	unknown: number;
@@ -558,7 +557,7 @@ export function parseHoursInput(s: string): number | null {
 }
 
 /** Un tramo recorrido dentro de un camino: qué ruta, qué tramo y en qué sentido. */
-export interface PathLeg {
+interface PathLeg {
 	routeId: string;
 	seg: number;
 	reversed: boolean;

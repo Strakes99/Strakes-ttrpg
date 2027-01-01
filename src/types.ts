@@ -2,6 +2,7 @@
 import type { Armor } from "./statblock/armor";
 import type { SectionPlace } from "./player/section";
 import type { Weapon } from "./statblock/weapons";
+import type { StatblockTemplate } from "./statblock/template";
 import type { LinkColors } from "./links/linkColors";
 import type { ConditionLinkColors } from "./links/conditionColors";
 import type { DamageColors } from "./statblock/damageColors";
@@ -144,11 +145,10 @@ export interface HpTrigger {
 }
 
 /** La condición se aplica sola cuando otra condición acumulativa llega a un nivel (Agotamiento 6 → Muerto). */
-export interface LevelTrigger {
+interface LevelTrigger {
 	conditionId: string;
 	minLevel: number;
 }
-
 
 /**
  * Automatismos de una condición. Los tienen igual las de las reglas básicas y las
@@ -345,8 +345,8 @@ export interface Encounter {
 }
 
 /** "overlay": caja en una esquina; si la pantalla de jugadores está vacía, se amplía para llenarla. */
-export type InitiativeDisplay = "off" | "overlay" | "cards";
-export type OverlayPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+type InitiativeDisplay = "off" | "overlay" | "cards";
+type OverlayPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
 // ---------- Pantalla de jugadores ----------
 
@@ -657,5 +657,5 @@ export const MAP_EXTENSION = "smap";
 
 export const VIEW_TYPE_PLAYER = "strakes-player-screen";
 export const VIEW_TYPE_INITIATIVE = "strakes-initiative";
-export const VIEW_TYPE_MAP = "strakes-map";import type { StatblockTemplate } from "./statblock/template";
+export const VIEW_TYPE_MAP = "strakes-map";
 

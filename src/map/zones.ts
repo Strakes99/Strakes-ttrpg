@@ -1,9 +1,5 @@
 import { numberLocale } from "../i18n";
 import { Pt } from "./geometry";
-
-// Se usa junto con el resto de la geometría de zonas: está en geometry.ts para que la niebla
-// (fogData.ts) pueda usarla sin depender del modelo de datos.
-export { pointInPolygon } from "./geometry";
 import { MapData, MapZone } from "./mapData";
 
 // Zonas: polígonos de lados rectos (puntos en píxeles de la imagen, como el resto del mapa).
@@ -42,7 +38,6 @@ export function polygonCentroid(points: readonly Pt[]): Pt {
 	}
 	return { x: cx / (3 * a), y: cy / (3 * a) };
 }
-
 
 /**
  * Área de una zona en unidades² del mapa: la escrita a mano tiene prioridad; si no, la calculada

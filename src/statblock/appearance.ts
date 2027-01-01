@@ -20,7 +20,7 @@ import { isObj } from "./readers";
  */
 
 /** El estilo de un texto del statblock. */
-export interface TextAppearance {
+interface TextAppearance {
 	font?: string;
 	size?: number;
 	weight?: number;
@@ -121,7 +121,7 @@ export interface TemplateAppearance {
  * del desarrollador el 2026-12-14), un estilo como los de texto: fuente, tamaño, grosor, versalitas y cursiva (lo
  * que no se cambia, lo del texto en el que está: el «Resaltado» en las frases) y el color al final.
  */
-export interface DamageAppearance {
+interface DamageAppearance {
 	font?: string;
 	size?: number;
 	weight?: number;
@@ -136,8 +136,8 @@ export interface DamageAppearance {
 }
 
 /** Los modos de color de «Daño y curación» (sin color: ninguno). */
-export const DAMAGE_COLOR_MODES = ["highlight", "red", "type"] as const;
-export type DamageColorMode = (typeof DAMAGE_COLOR_MODES)[number];
+const DAMAGE_COLOR_MODES = ["highlight", "red", "type"] as const;
+type DamageColorMode = (typeof DAMAGE_COLOR_MODES)[number];
 export const isDamageColorMode = (v: unknown): v is DamageColorMode => (DAMAGE_COLOR_MODES as readonly unknown[]).includes(v);
 
 const THEME_COLORS: Record<string, string> = {

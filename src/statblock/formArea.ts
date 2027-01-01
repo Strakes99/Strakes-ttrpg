@@ -5,7 +5,7 @@ import type { FormKit } from "./formKit";
 type Obj = Record<string, unknown>;
 
 /** Un trozo del área: lo que dibuja en su fila y si se estira (el texto de «Especial»). */
-export interface AreaPart {
+interface AreaPart {
 	build: (el: HTMLElement) => void;
 	grow?: boolean;
 }

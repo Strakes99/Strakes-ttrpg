@@ -187,10 +187,10 @@ body.strakes-player-window .workspace-leaf-content[data-type="strakes-player-scr
 	max-width: 45%;
 	max-height: 80%;
 }
-.strakes-player-initiative.pos-top-left { top: 16px; left: 16px; }
-.strakes-player-initiative.pos-top-right { top: 16px; right: 16px; }
-.strakes-player-initiative.pos-bottom-left { bottom: 16px; left: 16px; }
-.strakes-player-initiative.pos-bottom-right { bottom: 16px; right: 16px; }
+.strakes-player-initiative.pos-top-left { top: var(--size-4-4); left: var(--size-4-4); }
+.strakes-player-initiative.pos-top-right { top: var(--size-4-4); right: var(--size-4-4); }
+.strakes-player-initiative.pos-bottom-left { bottom: var(--size-4-4); left: var(--size-4-4); }
+.strakes-player-initiative.pos-bottom-right { bottom: var(--size-4-4); right: var(--size-4-4); }
 .strakes-pi-box {
 	font-size: var(--init-text, 20px);
 	width: max-content;
@@ -869,14 +869,13 @@ button.strakes-init-thumb svg {
 	text-decoration: line-through;
 	color: var(--text-faint);
 }
-.strakes-init-stats { font-size: var(--font-ui-smaller); }
+.strakes-init-stats { font-size: var(--font-ui-smaller); flex-wrap: wrap; row-gap: var(--size-4-1); }
 .strakes-init-hp {
 	display: flex;
 	align-items: center;
 	gap: var(--size-2-1);
 }
 .strakes-init-hp input { width: 3em; text-align: center; }
-.strakes-init-stats { flex-wrap: wrap; row-gap: var(--size-4-1); }
 /* PG temporales junto a los actuales: «30 (18) / 45» */
 .strakes-init-temp {
 	color: var(--color-blue);
@@ -1497,10 +1496,6 @@ button.strakes-init-thumb svg {
 .strakes-tool.is-active {
 	background: var(--interactive-accent);
 	color: var(--text-on-accent);
-}
-.strakes-tool.mod-cta {
-	background: var(--color-green);
-	color: #fff;
 }
 .strakes-toolbar-sep {
 	width: 1px;
@@ -2130,7 +2125,7 @@ input[type="range"].strakes-fog-size {
 	border: 1px solid var(--background-modifier-border);
 	box-shadow: var(--shadow-s);
 	font-size: var(--font-ui-small);
-	padding: 2px 6px;
+	padding: var(--size-2-1) var(--size-2-3);
 }
 /* La flecha del globo, del color del tema en las cuatro direcciones (las etiquetas que siguen al
    cursor, como las de rutas y zonas, salen a un lado y antes la flecha se quedaba blanca). */
@@ -2148,7 +2143,7 @@ input[type="range"].strakes-fog-size {
 }
 /* Nombre fijo de un marcador (etiquetas encendidas): la misma pastilla que las etiquetas de rutas y zonas. */
 .leaflet-tooltip.strakes-map-label {
-	padding: 1px 5px;
+	padding: var(--size-2-1) var(--size-2-3);
 	border: none;
 	border-radius: 8px;
 	box-shadow: none;
@@ -2217,7 +2212,7 @@ input[type="range"].strakes-fog-size {
 	white-space: nowrap;
 	font-size: 11px;
 	font-weight: 600;
-	padding: 1px 5px;
+	padding: var(--size-2-1) var(--size-2-3);
 	border-radius: 8px;
 	background: rgba(20, 20, 24, 0.82);
 	color: #fff;
@@ -2272,7 +2267,6 @@ input[type="range"].strakes-fog-size {
 .strakes-seg-time.is-invalid {
 	border-color: var(--text-error);
 }
-/* Selector de paso de viaje en la barra del mapa */
 
 /* Título de la nota en la vista previa de un pin (Ctrl + cursor sobre el pin) */
 .hover-popover.strakes-pin-preview {
@@ -3108,7 +3102,7 @@ details.strakes-stat-spell-level > summary {
 	z-index: 1;
 	background: var(--strakes-pin-background, var(--background-primary));
 }
-.strakes-stat-count {
+.strakes-stat-title-count {
 	white-space: nowrap;
 }
 /* Con varias clases, el tipo delante de las suyas: «Trucos: Mago 4/4, Clérigo 3/3». */
@@ -3116,7 +3110,7 @@ details.strakes-stat-spell-level > summary {
 	font-weight: var(--font-bold);
 }
 .strakes-stat-pin.is-over,
-.strakes-stat-count.is-over {
+.strakes-stat-title-count.is-over {
 	color: var(--text-warning);
 }
 /* En Live Preview, Obsidian le pone `overflow: hidden` al bloque con el ratón encima, y nada de dentro se queda fijo: con
@@ -4955,17 +4949,9 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 .strakes-sb-input.is-short {
 	width: 5.5em;
 }
-/* El tipo de daño cabe entero: el más largo es «Contundente» / «Bludgeoning» (pedido del desarrollador). */
-.strakes-sb-input.is-damage-type {
-	width: 8em;
-}
 /* Ataques y salvaciones con campos (1.5.2): campos cortos, el selector, el recuadro de sus campos y el daño. */
 .strakes-sb-input.is-tiny {
 	width: 4.5em;
-}
-/* Las veces del daño de un conjuro (un número de una o dos cifras): más corto, para que quitar quepa en la fila. */
-.strakes-sb-input.is-mini {
-	width: 2.5em;
 }
 .strakes-sb-kind {
 	align-self: flex-start;
@@ -5005,27 +4991,9 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	color: var(--text-warning);
 	font-size: var(--font-ui-smaller);
 }
-/* Un aviso dentro de una fila flexible, en su propia fila (el de sintonizados, bajo las etiquetas del equipo). */
-.strakes-sb-warning.is-row {
-	flex-basis: 100%;
-}
 .strakes-sb-check.is-hidden,
 .strakes-sb-warning.is-hidden {
 	display: none;
-}
-.strakes-sb-toggles {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--size-4-1);
-}
-.strakes-sb-toggle {
-	font-size: var(--font-ui-smaller);
-	padding: var(--size-2-1) var(--size-4-2);
-	height: auto;
-}
-.strakes-sb-toggle.is-active {
-	background-color: var(--interactive-accent);
-	color: var(--text-on-accent);
 }
 .strakes-sb-tags {
 	display: flex;
@@ -5146,24 +5114,6 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 }
 .strakes-sb-slot > .strakes-sb-textarea-wrap {
 	flex: 1 1 100%;
-}
-.is-placeholder {
-	visibility: hidden;
-}
-/* Velocidades y sentidos: en columnas que coinciden de una fila a otra. Una rejilla (2026-12-06): con el formulario
-   estrecho, las columnas encogen (las etiquetas largas pasan a dos líneas y los campos se estrechan) en lugar de saltar
-   la última a la línea siguiente, que descolocaba las filas (visto por el desarrollador). */
-.strakes-sb-line.is-columns {
-	display: grid;
-	grid-template-columns: 8em repeat(3, minmax(0, 15em));
-}
-.strakes-sb-line.is-columns > .strakes-sb-slot:not(:first-child) {
-	flex-wrap: nowrap;
-	min-width: 0;
-}
-.strakes-sb-line.is-columns > .strakes-sb-slot:not(:first-child) > .strakes-sb-input {
-	flex: 0 1 5.5em;
-	min-width: 3em;
 }
 .strakes-sb-alignment-preview {
 	font-size: var(--font-ui-small);
@@ -5354,8 +5304,8 @@ body.theme-dark.strakes-cond-colors-statblocks .strakes-option-card .strakes-lin
 	text-decoration-style: var(--link-unresolved-decoration-style);
 	text-decoration-color: var(--strakes-lb, var(--link-unresolved-decoration-color));
 }
-/* En la pantalla de jugadores, los enlaces no hacen nada (1.11); el + y el − de un mapa, sí. */
-.strakes-player-content :is(a:not(.leaflet-control-zoom a), .strakes-link, .strakes-stat-option-card) {
+/* En la pantalla de jugadores, los enlaces no hacen nada (1.11). */
+.strakes-player-content :is(a, .strakes-link, .strakes-stat-option-card) {
 	pointer-events: none;
 }
 /* Una ficha que ya estaba abierta y se vuelve a pedir: se resalta un momento, con su sombra. */
@@ -6478,7 +6428,7 @@ button.strakes-enc-thumb {
 }
 .strakes-enc-table th.is-icon-col .strakes-enc-sort-arrow {
 	position: absolute;
-	right: 8px;
+	right: var(--size-4-2);
 	top: 50%;
 	transform: translateY(-50%);
 }

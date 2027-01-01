@@ -111,7 +111,7 @@ export class IconLibrary {
 				notify(T("icons.isntAValidSvgSkipped", { name: file.name }));
 				continue;
 			}
-			let name = safeIconName(basename(file.name)) || "icono";
+			let name = safeIconName(basename(file.name)) || "icon";
 			if (await exists(name)) {
 				const suggested = await this.freeName(name, exists);
 				let choice: IconConflictChoice;
@@ -195,7 +195,6 @@ export function iconFolder(name: string): string {
 	const i = name.lastIndexOf("/");
 	return i >= 0 ? name.slice(0, i) : "";
 }
-
 
 /**
  * Pinta todas las formas del SVG de un color: cambia los rellenos y trazos que no

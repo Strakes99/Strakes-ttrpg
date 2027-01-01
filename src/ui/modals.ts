@@ -81,9 +81,8 @@ class IconConflictModal extends Modal {
 	}
 }
 
-/** Pide un texto al usuario. Resuelve null si se cancela. */
 /** Opciones de `promptText`. `extra`: otro botón, a la izquierda, que cierra el diálogo (sin valor) y hace lo suyo. */
-export interface PromptOptions {
+interface PromptOptions {
 	placeholder?: string;
 	value?: string;
 	description?: string;
@@ -94,6 +93,7 @@ export interface PromptOptions {
 	check?: { text: string; value: boolean; onChange: (v: boolean) => void };
 }
 
+/** Pide un texto al usuario. Resuelve null si se cancela. */
 export function promptText(app: App, title: string, opts: PromptOptions = {}): Promise<string | null> {
 	return new Promise((resolve) => {
 		const modal = new PromptModal(app, title, opts, resolve);
@@ -201,7 +201,7 @@ export function confirmReset(app: App, name: string): Promise<boolean> {
 }
 
 /** Una opción de `choiceDialog`. */
-export interface DialogChoice<V> {
+interface DialogChoice<V> {
 	text: string;
 	value: V;
 	/** El botón principal (color de acento). */
@@ -344,7 +344,7 @@ export interface FooterAction {
 	destructive?: boolean;
 }
 
-export interface FooterOptions {
+interface FooterOptions {
 	/** La acción principal, destacada; es también lo que hace Intro. */
 	main: FooterAction;
 	/** Otras salidas del diálogo, entre la principal y Cancelar. */

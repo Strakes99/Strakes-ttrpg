@@ -48,11 +48,11 @@ function acOf(v: unknown): { ac?: number } {
 
 /**
  * La iniciativa del alta (para `parseInitiative`): lo escrito; vacío y con un modificador del statblock,
- * 1d20 más el modificador. Negativo como «d20-1», porque «-1» se lee como un número fijo.
+ * 1d20 más el modificador.
  */
 export function initiativeInput(typed: string, mod: number | undefined): string {
 	if (typed.trim() || mod === undefined) return typed;
-	return mod >= 0 ? `+${mod}` : `d20${mod}`;
+	return mod >= 0 ? `+${mod}` : String(mod);
 }
 
 /** Al añadir un combatiente (1.10, paso 13): lo de `initiativeInput` o, vacía y en un PJ que espera su tirada, `null` (sin iniciativa). */

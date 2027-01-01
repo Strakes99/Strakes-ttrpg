@@ -90,7 +90,7 @@ const SMALL_WIDTH = 320;
  * inferior y se recuerda (`statblockPopoverHeight`; 0 = la de siempre, el 60 % de la ventana). Es su altura
  * máxima: un statblock más corto deja la ficha flotante a su medida, sin cambiar la recordada.
  */
-export function statblockHeight(plugin: StrakesTTRPG, el: HTMLElement): void {
+function statblockHeight(plugin: StrakesTTRPG, el: HTMLElement): void {
 	const h = plugin.settings.statblockPopoverHeight;
 	// Sin pasar de la ventana (1.5.1, paso 9): en una pantalla más baja que cuando se eligió, el borde quedaba fuera.
 	el.setCssStyles({ maxHeight: h > 0 ? `${Math.min(h, el.win.innerHeight - 16)}px` : "" });
@@ -466,7 +466,7 @@ class LinkPopover {
 			return;
 		}
 		this.iconTitle(title, "scroll-text", file.basename);
-		this.addOpenButton(title, file);
+		this.addOpenButton(file);
 		// Lo gastado se ve como en su nota, pero aquí no se marca (1.10, paso 11c.3c, D2): solo en la nota.
 		const block = this.liveBlock(body);
 		let readsSpells = false;
@@ -526,7 +526,7 @@ class LinkPopover {
 		};
 		let shown = readSpell(fm as Record<string, unknown>, nameOf).name;
 		iconTitle(shown);
-		this.addOpenButton(title, file);
+		this.addOpenButton(file);
 		const block = this.liveBlock(body);
 		const draw = async () => {
 			const now: unknown = app.metadataCache.getFileCache(file)?.frontmatter;
@@ -552,7 +552,7 @@ class LinkPopover {
 	}
 
 	/** Botón para abrir la nota, antes de la × (cabecera: chincheta, columnas, nota, ×). */
-	private addOpenButton(_title: HTMLElement, file: TFile): HTMLElement {
+	private addOpenButton(file: TFile): HTMLElement {
 		const open = createEl("button", { cls: "clickable-icon strakes-open-note", attr: { "aria-label": T("links.openNote") } });
 		this.head.insertBefore(open, this.closeBtn);
 		setIcon(open, "file-text");
@@ -597,7 +597,7 @@ class LinkPopover {
 			});
 			return;
 		}
-		const open = this.addOpenButton(title, src.file);
+		const open = this.addOpenButton(src.file);
 		local.push(() => open.remove());
 		const block = this.liveBlock(body);
 		local.push(() => {

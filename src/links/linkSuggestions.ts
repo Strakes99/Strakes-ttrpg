@@ -25,7 +25,7 @@ export type LinkSuggestItem = ({ type: "kind"; kind: LinkKind } | { type: "name"
  * Lo que cuenta de la nota que se escribe para los «Sin crear»: se quitan sus marcas guardadas (las del índice para `file`,
  * leídas cuando el índice ya está hecho) y se ponen las de ahora (`live`).
  */
-export interface LiveUses {
+interface LiveUses {
 	file: string | null;
 	live: TagUse[];
 }

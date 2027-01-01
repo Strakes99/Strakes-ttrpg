@@ -14,31 +14,31 @@ export const SPELL_BLOCK = "strakes-spell";
 export const DEFAULT_SPELL_SYSTEM = "dnd5e-2024";
 
 export const SCHOOLS = ["abjuration", "conjuration", "divination", "enchantment", "evocation", "illusion", "necromancy", "transmutation"] as const;
-export type School = (typeof SCHOOLS)[number];
+type School = (typeof SCHOOLS)[number];
 
 /** Unidades del tiempo de lanzamiento. */
 export const CAST_UNITS = ["action", "bonus_action", "reaction", "minute", "hour"] as const;
-export type CastUnit = (typeof CAST_UNITS)[number];
+type CastUnit = (typeof CAST_UNITS)[number];
 
 /** Tipos de alcance: con `distance`, un número y una unidad. */
 export const RANGE_TYPES = ["self", "touch", "distance", "sight", "unlimited", "special"] as const;
-export type RangeType = (typeof RANGE_TYPES)[number];
+type RangeType = (typeof RANGE_TYPES)[number];
 
 export const DISTANCE_UNITS = ["feet", "miles"] as const;
 export type DistanceUnit = (typeof DISTANCE_UNITS)[number];
 
 export const DURATION_TYPES = ["instant", "timed", "permanent", "special"] as const;
-export type DurationType = (typeof DURATION_TYPES)[number];
+type DurationType = (typeof DURATION_TYPES)[number];
 
 export const DURATION_UNITS = ["round", "minute", "hour", "day"] as const;
-export type DurationUnit = (typeof DURATION_UNITS)[number];
+type DurationUnit = (typeof DURATION_UNITS)[number];
 
 /** Cómo termina una duración permanente: al disiparse, al desencadenarse, o las dos. */
 export const DURATION_ENDS = ["dispel", "trigger"] as const;
-export type DurationEnd = (typeof DURATION_ENDS)[number];
+type DurationEnd = (typeof DURATION_ENDS)[number];
 
 export const COMPONENTS = ["v", "s", "m"] as const;
-export type SpellComponent = (typeof COMPONENTS)[number];
+type SpellComponent = (typeof COMPONENTS)[number];
 
 /** Un tiempo de lanzamiento: «1 acción», «8 horas». */
 export interface CastingTime {
@@ -49,7 +49,7 @@ export interface CastingTime {
 }
 
 /** El alcance: `amount` y `unit` solo con `distance`. */
-export interface SpellRange {
+interface SpellRange {
 	type: RangeType;
 	amount?: number;
 	unit?: DistanceUnit;
@@ -139,7 +139,7 @@ export const SCALING_WHEN = ["slot", "every", "character", "other"] as const;
 export type ScalingWhen = (typeof SCALING_WHEN)[number];
 /** Los niveles del personaje en los que sube un truco, si la nota no dice otros. */
 export const CANTRIP_LEVELS: readonly number[] = [5, 11, 17];
-export interface SpellScaling {
+interface SpellScaling {
 	when: ScalingWhen;
 	every?: number;
 	levels?: number[];
@@ -166,7 +166,7 @@ export function parseLevels(v: unknown): number[] {
 }
 
 /** Una opción del daño: sus partes, unidas por «más». Las opciones, unidas por «o». */
-export interface SpellDamageOption {
+interface SpellDamageOption {
 	parts: SpellDamagePart[];
 	/** Desde qué nivel del personaje vale (1.12), hasta que llega el siguiente (`activeOptions`); sin él, siempre. */
 	from?: number;
@@ -174,11 +174,11 @@ export interface SpellDamageOption {
 
 /** Lo que da una curación que no es curar (1.11): PG temporales o PG máximos. */
 export const HEALING_TYPES = ["temp", "max"] as const;
-export type HealingType = (typeof HEALING_TYPES)[number];
+type HealingType = (typeof HEALING_TYPES)[number];
 
 /** Qué pasa si se supera la salvación (1.11), como en las de los statblocks. */
 export const SAVE_SUCCESS = ["half", "none", "text"] as const;
-export type SaveSuccess = (typeof SAVE_SUCCESS)[number];
+type SaveSuccess = (typeof SAVE_SUCCESS)[number];
 
 /**
  * Una parte de la curación: como una de daño, con `type` solo si no cura (PG temporales o máximos; 1.11). `dice` admite un número fijo (*Sanar*: 70); `bonus`, lo que se suma, y
@@ -195,18 +195,18 @@ export interface Healing {
 	per_level?: string;
 }
 /** Una opción de la curación, como las del daño (1.11): sus partes, unidas por «más». Las opciones, unidas por «o». */
-export interface HealingOption {
+interface HealingOption {
 	parts: Healing[];
 	/** Como en el daño (1.12). */
 	from?: number;
 }
 
 /** Las curaciones con texto que se reconocen y se traducen: por su id y escritas, en los dos idiomas. */
-export const HEALING_TEXTS = {
+const HEALING_TEXTS = {
 	half_damage: ["mitad del daño", "mitad del daño infligido", "mitad del daño causado", "half damage", "half the damage", "half of the damage", "half the damage dealt"],
 	all_hp: ["pg", "pv", "puntos de golpe", "puntos de vida"].flatMap((x) => [`todos los ${x}`, `todos sus ${x}`]).concat(["hp", "hit points"].flatMap((x) => [`all ${x}`, `all its ${x}`, `all their ${x}`])),
 } as const satisfies Record<string, readonly string[]>;
-export type HealingText = keyof typeof HEALING_TEXTS;
+type HealingText = keyof typeof HEALING_TEXTS;
 export const isHealingText = (x: string): x is HealingText => x in HEALING_TEXTS;
 /**
  * Una curación escrita que no son dados ni un número: el id de una reconocida o el texto. Lo que empieza por un número o por
@@ -266,7 +266,7 @@ export const characterTier = (level: number | undefined, levels: readonly number
  * Los dados subidos `tier` veces: «1d10» con «+1d10» por vez, dos veces → «3d10». Si lo que sube no es del mismo dado (o
  * lleva bono), los de base.
  */
-export function scaledDice(dice: string, perLevel: string | undefined, tier: number): string {
+function scaledDice(dice: string, perLevel: string | undefined, tier: number): string {
 	const base = /^(\d+)d(\d+)$/.exec(dice);
 	const up = perLevel ? /^\+?(\d+)d(\d+)$/.exec(perLevel.trim()) : null;
 	return base && up && base[2] === up[2] && tier ? `${Number(base[1]) + Number(up[1]) * tier}d${base[2]}` : dice;
@@ -549,8 +549,6 @@ function readScaling(v: unknown): SpellScaling | undefined {
 		text: when === "other" ? opt(v.text) : undefined,
 	});
 }
-
-export { checkId };
 
 /** Espera para redibujar lo que saca datos de las notas de conjuro: al cambiar muchas seguidas, una sola vez (V4 del 14b). */
 export const SPELL_NOTES_MS = 300;

@@ -21,8 +21,8 @@ import { showMenu } from "../ui/menu";
  * reutilizar el formulario de statblocks, sin código duplicado). Cada campo está ligado a una propiedad del borrador (las
  * propiedades de la nota tal cual) y la cambia al escribir; `changed()` avisa a la vista y recalcula los placeholders.
  *
- * Visibilidad por campo (regla 6 de la maqueta del formulario): lo que la plantilla no dibuja deja su hueco, invisible, y
- * va a la sección plegada «No se muestran en esta plantilla», en la misma posición de su fila (`renderSections`).
+ * Visibilidad por campo (regla 6 de la maqueta del formulario): lo que la plantilla no dibuja va a la
+ * sección plegada «No se muestran en esta plantilla» (`renderSections`).
  */
 
 export type Obj = Record<string, unknown>;
@@ -39,7 +39,7 @@ export interface FormColumn {
 }
 
 /** Lo propio de una tabla que no es de daño (la de la curación, 1.11): sus botones y lo que se desactiva. */
-export interface AmountTableOptions {
+interface AmountTableOptions {
 	addPart: string;
 	addOption: string;
 	/** En las filas en las que se cumple (se mira al escribir en la primera columna), los campos de texto y las casillas de las demás se desactivan. */
@@ -411,17 +411,8 @@ export function fitGrowTexts(root: HTMLElement): void {
  */
 const textareaHeights = new WeakMap<object, Map<string, string>>();
 
-/** Hace invisible e inerte un campo que deja su hueco (y sin destino de los clics de la vista previa). */
-export function placeholder(el: HTMLElement): void {
-	el.addClass("is-placeholder");
-	el.setAttr("inert", "");
-	el.setAttr("aria-hidden", "true");
-	el.removeAttribute("data-sb-target");
-	for (const x of Array.from(el.querySelectorAll("[data-sb-target]"))) x.removeAttribute("data-sb-target");
-}
-
 /** Lo que un formulario da a sus piezas. `A`: lo que reciben los placeholders calculados (el statblock leído…). */
-export interface KitContext<A extends unknown[]> {
+interface KitContext<A extends unknown[]> {
 	app: App;
 	container: HTMLElement;
 	/** Tras cualquier cambio de un valor. */
@@ -458,8 +449,6 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	container.empty();
 	container.addClass("strakes-sb-form");
 
-	/** Campos de texto de cada propiedad (para los que salen dos veces: en su sitio y su hueco). */
-	const peers = new WeakMap<Obj, Map<string, HTMLInputElement[]>>();
 	/** Marca un campo con el destino de los clics de la vista previa (`data-sb-target`). */
 	const mark = <E extends HTMLElement>(el: E, target: string): E => {
 		el.setAttr("data-sb-target", target);
@@ -494,14 +483,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		const el = parent.createEl("input", { type: "text", cls: `strakes-sb-input ${opts.cls ?? ""}`.trim() });
 		el.value = display(obj[key]);
 		if (opts.placeholder) el.placeholder = opts.placeholder;
-		// Si el mismo campo sale en dos sitios (en su sitio y, invisible, su hueco), lo escrito en uno pasa al otro.
-		let byKey = peers.get(obj);
-		if (!byKey) peers.set(obj, (byKey = new Map<string, HTMLInputElement[]>()));
-		const same = byKey.get(key) ?? [];
-		byKey.set(key, same);
-		same.push(el);
 		el.addEventListener("input", () => {
-			for (const other of same) if (other !== el) other.value = el.value;
 			const text = el.value;
 			const kind = opts.kind ?? "text";
 			el.removeClass("is-invalid");
@@ -598,28 +580,10 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	};
 	const intField = (parent: HTMLElement, obj: Obj, key: string, placeholder = "") => input(parent, obj, key, { kind: "int", cls: "is-tiny", placeholder });
 
-	/** Botones que alternan valores de una lista (daños, condiciones, armaduras, armas, salvaciones). */
-	const toggles = (parent: HTMLElement, list: () => string[], save: (l: string[]) => void, options: [string, string][]) => {
-		const wrap = parent.createDiv("strakes-sb-toggles");
-		for (const [value, label] of options) {
-			const b = wrap.createEl("button", { cls: "strakes-sb-toggle", text: label });
-			const on = () => list().some((x) => x.toLowerCase() === value.toLowerCase());
-			b.toggleClass("is-active", on());
-			b.addEventListener("click", (e) => {
-				e.preventDefault();
-				const l = list();
-				save(on() ? l.filter((x) => x.toLowerCase() !== value.toLowerCase()) : [...l, value]);
-				b.toggleClass("is-active", on());
-				changed();
-			});
-		}
-		return wrap;
-	};
-
 	/**
 	 * Etiquetas (tamaño, tipo, subtipos, idiomas, equipo, origen…; regla 2 de la maqueta, conjunto abierto): cada una con
-	 * su ×; se añaden con Intro, al elegir una sugerencia o al salir del campo. `only` filtra cuáles se muestran (las demás
-	 * de la lista se conservan); `label` traduce las conocidas; `suggest` ofrece opciones (sin las que ya están); `strict`,
+	 * su ×; se añaden con Intro, al elegir una sugerencia o al salir del campo.
+	 * `label` traduce las conocidas; `suggest` ofrece opciones (sin las que ya están); `strict`,
 	 * solo las sugeridas (lo demás se marca y no se añade). Se cambian de orden arrastrándolas o con las flechas (`tagDrag.ts`).
 	 */
 	const tags = (
@@ -627,7 +591,6 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		obj: Obj,
 		key: string,
 		opts: {
-			only?: (x: string) => boolean;
 			label?: (x: string) => string;
 			suggest?: () => SuggestOption[];
 			strict?: boolean;
@@ -703,7 +666,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 			shown = [];
 			items().forEach((x, i) => {
 				const text = textOf(x);
-				if (!text || (opts.only && !opts.only(text))) return;
+				if (!text) return;
 				const chip = chips.createSpan("strakes-sb-tag");
 				const refocus = (el: HTMLElement, kind: "flag" | "mark") => {
 					if (focus?.i === i && focus.kind === kind) el.focus();
@@ -951,16 +914,15 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	};
 
 	/**
-	 * Una distancia (regla 8): el número y, detrás, la unidad. La nota la guarda en pies (o en millas, con `unitKey` a
+	 * Una distancia (regla 8): el número y, detrás, la unidad. La nota la guarda en pies (o en millas, con `unit` a
 	 * `miles`); con `system` (el ajuste `formDistanceUnit`) a `meters` se escribe y se ve en metros (o kilómetros): 5 pies son
 	 * 1,5 m y una milla, 1,6 km, como en las hojas; a `squares`, en casillas de 5 pies (lo que no es múltiplo de 5, con
 	 * decimales; las millas siguen en millas). Con `miles`, la unidad es un desplegable (pies o millas; m o km; al cambiarla, `onUnit`); sin él, un texto;
 	 * con `unit: "none"`, ninguna (otro campo de la fila la lleva). Admite decimales, con coma o punto; lo que no es un
 	 * número se marca y no se guarda.
 	 */
-	const distanceField = (parent: HTMLElement, obj: Obj, key: string, o: { system: "feet" | "meters" | "squares"; miles?: boolean; unitKey?: string; unit?: "none"; onUnit?: () => void }) => {
-		const unitKey = o.unitKey ?? "unit";
-		const inMiles = () => o.miles === true && obj[unitKey] === "miles";
+	const distanceField = (parent: HTMLElement, obj: Obj, key: string, o: { system: "feet" | "meters" | "squares"; miles?: boolean; unit?: "none"; onUnit?: () => void }) => {
+		const inMiles = () => o.miles === true && obj.unit === "miles";
 		const factor = () => distanceFactor(o.system, inMiles());
 		const round = (n: number) => Math.round(n * 100) / 100;
 		const lang = currentLanguage();
@@ -992,7 +954,7 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 				["miles", names[1]],
 			],
 			() => (inMiles() ? "miles" : "feet"),
-			(v) => (v === "miles" ? (obj[unitKey] = v) : delete obj[unitKey]),
+			(v) => (v === "miles" ? (obj.unit = v) : delete obj.unit),
 		).addEventListener("change", () => {
 			el.value = shown();
 			o.onUnit?.();
@@ -1124,10 +1086,9 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 	/**
 	 * Dibuja las secciones: cada una en su sitio y, sin `showAll`, lo que la plantilla no muestra (`shown`) en la sección
 	 * plegada «No se muestran en esta plantilla», con el título de cada sección encima de lo suyo. Al acabar, los
-	 * placeholders calculados. `keepGaps`: lo que no es de cada parte deja su hueco, invisible (el formulario de statblocks);
-	 * sin él, no deja nada (regla 6 de la maqueta de formularios V2; el de conjuros desde el paso 11c.3f).
+	 * placeholders calculados. Lo que no es de cada parte no deja hueco (regla 6 de la maqueta de formularios V2).
 	 */
-	const renderSections = <V extends string>(sections: FormSection<V>[], shown: (v: V) => boolean, showAll: boolean, keepGaps = true) => {
+	const renderSections = <V extends string>(sections: FormSection<V>[], shown: (v: V) => boolean, showAll: boolean) => {
 		const makeHost = (root: () => HTMLElement, hidden: boolean): Host<V> => {
 			const real = (v: V) => (showAll || shown(v)) !== hidden;
 			const parents: (() => HTMLElement)[] = [root];
@@ -1137,11 +1098,10 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 					if (!slots.some((s) => real(s.vis))) return;
 					const r = parent().createDiv(`strakes-sb-line ${cls}`.trim());
 					for (const s of slots) {
-						if (!keepGaps && !real(s.vis)) continue;
+						if (!real(s.vis)) continue;
 						const el = r.createDiv(`strakes-sb-slot ${s.cls ?? ""}`.trim());
 						if (s.target) mark(el, s.target);
 						s.build(el);
-						if (!real(s.vis)) placeholder(el);
 					}
 				},
 				group(target, fn, nofocus = false) {
@@ -1196,12 +1156,9 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 
 	return {
 		refreshers,
-		peers,
-		refresh,
 		changed,
 		rerender,
 		mark,
-		section,
 		input,
 		textarea,
 		check,
@@ -1212,7 +1169,6 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		select,
 		keySelect,
 		intField,
-		toggles,
 		tags,
 		suggestField,
 		cardButtons,
@@ -1227,6 +1183,5 @@ export function createFormKit<A extends unknown[]>(ctx: KitContext<A>) {
 		distanceField,
 		damageTable,
 		damageTypeColumn,
-		columnLabel,
 	};
 }

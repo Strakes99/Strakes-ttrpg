@@ -586,6 +586,9 @@ export abstract class NoteFormView extends FileView implements HistoryOwner {
 	}
 
 	private async renderPreview(): Promise<void> {
+		// Llamada directa con una pendiente: se dibuja una sola vez (1.12, punto 40).
+		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
+		this.previewTimer = null;
 		const { file } = this;
 		if (!file) return;
 		// Lo que haya que leer, antes de vaciar la vista previa (para que no parpadee).

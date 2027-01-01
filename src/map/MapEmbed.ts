@@ -12,7 +12,7 @@ import { inPlayerScreen, openWhere } from "../links/noteLinks";
 import { linktextOf } from "./links";
 import { isItemVisible, ItemType, MapData, MapPin, MapZone, nodeMap, normalizeMap, portalLinks, ROUTE_COLORS, routePath } from "./mapData";
 import { LabelState } from "../types";
-import { ensureZonePane, mapBounds, nodeMarker, pinIcon, portalArrowLayers, pinTooltipOptions, pinTooltipText, routeNameLabel, toLatLng, zoneNameLabel, zoneStyle } from "./render";
+import { ensureZonePane, mapBounds, nodeMarker, pinIcon, portalArrowLayers, pinTooltipOptions, routeNameLabel, toLatLng, tooltipText, zoneNameLabel, zoneStyle } from "./render";
 import { FogLayer } from "./fogLayer";
 import { mapSettingsChanged } from "./mapSettings";
 import { addZoomButtons } from "./zoomButtons";
@@ -41,6 +41,8 @@ export class MapEmbed extends Component {
 	private mapEl: HTMLElement | null = null;
 	private imageOverlay: L.ImageOverlay | null = null;
 	private loadedImage = "";
+	/** El tamaño de la última imagen dibujada. */
+	private loadedSize = "";
 	private content: L.LayerGroup | null = null;
 	/** Visibilidad de tipos y capas solo para este embed (no modifica el archivo). */
 	private layerOverride = new Map<string, boolean>();
@@ -108,7 +110,11 @@ export class MapEmbed extends Component {
 		);
 	}
 
+	/** Cerrado: lo que se estaba leyendo ya no construye el mapa (1.12, punto 41). */
+	private unloaded = false;
+
 	onunload(): void {
+		this.unloaded = true;
 		this.teardown();
 	}
 
@@ -123,14 +129,18 @@ export class MapEmbed extends Component {
 		this.content = null;
 		this.imageOverlay = null;
 		this.loadedImage = "";
+		this.loadedSize = "";
 		this.fitted = false;
 	}
 
 	/** Obsidian lo llama tras crear el embed. */
 	async loadFile(): Promise<void> {
 		try {
-			this.data = normalizeMap(JSON.parse(await this.app.vault.cachedRead(this.file)), this.plugin.settings.displayUnit);
+			const text = await this.app.vault.cachedRead(this.file);
+			if (this.unloaded) return;
+			this.data = normalizeMap(JSON.parse(text), this.plugin.settings.displayUnit);
 		} catch {
+			if (this.unloaded) return;
 			this.data = null;
 			this.teardown();
 			this.ctx.containerEl.empty();
@@ -485,13 +495,17 @@ export class MapEmbed extends Component {
 		if (!data || !map || !content) return;
 
 		// Se reintenta mientras no haya imagen (como en el editor): si no existía o no se
-		// conocía su tamaño, se carga en cuanto sea posible. La clave incluye el tamaño para
-		// rehacer el encuadre si cambia.
+		// conocía su tamaño, se carga en cuanto sea posible. Con otro tamaño, se encuadra de nuevo.
 		const imageKey = `${data.image}|${data.width}x${data.height}`;
 		if (imageKey !== this.loadedImage || !this.imageOverlay) {
 			this.imageOverlay?.remove();
 			this.imageOverlay = null;
 			this.loadedImage = imageKey;
+			const size = `${data.width}x${data.height}`;
+			if (data.width && data.height && size !== this.loadedSize) {
+				this.loadedSize = size;
+				this.fitted = false;
+			}
 			const img = this.app.vault.getAbstractFileByPath(data.image);
 			if (img instanceof TFile) {
 				const src = this.app.vault.getResourcePath(img);
@@ -517,7 +531,7 @@ export class MapEmbed extends Component {
 				routePath(route, nodes).map((p) => toLatLng(p)),
 				{ color: route.color || ROUTE_COLORS[0], weight: 4, opacity: 0.9, bubblingMouseEvents: false },
 			);
-			if (!this.labels.routes && route.name.trim()) line.bindTooltip(route.name, { sticky: true, className: "strakes-map-tooltip" });
+			if (!this.labels.routes && route.name.trim()) line.bindTooltip(tooltipText(route.name), { sticky: true, className: "strakes-map-tooltip" });
 			if (route.link) {
 				const link = route.link;
 				line.on("click", (e: L.LeafletMouseEvent) => this.openNote(link, e.originalEvent));
@@ -556,7 +570,7 @@ export class MapEmbed extends Component {
 		if (this.labels.zones) {
 			const label = zoneNameLabel(zone);
 			if (label) content.addLayer(label);
-		} else if (zone.name.trim()) poly.bindTooltip(zone.name, { sticky: true, className: "strakes-map-tooltip" });
+		} else if (zone.name.trim()) poly.bindTooltip(tooltipText(zone.name), { sticky: true, className: "strakes-map-tooltip" });
 		// Con zonas solapadas en el punto, un menú para elegir cuál abrir (como en el editor).
 		const pick = (at: L.LatLng, evt: MouseEvent) => {
 			const p = { x: at.lng, y: at.lat };
@@ -591,7 +605,7 @@ export class MapEmbed extends Component {
 
 	private pinMarker(pin: MapPin): L.Marker {
 		const marker = L.marker(toLatLng(pin), { icon: pinIcon(pin), keyboard: false, riseOnHover: true });
-		marker.bindTooltip(pinTooltipText(pin), pinTooltipOptions(pin, this.labels.pins));
+		marker.bindTooltip(tooltipText(pin.name), pinTooltipOptions(pin, this.labels.pins));
 		// Clic principal: abrir la nota enlazada; sin nota, usar el portal / escalera.
 		marker.on("click", (e: L.LeafletMouseEvent) => {
 			if (pin.link) this.openNote(pin.link, e.originalEvent);

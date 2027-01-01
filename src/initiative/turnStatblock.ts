@@ -34,7 +34,7 @@ import { LiveBlock } from "../statblock/blockRender";
  * (`panelColumns`): **por preset** (sin entrada: las del statblock o su preset), **una** o **dos**. El ancho es el que
  * tendría en su nota, con las columnas que quepan (2026-12-24; `fitPreviewWidth`, como las vistas previas).
  */
-export type TurnStatblockMode = "panel" | "float" | "off";
+type TurnStatblockMode = "panel" | "float" | "off";
 
 export class TurnStatblock {
 	/** Lo último dibujado (modo, combatiente, statblock, casillas…): sin cambios, no se vuelve a dibujar. */

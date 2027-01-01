@@ -46,7 +46,7 @@ function strings(value: unknown): string[] {
 }
 
 /** Un nombre roto de un tipo, con todas sus marcas en la bóveda. */
-export interface BrokenTagGroup {
+interface BrokenTagGroup {
 	kind: LinkKind;
 	/** La forma más usada del nombre (a igualdad, por orden alfabético). */
 	name: string;

@@ -135,11 +135,14 @@ export async function renderStatblock(
 			states.set(key, !details.open);
 		});
 	};
+	/** En Live Preview, que el clic pliegue sin entrar a editar el bloque (como las casillas). En las vistas previas, sigue hasta ellas. */
+	const foldOnly = (summary: HTMLElement) => {
+		if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (x) => x.stopPropagation());
+	};
 	/** Una entrada plegable (1.9.3): como se dejó o, si no se ha tocado, como dice la entrada. */
 	const fold: Fold = (details, summary, e) => {
 		remember(details, summary, [e.target, e.name, e.collapsible].join("|"), e.collapsible === "open");
-		// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
-		if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (x) => x.stopPropagation());
+		foldOnly(summary);
 	};
 	/** Lo que dibuja el bloque que lleva líneas (T6, 11c.3j2): sus elementos, para poner las líneas antes y después. */
 	let lining: { b: Block; els: HTMLElement[] } | null = null;
@@ -500,12 +503,6 @@ export async function renderStatblock(
 	/** Cuántas «Tablas de conjuros» van dibujadas (para la clave de sus niveles plegados). */
 	let spellTables = 0;
 	/**
-	 * «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): una tabla por nivel bajo su título (con `fold`, plegable), con las
-	 * columnas que el bloque no oculta y las filas alternas sombreadas. La columna P, solo si hay algo preparado que mostrar (un
-	 * PJ): ● preparado (en los trucos, conocido), ○ sin preparar y ★ siempre preparado; en la hoja de la nota, al pulsarla, se
-	 * prepara o se quita. Un conjuro sin nota, con su nombre y «—» en lo demás.
-	 */
-	/**
 	 * Lo común de las tablas de datos (conjuros, 1.10, paso 11a; armas, paso 11b): el contenedor con el «Título» del bloque
 	 * encima, con «Títulos de sección» (vacío, el de por defecto, `def`; sin él con `showTitle: false`; paso 11c.3i3a, T1), y cada tabla con su cabecera (`full`: el nombre entero de una
 	 * columna abreviada, en `aria-label`) y el estilo de las tablas de Obsidian (`.strakes-stat-data-table`).
@@ -616,6 +613,12 @@ export async function renderStatblock(
 		}
 		return out;
 	};
+	/**
+	 * «Tabla de conjuros» (1.10, paso 11a; maqueta 6.4): una tabla por nivel bajo su título (con `fold`, plegable), con las
+	 * columnas que el bloque no oculta y las filas alternas sombreadas. La columna P, solo si hay algo preparado que mostrar (un
+	 * PJ): ● preparado (en los trucos, conocido), ○ sin preparar y ★ siempre preparado; en la hoja de la nota, al pulsarla, se
+	 * prepara o se quita. Un conjuro sin nota, con su nombre y «—» en lo demás.
+	 */
 	const spellTable = (parentEl: HTMLElement, b: SpellTableBlock) => {
 		const n = spellTables++;
 		const all = (layout.spellTable ?? []).map((t) => (b.order ? { ...t, rows: byName(t.rows) } : t));
@@ -649,8 +652,7 @@ export async function renderStatblock(
 				title.createSpan({ cls: "strakes-stat-entry-name", text: t.label });
 				if (details) {
 					remember(details, title, `${key}:${t.level}:${b.fold}`, b.fold === "open");
-					// En Live Preview, que el clic pliegue sin entrar a editar el bloque. En las vistas previas, sigue hasta ellas.
-					if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) title.addEventListener(ev, (x) => x.stopPropagation());
+					foldOnly(title);
 				}
 				const body = dataTable(
 					level,
@@ -1152,9 +1154,7 @@ export async function renderStatblock(
 				// Como se dejó (2026-12-14: antes, al marcar una casilla, volvía a como dice la plantilla). Su clave: su orden entre
 				// los plegables de la plantilla y su título.
 				remember(details, summary, `collapsible:${collapsibles++}:${b.title}:${b.collapsed ? "closed" : "open"}`, !b.collapsed);
-				// En Live Preview, que el clic pliegue sin entrar a editar el bloque (como las casillas). En las vistas previas, sigue
-				// hasta ellas (1.10, paso 11c.3b, V6).
-				if (!targets && !onBlock) for (const ev of ["mousedown", "click"] as const) summary.addEventListener(ev, (e) => e.stopPropagation());
+				foldOnly(summary);
 				for (const x of b.blocks) {
 					if (x.type === "group" || x.type === "section" || x.type === "collapsible" || x.type === "spellTable" || x.type === "weaponTable") block(details, x);
 					else group(details, { type: "group", blocks: [x] });
@@ -1836,7 +1836,7 @@ function withCounts(title: HTMLElement, counts: TitleCount[] = []): HTMLElement 
 		if (named) title.createSpan({ cls: "strakes-stat-count-label", text: `${c.label}:` });
 		c.of.forEach((x, i) => {
 			if (named) title.appendText(i ? ", " : " ");
-			title.createSpan({ cls: x.marked > x.max ? "strakes-stat-count is-over" : "strakes-stat-count", text: `${x.name ?? c.label} ${x.marked}/${x.max}` });
+			title.createSpan({ cls: x.marked > x.max ? "strakes-stat-title-count is-over" : "strakes-stat-title-count", text: `${x.name ?? c.label} ${x.marked}/${x.max}` });
 		});
 	}
 	return title;

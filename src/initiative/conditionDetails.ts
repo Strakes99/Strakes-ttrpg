@@ -9,9 +9,9 @@ import { createLinkEl } from "../links/linkify";
 import { OptionSuggest } from "../statblock/formKit";
 
 /**
- * Datos de cada condición aplicada (no de la condición en general): duración, lanzador,
+ * Datos de cada condición aplicada (no de la condición en general): duración (con su lanzador),
  * salvación que se repite y, en las de concentración, el conjuro. Se asignan **dentro de la ficha** de la
- * condición (clic en su icono): «Duración», «Lanzador», «Salvación» y, en las de concentración, «Conjuro»
+ * condición (clic en su icono): «Duración», «Salvación» y, en las de concentración, «Conjuro»
  * (1.5, paso 6; antes, cada uno en una ventana aparte).
  */
 

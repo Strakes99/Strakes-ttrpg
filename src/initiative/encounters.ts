@@ -17,7 +17,7 @@ import { initiativeInput } from "./statblockLink";
 
 // ---------------------------------------------------------------- archivos
 
-export function encountersDir(plugin: StrakesTTRPG): string {
+function encountersDir(plugin: StrakesTTRPG): string {
 	return normalizePath(`${plugin.manifest.dir ?? ""}/encounters`);
 }
 
@@ -141,7 +141,6 @@ export function applyRenames(encounter: Encounter, renames: [string, string][]):
 
 const num = (v: unknown): number | null => (typeof v === "number" && isFinite(v) ? v : null);
 
-
 /** Un encuentro leído de su JSON: lo que no se pueda leer se descarta (un combatiente sin nombre, condiciones mal formadas…). */
 export function normalizeEncounter(raw: unknown, fallbackName: string): Encounter | null {
 	if (!raw || typeof raw !== "object") return null;
@@ -196,7 +195,7 @@ function normalizeMarks(v: unknown): EncounterMarks {
 }
 
 /** Las columnas marcadas de un encuentro (sin la ronda y el turno). */
-export function markedColumns(marks: EncounterMarks): EncounterColumns {
+function markedColumns(marks: EncounterMarks): EncounterColumns {
 	const { turn: _turn, ...use } = marks;
 	return use;
 }
@@ -213,7 +212,7 @@ export function loadOptionsFor(encounter: Encounter, last: EncounterLoadSettings
  * que no está se quita, con la duración que dependía de él (la de concentración y las de su turno); un ancla que no
  * está, también (la duración por rondas pasa a contar las rondas completas). Devuelve cuántas perdieron el lanzador.
  */
-export function relinkConditions(list: Combatant[], idMap: ReadonlyMap<string, string>): number {
+function relinkConditions(list: Combatant[], idMap: ReadonlyMap<string, string>): number {
 	let lost = 0;
 	for (const c of list)
 		for (const e of c.conditions) {
@@ -324,7 +323,7 @@ export function setDraftPlayers(encounter: Encounter, combat: CombatState, inclu
  * **Agrupar los iguales** (botón de la ventana Encuentros, 2026-11-28). Reglas (`ignore`, de los ajustes de la
  * iniciativa: qué se ignora, todo en positivo):
  * - se juntan los de la misma base de nombre («Goblin 1…4») con igual todo lo que no se ignora: statblock,
- *   PJ/Aliado, Oculto, PG, máximos, temporales, iniciativa, condiciones, casillas gastadas y retrato (con
+ *   PJ/Aliado, Oculto, PG, máximos, temporales, iniciativa, condiciones y casillas gastadas (con
  *   `unmarked`, lo de las columnas sin marcar del encuentro tampoco cuenta);
  * - lo ignorado no impide agrupar: el grupo se queda con lo del primero, salvo la **iniciativa ignorada**, que se
  *   **borra** del grupo (se tira al cargarlo; pedido del desarrollador);
@@ -383,7 +382,7 @@ export function groupAlike(encounter: Encounter, ignore: EncounterGroupIgnore): 
 
 // ---------------------------------------------------------------- cargar
 
-export interface LoadHelpers {
+interface LoadHelpers {
 	/** PG medios y modificador de iniciativa del statblock de una nota (null si no hay). */
 	statsOf: (path: string | undefined) => { hp?: number; initiative?: number; waits?: true } | null;
 	/** Retrato recordado (por statblock o nombre) para uno sin retrato guardado. */
@@ -392,7 +391,7 @@ export interface LoadHelpers {
 	usesInNote?: (saved: Combatant) => boolean;
 }
 
-export interface LoadResult {
+interface LoadResult {
 	combatants: Combatant[];
 	/** El del turno guardado, si se restaura (al reemplazar). */
 	currentId: string | null;
@@ -422,8 +421,6 @@ export type EncounterSortKey = "portrait" | "statblock" | "name" | "count" | "is
  * Ordena los combatientes por una columna (en el sitio; estable): el nombre, de la A a la Z; lo demás, de mayor a
  * menor (con retrato o statblock, PJ, ocultos… primero). `reverse`, al revés. Los vacíos (PG o iniciativa sin
  * guardar) van siempre al final.
- */
-/**
  * `hasPortrait`: si tiene retrato (el recordado: los encuentros no los guardan). `statblockAc`: la CA de su statblock,
  * para los que no la tienen escrita.
  */

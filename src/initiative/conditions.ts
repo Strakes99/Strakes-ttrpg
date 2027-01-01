@@ -19,21 +19,21 @@ const PRONE_ID = "prone";
 const EXHAUSTION_DEATH_LEVEL = 6;
 
 /** Apartado de la descripción de una integrada (título vacío = sin encabezado). */
-export interface ConditionSection {
+interface ConditionSection {
 	/** Clave del título (texto vacío = sin encabezado) y del texto, en los archivos de idioma. */
 	title: TranslationKey;
 	text: TranslationKey;
 }
 
 /** Automatismos de una integrada: como `ConditionRules`, con la característica de la salvación traducible. */
-export type BuiltinRules = Omit<ConditionRules, "damageSave"> & { damageSave?: { ability: TranslationKey } };
+type BuiltinRules = Omit<ConditionRules, "damageSave"> & { damageSave?: { ability: TranslationKey } };
 
 /**
  * Condiciones de las reglas básicas (SRD 5.2, licencia CC-BY-4.0).
  * Cada una tiene un icono de Lucide y un color; `implies` son las condiciones
  * que aplica automáticamente (p. ej. Paralizado → Incapacitado).
  */
-export interface BuiltinCondition {
+interface BuiltinCondition {
 	id: string;
 	/** Clave del nombre en los archivos de idioma (`srd.condition.<id>.name`). */
 	name: TranslationKey;

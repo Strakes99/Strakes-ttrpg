@@ -29,7 +29,7 @@ export interface ImportItem {
 }
 
 /** Los textos del diálogo. */
-export interface ImportTexts {
+interface ImportTexts {
 	title: string;
 	empty: string;
 	search: string;
@@ -47,7 +47,7 @@ export interface ImportTexts {
 }
 
 /** Lo propio de cada importación. */
-export interface ImportKind<C extends ImportItem> {
+interface ImportKind<C extends ImportItem> {
 	texts: () => ImportTexts;
 	/** Los elementos de un archivo leído. */
 	read: (data: unknown) => C[];

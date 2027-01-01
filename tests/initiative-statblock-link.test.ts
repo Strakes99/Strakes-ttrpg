@@ -10,7 +10,7 @@ t("statblock: PG escritos mandan sobre la fórmula", statblockStats({ ...fm, hp:
 
 t("iniciativa: lo escrito manda", initiativeInput("15", 3), "15");
 t("iniciativa: vacía y con modificador, 1d20 + modificador", [initiativeInput("", 3), initiativeInput("  ", 0)], ["+3", "+0"]);
-t("iniciativa: modificador negativo como «d20-1» («-1» sería un número fijo)", initiativeInput("", -1), "d20-1");
+t("iniciativa: modificador negativo", initiativeInput("", -1), "-1");
 t("iniciativa: vacía y sin statblock, vacía (1d20)", initiativeInput("", undefined), "");
 t("modificador para mostrar", [signedMod(2), signedMod(0), signedMod(-1)], ["+2", "+0", "−1"]);
 

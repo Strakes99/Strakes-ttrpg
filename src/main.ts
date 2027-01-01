@@ -52,6 +52,7 @@ import { applyLinkColors, applyLinkColorsTo } from "./links/linkColors";
 import { LinkEditorSuggest, linkAutocomplete, linkCloseSkip } from "./links/linkEditorSuggest";
 import { TagIndex } from "./links/tagIndex";
 import { connectBrokenLinkRepair } from "./links/brokenLinkProvider";
+import { RenameBatch } from "./links/renameBatch";
 import { updateTagsAfterRenames } from "./links/tagRenameUpdate";
 import { movedPortraitPaths, STATBLOCK_PORTRAIT_PREFIX } from "./initiative/portrait";
 import { statblockAt } from "./initiative/statblockPicker";
@@ -244,8 +245,7 @@ export default class StrakesTTRPG extends Plugin {
 		this.registerEvent(this.app.vault.on("rename", (f, old) => void this.onRename(f, old)));
 		this.registerNoteReadingMode();
 		this.register(() => {
-			if (this.renameTimer !== null) window.clearTimeout(this.renameTimer);
-			if (this.tagRenameTimer !== null) window.clearTimeout(this.tagRenameTimer);
+			for (const batch of [this.encounterRenames, this.tagRenames, this.mapRenames]) void batch.flush();
 		});
 		this.settingTab = new StrakesSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
@@ -277,8 +277,12 @@ export default class StrakesTTRPG extends Plugin {
 
 	async loadSettings(): Promise<void> {
 		const raw: unknown = await this.loadData();
+		if (raw === undefined) await this.keepDamagedData();
 		const loaded: Partial<StrakesSettings> = raw && typeof raw === "object" ? raw : {};
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+		// Los ajustes que se quitaron en versiones anteriores.
+		const all = this.settings as unknown as Record<string, unknown>;
+		for (const key of Object.keys(all)) if (!(key in DEFAULT_SETTINGS)) delete all[key];
 		// El prefijo de los PJ (1.10, paso 2), sin guardar: el del idioma.
 		if (typeof loaded.pcPrefix !== "string") this.settings.pcPrefix = T("settings.pcPrefixDefault");
 		setTranslateContent(this.settings.translateContent !== false);
@@ -326,14 +330,10 @@ export default class StrakesTTRPG extends Plugin {
 		// Unidad de los mapas nuevos: lo que no sea una de las opciones (el antiguo «Las de cada mapa»,
 		// leguas…) pasa a km (si no, el desplegable saldría vacío).
 		if (!unitOptions().some((o) => o.value === this.settings.displayUnit)) this.settings.displayUnit = "km";
-		// Plantillas de los statblocks (1.6, paso 5): lo que no se pueda leer se descarta. Los presets de la 1.4
-		// (`statblockPreset`, `statblockPresets`) se borran sin convertirlos (decidido el 2026-12-02).
+		// Plantillas de los statblocks (1.6, paso 5): lo que no se pueda leer se descarta.
 		this.settings.statblockTemplates = normalizeUserTemplates(loaded.statblockTemplates);
 		if (typeof this.settings.statblockTemplate !== "string") this.settings.statblockTemplate = DEFAULT_SETTINGS.statblockTemplate;
 		if (typeof this.settings.spellTemplate !== "string") this.settings.spellTemplate = DEFAULT_SETTINGS.spellTemplate;
-		const legacy = this.settings as unknown as Record<string, unknown>;
-		delete legacy.statblockPreset;
-		delete legacy.statblockPresets;
 		// Columnas por statblock (1.5): copias propias, solo con valores válidos.
 		const cols = (v: unknown, ok: number[]) =>
 			Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).filter(([, n]) => ok.includes(n as number)));
@@ -341,14 +341,30 @@ export default class StrakesTTRPG extends Plugin {
 		this.settings.panelColumns = cols(loaded.panelColumns, [1, 2]);
 		this.settings.portraitMemory = loaded.portraitMemory && typeof loaded.portraitMemory === "object" ? { ...loaded.portraitMemory } : {};
 		// Condiciones de los combatientes: lista de { id, level }. Lo que no lo sea se descarta.
-		// La CA se quitó del tracker en la 1.4 (se ve en el statblock): la de los combates guardados se descarta.
-		this.settings.combat.combatants = (this.settings.combat.combatants ?? []).map(({ ac: _ac, ...c }: Combatant & { ac?: unknown }) => ({
+		// La CA, la escrita a mano en la fila: solo si es un número (sin ella, la de su statblock).
+		this.settings.combat.combatants = (this.settings.combat.combatants ?? []).map(({ ac, ...c }: Combatant) => ({
 			...c,
+			...(typeof ac === "number" && Number.isFinite(ac) ? { ac } : {}),
 			// Las entradas con `auto` eran la Inconsciente que guardaba el plugin hasta la 1.0.x:
 			// ahora las automáticas se calculan, así que se descartan.
 			conditions: Array.isArray(c.conditions) ? c.conditions.filter((x) => x && typeof x.id === "string" && !(x as { auto?: unknown }).auto) : [],
 			tempHp: typeof c.tempHp === "number" && c.tempHp > 0 ? c.tempHp : null,
 		}));
+	}
+
+	/**
+	 * Un `data.json` que no se puede leer (`loadData` da undefined; null si no existe): se guarda una copia, para poder
+	 * repararlo a mano, porque lo siguiente que se guarde lo sustituye (1.12, punto 2).
+	 */
+	private async keepDamagedData(): Promise<void> {
+		const dir = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+		const name = `data-damaged-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.json`;
+		try {
+			await this.app.vault.adapter.copy(`${dir}/data.json`, `${dir}/${name}`);
+			notify(T("main.damagedSettings", { name }), 0);
+		} catch (e) {
+			console.error("Strakes TTRPG: could not copy the damaged data.json", e);
+		}
 	}
 
 	async saveSettings(): Promise<void> {
@@ -746,20 +762,16 @@ export default class StrakesTTRPG extends Plugin {
 	/** La ventana Encuentros abierta (una a la vez). */
 	encountersPanel: EncountersPanel | null = null;
 
-	/** Renombrados pendientes de aplicar a los encuentros guardados (se agrupan, como los de los mapas). */
-	private encounterRenames: [string, string][] = [];
-	private encounterRenameTimer: number | null = null;
-	/** Notas renombradas pendientes de actualizar sus marcas de enlace (1.9, paso 6; se agrupan, como las de los mapas). */
-	private tagRenames: { file: TFile; oldPath: string }[] = [];
-	private tagRenameTimer: number | null = null;
+	// Renombrados pendientes de aplicar (ver `onRename`): a los encuentros guardados, a las marcas de enlace (1.9, paso 6) y a los mapas.
+	private encounterRenames = new RenameBatch<[string, string]>((batch) => this.updateEncountersAfterRenames(batch));
+	private tagRenames = new RenameBatch<{ file: TFile; oldPath: string }>((batch) => updateTagsAfterRenames(this, batch));
+	private mapRenames = new RenameBatch<{ file: TFile; oldPath: string }>((batch) => this.updateMapsAfterRenames(batch));
 
 	/**
 	 * Los statblocks y los retratos de los encuentros guardados siguen a sus archivos al
 	 * renombrarlos o moverlos: el encuentro abierto en la ventana Encuentros, en memoria; los demás, en su JSON.
 	 */
-	private async updateEncountersAfterRenames(): Promise<void> {
-		const renames = this.encounterRenames;
-		this.encounterRenames = [];
+	private async updateEncountersAfterRenames(renames: [string, string][]): Promise<void> {
 		// El abierto en la ventana, en pantalla (y en su copia guardada); todos los archivos, aquí.
 		this.encountersPanel?.applyVaultRenames(renames);
 		for (const f of await listEncounters(this)) if (applyRenames(f.encounter, renames)) await writeEncounter(this, f.encounter, f.path);
@@ -903,49 +915,22 @@ export default class StrakesTTRPG extends Plugin {
 		}
 		// Encuentros guardados (1.5, paso 7): sus statblocks y retratos.
 		this.encounterRenames.push([oldPath, file.path]);
-		if (this.encounterRenameTimer !== null) window.clearTimeout(this.encounterRenameTimer);
-		this.encounterRenameTimer = window.setTimeout(() => {
-			this.encounterRenameTimer = null;
-			void this.updateEncountersAfterRenames();
-		}, RENAME_BATCH_MS);
 
 		// Marcas de enlace (1.9, paso 6): las que llevaban a una nota de criatura o de conjuro renombrada pasan al nombre nuevo.
-		if (file.extension === "md") {
-			this.tagRenames.push({ file, oldPath });
-			if (this.tagRenameTimer !== null) window.clearTimeout(this.tagRenameTimer);
-			this.tagRenameTimer = window.setTimeout(() => {
-				this.tagRenameTimer = null;
-				const batch = this.tagRenames;
-				this.tagRenames = [];
-				void updateTagsAfterRenames(this, batch);
-			}, RENAME_BATCH_MS);
-		}
+		if (file.extension === "md") this.tagRenames.push({ file, oldPath });
 
 		// Mapas: solo pueden enlazar notas, otros mapas, lienzos e imágenes (la del mapa). Renombrar
 		// cualquier otra cosa no los afecta. Los renombrados se agrupan (mover una carpeta genera
 		// uno por archivo) y cada mapa se revisa una sola vez por grupo.
-		if (!MAP_LINKABLE_EXTENSIONS.has(file.extension.toLowerCase())) return;
-		this.pendingRenames.push({ file, oldPath });
-		if (this.renameTimer !== null) window.clearTimeout(this.renameTimer);
-		this.renameTimer = window.setTimeout(() => {
-			this.renameTimer = null;
-			void this.updateMapsAfterRenames();
-		}, RENAME_BATCH_MS);
+		if (MAP_LINKABLE_EXTENSIONS.has(file.extension.toLowerCase())) this.mapRenames.push({ file, oldPath });
 	}
-
-	/** Renombrados pendientes de aplicar a los mapas (ver `onRename`). */
-	private pendingRenames: { file: TFile; oldPath: string }[] = [];
-	private renameTimer: number | null = null;
 
 	/**
 	 * Aplica a los mapas un grupo de renombrados: lee cada .smap una vez y solo reescribe los
 	 * que mencionan alguna de las rutas o nombres antiguos (imagen del mapa y enlaces de marcadores,
 	 * rutas y zonas, con los nombres automáticos de los que tienen AUTO).
 	 */
-	private async updateMapsAfterRenames(): Promise<void> {
-		const batch = this.pendingRenames;
-		this.pendingRenames = [];
-		if (!batch.length) return;
+	private async updateMapsAfterRenames(batch: { file: TFile; oldPath: string }[]): Promise<void> {
 		// Búsqueda rápida: ¿el mapa menciona la ruta o el nombre antiguo de alguno?
 		const needles = batch.map((r) => ({
 			path: JSON.stringify(r.oldPath).slice(1, -1),
@@ -953,7 +938,12 @@ export default class StrakesTTRPG extends Plugin {
 		}));
 		for (const f of this.app.vault.getFiles()) {
 			if (f.extension !== MAP_EXTENSION) continue;
-			const text = await this.app.vault.cachedRead(f);
+			let text: string;
+			try {
+				text = await this.app.vault.cachedRead(f);
+			} catch {
+				continue; // Borrado mientras se revisaban los demás.
+			}
 			const lower = text.toLowerCase();
 			if (!needles.some((n) => text.includes(n.path) || lower.includes(n.base))) continue;
 			await this.app.vault.process(f, (current) => {
@@ -999,5 +989,3 @@ export default class StrakesTTRPG extends Plugin {
 
 /** Archivos que un mapa puede enlazar: notas, mapas y lienzos (marcadores) e imágenes (la del mapa). */
 const MAP_LINKABLE_EXTENSIONS = new Set(["md", MAP_EXTENSION, "canvas", ...IMAGE_EXTENSIONS]);
-/** Espera tras el último renombrado antes de revisar los mapas (agrupa los de una carpeta movida). */
-const RENAME_BATCH_MS = 500;

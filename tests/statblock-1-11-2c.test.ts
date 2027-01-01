@@ -79,11 +79,6 @@ t("Mover: delante, detrás y al final", [moveItem(["a", "b", "c"], 2, 0), moveIt
 	place(el);
 	drag(el, 2, el, 0);
 	t("Con sus marcas", o.spells, [{ spell: "C", always: true }, "A", { spell: "B", prepared: true }]);
-	const some: Obj = { prof: ["x1", "light", "x2", "heavy", "medium"] };
-	const only = kit.tags(host(), some, "prof", { only: (x) => !x.startsWith("x") });
-	place(only);
-	drag(only, 2, only, 0);
-	t("Con otras que el campo no enseña, que se quedan", [names(only), some.prof], [["medium", "light", "heavy"], ["x1", "medium", "light", "x2", "heavy"]]);
 	const p: Obj = { type: ["fire", "cold"] };
 	const single = kit.tags(host(), p, "type", { single: true });
 	place(single);

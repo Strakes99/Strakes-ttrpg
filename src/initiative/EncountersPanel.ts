@@ -705,7 +705,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 			});
 			let pickedAt = 0;
 			name.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" && !enterPicksSuggestion(e, pickedAt)) void this.saveDraft();
+				if (e.key === "Enter" && !enterPicksSuggestion(e, pickedAt)) void this.saveOpen();
 			});
 			new EncounterNameSuggest(this.plugin.app, name, this.files.map((f) => f.encounter.name), () => {
 				pickedAt = Date.now();
@@ -758,7 +758,6 @@ export class EncountersPanel extends Component implements HistoryOwner {
 			},
 			sort: {
 				current: o.sort,
-				enabled: true,
 				onSort: (key) => {
 					o.sort = { key, reverse: o.sort?.key === key ? !o.sort.reverse : false };
 					sortCombatantsBy(enc.combatants, key, o.sort.reverse, {

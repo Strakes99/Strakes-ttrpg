@@ -173,7 +173,7 @@ class StatblockRender extends BlockRender {
 		}
 		const target = file instanceof TFile && !readOnly ? file : null;
 		const onUse = target ? (ref: UseRef, used: number) => void setUsed(app, target, ref, used) : undefined;
-		// Preparar y elegir con clic derecho (1.10, paso 9a): en las propiedades de la nota.
+		// Preparar y elegir con su símbolo (1.10, paso 9a): en las propiedades de la nota.
 		const onMark = target ? (ref: MarkRef, on: boolean) => void saveMark(app, target, ref, on) : undefined;
 		const onHp = target ? (key: "hp" | "tempHp", n: number | null) => void this.plugin.noteUses.setHp(target, key, n) : undefined;
 		await this.redraw(async (host, component) => {

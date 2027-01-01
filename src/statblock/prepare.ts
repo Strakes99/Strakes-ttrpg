@@ -2,8 +2,8 @@ import { isObj } from "./readers";
 import type { App, TFile } from "obsidian";
 
 /**
- * Preparar conjuros y elegir opciones de clase desde la hoja (1.10, paso 9a, pedido al probarlo): con clic derecho en un
- * conjuro de un nivel o en una opción de clase. A diferencia de lo gastado (`uses.ts`, en el bloque de la nota), lo
+ * Preparar conjuros y elegir opciones de clase desde la hoja (1.10, paso 9a, pedido al probarlo): con el símbolo de un
+ * conjuro de un nivel o de una opción de clase (el clic derecho, un atajo). A diferencia de lo gastado (`uses.ts`, en el bloque de la nota), lo
  * preparado y lo elegido son de las propiedades: se cambian ahí, como en el formulario.
  */
 

@@ -39,7 +39,7 @@ export function tagContext(line: string, ch: number): TagContext | null {
 }
 
 /** Un cambio de la línea: sustituir `from`–`to` por `text` y dejar el cursor en `cursor` (posiciones en la línea). */
-export interface LineEdit {
+interface LineEdit {
 	from: number;
 	to: number;
 	text: string;
@@ -70,7 +70,7 @@ export function applyName(line: string, ch: number, ctx: TagContext, name: strin
 }
 
 /** Rangos de fórmulas: `$$…$$` (también en varias líneas) y `$…$` en una línea, fuera del código. */
-export function mathRanges(text: string): [number, number][] {
+function mathRanges(text: string): [number, number][] {
 	const code = codeRanges(text);
 	const inCode = (i: number) => code.some(([a, b]) => i >= a && i < b);
 	const ranges: [number, number][] = [];
@@ -128,7 +128,7 @@ export function filterEntries<E extends { label: string; search: string[] }>(ent
 }
 
 /** Una nota de criatura o de conjuro para sugerirla. */
-export interface NoteForSuggest {
+interface NoteForSuggest {
 	/** El nombre de la nota sin prefijo ni sufijo. */
 	noteName: string;
 	/** Su propiedad `name` (para encontrarla también por él). */

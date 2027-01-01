@@ -15,7 +15,7 @@ export const VIEW_TYPE_SPLIT_WINDOW = "strakes-form-window";
 /** El tamaño de la primera vez; después, el último (`formWindow`). */
 const FIRST_SIZE = { width: 800, height: 900 };
 
-export interface SplitWindowOptions {
+interface SplitWindowOptions {
 	/** Lo que se mueve, de arriba abajo, y la fila de la que sale cada parte (vuelve a ser su primer elemento). */
 	parts: { el: HTMLElement; row: HTMLElement }[];
 	title: () => string;

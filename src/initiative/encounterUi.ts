@@ -267,7 +267,6 @@ class LoadEncounterModal extends Modal {
 				tips: columnTips(),
 				sort: {
 					current: this.sort,
-					enabled: true,
 					onSort: (key) => {
 						this.sort = { key, reverse: this.sort?.key === key ? !this.sort.reverse : false };
 						sortCombatantsBy(enc.combatants, key, this.sort.reverse, {
@@ -361,7 +360,7 @@ class LoadEncounterModal extends Modal {
 }
 
 /** Mete el encuentro en el combate, con avisos de lo tirado y de los lanzadores perdidos. */
-export async function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts: EncounterLoadOptions, include?: ReadonlySet<string>): Promise<void> {
+async function loadIntoTracker(plugin: StrakesTTRPG, enc: Encounter, opts: EncounterLoadOptions, include?: ReadonlySet<string>): Promise<void> {
 	// Imágenes de retratos movidas sin que el plugin se enterase (1.5.1, paso 3): también al cargar, por si llegaron
 	// después de abrir la bóveda (los retratos salen del recordado).
 	try {

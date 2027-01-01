@@ -40,7 +40,7 @@ export function renameTagsInText(text: string, renames: TagRename[]): { text: st
  * Cambia las marcas de un texto, fuera del código (en las propiedades, también): `change` da la marca nueva, o null si esa
  * no cambia. Devuelve el texto y cuántas cambió.
  */
-export function rewriteTags(text: string, change: (tag: LinkTag, kindWord: string, body: string) => string | null): { text: string; count: number } {
+function rewriteTags(text: string, change: (tag: LinkTag, kindWord: string, body: string) => string | null): { text: string; count: number } {
 	if (!text.includes("{@")) return { text, count: 0 };
 	const code = codeRanges(text).filter(([a]) => !(a === 0 && text.startsWith("---")));
 	let count = 0;
@@ -60,7 +60,7 @@ export function rewriteTags(text: string, change: (tag: LinkTag, kindWord: strin
 }
 
 /** Llevar unas marcas a otro nombre (reparar un enlace roto desde Broken Link Repair, 1.9: `brokenLinkProvider.ts`). */
-export interface TagRetarget {
+interface TagRetarget {
 	/** Las marcas que cambian, tal cual están escritas. */
 	raws: Set<string>;
 	/** El nombre nuevo y, si hace falta para elegir entre dos notas iguales, su libro. */

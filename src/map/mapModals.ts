@@ -16,7 +16,7 @@ import { DEFAULT_FOG_COLOR } from "./fogData";
 
 // ---------- Tramo (clic en la etiqueta) ----------
 
-export interface SegmentEdit {
+interface SegmentEdit {
 	/** Distancia manual (null = estimada por la escala / sin definir). */
 	distance: number | null;
 	/** Tiempo manual en horas a paso normal (null = calcular desde la distancia). */
@@ -170,7 +170,7 @@ function playersRow(el: HTMLElement, data: MapData, pending: MapLayer[], type: I
 
 // ---------- Pin ----------
 
-export interface PinModalResult {
+interface PinModalResult {
 	action: "save" | "delete" | "pick-target";
 	pin: MapPin;
 	/** Capas creadas en el diálogo: quien lo guarda las añade al mapa. */
@@ -178,7 +178,7 @@ export interface PinModalResult {
 }
 
 /** Acciones sobre la carpeta de iconos que el diálogo ofrece (las implementa el plugin). */
-export interface PinIconActions {
+interface PinIconActions {
 	/** Vuelve a leer la carpeta de iconos. */
 	reload(): Promise<void>;
 }
@@ -343,7 +343,7 @@ export class PinModal extends Modal {
 	}
 }
 
-// ---------- Nombre y nota (zonas y rutas) ----------
+// ---------- Nombre y nota (marcadores, zonas y rutas) ----------
 
 /** Lo que necesitan los campos de nombre y nota de un elemento enlazable. */
 interface Linkable {
@@ -478,7 +478,7 @@ class NameLinkFields {
 
 // ---------- Zona ----------
 
-export interface ZoneModalResult {
+interface ZoneModalResult {
 	action: "save" | "delete";
 	zone: MapZone;
 	newLayers: MapLayer[];
@@ -684,7 +684,7 @@ export class RouteModal extends Modal {
 
 // ---------- Propiedades del mapa ----------
 
-export interface MapProps {
+interface MapProps {
 	image: string;
 	unit: string;
 	scale: number | null;

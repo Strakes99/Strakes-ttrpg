@@ -1,8 +1,7 @@
 import * as L from "leaflet";
 import { Pt } from "./geometry";
 import { FogStroke, FogZone, MapFog } from "./fogData";
-
-const toLatLng = (p: Pt): L.LatLng => L.latLng(p.y, p.x);
+import { toLatLng } from "./render";
 
 /** Panel de Leaflet de la niebla: por encima de imagen, zonas y rutas (400), por debajo de los marcadores (600). */
 const FOG_PANE = "strakes-fog";
@@ -95,6 +94,8 @@ export class FogLayer {
 	private zonesStart: Element | null = null;
 	/** Niebla pedida antes de que el mapa tuviera vista: se dibuja en cuanto la tenga. */
 	private pending: [MapFog, L.LatLngBounds, readonly FogZone[]] | null = null;
+	/** Lo que hay dibujado (ver `set`); null, nada o con trazos añadidos después. */
+	private drawn: string | null = null;
 
 	constructor(
 		private map: L.Map,
@@ -112,6 +113,10 @@ export class FogLayer {
 	 * zonas con la casilla «Niebla» marcada van encima de los trazos, cubiertas: el pincel no las descubre.
 	 */
 	set(fog: MapFog | undefined, bounds: L.LatLngBounds, zones: readonly FogZone[] = []): void {
+		const covered = zones.filter((z) => z.fog === true && z.points.length >= 3);
+		// Los mapas se redibujan enteros con cualquier cambio: con la misma niebla, la máscara se queda (1.12, punto 51).
+		const key = JSON.stringify([fog?.enabled === true, fog?.color, fog?.strokes, bounds.toBBoxString(), covered.map((z) => z.points)]);
+		if (key === this.drawn) return;
 		this.clear();
 		if (!fog?.enabled) {
 			this.pending = null;
@@ -153,19 +158,20 @@ export class FogLayer {
 		// Base blanca de la máscara: todo cubierto.
 		this.intoMask(L.rectangle(bounds, { renderer: this.renderer, stroke: false, fillColor: "#ffffff", fillOpacity: 1, interactive: false }));
 		for (const s of fog.strokes) this.appendStroke(s);
-		for (const z of zones) {
-			if (z.fog !== true || z.points.length < 3) continue;
+		for (const z of covered) {
 			const poly = this.fillPolygon(z.points, "#ffffff", ZONE_EDGE);
 			// Las zonas, al final y en su orden (no delante de la primera: un trazo pintado después se
 			// colocaría entre dos zonas y quedaría por encima de las siguientes).
 			this.intoMask(poly, true);
 			this.zonesStart ??= poly.getElement() ?? null;
 		}
+		this.drawn = key;
 	}
 
 	/** Añade un trazo detrás de los anteriores y antes de las zonas (mientras se pinta, sin redibujar todo). */
 	appendStroke(stroke: FogStroke): void {
 		if (!this.mask) return;
+		this.drawn = null;
 		if (stroke.polygon) {
 			this.intoMask(this.fillPolygon(stroke.points, stroke.mode === "reveal" ? "#000000" : "#ffffff"));
 			return;
@@ -189,6 +195,7 @@ export class FogLayer {
 
 	/** El último trazo cambió (se está pintando): actualiza sus puntos. */
 	updateLastStroke(): void {
+		this.drawn = null;
 		const last = this.strokes[this.strokes.length - 1];
 		if (last) last.line.setLatLngs(this.latLngs(last.stroke));
 	}
@@ -201,6 +208,7 @@ export class FogLayer {
 	}
 
 	private clear(): void {
+		this.drawn = null;
 		this.group.clearLayers();
 		this.strokes = [];
 		this.zonesStart = null;

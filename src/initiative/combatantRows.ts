@@ -54,7 +54,7 @@ export function enterPicksSuggestion(e: KeyboardEvent, pickedAt: number): boolea
 }
 
 /** Icono de un campo (1.5.1: el corazón de los PG, el ± del campo rápido, el escudo de la CA), en gris. */
-export function fieldIcon(parent: HTMLElement, icon: string, tooltip: string): HTMLElement {
+function fieldIcon(parent: HTMLElement, icon: string, tooltip: string): HTMLElement {
 	const el = parent.createSpan("strakes-init-field-icon");
 	setIcon(el, icon);
 	setTooltip(el, tooltip);
@@ -472,7 +472,9 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 			return;
 		}
 		const total = Math.min(count, 30);
-		const portrait = formPortrait ? { portrait: { ...formPortrait } } : removedHere() ? { portrait: null } : {};
+		// Sin retrato elegido: el tracker usa el último recordado para ese nombre, salvo que se haya quitado en el formulario
+		// (null = sin retrato). Cada uno con su copia.
+		const portrait = () => (formPortrait ? { portrait: { ...formPortrait } } : removedHere() ? { portrait: null } : {});
 		const statblock = linked ? { statblock: linked.file.path } : {};
 		const rolls: string[] = [];
 		// PG e iniciativa: lo escrito o, vacíos, los del statblock (PG medios; 1d20 + su modificador).
@@ -511,12 +513,10 @@ export function buildAddForm(form: HTMLElement, ctx: RowsContext): { focus: () =
 				hidden,
 				...statblock,
 				...acValue,
-				// Sin retrato elegido: el tracker usa el último recordado para ese nombre,
-				// salvo que se haya quitado en el formulario (null = sin retrato).
-				...(formPortrait ? { portrait: { ...formPortrait } } : portrait),
+				...portrait(),
 			});
 			// Con los PG escritos valen esos, no los de su nota (1.10, paso 12a).
-			if (hp.value.trim() && !tracker.isEncounter) plugin.noteUses.keepHp(added.id);
+			if (hp.value.trim()) plugin.noteUses.keepHp(added.id);
 		}
 		// Retrato quitado en el formulario: se olvida también el recordado para ese nombre
 		// (como al quitarlo desde una fila).

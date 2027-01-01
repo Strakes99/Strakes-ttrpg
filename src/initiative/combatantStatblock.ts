@@ -40,7 +40,7 @@ export function trackerHp(plugin: StrakesTTRPG, path: string): HpNow | undefined
 export const noteHp = (plugin: StrakesTTRPG, path: string, used: ReadonlyMap<string, number>): HpNow | undefined => trackerHp(plugin, path) ?? savedHp(used);
 
 /** El statblock de un combatiente, listo para dibujar: con él se sabe también si hay algo nuevo que dibujar. */
-export interface CombatantStatblock {
+interface CombatantStatblock {
 	file: TFile;
 	sb: Statblock;
 	layout: StatblockLayout;

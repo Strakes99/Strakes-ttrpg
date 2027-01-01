@@ -1,6 +1,6 @@
 import { arr, isObj, Raw as Obj, rawStr as str } from "./readers";
 import { abilityMod, averageHp, pbForCr, xpForCr } from "./compute";
-import { ABILITIES, DEFENSE_PHRASES, defensePhrase, SKILLS } from "./data";
+import { ABILITIES, DAMAGE_TYPES, DEFENSE_PHRASES, defensePhrase, SKILLS } from "./data";
 import { findNameRef, insertNameTags } from "./nameTags";
 import { joinList } from "./joinList";
 import { weaponId } from "./weapons";
@@ -25,7 +25,6 @@ import { convertLegendary } from "./legendary";
  *  - acciones de guarida (del grupo legendario) a su sección; efectos regionales y variantes de 2014, al
  *    cuerpo de la nota; `_versions` no se importan.
  */
-
 
 /** Libros de 2024 (sus criaturas son `dnd5e-2024`); el resto, `dnd5e-2014`. */
 const SOURCES_2024 = new Set(["XMM", "XPHB", "XDMG"]);
@@ -388,7 +387,7 @@ function crFields(cr: unknown, pbNote: unknown): Obj {
 // ================================================================ características y competencias
 
 const signedNumber = (v: unknown): number | undefined => {
-	const m = /^\s*([+-−]?\d+)\s*$/.exec(str(v).replace("\u2212", "-"));
+	const m = /^\s*([+-]?\d+)\s*$/.exec(str(v).replace("\u2212", "-"));
 	return m ? Number(m[1]) : undefined;
 };
 
@@ -434,8 +433,6 @@ function savesAndSkills(m: Obj, pb: number | undefined): Obj {
 	}
 	return out;
 }
-
-const DAMAGE = new Set(["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"]);
 
 const andList = (items: string[]) => joinList(items, "en", "conjunction");
 
@@ -491,12 +488,12 @@ function languages(v: unknown): string[] {
 	return out.flatMap((x) => x.split(/;\s*/)).filter(Boolean);
 }
 
+/** Artículos, preposiciones y conjunciones (inglés y español): en minúscula salvo al principio («Potion of Healing», «Cota de Malla»). */
+const SMALL_WORDS = new Set("a an the of and or in on with for to de del la el los las y o e u en con sin para por al un una contra sobre".split(" "));
 /**
  * Mayúscula inicial en cada palabra. Una letra con tilde o un apóstrofo no empiezan palabra (con `\b`,
  * «bastón» salía «BastóN» y «smith's», «Smith'S»). Desde el 2026-11-26, las palabras pequeñas van en minúscula.
  */
-/** Artículos, preposiciones y conjunciones (inglés y español): en minúscula salvo al principio («Potion of Healing», «Cota de Malla»). */
-const SMALL_WORDS = new Set("a an the of and or in on with for to de del la el los las y o e u en con sin para por al un una contra sobre".split(" "));
 const titleCase = (s: string) =>
 	s.replace(/[\p{L}\p{M}'’]+/gu, (word: string, at: number) => (at > 0 && SMALL_WORDS.has(word.toLowerCase()) ? word.toLowerCase() : word.charAt(0).toUpperCase() + word.slice(1)));
 
@@ -639,9 +636,8 @@ const numberWords = (one: string[], list: string[]): Record<string, number | "ea
 	...Object.fromEntries(one.map((w) => [w, 1])),
 	...Object.fromEntries(list.map((w, i) => [w, i + 2])),
 });
-const DAMAGE_IDS = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"];
 /** Un tipo de daño o varios a elegir («necrotic or radiant», «de ácido, de frío o de fuego»; 1.11, punto 5.11). */
-const typeList = (words: string[], or: string): string => {
+const typeList = (words: readonly string[], or: string): string => {
 	const one = `(?:${words.join("|")})(?![\\p{L}])`;
 	return `${one}(?:(?:, ${or} |, | ${or} )${one})*`;
 };
@@ -683,8 +679,8 @@ const PHRASES: PhraseLang[] = [
 			if (kind === "both" && reach && bothNormal) return { range: `${reach}, ${rangeOf(bothNormal, bothLong)}`, targets };
 			return null;
 		},
-		part: `${DICE_PART} (${typeList(DAMAGE_IDS, "or")}) damage`,
-		types: Object.fromEntries(DAMAGE_IDS.map((id) => [id, id])),
+		part: `${DICE_PART} (${typeList(DAMAGE_TYPES, "or")}) damage`,
+		types: Object.fromEntries(DAMAGE_TYPES.map((id) => [id, id])),
 		join: " plus |,? or ",
 		or: /\bor\b/,
 		saveStart: "{@actSave ",
@@ -753,7 +749,7 @@ const PHRASES: PhraseLang[] = [
 ];
 /** Las expresiones del daño de cada idioma, ya compiladas. */
 const DAMAGE_RES = new Map(PHRASES.map((l) => [l, { part: new RegExp(`^${l.part}`, "iu"), join: new RegExp(`(${l.join})(?=${l.part})`, "iu") }]));
-const ABILITY_BY_NAME: Record<string, string> = Object.fromEntries(Object.entries(ABILITY_NAMES).map(([id, n]) => [n.toLowerCase(), id]));
+export const ABILITY_BY_NAME: Record<string, string> = Object.fromEntries(Object.entries(ABILITY_NAMES).map(([id, n]) => [n.toLowerCase(), id]));
 
 /** Dónde acaba la frase que empieza en `from`: el primer punto seguido de espacio o del final (no el de «ft.»). */
 function sentenceEnd(s: string, from = 0): number {
@@ -1254,7 +1250,7 @@ function lairActions(list: unknown[], stats: Stats): { header: string; entries: 
 
 // ================================================================ criatura completa
 
-export interface ImportedCreature {
+interface ImportedCreature {
 	name: string;
 	source: string;
 	/** Propiedades de la nota (las de statblock). */
@@ -1263,7 +1259,7 @@ export interface ImportedCreature {
 	body: string;
 }
 
-export interface ImportContext {
+interface ImportContext {
 	groups: Map<string, LegendaryGroup>;
 	/** Encabezados del cuerpo, en el idioma del contenido. */
 	headings: { regionalEffects: string };
@@ -1305,7 +1301,7 @@ export function convertMonster(m: Obj, ctx: ImportContext): ImportedCreature {
 	const pb = typeof data.cr === "string" ? pbForCr(data.cr) : undefined;
 	Object.assign(data, savesAndSkills(m, pb));
 
-	const isDamage = (s: string) => DAMAGE.has(s);
+	const isDamage = (s: string) => (DAMAGE_TYPES as readonly string[]).includes(s);
 	const vul = defenseList(m.vulnerable, "vulnerable", isDamage);
 	const res = defenseList(m.resist, "resist", isDamage);
 	const imm = defenseList(m.immune, "immune", isDamage);

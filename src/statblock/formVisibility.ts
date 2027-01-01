@@ -2,20 +2,20 @@ import { AnyFieldId, Block, innerBlocks, isOriginSection, PropertyBlock, propert
 
 /**
  * Qué campos del formulario muestra una plantilla (1.6, paso 7; maqueta final del formulario, regla 6): los que la
- * plantilla no dibuja dejan su hueco y van a la sección plegada «No se muestran en esta plantilla». Sin DOM: lo usa
+ * plantilla no dibuja van a la sección plegada «No se muestran en esta plantilla». Sin DOM: lo usa
  * `form.ts`.
  */
 
 /** Lo que usa una plantilla, en cualquier sitio (también dentro de grupos, rejillas, filas y plegables). */
-export interface TemplateUsage {
+interface TemplateUsage {
 	/** Campos de los bloques «propiedad» y de las partes de los textos compuestos. */
 	fields: Set<AnyFieldId>;
 	/** Las partes de la línea de tipo que dibuja algún bloque «línea de tipo». */
 	typeLine: { size: boolean; type: boolean; subtype: boolean; alignment: boolean };
 	/** Secciones de entradas (y las de los bloques «entrada»). */
 	sections: Set<SectionId>;
-	/** El bloque de características: si hay alguno, con puntuaciones, con salvaciones y su estilo (el del primero). */
-	abilities?: { scores: boolean; saves: boolean; style: "table" | "2014" | "2024" | "cards" };
+	/** El bloque de características: si hay alguno, con puntuaciones y con salvaciones. */
+	abilities?: { scores: boolean; saves: boolean };
 }
 
 /** `spellNames`: los de los bloques de lanzamiento de conjuros de la nota, para un bloque «entrada» sin sección que elija uno. */
@@ -44,15 +44,14 @@ export function templateUsage(template: Pick<StatblockTemplate, "blocks">, spell
 			// La tabla de conjuros (1.10, paso 11a) dibuja los conjuros de los bloques de lanzamiento.
 			else if (b.type === "spellTable" || (b.type === "weaponTable" && b.cantrips)) u.sections.add("spellcasting");
 			else if (b.type === "abilities") {
-				const style = b.style ?? "table";
 				const scores = b.scores !== false;
-				const saves = style !== "2014" && b.saves !== false;
-				u.abilities = u.abilities ? { ...u.abilities, scores: u.abilities.scores || scores, saves: u.abilities.saves || saves } : { scores, saves, style };
+				const saves = b.style !== "2014" && b.saves !== false;
+				u.abilities = u.abilities ? { scores: u.abilities.scores || scores, saves: u.abilities.saves || saves } : { scores, saves };
 			} else if (b.type === "abilitySkills") {
 				// «Características con habilidades» (paso 11c.5): las puntuaciones, las salvaciones y las habilidades que dibuja.
 				const scores = b.scores !== false;
 				const saves = b.saves !== false;
-				u.abilities = u.abilities ? { ...u.abilities, scores: u.abilities.scores || scores, saves: u.abilities.saves || saves } : { scores, saves, style: "2024" };
+				u.abilities = u.abilities ? { scores: u.abilities.scores || scores, saves: u.abilities.saves || saves } : { scores, saves };
 				if (b.skills !== "none") u.fields.add("skills");
 			}
 			walk(innerBlocks(b));
@@ -164,7 +163,7 @@ export type SpellFormVis =
 	| "book";
 
 /** Lo que usa una plantilla de conjuro: sus campos, sus bloques de conjuro y las opciones que sacan otros datos en un campo. */
-export interface SpellUsage {
+interface SpellUsage {
 	fields: Set<AnyFieldId>;
 	/** La línea de nivel (nivel y escuela) y si lleva «(ritual)». */
 	levelLine: boolean;

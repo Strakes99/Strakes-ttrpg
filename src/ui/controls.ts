@@ -13,7 +13,7 @@ export function labelAbove(parent: HTMLElement, name: string, cls = ""): HTMLEle
 	return box;
 }
 
-export interface SegmentOption<K extends string> {
+interface SegmentOption<K extends string> {
 	value: K;
 	label: string;
 	/** Texto al pasar el ratón. */

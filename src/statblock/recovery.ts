@@ -11,9 +11,10 @@
  * Sin condiciones, no se recupera. Una nota de antes se entiende igual que antes (`migrateRow`), y la 1.10 pasa las de la
  * bóveda una vez al arrancar (`migrateRecovery`, `main.ts`).
  */
+import { isObj } from "./readers";
 
 export type RecoveryRest = "day" | "round" | "short" | "long";
-export type RecoveryAmount = "all" | "half" | "one";
+type RecoveryAmount = "all" | "half" | "one";
 export type Recovery = { rest: RecoveryRest; amount: RecoveryAmount } | { dice: number };
 
 /** Las palabras de las condiciones, en el orden del formulario. */
@@ -130,8 +131,7 @@ export function migrateRow(o: Record<string, unknown>, kind: RowKind, defaults =
 	return old || kept.length > 0;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const asList = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v : isRecord(v) ? [v] : []).filter(isRecord);
+const asList = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v : isObj(v) ? [v] : []).filter(isObj);
 
 /** Las listas de entradas de antes de la 1.6 (una por sección), que también pueden tener usos. */
 const OLD_ENTRY_LISTS = ["traits", "actions", "bonus_actions", "reactions", "legendary_actions", "lair_actions", "mythic_actions"];

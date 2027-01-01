@@ -22,10 +22,10 @@ import type { InitiativeTracker } from "./tracker";
  */
 
 /** `count`, `isPlayer`, `hidden` y `statblock` no llevan casilla en el encabezado: siempre se guardan y se cargan. */
-export type EncounterColumn = "select" | "portrait" | "statblock" | "name" | "count" | "isPlayer" | "hidden" | keyof EncounterColumns | "ac" | "menu";
+type EncounterColumn = "select" | "portrait" | "statblock" | "name" | "count" | "isPlayer" | "hidden" | keyof EncounterColumns | "ac" | "menu";
 
 /** Las columnas de datos (con su casilla en el encabezado). */
-export const DATA_COLUMNS: (keyof EncounterColumns)[] = ["hp", "maxHp", "tempHp", "initiative", "conditions", "used"];
+const DATA_COLUMNS: (keyof EncounterColumns)[] = ["hp", "maxHp", "tempHp", "initiative", "conditions", "used"];
 
 /**
  * El orden de las columnas (2026-11-28): como la fila del tracker si se pusieran sus dos líneas una detrás de otra
@@ -93,7 +93,7 @@ export interface TableSort {
 	reverse: boolean;
 }
 
-export interface TableOptions {
+interface TableOptions {
 	/** Casilla de cada columna de datos: su valor y qué hacer al cambiarla. */
 	toggles: { value: (key: keyof EncounterColumns) => boolean; onChange: (key: keyof EncounterColumns, on: boolean) => void };
 	/** Con una casilla por fila (la ventana de cargar) y la de «todos» en su encabezado: su estado y qué hacer al cambiarla. */
@@ -103,7 +103,7 @@ export interface TableOptions {
 	/** Con la columna del menú y quitar de cada fila (el editor). */
 	menu?: boolean;
 	/** Ordenar con clic en los encabezados (2026-11-28): el orden actual (para la flecha) y qué hacer al elegir uno. */
-	sort?: { current: TableSort | null; enabled: boolean; onSort: (key: EncounterSortKey) => void };
+	sort?: { current: TableSort | null; onSort: (key: EncounterSortKey) => void };
 }
 
 /** Una fila: su `<tr>` y la celda de cada columna (vacía, para rellenar). */
@@ -154,11 +154,9 @@ export class EncounterTable {
 				if (sort) {
 					const k: EncounterSortKey = key;
 					if (sort.current?.key === k) setIcon(inner.createSpan("strakes-enc-sort-arrow"), sort.current.reverse ? "arrow-up" : "arrow-down");
-					if (sort.enabled) {
-						label.addClass("is-sortable");
-						label.onclick = () => sort.onSort(k);
-						tip = tip ? `${tip}\n${T("encounters.sortTip")}` : T("encounters.sortTip");
-					}
+					label.addClass("is-sortable");
+					label.onclick = () => sort.onSort(k);
+					tip = tip ? `${tip}\n${T("encounters.sortTip")}` : T("encounters.sortTip");
 				}
 				if ((DATA_COLUMNS as string[]).includes(key)) {
 					const col = key as keyof EncounterColumns;
@@ -215,11 +213,6 @@ export class EncounterTable {
 			win.addEventListener("pointermove", move);
 			win.addEventListener("pointerup", up);
 		});
-	}
-
-	/** Vacía las filas (para volver a dibujarlas). */
-	clear(): void {
-		this.tbody.empty();
 	}
 
 	row(): TableRow {
@@ -293,7 +286,7 @@ export function portraitCell(td: HTMLElement, plugin: StrakesTTRPG, c: Combatant
 }
 
 /**
- * Su statblock: el botón del pergamino abre su ficha flotante (con sus casillas; \`readonly\`: solo se ven). `tracker`: el
+ * Su statblock: el botón del pergamino abre su ficha flotante (con sus casillas; `readonly`: solo se ven). `tracker`: el
  * de las filas (el combatiente tiene que estar en él).
  */
 export function statblockCell(td: HTMLElement, plugin: StrakesTTRPG, tracker: InitiativeTracker, c: Combatant, readonly: () => boolean): void {
@@ -321,12 +314,11 @@ export function nameCell(td: HTMLElement, c: Combatant, current = false): void {
 
 /**
  * La casilla de PJ/Aliado u Oculto (marcada: lo es; el icono va solo en el encabezado, 2026-11-28). `onChange`
- * para cambiarla (con `disabled`, en su sitio pero desactivada); sin él, solo se ve.
+ * para cambiarla; sin él, solo se ve.
  */
-export function flagCell(td: HTMLElement, value: boolean, onChange?: (v: boolean) => void, disabled = false): HTMLInputElement {
+export function flagCell(td: HTMLElement, value: boolean, onChange?: (v: boolean) => void): void {
 	const box = td.createEl("input", { type: "checkbox" });
 	box.checked = value;
 	if (onChange) box.addEventListener("change", () => onChange(box.checked));
-	box.disabled = disabled || !onChange;
-	return box;
+	box.disabled = !onChange;
 }

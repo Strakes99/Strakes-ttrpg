@@ -36,7 +36,7 @@ const ARTICLES: Record<string, string> = { the: "the", el: "el", la: "la", los: 
 const SMALL = new Set(["the", "of", "and", "a", "an", "de", "del", "la", "el", "los", "las", "y", "e", "o", "u"]);
 
 /** Cómo llaman los textos a la criatura: la parte del nombre, con su artículo (o sin él si tiene nombre propio). */
-export interface NameRef {
+interface NameRef {
 	/** Lo que se guarda en `short_name`: «the dragon», «la saga», «Strahd». */
 	ref: string;
 	/** La parte del nombre que usan los textos, en minúsculas. */

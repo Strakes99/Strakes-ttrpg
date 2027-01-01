@@ -2,6 +2,7 @@ import { EquipmentCatalog, findWeapon, gearMark } from "./equipment";
 import { App, getFrontMatterInfo, MarkdownView, normalizePath, parseYaml, TFile, TFolder } from "obsidian";
 import type StrakesTTRPG from "../main";
 import { ABILITIES, defensePhrase, defensePhraseText, ENTRY_SECTIONS, isStatblock, STATBLOCK_BLOCK } from "./data";
+import { isObj } from "./readers";
 import { migrateRecovery } from "./recovery";
 import { weaponId } from "./weapons";
 import { convertLegendary, needsLegendaryConversion } from "./legendary";
@@ -43,7 +44,7 @@ export function collapseOpenProperties(plugin: StrakesTTRPG, view: MarkdownView,
 }
 
 /** Valor de `statblock` de las notas nuevas. */
-export const DEFAULT_SYSTEM = "dnd5e-2024";
+const DEFAULT_SYSTEM = "dnd5e-2024";
 
 /**
  * Propiedades de un statblock, en el orden en que se escriben en la nota (el del statblock dibujado).
@@ -216,7 +217,7 @@ export function convertEntries(draft: Draft): Map<string, string> {
 	const keys = new Map<string, string>();
 	if (!ENTRY_SECTIONS.some((s) => draft[s] !== undefined)) return keys;
 	// Un objeto suelto cuenta como lista de uno, como en el formulario (`listAt`; revisión de la 1.6).
-	const asList = (v: unknown): unknown[] | undefined => (Array.isArray(v) ? v : isRecord(v) ? [v] : undefined);
+	const asList = (v: unknown): unknown[] | undefined => (Array.isArray(v) ? v : isObj(v) ? [v] : undefined);
 	const list: unknown[] = asList(draft.entries) ?? [];
 	for (const s of ENTRY_SECTIONS) {
 		const items = asList(draft[s]);
@@ -233,8 +234,6 @@ export function convertEntries(draft: Draft): Map<string, string> {
 	draft.entries = list;
 	return keys;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /**
  * Pasa una nota de antes al formato de ahora al abrirla en el formulario (se escribe al guardar): las entradas
@@ -258,13 +257,13 @@ export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<stri
 	migrateRecovery(draft);
 	if (Array.isArray(draft.spellcasting))
 		draft.spellcasting.forEach((b, i) => {
-			if (!isRecord(b)) return;
+			if (!isObj(b)) return;
 			delete b.hide_dc;
 			// Una lista o un conjuro suelto («at_will: Mage Hand», que el statblock también lee; revisión de la 1.6).
 			const atWill: unknown[] = Array.isArray(b.at_will) ? b.at_will : typeof b.at_will === "string" && b.at_will.trim() ? [b.at_will] : [];
 			delete b.at_will;
 			if (!atWill.length) return;
-			const lists: unknown[] = Array.isArray(b.per_day) ? b.per_day : isRecord(b.per_day) ? [b.per_day] : [];
+			const lists: unknown[] = Array.isArray(b.per_day) ? b.per_day : isObj(b.per_day) ? [b.per_day] : [];
 			lists.forEach((_, j) => keys.set(`spellcasting.${i}.per_day.${j}`, `spellcasting.${i}.per_day.${j + 1}`));
 			b.per_day = [{ recovery: ["will"], spells: atWill }, ...lists];
 		});
@@ -284,10 +283,10 @@ export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<stri
 	for (const key of ["save_proficiencies", "save_expertise"]) if (Array.isArray(draft[key])) draft[key] = (draft[key] as unknown[]).map((x) => lowerKnown(x, ABILITIES));
 	for (const key of ["skill_proficiencies", "skills"]) {
 		const rec = draft[key];
-		if (!isRecord(rec)) continue;
+		if (!isObj(rec)) continue;
 		draft[key] = Object.fromEntries(Object.entries(rec).map(([k, v]) => [k.toLowerCase(), key === "skills" ? v : lowerKnown(v, ["proficient", "expertise", "none"])]));
 	}
-	if (Array.isArray(draft.entries)) for (const e of draft.entries) if (isRecord(e) && e.kind !== undefined) e.kind = lowerKnown(e.kind, ENTRY_SECTIONS);
+	if (Array.isArray(draft.entries)) for (const e of draft.entries) if (isObj(e) && e.kind !== undefined) e.kind = lowerKnown(e.kind, ENTRY_SECTIONS);
 	// Una herramienta escrita como texto pasa a ser una con ese nombre.
 	if (Array.isArray(draft.tools)) draft.tools = (draft.tools as unknown[]).map((x): unknown => (typeof x === "string" && x.trim() ? { name: x.trim() } : x));
 	if (catalog && Array.isArray(draft.gear)) draft.gear = (draft.gear as unknown[]).map((x): unknown => (typeof x === "string" ? gearMark(x, catalog) : x));
@@ -299,10 +298,10 @@ export function convertDraft(draft: Draft, catalog?: EquipmentCatalog): Map<stri
 	if (Array.isArray(draft.weapon_proficiencies)) draft.weapon_proficiencies = (draft.weapon_proficiencies as unknown[]).map((x): unknown => (typeof x === "string" ? weaponValue(x) : x));
 	if (Array.isArray(draft.entries))
 		for (const e of draft.entries) {
-			if (!isRecord(e) || !isRecord(e.attack)) continue;
+			if (!isObj(e) || !isObj(e.attack)) continue;
 			convertMagic(e.attack);
 			const alt = e.attack.to_hit_alt;
-			if (!isRecord(alt) || alt.value === undefined) continue;
+			if (!isObj(alt) || alt.value === undefined) continue;
 			if (alt.to_hit === undefined) alt.to_hit = alt.value;
 			delete alt.value;
 		}
@@ -323,7 +322,7 @@ export function convertMagic(attack: Record<string, unknown>): void {
 	};
 	if (typeof attack.mastery === "boolean") delete attack.mastery;
 	const alt = attack.to_hit_alt;
-	if (isRecord(alt) && alt.magic !== undefined) {
+	if (isObj(alt) && alt.magic !== undefined) {
 		sum(alt, "adjust", n(alt.magic));
 		delete alt.magic;
 	}
@@ -332,10 +331,10 @@ export function convertMagic(attack: Record<string, unknown>): void {
 	delete attack.magic;
 	if (!magic) return;
 	sum(attack, "adjust", magic);
-	const options: unknown[] = Array.isArray(attack.damage) ? attack.damage : isRecord(attack.damage) ? [attack.damage] : [];
+	const options: unknown[] = Array.isArray(attack.damage) ? attack.damage : isObj(attack.damage) ? [attack.damage] : [];
 	for (const o of options) {
-		const parts: unknown[] = isRecord(o) && Array.isArray(o.parts) ? o.parts : [];
-		for (const p of parts) if (isRecord(p) && p.mod === true) sum(p, "bonus", magic);
+		const parts: unknown[] = isObj(o) && Array.isArray(o.parts) ? o.parts : [];
+		for (const p of parts) if (isObj(p) && p.mod === true) sum(p, "bonus", magic);
 	}
 }
 
@@ -421,14 +420,14 @@ export async function frontmatterFromDisk(app: App, file: TFile): Promise<Record
 	if (!info.exists) return undefined;
 	try {
 		const fm: unknown = parseYaml(info.frontmatter);
-		return isRecord(fm) ? fm : undefined;
+		return isObj(fm) ? fm : undefined;
 	} catch {
 		return undefined;
 	}
 }
 
 /** Qué se pasa al formato de la 1.10 en las notas de statblock (`migrateNotes`). */
-export interface NoteMigrations {
+interface NoteMigrations {
 	/** Paso 7b: la recuperación de los usos (`migrateRecovery`). */
 	recovery: boolean;
 	/** Paso 11c.3h: las introducciones de las acciones legendarias y de guarida (`convertLegendary`). */

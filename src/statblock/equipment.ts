@@ -1,5 +1,6 @@
 import type { CustomArmor, CustomRule, CustomWeapon, EquipmentOverride, RuleOverride } from "../types";
 import { Armor, ARMOR_IDS, armorName, ARMORS } from "./armor";
+import { abilityMod } from "./compute";
 import type { Ability } from "./data";
 import { TC, TranslationKey, translationsOf } from "../i18n";
 import { normalizeName } from "../links/linkTags";
@@ -29,8 +30,8 @@ interface Info {
 	/** Integrada con cambios (su punto en los ajustes). */
 	modified: boolean;
 }
-export type WeaponInfo = Weapon & Info;
-export type ArmorInfo = Armor & Info;
+type WeaponInfo = Weapon & Info;
+type ArmorInfo = Armor & Info;
 export type RuleInfo = Info & { text: string };
 
 interface Options {
@@ -143,7 +144,7 @@ function visibleByName<T extends { name: string; hidden: boolean }>(list: T[], n
 }
 
 /** Un arma encontrada y si el enlace la nombró en plural («Espadas Largas»: las competencias con armas). */
-export interface WeaponHit {
+interface WeaponHit {
 	info: WeaponInfo;
 	plural: boolean;
 }
@@ -190,7 +191,7 @@ function weaponNames(id: string): { singular: Set<string>; plural: Set<string> }
 const builtinNames = new Map<string, { singular: Set<string>; plural: Set<string> }>();
 
 /**
- * Lo que muestra el enlace de un arma sin texto propio con «Traducir el contenido» (ver \`linkLabel\`): su nombre; en
+ * Lo que muestra el enlace de un arma sin texto propio con «Traducir el contenido» (ver `linkLabel`): su nombre; en
  * plural, el plural en el idioma del contenido, salvo si el usuario le cambió el nombre (no tiene plural).
  */
 export function weaponLinkName(hit: WeaponHit, catalog: EquipmentCatalog): string | undefined {
@@ -204,14 +205,17 @@ export function weaponLinkName(hit: WeaponHit, catalog: EquipmentCatalog): strin
  */
 export function findArmor(name: string, catalog: EquipmentCatalog): ArmorInfo | null {
 	const n = normalizeName(name);
-	const all = allArmors(catalog, { includeHidden: true });
-	const visible = visibleByName(all, n);
-	if (visible) return visible;
-	for (const info of all) {
-		const names = [info.id, info.name, ...(info.custom ? [] : [...translationsOf(`statblock.armorName.${info.id}`), ...translationsOf(`statblock.armor.${info.id}`)])];
-		if (names.some((x) => normalizeName(x) === n)) return info;
-	}
-	return null;
+	const { armorOverrides: ov, customArmors } = catalog;
+	// Solo se copia la encontrada, como en `findWeapon` (1.12, punto 51).
+	const builtin = (id: string) => items([id], (x) => ARMORS[x], armorName, ov, [], { includeHidden: true })[0];
+	const own = (a: CustomArmor | undefined) => (a ? items([], (x) => ARMORS[x], armorName, {}, [a], {})[0] : null);
+	const shownName = (id: string) => ov[id]?.name ?? armorName(id);
+	const visible = ARMOR_IDS.find((id) => !ov[id]?.hidden && normalizeName(shownName(id)) === n);
+	if (visible) return builtin(visible);
+	const named = own(customArmors.find((a) => normalizeName(a.name) === n));
+	if (named) return named;
+	const any = ARMOR_IDS.find((id) => [id, shownName(id), ...translationsOf(`statblock.armorName.${id}`), ...translationsOf(`statblock.armor.${id}`)].some((x) => normalizeName(x) === n));
+	return any ? builtin(any) : own(customArmors.find((a) => normalizeName(a.id) === n));
 }
 
 /** La maestría o propiedad de un enlace de la ficha de un arma (1.7): por su id o su nombre, en cualquier idioma. */
@@ -269,7 +273,7 @@ export function gearArmors(gear: readonly string[], c: EquipmentCatalog): { mark
  */
 export function armorClass(armors: readonly Armor[], dexScore: number | undefined): number | undefined {
 	if (!armors.length) return undefined;
-	const mod = Math.floor(((dexScore ?? 10) - 10) / 2);
+	const mod = abilityMod(dexScore ?? 10);
 	const body = armors.find((a) => !a.adds);
 	const dex = (d: Armor["dex"]) => (d === true ? mod : typeof d === "number" ? Math.min(mod, d) : 0);
 	const base = body ? body.ac + dex(body.dex) : 10 + mod;
@@ -329,8 +333,7 @@ export function gearArmorClass(
 	const shields = armors.filter((a) => a.armor.adds);
 	const unarmored = !!sb.ac_unarmored && armors.every((a) => a.armor.adds) && !(sb.ac_unarmored_no_shield && shields.length);
 	if (!unarmored || !sb.ac_unarmored) return { ac: armorClass(armors.map((a) => a.armor), sb.scores.dex), armors, unarmored: false };
-	const mod = (score: number | undefined) => Math.floor(((score ?? 10) - 10) / 2);
-	const ac = 10 + mod(sb.scores.dex) + mod(sb.scores[sb.ac_unarmored]) + shields.reduce((sum, a) => sum + a.armor.ac, 0);
+	const ac = 10 + abilityMod(sb.scores.dex ?? 10) + abilityMod(sb.scores[sb.ac_unarmored] ?? 10) + shields.reduce((sum, a) => sum + a.armor.ac, 0);
 	return { ac, armors, unarmored: true };
 }
 

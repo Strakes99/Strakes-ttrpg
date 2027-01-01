@@ -575,7 +575,7 @@ export class RuleModal extends EquipmentModal {
  * Elimina un arma, armadura, maestría o propiedad propia tras pedir confirmación (sin escribir los ajustes). Una maestría
  * o propiedad se quita también de las armas que la tienen. true si se eliminó.
  */
-export async function removeCustom(plugin: StrakesTTRPG, kind: "weapon" | "armor" | "mastery" | "property", id: string): Promise<boolean> {
+async function removeCustom(plugin: StrakesTTRPG, kind: "weapon" | "armor" | "mastery" | "property", id: string): Promise<boolean> {
 	const s = plugin.settings;
 	const list: { id: string; name: string }[] =
 		kind === "weapon" ? s.customWeapons : kind === "armor" ? s.customArmors : kind === "mastery" ? s.customMasteries : s.customProperties;

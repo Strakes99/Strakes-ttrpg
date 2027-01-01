@@ -50,7 +50,7 @@ const hidden = (tpl: Pick<StatblockTemplate, "blocks">) => {
 // ---------- Visibilidad por plantilla ----------
 {
 	const u = templateUsage(BUILTIN_TEMPLATE);
-	t("«D&D 2024»: características con el estilo de dos bloques", u.abilities?.style, "2024");
+	t("«D&D 2024»: características con puntuaciones y salvaciones", u.abilities, { scores: true, saves: true });
 	t("«D&D 2024»: no muestra herramientas, armaduras, armas ni los datos del Bestiario", hidden(BUILTIN_TEMPLATE), ["armorProficiencies", "weaponProficiencies", "tools", "source", "page", "habitat", "treasure"]);
 	t("«always»: siempre", shownBy(templateUsage({ blocks: [] }), "always"), true);
 	t("sin bloques: todo lo demás va a «No se muestran»", hidden({ blocks: [] }), ALL);

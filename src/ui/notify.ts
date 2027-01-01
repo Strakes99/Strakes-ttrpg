@@ -11,7 +11,7 @@ import type StrakesTTRPG from "../main";
  *   de la campana del tracker (`showNoticeHistory`, en `links/linkPopover.ts`).
  */
 
-export interface NoticeEntry {
+interface NoticeEntry {
 	text: string;
 	/** Cuándo salió (`Date.now()`). */
 	time: number;
