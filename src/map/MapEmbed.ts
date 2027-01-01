@@ -669,13 +669,14 @@ export class MapEmbed extends Component {
 		if (!data || !map || !data.width || !data.height) return;
 		this.fitted = true;
 		map.invalidateSize();
-		const wanted = safeDecode(this.subpath.replace(/^#/, "")).trim().toLowerCase();
+		const name = safeDecode(this.subpath.replace(/^#/, "")).trim();
+		const wanted = name.toLowerCase();
 		const pin = wanted ? data.pins.find((p) => p.name.trim().toLowerCase() === wanted) : undefined;
 		if (pin) {
 			map.fitBounds(mapBounds(data), { animate: false });
 			map.setView(toLatLng(pin), Math.min(map.getZoom() + 2, map.getMaxZoom()), { animate: false });
 		} else {
-			if (wanted) notify(T("mapEmbed.mapTheresNoMarkerNamed", { basename: this.file.basename, wanted }));
+			if (wanted) notify(T("mapEmbed.mapTheresNoMarkerNamed", { basename: this.file.basename, wanted: name }));
 			this.fitWhole(false);
 		}
 	}

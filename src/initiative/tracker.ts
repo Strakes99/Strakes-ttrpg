@@ -969,11 +969,14 @@ export class InitiativeTracker {
 			ev.stopPropagation();
 			notice.hide();
 			this.saveNotices.delete(notice);
-			if (!c.conditions.includes(e)) return;
-			const caster = e.duration?.kind === "concentration" ? this.casterId(e) : null;
+			// La de ahora: cambiarla desde su ficha o deshacer la sustituye por otra igual.
+			const now = () => this.combatants.find((x) => x.id === c.id)?.conditions.find((x) => x.id === e.id);
+			const entry = now();
+			if (!entry?.save) return;
+			const caster = entry.duration?.kind === "concentration" ? this.casterId(entry) : null;
 			// En una acumulable, superarla quita un nivel (como el clic derecho), no todos.
 			this.removeCondition(c.id, e.id, { oneLevel: !!info.maxLevel });
-			if (caster && !c.conditions.some((x) => x.id === e.id)) this.endUnusedConcentration(caster);
+			if (caster && !now()) this.endUnusedConcentration(caster);
 		};
 		fail.onclick = (ev) => {
 			ev.stopPropagation();

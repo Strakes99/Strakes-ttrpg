@@ -32,7 +32,6 @@ import {
 import { EncounterTable, flagCell, inNoteCell, statblockCell, tableWidth, TableSort, usedCell } from "./encounterTable";
 import { checkbox, EncounterNameSuggest, encounterSummary, loadEncounterDialog, loadEncounterFrom, saveEncounterDialog } from "./encounterUi";
 import { linkable, renderEncounterLinks, watchEncounterLinks } from "./encounterLinks";
-import { tagRemove } from "../statblock/formKit";
 import { setLinks } from "./linkData";
 import { nameField } from "./nameText";
 import { editPortrait, memoryKey, recalledPortrait, renderPortrait, splitName } from "./portrait";
@@ -388,7 +387,14 @@ export class EncountersPanel extends Component implements HistoryOwner {
 	 */
 	applyVaultRenames(renames: [string, string][]): void {
 		const o = this.open;
-		if (!o || !applyRenames(o.encounter, renames)) return;
+		if (!o) return;
+		// Lo que aún no está en él: el statblock elegido para añadir y el combate del que sale.
+		const adding = applyRenames({ combatants: [this.addDraft] }, renames);
+		if (o.origin) applyRenames(o.origin.combat, renames);
+		if (!applyRenames(o.encounter, renames)) {
+			if (adding) this.scheduleRender();
+			return;
+		}
 		if (o.path) {
 			const saved = JSON.parse(o.saved) as Encounter;
 			applyRenames(saved, renames);
@@ -649,8 +655,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		const box = parent.createDiv("strakes-sb-tags");
 		const chips = box.createDiv("strakes-sb-tag-list");
 		const { tracker } = o;
-		renderEncounterLinks(app, chips, tracker.links, { wrap: () => chips.createSpan("strakes-sb-tag") });
-		tracker.links.forEach((path, i) => tagRemove(chips.children[i] as HTMLElement, () => tracker.removeLink(path)));
+		renderEncounterLinks(app, chips, tracker.links, { wrap: () => chips.createSpan("strakes-sb-tag"), remove: (path) => tracker.removeLink(path) });
 		const input = box.createEl("input", { type: "text", cls: "strakes-sb-input strakes-sb-tag-input", attr: { placeholder: T("encounters.linkPlaceholder"), "aria-label": T("encounters.links") } });
 		input.dataset.focusKey = "enc:link";
 		new FileInputSuggest(app, input, linkable(tracker.links), (f) => {
@@ -892,7 +897,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 			el.addEventListener("change", () => {
 				const t = el.value.trim();
 				const n = parseInt(t, 10);
-				if (t && (!/^-?\d+$/.test(t) || (key === "tempHp" && n < 0))) {
+				if (t && (!/^-?\d+$/.test(t) || (key !== "hp" && n < 0))) {
 					notify(T("encounters.invalidNumber"));
 					el.value = text;
 					return;

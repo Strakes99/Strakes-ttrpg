@@ -5,6 +5,8 @@ import { uid } from "../types";
 import { dialogFooter, FileInputSuggest, isImageFile, promptText } from "../ui/modals";
 import { decimalInput, parseDecimal } from "../ui/dom";
 import { IconColorControl, IconPicker } from "../ui/iconPicker";
+import { afterPress } from "../ui/pressed";
+import { headingSubpath } from "../player/section";
 import { autoPinName, nameFromLink } from "./autoName";
 import { makeWikilink, parseWikilink, resolveWikilink, wikilinkFor } from "./links";
 import { DEFAULT_ICON_COLOR, formatHours, MapData, MapLayer, parseHoursInput, segmentTime, MapPin, MapRoute, MapZone, nodeMap, segmentDistance, fieldNumber, unitFactor, unitOptions } from "./mapData";
@@ -323,6 +325,7 @@ export class PinModal extends Modal {
 	}
 
 	private finish(action: PinModalResult["action"]): void {
+		if (action !== "delete") this.fields.commitLink();
 		// Elegir el destino en el mapa con AUTO y sin nombre: el nombre puede salir de ese
 		// destino (si no sale, el editor vuelve a abrir el diálogo).
 		const nameLater = action === "pick-target" && this.pin.autoName === true;
@@ -362,6 +365,9 @@ class NameLinkFields {
 	private autoCheck: HTMLInputElement | null = null;
 	private nameInput: HTMLInputElement | null = null;
 	private linkInput: HTMLInputElement | null = null;
+	private headingHost: HTMLElement | null = null;
+	/** Los encabezados salen al dejar el campo: si es para pulsar algo, al soltar el ratón, que lo moverían (`afterPress`). */
+	private whenFree: ((run: () => void) => void) | null = null;
 
 	constructor(
 		private app: App,
@@ -374,6 +380,7 @@ class NameLinkFields {
 
 	render(el: HTMLElement, focus: boolean): void {
 		const item = this.item;
+		this.whenFree ??= afterPress(el.closest<HTMLElement>(".modal") ?? el);
 		const nameSetting = new Setting(el).setName(T("mapModals.name")).addText((t) => {
 			t.setValue(item.name).onChange((v) => {
 				item.name = v;
@@ -397,7 +404,6 @@ class NameLinkFields {
 		this.autoCheck = autoCheck;
 		this.refreshAutoName();
 
-		let headingHost: HTMLElement;
 		new Setting(el)
 			.setName(T("mapModals.note"))
 			.addText((t) => {
@@ -414,25 +420,29 @@ class NameLinkFields {
 							item.name = f.basename;
 							this.nameInput.value = f.basename;
 						}
-						this.renderHeadings(headingHost);
+						this.renderHeadings();
 					},
 				);
-				t.inputEl.addEventListener("change", () => {
-					const v = t.getValue().trim();
-					if (!v) this.setLink(undefined);
-					else {
-						// Acepta "Nota", "[[Nota]]", "Nota#Encabezado"… y lo normaliza.
-						const parsed = parseWikilink(v);
-						const f = resolveWikilink(this.app, v, this.sourcePath);
-						this.setLink(
-							f ? wikilinkFor(this.app, f, this.sourcePath, parsed.subpath, parsed.alias) : makeWikilink(parsed.linkpath, parsed.subpath, parsed.alias),
-						);
-					}
-					this.renderHeadings(headingHost);
-				});
+				t.inputEl.addEventListener("change", () => this.commitLink());
 			});
-		headingHost = el.createDiv();
-		this.renderHeadings(headingHost);
+		this.headingHost = el.createDiv();
+		this.renderHeadings();
+	}
+
+	/**
+	 * Lo escrito en «Nota», en el elemento: al dejar el campo y al guardar, que con Intro no se deja. Acepta «Nota», «[[Nota]]»,
+	 * «Nota#Encabezado»… y lo normaliza.
+	 */
+	commitLink(): void {
+		const v = this.linkInput?.value.trim() ?? "";
+		if (v === (this.item.link ?? "")) return;
+		if (!v) this.setLink(undefined);
+		else {
+			const parsed = parseWikilink(v);
+			const f = resolveWikilink(this.app, v, this.sourcePath);
+			this.setLink(f ? wikilinkFor(this.app, f, this.sourcePath, parsed.subpath, parsed.alias) : makeWikilink(parsed.linkpath, parsed.subpath, parsed.alias));
+		}
+		this.whenFree?.(() => this.renderHeadings());
 	}
 
 	private setLink(link: string | undefined): void {
@@ -452,7 +462,9 @@ class NameLinkFields {
 		if (this.nameInput) this.nameInput.value = item.name;
 	}
 
-	private renderHeadings(host: HTMLElement): void {
+	private renderHeadings(): void {
+		const host = this.headingHost;
+		if (!host) return;
 		host.empty();
 		const item = this.item;
 		const file = item.link ? resolveWikilink(this.app, item.link, this.sourcePath) : null;
@@ -461,8 +473,11 @@ class NameLinkFields {
 			if (headings.length)
 				new Setting(host).setName(T("mapModals.headingOptional")).addDropdown((dd) => {
 					dd.addOption("", T("mapModals.wholeNote"));
-					for (const h of headings) dd.addOption(`#${h.heading}`, `${"  ".repeat(h.level - 1)}${h.heading}`);
-					dd.setValue(parseWikilink(item.link!).subpath);
+					for (const h of headings) dd.addOption(headingSubpath(h.heading), `${"  ".repeat(h.level - 1)}${h.heading}`);
+					// Uno guardado con los signos de su título («#Sala #3») también sale elegido.
+					const { subpath } = parseWikilink(item.link!);
+					const own = headings.find((h) => `#${h.heading}` === subpath);
+					dd.setValue(own ? headingSubpath(own.heading) : subpath);
 					dd.onChange((v) => {
 						const cur = parseWikilink(item.link ?? "");
 						this.setLink(makeWikilink(cur.linkpath, v, cur.alias));
@@ -568,7 +583,10 @@ export class ZoneModal extends Modal {
 	}
 
 	private finish(action: ZoneModalResult["action"]): void {
-		if (action === "save" && !fieldsOk(this.contentEl)) return;
+		if (action === "save") {
+			if (!fieldsOk(this.contentEl)) return;
+			this.fields.commitLink();
+		}
 		this.onDone({ action, zone: this.zone, newLayers: action === "save" ? this.newLayers : [] });
 		this.close();
 	}
@@ -662,6 +680,7 @@ export class RouteModal extends Modal {
 
 		const save = () => {
 			if (!fieldsOk(el)) return;
+			this.fields.commitLink();
 			const negative = this.route.segments.flatMap((d, i) => (d !== null && d < 0 ? [i] : []));
 			if (negative.length) warnNegativeDistances(negative);
 			this.onDone(this.route, this.newLayers);
@@ -691,7 +710,18 @@ interface MapProps {
 	/** Niebla de guerra (1.3): activada y su color. */
 	fogEnabled: boolean;
 	fogColor: string;
+	/** La escala se escribió a mano (si no, sale de la de partida y de la unidad). */
+	scaleTyped?: boolean;
 }
+
+/** Las propiedades de un mapa, como las enseña su diálogo. */
+export const mapProps = (data: MapData): MapProps => ({
+	image: data.image,
+	unit: data.unit,
+	scale: data.scale,
+	fogEnabled: data.fog?.enabled === true,
+	fogColor: data.fog?.color ?? DEFAULT_FOG_COLOR,
+});
 
 export class MapPropsModal extends Modal {
 	private props: MapProps;
@@ -703,7 +733,7 @@ export class MapPropsModal extends Modal {
 		private onCalibrate: () => void,
 	) {
 		super(app);
-		this.props = { image: data.image, unit: data.unit, scale: data.scale, fogEnabled: data.fog?.enabled === true, fogColor: data.fog?.color ?? DEFAULT_FOG_COLOR };
+		this.props = mapProps(data);
 	}
 
 	onOpen(): void {
@@ -758,6 +788,7 @@ export class MapPropsModal extends Modal {
 				showScale();
 				numberField(t, (n) => n > 0, (n) => {
 					p.scale = n;
+					p.scaleTyped = true;
 					// Escrita a mano: está en la unidad elegida ahora.
 					base = { scale: p.scale, unit: p.unit };
 				});

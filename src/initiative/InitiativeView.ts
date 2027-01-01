@@ -3,7 +3,7 @@ import { initiativeShown, toggleInitiative } from "../player/initiativeDisplay";
 import { T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { showMenu } from "../ui/menu";
-import { holdField, watchTyping } from "../ui/typing";
+import { holdButton, holdField, watchTyping } from "../ui/typing";
 import { afterPress } from "../ui/pressed";
 import { HistoryOwner, registerHistoryKeys } from "../ui/history";
 import { watchStatusBarGap } from "../ui/statusBarGap";
@@ -231,6 +231,8 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 
 	private renderHeader(): void {
 		const h = this.headerEl;
+		// «Siguiente turno» con Intro, varias veces seguidas.
+		const back = holdButton(h);
 		h.empty();
 		// La ronda (ocupa las dos líneas) y los botones, pegados a la derecha: arriba, las herramientas (pantalla de jugadores,
 		// encuentros, statblock del turno, historial de avisos, candado y ⋯ con lo destructivo); abajo, el combate (turnos,
@@ -275,6 +277,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		(undo as HTMLButtonElement).disabled = !this.tracker.canUndo;
 		const redo = iconButton(combat, "redo-2", T("initiativeView.redo"), () => this.tracker.redo());
 		(redo as HTMLButtonElement).disabled = !this.tracker.canRedo;
+		back();
 	}
 
 	/** Una opción de menú que el candado cerrado desactiva: el motivo sale al pasar el cursor por ella (toda la fila, no solo el texto). */
@@ -329,6 +332,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 	/** La fila del pie, solo con algún enlace. Con el candado cerrado se abren, pero no se añaden ni se quitan. */
 	private renderLinks(): void {
 		const el = this.linksEl;
+		const back = holdButton(el);
 		el.empty();
 		const { links } = this.tracker;
 		el.toggleClass("is-hidden", !links.length);
@@ -336,6 +340,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 		const list = el.createDiv("strakes-init-link-list");
 		renderEncounterLinks(this.app, list, links, {
 			wrap: () => list.createSpan("strakes-init-link"),
+			...(this.locked ? {} : { remove: (path: string) => this.tracker.removeLink(path) }),
 			menu: (m, path) => {
 				m.addItem((i) =>
 					this.lockable(i, T("initiativeView.removeLink"), T("initiativeView.unlockToChangeLinks"))
@@ -346,6 +351,7 @@ export class InitiativeView extends ItemView implements HistoryOwner {
 			},
 		});
 		if (!this.locked) iconButton(list, "plus", T("initiativeView.addLink"), () => this.addLink());
+		back();
 	}
 
 	// ---------- Lista ----------

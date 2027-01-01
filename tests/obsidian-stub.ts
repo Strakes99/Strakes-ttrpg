@@ -76,7 +76,14 @@ export class FileView {
 	}
 }
 /** El editor de mapas (1.11, paso 5b: una prueba usa su historial). */
-export class TextFileView {}
+export class TextFileView {
+	async onClose(): Promise<void> {
+		const v = this as unknown as { file: unknown; onUnloadFile(f: unknown): Promise<void> };
+		if (v.file) await v.onUnloadFile(v.file);
+		v.file = null;
+	}
+	async onUnloadFile(_file: unknown): Promise<void> {}
+}
 export class TextComponent {}
 /** Lo que importa `main.ts` (1.12: una prueba lee los ajustes). */
 export class Plugin {}

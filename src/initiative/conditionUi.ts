@@ -10,8 +10,9 @@ import { confirmDialog, confirmReset, dialogFooter, FooterAction } from "../ui/m
 import { linkifyElement } from "../links/linkify";
 import { followNoteLinks, markBrokenNoteLinks } from "../links/noteLinks";
 import { GridMenuItem, showGridMenu } from "../ui/gridMenu";
+import { watchTyping } from "../ui/typing";
 import { ActiveCondition, allConditions, BUILTIN_CONDITIONS, builtinInfo, combatantConditions, ConditionInfo } from "./conditions";
-import { entryTooltipLines, renderEntryDetails, resetEntryDetails } from "./conditionDetails";
+import { entryTooltipLines, holdCard, renderEntryDetails, resetEntryDetails } from "./conditionDetails";
 import { fitInWindow, makeDraggable } from "../ui/draggable";
 import type { InitiativeTracker } from "./tracker";
 
@@ -159,6 +160,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 	const doc = anchor.doc;
 	const win = anchor.win;
 	const card = doc.body.createDiv("strakes-cond-card");
+	watchTyping(card);
 	// Se rehace tras cada cambio en la copia (una vez por tanda).
 	let fillTimer: number | null = null;
 	const scheduleFill = () => {
@@ -197,6 +199,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 		markdown = new Component();
 		markdown.load();
 		const md = markdown;
+		const back = holdCard(card);
 		card.empty();
 		const head = card.createDiv("strakes-cond-card-head");
 		renderConditionIcon(head.createSpan(), act.info);
@@ -237,6 +240,7 @@ function toggleConditionCard(anchor: HTMLElement, a: ActiveCondition, plugin: St
 			text: act.auto ? T("conditionUi.itGoesAwayOnIts", { endsWhen: act.endsWhen }) : level > 1 ? T("conditionUi.rightClickToLower") : T("conditionUi.rightClickTheIconTo"),
 		});
 		place();
+		back();
 	};
 	state.fill = fill;
 	fill();

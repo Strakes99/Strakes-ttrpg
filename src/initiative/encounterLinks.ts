@@ -2,6 +2,7 @@ import { App, Component, FuzzySuggestModal, Menu, setIcon, TFile } from "obsidia
 import { T } from "../i18n";
 import { followNoteLinks } from "../links/noteLinks";
 import { MAP_EXTENSION } from "../types";
+import { tagRemove } from "../statblock/formKit";
 import { notify } from "../ui/notify";
 
 /**
@@ -15,8 +16,8 @@ const shownName = (path: string) => path.slice(path.lastIndexOf("/") + 1).replac
 /** ¿Se puede enlazar? Las notas y los mapas que no estén ya. */
 export const linkable = (links: readonly string[]) => (f: TFile): boolean => (f.extension === "md" || f.extension.toLowerCase() === MAP_EXTENSION) && !links.includes(f.path);
 
-/** Los enlaces de `links` en `parent`, cada uno con su icono; `wrap` da dónde va cada uno. */
-export function renderEncounterLinks(app: App, parent: HTMLElement, links: readonly string[], opts: { wrap: (path: string) => HTMLElement; menu?: (menu: Menu, path: string) => void }): void {
+/** Los enlaces de `links` en `parent`, cada uno con su icono y, con `remove`, su ×; `wrap` da dónde va cada uno. */
+export function renderEncounterLinks(app: App, parent: HTMLElement, links: readonly string[], opts: { wrap: (path: string) => HTMLElement; menu?: (menu: Menu, path: string) => void; remove?: (path: string) => void }): void {
 	for (const path of links) {
 		const box = opts.wrap(path);
 		const map = isMap(path);
@@ -33,7 +34,8 @@ export function renderEncounterLinks(app: App, parent: HTMLElement, links: reado
 					evt.preventDefault();
 					notify(T("playerScreenView.mapNotFound", { path }));
 				});
-		const { menu } = opts;
+		const { menu, remove } = opts;
+		if (remove) tagRemove(box, () => remove(path));
 		if (menu)
 			a.addEventListener("contextmenu", (evt) => {
 				evt.preventDefault();

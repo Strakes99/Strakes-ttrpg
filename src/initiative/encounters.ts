@@ -118,7 +118,7 @@ export async function deleteEncounter(plugin: StrakesTTRPG, path: string): Promi
  * Al renombrar o mover un archivo de la bóveda: los statblocks, las notas y los mapas de los encuentros lo siguen (los
  * retratos no se guardan en los encuentros desde la 1.5.1, paso 3b). `renames`: pares [antes, después]. Cambia el encuentro en el sitio; devuelve si cambió algo.
  */
-export function applyRenames(encounter: Encounter, renames: [string, string][]): boolean {
+export function applyRenames(encounter: { combatants: { statblock?: string }[]; links?: string[] }, renames: [string, string][]): boolean {
 	// Los seguidos, encadenados: A → B y B → C llevan de A a C (1.12, T5).
 	const map = new Map<string, string>();
 	for (const [from, now] of renames) {

@@ -277,6 +277,8 @@ export class NoteUses {
 
 	/** Cambia de statblock: qué vale en la nota nueva, si no es lo de ella. */
 	give(id: string, what: "all" | "hp" | null): void {
+		// Los PG escritos al añadirlo eran para el statblock de entonces.
+		this.typed.delete(id);
 		if (what) this.given.set(id, what);
 		else this.given.delete(id);
 	}

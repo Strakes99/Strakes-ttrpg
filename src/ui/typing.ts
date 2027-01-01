@@ -76,7 +76,8 @@ export function holdField(container: HTMLElement): () => void {
 	const active = container.doc.activeElement as HTMLInputElement | null;
 	const key = active && container.contains(active) ? active.dataset.focusKey : undefined;
 	if (!active || !key) return () => {};
-	const { selectionStart: start, selectionEnd: end } = active;
+	// Un desplegable o un botón no tienen selección.
+	const { selectionStart: start = null, selectionEnd: end = null } = active;
 	const before = active.dataset.live ? active.dataset.before : undefined;
 	let typed = active.dataset.typing && !active.dataset.live ? active.value : null;
 	if (typed !== null) {
@@ -91,5 +92,22 @@ export function holdField(container: HTMLElement): () => void {
 		else if (before !== undefined) el.dataset.before = before;
 		el.focus({ preventScroll: true });
 		if (start !== null && end !== null) el.setSelectionRange(start, end);
+	};
+}
+
+const FOCUSABLE = "button, input, select, textarea, a";
+
+/**
+ * Antes de redibujar una barra de botones: con el teclado en uno de ellos, devuelve cómo volver al que ocupa su sitio (1.12, regla
+ * P19). Con el ratón no hace nada: el foco se pierde, como siempre, y las teclas siguen siendo de la vista.
+ */
+export function holdButton(container: HTMLElement): () => void {
+	const all = () => Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE));
+	const active = container.doc.activeElement;
+	if (!active || !container.contains(active) || !active.matches(":focus-visible")) return () => {};
+	const i = all().indexOf(active as HTMLElement);
+	return () => {
+		const el = all()[i];
+		if (el?.tagName === active.tagName) el.focus({ preventScroll: true });
 	};
 }

@@ -64,9 +64,9 @@ function strokeTouches(s: FogStroke, p: Pt): boolean {
 export function fogCovers(fog: MapFog | undefined, p: Pt, zones: readonly FogZone[] = []): boolean {
 	if (!fog?.enabled) return false;
 	if (zones.some((z) => z.fog === true && pointInPolygon(p, z.points))) return true;
-	let covered = true;
-	for (const s of fog.strokes) if (strokeTouches(s, p)) covered = s.mode === "cover";
-	return covered;
+	// El último que pasa por él es el que cuenta: se busca desde el final, sin mirar los demás.
+	for (let i = fog.strokes.length - 1; i >= 0; i--) if (strokeTouches(fog.strokes[i], p)) return fog.strokes[i].mode === "cover";
+	return true;
 }
 
 // ---- Tamaño del pincel (px de la imagen) ----

@@ -227,10 +227,7 @@ class PortraitModal extends Modal {
 		frame.setCssStyles({ width: `${F}px`, height: `${F}px`, left: `${(S - F) / 2}px`, top: `${(S - F) / 2}px` });
 		this.framed = frame.createEl("img", { cls: "strakes-portrait-img", attr: { src, draggable: "false", alt: "" } });
 
-		void loadImageSize(src).then((n) => {
-			this.natural = n;
-			this.zoom?.refresh();
-		});
+		this.measure(src);
 
 		this.bindDrag();
 		this.stage.addEventListener(
@@ -282,11 +279,19 @@ class PortraitModal extends Modal {
 		const src = this.srcFor(p.path);
 		this.ghost.src = src;
 		this.framed.src = src;
-		void loadImageSize(src).then((n) => {
-			this.natural = n;
-			this.zoom?.refresh();
-		});
+		this.measure(src);
 		this.render();
+	}
+
+	/** El tamaño de la imagen, para encuadrarla; si no se puede leer, avisa. */
+	private measure(src: string): void {
+		loadImageSize(src).then(
+			(n) => {
+				this.natural = n;
+				this.zoom?.refresh();
+			},
+			() => notify(T("portrait.couldntLoadTheImage")),
+		);
 	}
 
 	private preset(fn: (path: string, w: number, h: number) => Portrait): void {

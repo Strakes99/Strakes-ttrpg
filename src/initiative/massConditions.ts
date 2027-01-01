@@ -5,8 +5,9 @@ import type StrakesTTRPG from "../main";
 import { Combatant } from "../types";
 import { fitInWindow, makeDraggable } from "../ui/draggable";
 import { showGridMenu } from "../ui/gridMenu";
+import { watchTyping } from "../ui/typing";
 import { allConditions, ConditionInfo } from "./conditions";
-import { renderEntryDetails, resetEntryDetails } from "./conditionDetails";
+import { holdCard, renderEntryDetails, resetEntryDetails } from "./conditionDetails";
 import { closeConditionCard, renderConditionIcon } from "./conditionUi";
 import { renderPortrait } from "./portrait";
 import type { InitiativeTracker } from "./tracker";
@@ -76,6 +77,7 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 	const doc = anchor.doc;
 	const win = anchor.win;
 	const el = doc.body.createDiv("strakes-cond-card strakes-mass-card");
+	watchTyping(el);
 	let fillTimer: number | null = null;
 	const scheduleFill = () => {
 		if (fillTimer !== null) return;
@@ -108,6 +110,7 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 	};
 
 	const fill = () => {
+		const back = holdCard(el);
 		el.empty();
 		const head = el.createDiv("strakes-cond-card-head");
 		renderConditionIcon(head.createSpan(), info);
@@ -124,6 +127,7 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 		quick.createSpan({ cls: "strakes-mass-label", text: T("massConditions.applyTo") });
 		const pick = (label: string, which: (c: Combatant) => boolean) => {
 			const b = quick.createEl("button", { text: label });
+			b.dataset.focusKey = `pick:${label}`;
 			b.onclick = () => {
 				card.selected = new Set(people.filter(which).map((c) => c.id));
 				fill();
@@ -140,6 +144,7 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 			const row = list.createEl("label", { cls: "strakes-mass-row" });
 			row.toggleClass("is-hidden", c.hidden);
 			const box = row.createEl("input", { type: "checkbox" });
+			box.dataset.focusKey = `who:${c.id}`;
 			box.checked = card.selected.has(c.id);
 			box.addEventListener("change", () => {
 				if (box.checked) card.selected.add(c.id);
@@ -156,6 +161,7 @@ function openMassCard(plugin: StrakesTTRPG, tracker: InitiativeTracker, info: Co
 		const hint = el.createDiv({ cls: "strakes-cond-card-hint", text: T("massConditions.hint") });
 		setTooltip(hint, T("massConditions.hintTip"));
 		place();
+		back();
 	};
 
 	const onDown = (e: MouseEvent) => {

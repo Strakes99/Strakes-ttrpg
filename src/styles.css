@@ -5053,7 +5053,8 @@ span.strakes-stat-bignum-value.strakes-stat-boxed-value {
 	box-shadow: 0 0 0 2px var(--interactive-accent);
 }
 /* La × de cada etiqueta: un botón `clickable-icon` (G3 del 11d, 11c.8d), pequeño, sin pasar del alto de la etiqueta. */
-.strakes-sb-tag > .strakes-sb-tag-remove.clickable-icon {
+.strakes-sb-tag > .strakes-sb-tag-remove.clickable-icon,
+.strakes-init-link > .strakes-sb-tag-remove.clickable-icon {
 	height: auto;
 	padding: 0;
 	--icon-size: var(--icon-xs);

@@ -154,6 +154,9 @@ export class PlayerScreenView extends ItemView {
 
 	// ---------- Contenido ----------
 
+	/** Lo último que se dibujó. */
+	private shown: StrakesTTRPG["playerContent"] = null;
+
 	private async renderContent(): Promise<void> {
 		const token = ++this.renderToken;
 		const host = this.contentHost;
@@ -227,9 +230,12 @@ export class PlayerScreenView extends ItemView {
 		}
 		this.renderComp?.unload();
 		this.renderComp = comp;
+		// Lo mismo que ya se veía (la nota ha cambiado): sin volver arriba.
+		const scroll = content === this.shown ? host.scrollTop : 0;
+		this.shown = content;
 		host.empty();
 		host.appendChild(target);
-		host.scrollTop = 0;
+		host.scrollTop = scroll;
 		// Detrás de la iniciativa, que se dibuja encima (Lista o Tarjetas).
 		if (mapFile) comp.addChild(new PlayerMap(this.plugin, target, mapFile));
 		// Al vaciar/llenar la pantalla, la iniciativa pasa de ampliada a overlay y viceversa.
@@ -407,6 +413,8 @@ export class PlayerScreenView extends ItemView {
 		const availH = area.clientHeight * (expanded ? 0.92 : 0.8);
 		this.initHost.setCssProps({ "--init-text": `${this.textSize()}px` });
 		box.removeClass("can-scroll");
+		// Sin los topes de la vez anterior: se mide lo que ocupa de verdad.
+		box.setCssStyles({ maxWidth: "", maxHeight: "" });
 		list.setCssStyles({ gridTemplateRows: "" });
 		const first = list.firstElementChild as HTMLElement | null;
 		if (!first) return;
@@ -417,7 +425,6 @@ export class PlayerScreenView extends ItemView {
 		list.setCssStyles({ gridTemplateRows: `repeat(${rows}, auto)` });
 		box.toggleClass("can-scroll", box.offsetWidth > availW + 1 || box.offsetHeight > availH + 1);
 		if (box.hasClass("can-scroll")) box.setCssStyles({ maxWidth: `${availW}px`, maxHeight: `${availH}px` });
-		else box.setCssStyles({ maxWidth: "", maxHeight: "" });
 	}
 
 	private cardNames(): HTMLElement[] {

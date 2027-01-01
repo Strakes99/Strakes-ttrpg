@@ -7,6 +7,7 @@ import { numberLocale, T } from "../i18n";
 import type StrakesTTRPG from "../main";
 import { LabelState, MapRegion, uid, VIEW_TYPE_MAP } from "../types";
 import { menuPlace, showMenu } from "../ui/menu";
+import { holdButton } from "../ui/typing";
 import { choiceDialog, loadImageSize, promptText } from "../ui/modals";
 import { DrawingLayer, laserStrokeExpired, Stroke } from "./drawing";
 import { constrainAngle, curvePoint, distToSegment, Pt } from "./geometry";
@@ -68,7 +69,7 @@ import {
 import { applyEdits, applyRouteEdits, checkLayer } from "./dialogEdits";
 import { containerText, layerKey, MapPanel, revealedLines } from "./MapPanel";
 import { alsoRevealed, hiddenBy, MapItem, revealedBy, setItemShown, showAround, Who } from "./panelData";
-import { editSegmentDialog, MapPropsModal, PinModal, RouteModal, ZoneModal } from "./mapModals";
+import { editSegmentDialog, mapProps, MapPropsModal, PinModal, RouteModal, ZoneModal } from "./mapModals";
 import { regionBounds } from "../player/PlayerMap";
 import { FogLayer } from "./fogLayer";
 import { mapSettingsChanged } from "./mapSettings";
@@ -259,9 +260,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 			return false;
 		});
 		this.scope.register([], "Enter", () => {
-			// Con el teclado en un botón o un campo del recuadro o del panel, Intro es suyo («Descartar»; 1.12, M3).
-			const focused = this.contentEl.doc.activeElement;
-			if (focused && (this.optionsEl.contains(focused) || this.panelEl.contains(focused)) && focused.matches(":focus-visible")) return true;
+			// Con el teclado en un botón o un campo de la barra, el recuadro, el panel o la cabecera, Intro es suyo («Descartar»; 1.12, M3).
+			const focused = this.contentEl.doc.activeElement as HTMLElement | null;
+			const own = [this.toolbarEl, this.optionsEl, this.panelEl, this.undoBtn, this.redoBtn, this.propsBtn, this.modeBtn];
+			if (focused && own.some((x) => x?.contains(focused)) && focused.matches(":focus-visible")) return true;
 			if (this.mode === "zone") {
 				this.finishZone();
 				return false;
@@ -339,13 +341,48 @@ export class MapView extends TextFileView implements HistoryOwner {
 	async onClose(): Promise<void> {
 		this.closeSee();
 		this.clearSpot();
-		if (this.liveFrame) window.cancelAnimationFrame(this.liveFrame);
+		if (this.liveFrame) this.mapEl.win.cancelAnimationFrame(this.liveFrame);
 		if (this.drawFrame) this.mapEl.win.cancelAnimationFrame(this.drawFrame);
 		this.fogLayer?.remove();
-		if (this.mode === "laser") this.setLaserPointer(null);
 		this.drawLayer?.remove();
 		this.map?.remove();
 		this.map = null;
+		// Deja el archivo (`onUnloadFile`): lo último se guarda ya, sin esperar los 2 segundos.
+		await super.onClose();
+	}
+
+	/** Al cerrar el mapa o abrir otro en la pestaña, antes de guardarlo. */
+	async onUnloadFile(file: TFile): Promise<void> {
+		this.dropLaser();
+		this.endDrawing();
+		await super.onUnloadFile(file);
+	}
+
+	/** El punto del láser deja la pantalla de jugadores al momento: después, el archivo ya es otro. */
+	private dropLaser(): void {
+		const path = this.file?.path;
+		if (!path) return;
+		const st = this.plugin.laserFor(path);
+		if (!st.pointer) return;
+		st.pointer = null;
+		this.plugin.events.trigger("map-laser", path);
+	}
+
+	/** Lo que se estaba dibujando, sin diálogos: una zona que ya se podía cerrar se queda; una ruta con un solo nodo, no. */
+	private endDrawing(): void {
+		const data = this.mapData;
+		const route = this.activeRoute();
+		this.leaveRoute();
+		const pts = this.leaveZone();
+		if (!data) return;
+		if (route && route.nodeIds.length < 2) {
+			data.routes = data.routes.filter((r) => r.id !== route.id);
+			pruneNodes(data);
+		}
+		if (pts.length < 3) return;
+		const zone = this.newZone(pts);
+		data.zones.push(zone);
+		showAround(data, "zones", zone.layerId, "dm");
 	}
 
 	onResize(): void {
@@ -472,7 +509,10 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.redoStack = [];
 		this.lastSnapshot = null;
 		this.activeRouteId = null;
+		this.draftZone = [];
+		this.showSnap(null);
 		this.mode = "navigate";
+		this.syncMapHandlers();
 		this.toolbarEl.hide();
 		this.stageEl.hide();
 		this.statusEl.hide();
@@ -602,14 +642,15 @@ export class MapView extends TextFileView implements HistoryOwner {
 		// Eligiendo el destino de un portal: el marcador era del mapa de antes, así que se deja de elegir (1.11, 3.3).
 		this.pickTargetPin = null;
 		if (this.mode === "pick-target") this.mode = "navigate";
+		// Sin niebla, su pincel no pinta nada.
+		if (this.mode === "fog" && !this.mapData.fog?.enabled) {
+			this.mode = "navigate";
+			this.showBrush(null);
+		}
 		this.syncMapHandlers();
 		if (this.selectedRouteId && !this.mapData.routes.some((r) => r.id === this.selectedRouteId)) this.selectedRouteId = null;
 		if (this.currentLayerId && !this.mapData.layers.some((l) => l.id === this.currentLayerId)) this.currentLayerId = null;
-		this.measureFrom = null;
-		this.lastMeasure = null;
-		this.measureMessage = "";
-		this.measurePoints = [];
-		this.overlay?.clearLayers();
+		this.clearMeasure();
 		this.requestSave();
 		this.updateHistoryButtons();
 		this.announceData();
@@ -666,10 +707,26 @@ export class MapView extends TextFileView implements HistoryOwner {
 			this.updateAlignGuide(false);
 		});
 		// Pulsar o soltar Mayús sin mover el ratón también muestra o quita la guía.
-		for (const type of ["keydown", "keyup"] as const)
-			this.registerDomEvent(this.mapEl.doc, type, (e: KeyboardEvent) => {
-				if (e.key === "Shift" && this.lastMouse) this.updateAlignGuide(e.shiftKey);
-			});
+		const onShift = (e: KeyboardEvent) => {
+			if (e.key === "Shift" && this.lastMouse) this.updateAlignGuide(e.shiftKey);
+		};
+		const listen = (doc: Document) => {
+			for (const type of ["keydown", "keyup"] as const) doc.addEventListener(type, onShift);
+			return () => {
+				for (const type of ["keydown", "keyup"] as const) doc.removeEventListener(type, onShift);
+			};
+		};
+		let release = listen(this.mapEl.doc);
+		this.register(() => release());
+		// La pestaña pasa a otra ventana: se escucha en ella, y lo que se iba a dibujar en la de antes ya no llega.
+		this.register(
+			this.mapEl.onWindowMigrated(() => {
+				release();
+				release = listen(this.mapEl.doc);
+				this.liveFrame = 0;
+				this.drawFrame = 0;
+			}),
+		);
 		map.on("contextmenu", (e: L.LeafletMouseEvent) => this.onMapContextMenu(e));
 		this.overlay = L.layerGroup().addTo(map);
 		this.portalArrowLayer = L.layerGroup().addTo(map);
@@ -871,8 +928,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 				void this.openPinLink(route, where);
 				return;
 			}
-			this.selectedRouteId = this.selectedRouteId === route.id ? null : route.id;
-			this.renderAll();
+			this.select("routes", this.selectedRouteId === route.id ? null : route.id);
 		});
 		this.onMiddleLink(line, route);
 		line.on("mouseover", (e: L.LeafletMouseEvent) => {
@@ -1061,6 +1117,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	/** La barra (1.12, paso 3b): herramientas, Ver, Jugadores y el panel. Las opciones de cada herramienta, en `renderOptions`. */
 	private renderToolbar(): void {
 		const tb = this.toolbarEl;
+		const back = holdButton(tb);
 		tb.empty();
 		this.updateHistoryButtons();
 		const tool = (mode: Mode, icon: string, label: string) => {
@@ -1137,6 +1194,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			this.renderPanel();
 			this.renderToolbar();
 		}).toggleClass("is-active", this.panelOpen);
+		back();
 		this.placeSee();
 		this.renderOptions();
 	}
@@ -1257,6 +1315,12 @@ export class MapView extends TextFileView implements HistoryOwner {
 	 * sobre el mapa: al cambiar de herramienta, el mapa no se mueve. Con Navegar, solo si hay una ruta o una zona seleccionada.
 	 */
 	private renderOptions(): void {
+		const back = holdButton(this.optionsEl);
+		this.drawOptions();
+		back();
+	}
+
+	private drawOptions(): void {
 		const el = this.optionsEl;
 		el.empty();
 		const data = this.mapData;
@@ -1499,11 +1563,15 @@ export class MapView extends TextFileView implements HistoryOwner {
 		this.pickZone(zones, evt, (zone) => {
 			const where = Keymap.isModEvent(evt);
 			if (!this.editing || (zone.link && where)) void this.openPinLink(zone, where);
-			else {
-				this.selectedZoneId = this.selectedZoneId === zone.id ? null : zone.id;
-				this.renderAll();
-			}
+			else this.select("zones", this.selectedZoneId === zone.id ? null : zone.id);
 		});
+	}
+
+	/** Selecciona una ruta o una zona (null: ninguna). Solo una cosa a la vez: la otra deja de estarlo. */
+	private select(type: "routes" | "zones", id: string | null): void {
+		this.selectedRouteId = type === "routes" ? id : null;
+		this.selectedZoneId = type === "zones" ? id : null;
+		this.renderAll();
 	}
 
 	/**
@@ -1833,8 +1901,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 						// Con Navegar y seleccionada: aparecen sus vértices.
 						this.setMode("navigate");
 						this.showForEditing("zones", zone);
-						this.selectedZoneId = zone.id;
-						this.renderAll();
+						this.select("zones", zone.id);
 					}),
 			);
 		}
@@ -2395,7 +2462,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 	/** En tiempo real, cada movimiento de tu vista se envía (como mucho uno por fotograma). */
 	private followLive(): void {
 		if (!this.livePlayers || this.adapting || this.liveFrame || !this.isOnPlayerScreen()) return;
-		this.liveFrame = window.requestAnimationFrame(() => {
+		this.liveFrame = this.mapEl.win.requestAnimationFrame(() => {
 			this.liveFrame = 0;
 			const region = this.frameRegion();
 			if (region && this.file && this.isOnPlayerScreen()) void this.plugin.sendMapToPlayers(this.file.path, region, false);
@@ -2497,11 +2564,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 			map.flyToBounds(L.latLngBounds(points).pad(0.3), { duration: 0.5, paddingBottomRight: [side, 0] });
 		}
 		if (hidden) this.pointOut(type, points);
-		else if (this.editing && this.mode === "navigate" && type !== "pins") {
-			this.selectedRouteId = type === "routes" ? item.id : null;
-			this.selectedZoneId = type === "zones" ? item.id : null;
-			this.renderAll();
-		}
+		else if (this.editing && this.mode === "navigate" && type !== "pins") this.select(type, item.id);
 	}
 
 	/** Dibuja un momento dónde está algo que no se ve. */
@@ -2649,6 +2712,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		// quedó sin nombre (AUTO sin destino todavía), se vuelve a abrir su diálogo.
 		const abandoned = this.mode === "pick-target" && mode !== "pick-target" ? this.pickTargetPin : null;
 		if (abandoned) this.pickTargetPin = null;
+		const calibrating = this.mode === "calibrate" && mode !== "calibrate";
 		this.mode = mode;
 		// La guía de Mayús es de la herramienta anterior.
 		this.alignGuide?.remove();
@@ -2659,7 +2723,8 @@ export class MapView extends TextFileView implements HistoryOwner {
 		}
 		this.measureFrom = null;
 		this.calibrateFrom = null;
-		if (mode !== "measure") {
+		// Al pasar de calibrar a medir, el primer punto de la calibración también se quita.
+		if (mode !== "measure" || calibrating) {
 			this.overlay?.clearLayers();
 			this.measureMessage = "";
 			this.lastMeasure = null;
@@ -2893,7 +2958,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					portal.target = undefined;
 					this.pickTargetPin = null;
 					if (this.mapData) applyAutoNames(this.mapData.pins);
-					notify(T("mapView.portalStairsLinkedTo", { name: pin.name }));
+					notify(T("mapView.portalStairsLinkedTo", { name: this.pinName(pin) }));
 					this.persist();
 					this.setMode("navigate");
 					this.askNameIfMissing(portal);
@@ -2919,6 +2984,11 @@ export class MapView extends TextFileView implements HistoryOwner {
 		if (!this.editing && !pin.link && pin.portal) return this.goPortal(pin);
 		if (!this.editing || (pin.link && where)) void this.openPinLink(pin, where);
 		else this.openPinModal(pin, false);
+	}
+
+	/** Su nombre en un aviso: sin él, «(sin nombre)». */
+	private pinName(pin: MapPin): string {
+		return pin.name.trim() || T("mapView.unnamed");
 	}
 
 	private goPortal(pin: MapPin): void {
@@ -2969,7 +3039,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 		pin.target = { x: p.x, y: p.y, zoom: this.map.getZoom() };
 		pin.targetPinId = undefined;
 		this.pickTargetPin = null;
-		notify(T("mapView.destinationOfPortalStairsSaved", { name: pin.name }));
+		notify(T("mapView.destinationOfPortalStairsSaved", { name: this.pinName(pin) }));
 		this.persist();
 		this.setMode("navigate");
 		this.askNameIfMissing(pin);
@@ -3023,7 +3093,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 							id: uid(),
 							x: pin.x + 20,
 							y: pin.y - 20,
-							name: T("mapView.copy", { name: pin.name }),
+							name: pin.name.trim() ? T("mapView.copy", { name: pin.name }) : "",
 							autoName: undefined,
 							nodeId: undefined,
 						};
@@ -3334,8 +3404,7 @@ export class MapView extends TextFileView implements HistoryOwner {
 					.onClick(() => {
 						this.setMode("navigate");
 						this.showForEditing("routes", route);
-						this.selectedRouteId = route.id;
-						this.renderAll();
+						this.select("routes", route.id);
 					}),
 			);
 			m.addItem((i) => i.setTitle(T("mapView.extendFromTheStart")).setIcon("route").onClick(() => extend(true)));
@@ -3743,28 +3812,35 @@ export class MapView extends TextFileView implements HistoryOwner {
 
 	private openProps(): void {
 		if (!this.mapData || !this.editing) return;
+		const before = mapProps(this.mapData);
 		new MapPropsModal(
 			this.app,
 			this.mapData,
 			(p) => {
-				const data = this.mapData!;
-				if (p.image !== data.image) {
+				const data = this.dialogTarget([]);
+				if (!data) return;
+				// Solo lo que se cambió: lo demás pudo cambiar desde fuera con el diálogo abierto.
+				if (p.image !== before.image && p.image !== data.image) {
 					data.image = p.image;
 					data.width = 0;
 					data.height = 0;
 					this.needsFit = true;
 				}
 				// Otra unidad: las distancias y áreas escritas a mano se convierten (conservan su tamaño
-				// real). La escala ya viene convertida del diálogo (o escrita en la unidad nueva).
-				if (p.unit !== data.unit) this.clearMeasure();
-				convertMapUnit(data, p.unit);
-				data.scale = p.scale;
+				// real). La escala también, salvo si se escribió: entonces está en la unidad nueva.
+				if (p.unit !== before.unit && p.unit !== data.unit) {
+					this.clearMeasure();
+					convertMapUnit(data, p.unit);
+				}
+				if (p.scaleTyped) data.scale = p.scale;
 				// Niebla: al activarla por primera vez, el mapa entero empieza cubierto (sin trazos); al
 				// activarla (desde apagada), todas las zonas quedan con su casilla «Niebla» marcada.
-				if (p.fogEnabled && !data.fog?.enabled) this.enableFog();
+				const fogOn = p.fogEnabled !== before.fogEnabled ? p.fogEnabled : data.fog?.enabled === true;
+				const fogColor = p.fogColor !== before.fogColor ? p.fogColor : (data.fog?.color ?? DEFAULT_FOG_COLOR);
+				if (fogOn && !data.fog?.enabled) this.enableFog();
 				// El color se guarda aunque la niebla esté apagada (también en un mapa que nunca la tuvo).
-				if (data.fog || p.fogColor !== DEFAULT_FOG_COLOR) data.fog = { enabled: p.fogEnabled, color: p.fogColor, strokes: data.fog?.strokes ?? [] };
-				this.persist();
+				if (data.fog || fogColor !== DEFAULT_FOG_COLOR) data.fog = { enabled: fogOn, color: fogColor, strokes: data.fog?.strokes ?? [] };
+				this.persistDialog();
 				void this.refresh();
 			},
 			() => this.setMode("calibrate"),

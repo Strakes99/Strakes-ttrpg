@@ -1,5 +1,6 @@
 import { setIcon, setTooltip } from "obsidian";
 import { labelAbove } from "../ui/controls";
+import { holdField } from "../ui/typing";
 import { T, TranslationKey } from "../i18n";
 import { Combatant, ConditionEntry, EntrySave } from "../types";
 import { ConditionInfo } from "./conditions";
@@ -55,7 +56,15 @@ export function entryTooltipLines(tracker: InitiativeTracker, c: Combatant, e: C
 /** El campo Conjuro sugiere los conjuros de concentración de la bóveda, con su nivel; elegir uno guarda su nombre. */
 function spellSuggest(tracker: InitiativeTracker, input: HTMLInputElement, pick: (name: string) => void): void {
 	const plugin = tracker.plugin;
-	new OptionSuggest(plugin.app, input, () => concentrationSuggestions(plugin.spells.notes(), T("spellForm.cantrip")), (name) => pick(name));
+	// Recién dibujado, con su conjuro puesto, no hay nada que buscar: la lista sale al escribir.
+	const first = input.value;
+	new OptionSuggest(plugin.app, input, () => (first && input.value === first ? [] : concentrationSuggestions(plugin.spells.notes(), T("spellForm.cantrip"))), (name) => pick(name));
+}
+
+/** Con su clave, el control recupera el foco (y lo escrito a medias) al rehacerse la ficha (`holdField`). */
+function keyed<E extends HTMLElement>(el: E, key: string): E {
+	el.dataset.focusKey = key;
+	return el;
 }
 
 /** «Conjuro: Calentar Metal», con el nombre como enlace a la nota del conjuro si la hay; si no, como texto. */
@@ -69,12 +78,23 @@ function focusText(tracker: InitiativeTracker, el: HTMLElement, focus: string): 
 	el.appendText(after);
 }
 
+/** Antes de rehacer una ficha: cómo dejarla por donde iba, con el foco y lo escrito a medias (1.12). */
+export function holdCard(card: HTMLElement): () => void {
+	const scroll = card.scrollTop;
+	const back = holdField(card);
+	return () => {
+		// Si al dibujarla ya se ha puesto el foco en un campo (uno que se abre), se queda en él.
+		if (!card.contains(card.doc.activeElement)) back();
+		card.scrollTop = scroll;
+	};
+}
+
 // ---------- Ficha: los datos, editados dentro de ella (1.5, paso 6) ----------
 
 /** Qué dato se está editando en la ficha abierta (se conserva al redibujarla). */
 type DetailSection = "focus" | "duration" | "save";
 /** `firstFocus`: el conjuro no tenía nombre al abrir su editor (escribirlo, aun a medias, no es «cambiar de conjuro»). */
-let editing: { key: string; section: DetailSection; firstFocus?: boolean } | null = null;
+let editing: { key: string; section: DetailSection; firstFocus?: boolean; /** Acaba de abrirse: el foco va a su campo. */ opening?: boolean } | null = null;
 /**
  * Duración a medio elegir (p. ej. «del lanzador» sin lanzador todavía), por condición. `maxRounds`: el máximo de la
  * concentración. `showSpell`: el campo Conjuro enseña el de la Concentración del lanzador (la condición ya estaba ligada
@@ -151,7 +171,7 @@ export function renderEntryDetails(
 	const isOpen = (s: DetailSection) => editing?.key === key && editing.section === s;
 	const toggle = (s: DetailSection) => {
 		if (isOpen("duration")) commitPending();
-		editing = isOpen(s) ? null : { key, section: s, ...(s === "focus" ? { firstFocus: !e.focus } : {}) };
+		editing = isOpen(s) ? null : { key, section: s, ...(s === "focus" ? { firstFocus: !e.focus, opening: true } : {}) };
 		rerender();
 	};
 	const box = parent.createDiv("strakes-cond-details");
@@ -161,7 +181,7 @@ export function renderEntryDetails(
 	 */
 	const row = (s: DetailSection, icon: string, addLabel: string, value: string | ((el: HTMLElement) => void), clear: () => void, editor: (el: HTMLElement) => void) => {
 		if (!value) {
-			const b = box.createEl("button", { cls: "strakes-cond-detail-add" });
+			const b = keyed(box.createEl("button", { cls: "strakes-cond-detail-add" }), `row:${s}`);
 			b.toggleClass("is-active", isOpen(s));
 			setIcon(b.createSpan(), icon);
 			b.createSpan({ text: addLabel });
@@ -172,17 +192,19 @@ export function renderEntryDetails(
 			const text = line.createSpan("strakes-cond-detail-text");
 			if (typeof value === "string") text.setText(value);
 			else value(text);
-			const pen = line.createEl("button", { cls: "clickable-icon" });
+			const pen = keyed(line.createEl("button", { cls: "clickable-icon" }), `row:${s}`);
 			setIcon(pen, "pencil");
 			pen.toggleClass("is-active", isOpen(s));
 			setTooltip(pen, T("conditionDetails.change"));
 			pen.onclick = () => toggle(s);
-			const x = line.createEl("button", { cls: "clickable-icon" });
+			// Con la misma clave: quitado el dato, el foco queda en el botón para ponerlo.
+			const x = keyed(line.createEl("button", { cls: "clickable-icon" }), `row:${s}`);
 			setIcon(x, "x");
 			setTooltip(x, T("conditionDetails.remove"));
 			x.onclick = () => {
 				if (isOpen(s)) editing = null;
 				if (s === "duration") pendingDuration = null;
+				if (s === "save") saveDraft = null;
 				clear();
 			};
 		}
@@ -191,12 +213,16 @@ export function renderEntryDetails(
 
 	if (info.rules.concentration)
 		row("focus", "sparkles", T("conditionDetails.spell2"), e.focus ? (el) => focusText(tracker, el, e.focus ?? "") : "", () => tracker.setFocus(c.id, e.id, null), (el) => {
-			const input = labelAbove(el, T("conditionDetails.spell2")).createEl("input", { type: "text", value: e.focus ?? "" });
+			const input = keyed(labelAbove(el, T("conditionDetails.spell2")).createEl("input", { type: "text", value: e.focus ?? "" }), "spell");
 			const set = (v: string) => tracker.setFocus(c.id, e.id, v.trim() || null, editing?.firstFocus === true);
 			input.addEventListener("change", () => set(input.value));
 			spellSuggest(tracker, input, set);
 			el.createDiv({ cls: "strakes-cond-editor-hint", text: T("conditionDetails.ifYouChangeSpellThe") });
-			window.setTimeout(() => input.focus(), 0);
+			// Solo al abrirlo: después, el foco vuelve a donde estaba.
+			if (editing?.opening) {
+				delete editing.opening;
+				input.focus();
+			}
 		});
 	row("duration", "hourglass", T("conditionDetails.duration"), e.duration ? describeDuration(tracker, c, e) : "", () => tracker.setEntryDuration(c.id, e.id, null), (el) =>
 		durationEditor(el, tracker, c, e, key, rerender, opts.selfCaster !== false),
@@ -209,7 +235,7 @@ export function renderEntryDetails(
 
 /** Un desplegable con su nombre encima. */
 function labeledSelect(parent: HTMLElement, label: string, options: [string, string][], value: string, onChange: (v: string) => void): HTMLSelectElement {
-	const select = labelAbove(parent, label).createEl("select", { cls: "dropdown" });
+	const select = keyed(labelAbove(parent, label).createEl("select", { cls: "dropdown" }), label);
 	for (const [v, text] of options) select.createEl("option", { value: v, text });
 	select.value = value;
 	select.addEventListener("change", () => onChange(select.value));
@@ -303,7 +329,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 	const quick = el.createDiv("strakes-cond-editor-quick");
 	const quickButton = (label: string, set: () => void) => {
 		// El texto en su propio elemento: así se recorta con «…» si no cabe (en el botón, centrado, se salía por los lados).
-		const b = quick.createEl("button");
+		const b = keyed(quick.createEl("button"), `quick:${label}`);
 		b.createSpan({ cls: "strakes-cond-quick-label", text: label });
 		b.onclick = () => {
 			set();
@@ -349,7 +375,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 			},
 		);
 	if (draft.kind === "rounds") {
-		const input = labelAbove(el, T("conditionDetails.rounds")).createEl("input", { type: "number", cls: "strakes-rule-number", value: String(draft.rounds), attr: { min: "1" } });
+		const input = keyed(labelAbove(el, T("conditionDetails.rounds")).createEl("input", { type: "number", cls: "strakes-rule-number", value: String(draft.rounds), attr: { min: "1" } }), "rounds");
 		input.addEventListener("change", () => {
 			const n = parseInt(input.value, 10);
 			if (n >= 1) {
@@ -366,12 +392,15 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 	if (needsCaster()) casterSelect(casterRow, tracker, c, e, pre, apply, selfCaster);
 	if (draft.kind === "concentration") {
 		// Como mucho N rondas (opcional): termina con lo primero; si se acaban las rondas, el lanzador pierde la concentración.
-		const input = labelAbove(casterRow, T("conditionDetails.maxRounds"), "is-short").createEl("input", {
-			type: "number",
-			cls: "strakes-rule-number",
-			value: draft.maxRounds ? String(draft.maxRounds) : "",
-			attr: { min: "1" },
-		});
+		const input = keyed(
+			labelAbove(casterRow, T("conditionDetails.maxRounds"), "is-short").createEl("input", {
+				type: "number",
+				cls: "strakes-rule-number",
+				value: draft.maxRounds ? String(draft.maxRounds) : "",
+				attr: { min: "1" },
+			}),
+			"maxRounds",
+		);
 		input.addEventListener("change", () => {
 			const n = parseInt(input.value, 10);
 			draft.maxRounds = n >= 1 ? n : undefined;
@@ -388,7 +417,7 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 	if (caster) {
 		const conc = tracker.concentrationEntry(caster);
 		draft.spellFirst ??= !conc?.focus;
-		const input = labelAbove(el, T("conditionDetails.spellOptional")).createEl("input", { type: "text", value: draft.showSpell ? (conc?.focus ?? "") : "" });
+		const input = keyed(labelAbove(el, T("conditionDetails.spellOptional")).createEl("input", { type: "text", value: draft.showSpell ? (conc?.focus ?? "") : "" }), "spellOptional");
 		const set = (v: string) => {
 			draft.showSpell = true;
 			if (pendingDuration) commitPending();
@@ -405,7 +434,12 @@ function durationEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatan
 function saveEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e: ConditionEntry, key: string, rerender: () => void): void {
 	if (!saveDraft || saveDraft.key !== key) saveDraft = { key, save: e.save ? { ...e.save } : { ability: "", when: "end" } };
 	const draft = saveDraft.save;
-	const apply = () => (draft.ability ? tracker.setEntrySave(c.id, e.id, { ...draft }) : rerender());
+	const apply = () => {
+		if (draft.ability) tracker.setEntrySave(c.id, e.id, { ...draft });
+		// «—» en una que ya estaba puesta: se quita.
+		else if (e.save) tracker.setEntrySave(c.id, e.id, null);
+		else rerender();
+	};
 	el.createDiv({ cls: "strakes-cond-editor-hint", text: T("conditionDetails.repeatsTheRollOnEach", { name: c.name }) });
 	// Las seis, con su nombre en el idioma de la interfaz; una escrita antes a mano que no sea ninguna, también.
 	const names = ABILITY_IDS.map((id) => T(`conditionDetails.abilityName.${id}` as TranslationKey));
@@ -416,7 +450,7 @@ function saveEditor(el: HTMLElement, tracker: InitiativeTracker, c: Combatant, e
 		draft.ability = v;
 		apply();
 	});
-	const dc = labelAbove(r, T("conditionDetails.dcOptional"), "is-short").createEl("input", { type: "number", cls: "strakes-rule-number", value: draft.dc ? String(draft.dc) : "", attr: { min: "1" } });
+	const dc = keyed(labelAbove(r, T("conditionDetails.dcOptional"), "is-short").createEl("input", { type: "number", cls: "strakes-rule-number", value: draft.dc ? String(draft.dc) : "", attr: { min: "1" } }), "dc");
 	dc.addEventListener("change", () => {
 		const n = parseInt(dc.value, 10);
 		draft.dc = n >= 1 ? n : undefined;
