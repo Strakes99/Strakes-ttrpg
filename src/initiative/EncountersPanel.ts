@@ -235,7 +235,7 @@ export class EncountersPanel extends Component implements HistoryOwner {
 		};
 		this.registerDomEvent(doc, "pointerdown", mark, true);
 		this.registerDomEvent(doc, "focusin", mark, true);
-		const win = doc.win as Window & typeof globalThis;
+		const win = doc.win as typeof window;
 		let lastClosed = -1;
 		const watcher = new win.MutationObserver((list) => {
 			// Un texto de ayuda o un aviso que se va no cuenta.
